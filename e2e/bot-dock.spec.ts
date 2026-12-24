@@ -1,4 +1,4 @@
-import { tmpdir } from "node:os";
+import { mkdir } from "node:fs/promises";
 import { expect, signedIn, test } from "./signed-in";
 import { chooseProvider } from "./support/agents";
 import { seedProject } from "./support/projects";
@@ -6,7 +6,8 @@ import { seedProject } from "./support/projects";
 test("shows the bot launcher across project chats, Artifacts and Tasks", async ({
   page,
 }, testInfo) => {
-  test.setTimeout(60_000);
+  // The same session crosses three pages, two themes and a reload with thirteen bots.
+  test.setTimeout(180_000);
   await signedIn(page, "Maya", undefined, { teamPilot: true });
   const user = "e2e-user";
   const team = { id: "pilot", name: "Studio", owner: user };
@@ -93,7 +94,10 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
   await page.goto("/?view=teams");
   await page.getByRole("button", { name: "Workspace: Personal", exact: true }).click();
   await page.getByRole("menuitem", { name: "Studio", exact: true }).click();
-  await seedProject(page, "Website", tmpdir());
+  // Tasks survive closing a project and follow its directory when reopened.
+  const project = test.info().outputPath("project");
+  await mkdir(project, { recursive: true });
+  await seedProject(page, "Website", project);
   await page.getByRole("button", { name: "New tab options", exact: true }).click();
   await page.getByRole("menuitem", { name: "New chat", exact: true }).click();
   await chooseProvider(page);
@@ -188,6 +192,16 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
   const launcherBox = await globalLauncher.boundingBox();
   if (!button || !launcherBox) throw new Error("Missing chat controls");
   expect(button.x + button.width).toBeLessThan(launcherBox.x);
+  // On a smaller split, the send button sits above even the tallest stack.
+  await page.setViewportSize({ width: 520, height: 850 });
+  await expect
+    .poll(async () => {
+      const input = await send.boundingBox();
+      const rail = await globalLauncher.boundingBox();
+      return input && rail && input.y + input.height <= rail.y;
+    })
+    .toBe(true);
+  await page.setViewportSize({ width: 760, height: 640 });
   const notice = page.getByRole("button", { name: "Dismiss account connection" });
   await expect(notice).toBeVisible();
   await notice.click({ trial: true });

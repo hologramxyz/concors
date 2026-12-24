@@ -1,21 +1,73 @@
 import { fieldEdge } from "@/components/ui/field";
 import { approvalParts, leadPreview } from "./approval-summary";
 import { approvalDetails, reviewView, type ApprovalView } from "./approval-details";
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
 import { createPortal, flushSync } from "react-dom";
-import { Check, ChevronRight, MessageCircleQuestionMark, ShieldAlert } from "lucide-react";
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  MessageCircleQuestionMark,
+  ShieldAlert,
+  X,
+} from "lucide-react";
+import { primitive } from "@/design-system/tokens";
 import { Collapse } from "@/components/ui/collapse";
-import { OverlayScroll } from "./overlay-scrollbar";
+import { HIDE_NATIVE_SCROLLBAR, OverlayScroll, OverlayScrollbar } from "./overlay-scrollbar";
+import { EDGE_FADE, EdgeFade } from "@/components/ui/edge-fade";
 import type { AgentItem, AgentPending } from "@concors/protocol";
 import { AgentMarkdown } from "./markdown";
 import { Button } from "@/components/ui/button";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
+import { CompactLayoutContext } from "@/components/compact-layout";
 import { useShortPath } from "./short-path";
 import { withoutRecommended } from "./choice-label";
 import { AnswerBox } from "./answer-box";
+import { useTextareaAutosize } from "./use-textarea-autosize";
 import { optionCard } from "@/components/ui/option-card";
 import { letteredOptionRow, OptionLetter } from "@/components/ui/lettered-option";
-export function PendingInput({
+type PendingInputProps = Parameters<typeof StackedInput>[0];
+
+/**
+ * What an agent asks above the chat's composer, in the Needs you dialog and on a bot's page. The
+ * chat asks for `paged`: plain questions then show one at a time (`PagedQuestions`). Approvals,
+ * elicitations and secret questions keep the stacked card everywhere, as every other caller does.
+ */
+export function PendingInput({ paged = false, ...props }: PendingInputProps & { paged?: boolean }) {
+  return paged && pageable(props.pending) ? (
+    <PagedQuestions
+      pending={props.pending}
+      disabled={props.disabled}
+      reveal={props.reveal ?? false}
+      asker={props.asker}
+      onRespond={props.onRespond}
+    />
+  ) : (
+    <StackedInput {...props} />
+  );
+}
+
+/** Questions that page: plain ones, with no sign-in page to open and no secret to type. */
+function pageable(pending: AgentPending) {
+  return (
+    pending.kind === "questions" &&
+    !pending.elicitation?.url &&
+    pending.questions.length > 0 &&
+    !pending.questions.some((q) => q.isSecret)
+  );
+}
+
+function StackedInput({
   pending,
   item,
   disabled,
@@ -530,17 +582,7 @@ export function PendingInput({
                                   setOther((current) => ({ ...current, [q.id]: "" }));
                               }}
                             >
-                              <span
-                                aria-hidden
-                                className={`mt-[3px] flex size-[14px] shrink-0 items-center justify-center border transition-colors ${q.multiSelect ? "rounded-[4px]" : "rounded-full"} ${selected ? "border-foreground bg-foreground text-background" : "border-muted-foreground/50"}`}
-                              >
-                                {selected &&
-                                  (q.multiSelect ? (
-                                    <Check className="size-ds-icon-xs" />
-                                  ) : (
-                                    <span className="size-[6px] rounded-full bg-background" />
-                                  ))}
-                              </span>
+                              <ChoiceMark multiple={!!q.multiSelect} selected={selected} />
                               <span className="min-w-0">
                                 <span className={`block ${textSize} break-words text-foreground`}>
                                   {/* Marked "Recommended" here, its own "(Recommended)" goes. */}
@@ -651,6 +693,23 @@ export function PendingInput({
         </form>
       )}
     </section>
+  );
+}
+
+/** The chat card's mark for a choice: a round radio, or a square checkbox filled with a check. */
+function ChoiceMark({ multiple, selected }: { multiple: boolean; selected: boolean }) {
+  return (
+    <span
+      aria-hidden
+      className={`mt-[3px] flex size-[14px] shrink-0 items-center justify-center border transition-colors ${multiple ? "rounded-[4px]" : "rounded-full"} ${selected ? "border-foreground bg-foreground text-background" : "border-muted-foreground/50"}`}
+    >
+      {selected &&
+        (multiple ? (
+          <Check className="size-ds-icon-xs" />
+        ) : (
+          <span className="size-[6px] rounded-full bg-background" />
+        ))}
+    </span>
   );
 }
 
@@ -799,6 +858,807 @@ function PlainChoices({
           </button>
         ))}
     </div>
+  );
+}
+
+/** How long a picked choice shows as picked before the card moves on: the base motion length. */
+const PICK_BEAT = Number.parseInt(primitive.motion.duration.base, 10);
+
+/**
+ * How long after the question changes a pointer's click is ignored, the slow motion length: a
+ * double click on Next would otherwise pick a row of the next question, or send the last one.
+ */
+const SETTLE = Number.parseInt(primitive.motion.duration.slow, 10);
+
+/**
+ * Skip waits twice as long: on consecutive questions it can take the place Next or Submit had, so
+ * a second click after either would pass over the next question, or send the last one.
+ */
+const SKIP_SETTLE = 2 * SETTLE;
+
+/**
+ * The chat's question card, one question at a time: the question as its title with the X that
+ * dismisses it beside it, the Needs you dialog's lettered rows, and one row of controls under them:
+ * arrows and a count to page on its left, Skip and the answer's button on its right. Only optional
+ * questions can be skipped. Dismissal applies to the whole request. A single choice answers its question and
+ * moves on; a multiple choice or a typed answer waits for Next. The last one sends every answer
+ * at once, as the stacked card does, built the same way. It has no Cancel turn: the composer
+ * stops the turn. Secret questions, sign-in pages and approvals never come here (`pageable`).
+ */
+function PagedQuestions({
+  pending,
+  disabled,
+  reveal = false,
+  asker,
+  onRespond,
+}: Pick<PendingInputProps, "pending" | "disabled" | "reveal" | "asker" | "onRespond">) {
+  const questions = pending.questions;
+  const last = questions.length - 1;
+  const [page, setPage] = useState(0);
+  // Whether the person has paged yet: the first question arrives with the card, which the dock
+  // already reveals; only a change of question fades in.
+  const [turned, setTurned] = useState(false);
+  const [answers, setAnswers] = useState<Record<string, string[]>>({});
+  const [other, setOther] = useState<Record<string, string>>(() =>
+    Object.fromEntries(questions.map((q) => [q.id, q.defaultValue ?? ""])),
+  );
+  // Which questions' "Something else" is chosen: typing in its field chooses it, clearing the
+  // field or its checkbox unchoose it. One with words already starts chosen.
+  const [otherOpen, setOtherOpen] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(questions.map((q) => [q.id, !!q.defaultValue])),
+  );
+  const hintId = useId();
+  const otherId = useId();
+  const section = useRef<HTMLElement>(null);
+  const rows = useRef<HTMLDivElement>(null);
+  const heading =
+    asker && pending.kind === "questions" ? `${asker} needs your input` : pending.title;
+  const declineLabel = pending.decisionLabels?.decline ?? "Dismiss";
+  // Never empty: `pageable` sends only requests with a question here.
+  const q = questions[Math.min(page, last)] ?? NO_QUESTION;
+  const options = q.options ?? [];
+  // The words that count as a question's answer: a question with no choices, or "Something else".
+  const typed = (state: State, question: AgentPending["questions"][number]) =>
+    !question.options?.length || state.otherOpen[question.id]
+      ? (state.other[question.id] ?? "")
+      : "";
+  const answered = (state: State, question: AgentPending["questions"][number]) =>
+    !!state.answers[question.id]?.length || !!typed(state, question).trim();
+  const state: State = { answers, other, otherOpen };
+  const beat = useRef<number | undefined>(undefined);
+  const stopBeat = () => window.clearTimeout(beat.current);
+  // Whether a click from the pointer is ignored now; `settling` only marks it for tests, nothing
+  // shows as disabled meanwhile.
+  const settleNow = useRef(false);
+  const settleTimer = useRef<number | undefined>(undefined);
+  const [settling, setSettling] = useState(false);
+  // Skip's own, longer wait, marked apart for tests the same way.
+  const skipSettleNow = useRef(false);
+  const skipSettleTimer = useRef<number | undefined>(undefined);
+  const [skipSettling, setSkipSettling] = useState(false);
+  useEffect(
+    () => () => {
+      window.clearTimeout(beat.current);
+      window.clearTimeout(settleTimer.current);
+      window.clearTimeout(skipSettleTimer.current);
+    },
+    [],
+  );
+  // Only when it appears: a reader who scrolled away keeps their place.
+  const [revealOnce] = useState(reveal);
+  useEffect(() => {
+    if (!revealOnce) return;
+    const frame = requestAnimationFrame(() => section.current && revealIn(section.current));
+    return () => cancelAnimationFrame(frame);
+  }, [revealOnce]);
+  // The cap above leaves the dock the room it is given at most, but the dock also holds the turn's
+  // status and notices, and gives up room as the composer grows: whatever still overflows it, the
+  // card takes off its own height, so only its rows scroll. Measured afresh each time, uncapped
+  // first, so it grows back when room comes.
+  useEffect(() => {
+    const card = section.current;
+    const dock = card?.closest<HTMLElement>(".chat-prompts");
+    if (!card || !dock) return;
+    let frame = 0;
+    const fit = () => {
+      frame = 0;
+      card.style.maxHeight = "";
+      const over = dock.scrollHeight - dock.clientHeight;
+      if (over <= 1) return;
+      const floor = 12 * Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+      card.style.maxHeight = `${Math.max(floor, card.offsetHeight - over)}px`;
+      // Its rows grew smaller: the row being answered stays in view.
+      const focused = document.activeElement;
+      if (focused instanceof HTMLElement && card.contains(focused)) revealFocused(focused);
+    };
+    const observer = new ResizeObserver(() => {
+      if (!frame) frame = requestAnimationFrame(fit);
+    });
+    observer.observe(dock);
+    observer.observe(card);
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, []);
+  // Paged by a row or a button that goes with the page: focus moves to the new page's rows, so
+  // the keyboard carries on from there. An arrow keeps focus while it can still be pressed.
+  const moved = useRef(false);
+  useEffect(() => {
+    if (!moved.current) return;
+    moved.current = false;
+    const root = section.current;
+    const active = document.activeElement;
+    if (!root) return;
+    if (active && active !== document.body && root.contains(active) && !active.matches(":disabled"))
+      return;
+    root
+      .querySelector<HTMLElement>(
+        '[data-choice-row][tabindex="0"]:not(:disabled), [data-answer-box]:not(:disabled)',
+      )
+      ?.focus();
+  }, [page]);
+  const go = (to: number) => {
+    stopBeat();
+    moved.current = true;
+    settleNow.current = true;
+    window.clearTimeout(settleTimer.current);
+    setSettling(true);
+    settleTimer.current = window.setTimeout(() => {
+      settleNow.current = false;
+      setSettling(false);
+    }, SETTLE);
+    skipSettleNow.current = true;
+    window.clearTimeout(skipSettleTimer.current);
+    setSkipSettling(true);
+    skipSettleTimer.current = window.setTimeout(() => {
+      skipSettleNow.current = false;
+      setSkipSettling(false);
+    }, SKIP_SETTLE);
+    setTurned(true);
+    setPage(Math.max(0, Math.min(last, to)));
+  };
+  // Sends every answer, as the stacked card builds them; a required question left unanswered is
+  // shown instead.
+  const submit = (current: State) => {
+    const missing = questions.findIndex((x) => x.required !== false && !answered(current, x));
+    if (missing >= 0) {
+      go(missing);
+      return;
+    }
+    // Nothing answered at all, every question skipped: the request is dismissed.
+    if (!questions.some((x) => answered(current, x)) && pending.decisions.includes("decline")) {
+      void onRespond({ decision: "decline" });
+      return;
+    }
+    void onRespond({
+      answers: Object.fromEntries(
+        questions.map((x) => {
+          const words = typed(current, x);
+          return [
+            x.id,
+            [
+              ...(current.answers[x.id] ?? []),
+              ...(x.multiline && words ? [words] : words.trim() ? [words.trim()] : []),
+            ],
+          ];
+        }),
+      ),
+    });
+  };
+  // Passes over the question, leaving it unanswered, and moves on; the last one sends.
+  const skip = () => {
+    if (disabled || q.required !== false) return;
+    stopBeat();
+    const next: State = {
+      answers: { ...answers, [q.id]: [] },
+      other: { ...other, [q.id]: "" },
+      otherOpen: { ...otherOpen, [q.id]: false },
+    };
+    setAnswers(next.answers);
+    setOther(next.other);
+    setOtherOpen(next.otherOpen);
+    if (page < last) go(page + 1);
+    else submit(next);
+  };
+  const advance = (current: State = state) => {
+    if (disabled) return;
+    if (page < last) go(page + 1);
+    else submit(current);
+  };
+  const pick = (label: string) => {
+    if (q.multiSelect) {
+      setAnswers((current) => {
+        const shown = current[q.id] ?? [];
+        return {
+          ...current,
+          [q.id]: shown.includes(label) ? shown.filter((v) => v !== label) : [...shown, label],
+        };
+      });
+      return;
+    }
+    const next: State = {
+      answers: { ...answers, [q.id]: [label] },
+      other: { ...other, [q.id]: "" },
+      otherOpen: { ...otherOpen, [q.id]: false },
+    };
+    setAnswers(next.answers);
+    setOther(next.other);
+    setOtherOpen(next.otherOpen);
+    // The pick shows as picked for a beat, then the card moves on.
+    stopBeat();
+    const from = page;
+    beat.current = window.setTimeout(() => {
+      if (from < last) go(from + 1);
+      else submit(next);
+    }, PICK_BEAT);
+  };
+  // A multiple choice's "Something else" checkbox: unticks it, keeping its words; ticks it again
+  // when it has words; empty, it puts the caret in the field, where typing ticks it.
+  const toggleOther = (row: HTMLElement | null) => {
+    stopBeat();
+    if (otherOpen[q.id]) setOtherOpen((current) => ({ ...current, [q.id]: false }));
+    else if (other[q.id]) setOtherOpen((current) => ({ ...current, [q.id]: true }));
+    else row?.querySelector("textarea")?.focus();
+  };
+  const changeText = (value: string) => {
+    stopBeat();
+    setOther((current) => ({ ...current, [q.id]: value }));
+    // Words in "Something else" choose it, in place of a single choice's pick.
+    if (options.length) setOtherOpen((current) => ({ ...current, [q.id]: value !== "" }));
+    if (!q.multiSelect) setAnswers((current) => ({ ...current, [q.id]: [] }));
+  };
+  // A question with no choices has the answer box alone; "Something else" is typed in its row.
+  const boxOpen = !options.length;
+  const waiting = answered(state, q);
+  const chosen = answers[q.id] ?? [];
+  // "Something else" counts once it has words: ticked and empty, it is no answer yet.
+  const count = chosen.length + (otherOpen[q.id] && other[q.id]?.trim() ? 1 : 0);
+  const finish = last === 0 ? "Submit answer" : "Submit answers";
+  const multiple = !!q.multiSelect && !!options.length;
+  // A multiple choice always has Next, off until something is chosen; other questions get it once
+  // words are typed. A single choice answers itself, so it has none, though its row keeps the room
+  // one takes. Skip sits before it on every question it can pass over.
+  const action =
+    multiple || (waiting && !!typed(state, q).trim())
+      ? { label: page === last ? finish : "Next", ready: waiting }
+      : undefined;
+  // The agent's short label for the question, a line above it; not when it only numbers it.
+  const header = q.header.trim();
+  const shownHeader =
+    !!header && !/^question\s*\d*$/i.test(header) && header !== q.question.trim()
+      ? header
+      : undefined;
+  const fade = !turned
+    ? ""
+    : "animate-in fade-in-0 duration-(--ds-motion-duration-quick) ease-ds-out motion-reduce:animate-none";
+  return (
+    <section
+      ref={section}
+      aria-label={heading}
+      // Sits below the timeline, outside its selectable area: what it asks is worth copying too.
+      data-pending-input
+      data-paged-questions=""
+      data-settling={settling ? "" : undefined}
+      data-skip-settling={skipSettling ? "" : undefined}
+      // Capped, as the approval card is, to the room the chat can give it: a tall question keeps its
+      // title row and its bottom row in view, only its rows scroll, and never the dock around it.
+      className="selectable flex max-h-[max(calc(100cqh-12rem),12rem)] min-w-0 flex-col gap-ds-3 overflow-hidden rounded-xl border bg-card p-ds-4 shadow-sm"
+      onClickCapture={(event) => {
+        // A pointer's click has a count; one from the keyboard has none and is never held back.
+        if (event.detail === 0) return;
+        const button = (event.target as HTMLElement).closest("button");
+        if (!button) return;
+        if (!(button.hasAttribute("data-skip") ? skipSettleNow : settleNow).current) return;
+        event.preventDefault();
+        event.stopPropagation();
+      }}
+      onKeyDownCapture={(event) => {
+        // A held shortcut can follow focus onto the next question. Only a fresh press can
+        // choose or submit an answer. Leave typing, line breaks and arrow navigation alone.
+        if (
+          !event.repeat ||
+          event.nativeEvent.isComposing ||
+          event.metaKey ||
+          event.ctrlKey ||
+          event.altKey
+        )
+          return;
+        const typing = (event.target as HTMLElement).closest(
+          "input, textarea, select, [contenteditable='true']",
+        );
+        if ((event.key === "Enter" && !event.shiftKey) || (!typing && /^[a-z]$/i.test(event.key))) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      }}
+      onKeyDown={(event) => {
+        if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+        const target = event.target as HTMLElement;
+        if (target.closest("input, textarea, select, [contenteditable='true']")) return;
+        const rows = Array.from(
+          event.currentTarget.querySelectorAll<HTMLElement>("[data-choice-row]"),
+        );
+        if (/^[a-z]$/i.test(event.key)) {
+          const row = rows[event.key.toLowerCase().charCodeAt(0) - 97];
+          if (!row) return;
+          // "Something else": its letter goes to the field, or among several to its checkbox,
+          // which ticks or unticks it as a letter does any other row.
+          const control =
+            row instanceof HTMLButtonElement ? row : row.querySelector<HTMLElement>("button");
+          if (control?.matches(":disabled")) return;
+          event.preventDefault();
+          if (!control) {
+            focusRow(row);
+            return;
+          }
+          control.focus();
+          control.click();
+        } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+          // Up and Down move between the rows; only a pick moves on.
+          if (!rows.length) return;
+          event.preventDefault();
+          const at = rows.findIndex((row) => row.contains(target));
+          const next =
+            at < 0
+              ? event.key === "ArrowDown"
+                ? rows[0]
+                : rows.at(-1)
+              : rows[(at + (event.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length];
+          if (next) focusRow(next);
+        }
+      }}
+    >
+      {/* The question, its header above it, and at its right end the X that dismisses it. */}
+      <div className="flex min-w-0 shrink-0 items-start gap-ds-2">
+        <div className="flex min-w-0 flex-1 flex-col">
+          {shownHeader && (
+            <p
+              key={`header-${page}`}
+              data-question-header=""
+              className={`truncate text-xs text-fg-secondary ${fade}`}
+            >
+              {shownHeader}
+            </p>
+          )}
+          <h3
+            key={page}
+            // A wrapping row, so the gap before "Optional" sits only beside the question: wrapped to
+            // a line of its own, the label starts at the title's edge.
+            className={`flex min-w-0 flex-wrap items-baseline gap-x-1.5 text-ui leading-6 font-medium break-words text-fg-primary ${fade}`}
+          >
+            <span className="min-w-0">{q.question}</span>
+            {q.required === false && (
+              <span className="text-xs font-normal text-fg-secondary">Optional</span>
+            )}
+          </h3>
+        </div>
+        {pending.decisions.includes("decline") && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            className="mobile-hit-area"
+            aria-label={declineLabel}
+            disabled={disabled}
+            onClick={() => {
+              stopBeat();
+              void onRespond({ decision: "decline" });
+            }}
+          >
+            <X aria-hidden />
+          </Button>
+        )}
+      </div>
+      <div key={page} className={`flex min-h-0 min-w-0 flex-col gap-ds-3 ${fade}`}>
+        {/*
+          The rows scroll inside the card, their ends fading where there is more, as every list
+          does. The thumb runs in a gutter of its own beside them, reaching into the card's
+          padding, so it never sits on a row or its edge; a row brought into view keeps clear of
+          the fade.
+        */}
+        <div className="relative -mr-ds-2 flex min-h-0 min-w-0 flex-col">
+          <EdgeFade scroller={rows} className="min-h-0">
+            <div
+              ref={rows}
+              data-question-rows=""
+              className={`flex min-h-0 min-w-0 scroll-py-(--ds-size-edge-fade-small) flex-col gap-ds-3 overflow-y-auto pr-ds-2 ${HIDE_NATIVE_SCROLLBAR}`}
+            >
+              {!!options.length && (
+                <div
+                  role={q.multiSelect ? "group" : "radiogroup"}
+                  aria-label={q.question}
+                  className="flex flex-col gap-ds-2"
+                >
+                  {options.map((option, index) => {
+                    const selected = chosen.includes(option.label);
+                    return (
+                      <OptionRow
+                        key={option.label}
+                        option={option}
+                        index={index}
+                        selected={selected}
+                        multiple={!!q.multiSelect}
+                        tabbable={q.multiSelect || selected || (!chosen.length && index === 0)}
+                        disabled={disabled}
+                        onPick={() => pick(option.label)}
+                      />
+                    );
+                  })}
+                  {q.allowOther !== false && (
+                    // "Something else" is a field from the start, in a row as the others are: its
+                    // letter, or among several its checkbox, and its words where a label would be. A
+                    // click anywhere on it puts the caret in the field.
+                    <label
+                      // The field, not a multiple choice's checkbox before it, takes the row's clicks.
+                      htmlFor={otherId}
+                      data-choice-row=""
+                      data-other-row=""
+                      className={`${letteredOptionRow} ${optionCard(!!otherOpen[q.id])} cursor-text focus-within:border-focus`}
+                    >
+                      {q.multiSelect ? (
+                        <button
+                          type="button"
+                          role="checkbox"
+                          aria-checked={!!otherOpen[q.id]}
+                          aria-label="Something else"
+                          disabled={disabled}
+                          className="mobile-hit-area flex w-[18px] shrink-0 cursor-default justify-center rounded-[4px] outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                          onClick={(event) => {
+                            event.preventDefault();
+                            toggleOther(event.currentTarget.closest("label"));
+                          }}
+                        >
+                          <ChoiceMark multiple selected={!!otherOpen[q.id]} />
+                        </button>
+                      ) : (
+                        <OptionLetter index={options.length} selected={!!otherOpen[q.id]} />
+                      )}
+                      <OtherField
+                        id={otherId}
+                        aria-label={`Other answer: ${q.question}`}
+                        placeholder={q.placeholder ?? "Something else"}
+                        value={other[q.id] ?? ""}
+                        disabled={disabled}
+                        maxLength={16000}
+                        onText={changeText}
+                        onEnter={() => {
+                          if (waiting || q.required === false) advance();
+                        }}
+                      />
+                      {!q.multiSelect && otherOpen[q.id] && <RowEnd selected />}
+                    </label>
+                  )}
+                </div>
+              )}
+              {boxOpen && (
+                <div className="relative">
+                  <AnswerBox
+                    aria-label={q.question}
+                    value={other[q.id] ?? ""}
+                    hintId={hintId}
+                    placeholder={q.placeholder ?? "Type your answer…"}
+                    disabled={disabled}
+                    maxLength={16000}
+                    className="text-ui"
+                    onChange={(event) => changeText(event.target.value)}
+                    onKeyDown={(event) => {
+                      // Enter moves on; Shift+Enter starts a line.
+                      if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing)
+                        return;
+                      event.preventDefault();
+                      if (waiting || q.required === false) advance();
+                    }}
+                  />
+                </div>
+              )}
+            </div>
+          </EdgeFade>
+          <OverlayScrollbar target={rows} />
+        </div>
+        {/*
+          Every control but the X in one row, always there and a button's height, so the card keeps
+          its height as a button comes. The card sits on the composer, so the row stays where it is
+          on screen as the questions change height. Paging on its left, then a multiple choice's
+          count; the answer's buttons on its right. Only when they cannot share one line, in a
+          narrow pane, the buttons wrap to a second, still at the right.
+        */}
+        <div
+          data-question-actions=""
+          className="flex min-h-(--ds-size-control) min-w-0 shrink-0 flex-wrap items-center gap-ds-2 whitespace-nowrap"
+        >
+          {(last > 0 || multiple) && (
+            <div className="flex shrink-0 items-center gap-ds-1">
+              {last > 0 && (
+                <>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    className="mobile-hit-area"
+                    aria-label="Previous question"
+                    disabled={disabled || page === 0}
+                    onClick={() => go(page - 1)}
+                  >
+                    <ChevronLeft aria-hidden />
+                  </Button>
+                  <span className="text-xs text-fg-secondary tabular-nums select-none">
+                    {page + 1} of {questions.length}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    className="mobile-hit-area"
+                    aria-label="Next question"
+                    disabled={disabled || page === last || (q.required !== false && !waiting)}
+                    onClick={() => go(page + 1)}
+                  >
+                    <ChevronRight aria-hidden />
+                  </Button>
+                </>
+              )}
+              {multiple && (
+                <span
+                  className={`text-xs text-fg-secondary tabular-nums select-none ${last > 0 ? "ml-ds-2" : ""}`}
+                  aria-live="polite"
+                >
+                  {count} selected
+                </span>
+              )}
+            </div>
+          )}
+          <div className="ml-auto flex shrink-0 items-center gap-ds-2">
+            {q.required === false && (
+              <Button
+                type="button"
+                variant="outline"
+                className="mobile-hit-area"
+                data-skip=""
+                disabled={disabled}
+                onClick={skip}
+              >
+                Skip
+              </Button>
+            )}
+            {action && (
+              <Button
+                type="button"
+                className="mobile-hit-area"
+                disabled={disabled || !action.ready}
+                onClick={() => advance()}
+              >
+                {action.label}
+              </Button>
+            )}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+const NO_QUESTION: AgentPending["questions"][number] = {
+  id: "",
+  header: "",
+  question: "",
+  isSecret: false,
+  options: null,
+};
+
+interface State {
+  answers: Record<string, string[]>;
+  other: Record<string, string>;
+  otherOpen: Record<string, boolean>;
+}
+
+/**
+ * A paged choice. Agents can send long ones, so on a desktop its label keeps to one line and its
+ * description to two, on a phone to two and three, each cut with an ellipsis; "Recommended" stays
+ * in view beside a cut label. Cut, hovering the row shows the whole of both in the tooltip under it,
+ * which touch has none of; whole, there is no tooltip.
+ */
+function OptionRow({
+  option,
+  index,
+  selected,
+  multiple,
+  tabbable,
+  disabled,
+  onPick,
+}: {
+  option: NonNullable<AgentPending["questions"][number]["options"]>[number];
+  index: number;
+  selected: boolean;
+  multiple: boolean;
+  tabbable: boolean;
+  disabled: boolean;
+  onPick: () => void;
+}) {
+  const compact = useContext(CompactLayoutContext);
+  const recommended = /\(recommended\)\s*$/i.test(option.label);
+  const label = recommended ? withoutRecommended(option.label) : option.label;
+  // Whether either text is cut, measured again as the row's width changes.
+  const [cut, setCut] = useState(false);
+  const measure = useCallback((text: HTMLElement | null) => {
+    if (!text) return;
+    const check = () =>
+      setCut(
+        Array.from(text.querySelectorAll<HTMLElement>("[data-clamp]")).some(
+          (part) =>
+            part.scrollHeight > part.clientHeight + 1 || part.scrollWidth > part.clientWidth + 1,
+        ),
+      );
+    check();
+    const observer = new ResizeObserver(check);
+    observer.observe(text);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <SidebarTooltip
+      // Below its row, as the title bar's open, so it never covers the question; with no room
+      // below in the window it opens above.
+      place="title-bar"
+      // Kept mounted when nothing is cut, so the row is never remade (and focus lost) as it measures.
+      hidden={!cut}
+      content={
+        <>
+          <span className="block font-medium">{label}</span>
+          {option.description && <span className="block">{option.description}</span>}
+        </>
+      }
+    >
+      <button
+        type="button"
+        role={multiple ? "checkbox" : "radio"}
+        aria-checked={selected}
+        data-choice-row=""
+        data-cut={cut ? "" : undefined}
+        tabIndex={tabbable ? 0 : -1}
+        disabled={disabled}
+        className={`group/choice ${letteredOptionRow} ${optionCard(selected)}`}
+        onClick={onPick}
+      >
+        <RowMark index={index} multiple={multiple} selected={selected} />
+        <span ref={measure} className="min-w-0 flex-1">
+          <span className="flex min-w-0 items-baseline gap-ds-2">
+            <span
+              data-clamp=""
+              className={`min-w-0 text-ui font-medium text-fg-primary ${compact ? "line-clamp-2 break-words" : "truncate"}`}
+            >
+              {label}
+            </span>
+            {recommended && (
+              <span data-recommended="" className="shrink-0 text-xs font-normal text-fg-secondary">
+                {" Recommended"}
+              </span>
+            )}
+          </span>
+          {option.description && (
+            <span
+              data-clamp=""
+              className={`text-xs break-words text-fg-secondary ${compact ? "line-clamp-3" : "line-clamp-2"}`}
+            >
+              {option.description}
+            </span>
+          )}
+        </span>
+        {!multiple && <RowEnd selected={selected} />}
+      </button>
+    </SidebarTooltip>
+  );
+}
+
+/**
+ * "Something else", typed in its own row: one line at first, it grows with its words as the answer
+ * box does, then scrolls. Enter moves on; Shift+Enter starts a line.
+ */
+function OtherField({
+  value,
+  onText,
+  onEnter,
+  ...props
+}: Omit<ComponentProps<"textarea">, "value" | "onChange" | "onKeyDown"> & {
+  value: string;
+  onText: (value: string) => void;
+  onEnter: () => void;
+}) {
+  const box = useRef<HTMLTextAreaElement>(null);
+  useTextareaAutosize(box, value, true, false);
+  // Focused, and as it grows with its words, its row and so its last line stay in view among the
+  // rows that scroll, clear of their fading edge.
+  useEffect(() => {
+    const field = box.current;
+    if (!field) return;
+    const reveal = () => {
+      if (document.activeElement === field) revealFocused(field);
+    };
+    const observer = new ResizeObserver(reveal);
+    observer.observe(field);
+    field.addEventListener("focus", reveal);
+    return () => {
+      observer.disconnect();
+      field.removeEventListener("focus", reveal);
+    };
+  }, []);
+  return (
+    <textarea
+      {...props}
+      ref={box}
+      rows={1}
+      value={value}
+      data-answer-box=""
+      className="block max-h-38 min-w-0 flex-1 resize-none appearance-none overflow-y-auto bg-transparent p-0 text-ui text-fg-primary outline-none placeholder:text-fg-tertiary"
+      onChange={(event) => onText(event.target.value)}
+      onKeyDown={(event) => {
+        if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+        event.preventDefault();
+        onEnter();
+      }}
+    />
+  );
+}
+
+/**
+ * Keeps what has focus among the rows in view. A row comes into view whole, clear of the fading
+ * edges. A field being typed in brings its row's end into view, and with it the last line: a row
+ * taller than the room would otherwise line up by its top, leaving that line under the bottom fade.
+ * The field's row is the last, so reaching its end reaches the end of the rows, where nothing fades.
+ */
+function revealFocused(focused: HTMLElement) {
+  const row = focused.closest<HTMLElement>("[data-choice-row]") ?? focused;
+  const scroller = row.closest<HTMLElement>("[data-question-rows]");
+  if (!(focused instanceof HTMLTextAreaElement) || !scroller) {
+    row.scrollIntoView({ block: "nearest" });
+    return;
+  }
+  const below = row.getBoundingClientRect().bottom - scroller.getBoundingClientRect().bottom;
+  if (below <= 0) return;
+  const end = scroller.scrollHeight - scroller.clientHeight;
+  const top = scroller.scrollTop + below;
+  // Rows still past it would fade the line: past the fade's length too.
+  scroller.scrollTop = top < end - 1 ? Math.min(end, top + EDGE_FADE.small) : end;
+}
+
+/** Puts focus on a paged row, or on the field "Something else" is typed in. */
+function focusRow(row: HTMLElement) {
+  if (row instanceof HTMLButtonElement) row.focus();
+  else row.querySelector("textarea")?.focus();
+}
+
+/**
+ * A paged row's mark on its left: a multiple choice's checkbox, in the room a letter takes, so the
+ * rows' words line up either way; a single choice's letter key. Letter keys pick either.
+ */
+function RowMark({
+  index,
+  multiple,
+  selected,
+}: {
+  index: number;
+  multiple: boolean;
+  selected: boolean;
+}) {
+  return multiple ? (
+    <span aria-hidden className="flex w-[18px] shrink-0 justify-center">
+      <ChoiceMark multiple selected={selected} />
+    </span>
+  ) : (
+    <OptionLetter index={index} selected={selected} />
+  );
+}
+
+/**
+ * A single choice's right end: a tick on the chosen row, and under a pointer that hovers on the row
+ * it is over. Touch has no hover, so only the chosen row's.
+ */
+function RowEnd({ selected }: { selected: boolean }) {
+  return (
+    <Check
+      aria-hidden
+      data-row-tick=""
+      className={`mt-[3px] size-ds-icon-sm shrink-0 text-fg-secondary transition-opacity duration-(--ds-motion-duration-fast) ${selected ? "" : "hidden opacity-0 group-hover/choice:opacity-100 [@media(hover:hover)]:block"}`}
+    />
   );
 }
 

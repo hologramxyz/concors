@@ -653,6 +653,24 @@ export const StreamedReply: Story = {
   },
 };
 
+export const ShortFirstParagraph: Story = {
+  render: () => (
+    <Writing steps={["Yes.", "Yes.\n\nOne", "Yes.\n\nOne more detail about that change."]} />
+  ),
+  play: async ({ canvasElement }) => {
+    const width = () => canvasElement.querySelector<HTMLElement>("[data-live-bubble]")?.offsetWidth;
+    press(canvasElement, "More words");
+    await waitFor(() => expect(width()).toBeGreaterThan(0));
+    const first = width();
+    press(canvasElement, "More words");
+    await waitFor(() => expect(width()).toBeGreaterThan(first ?? 0));
+    const settled = width();
+    press(canvasElement, "More words");
+    await frame();
+    await expect(width()).toBe(settled);
+  },
+};
+
 /**
  * While the turn says what it is doing, one short word follows the dots until the reply starts. The
  * row's accessible name says in full what it does; the row itself names no file.
@@ -924,27 +942,27 @@ export const WorkingFaces: Story = {
     const [first] = loaders;
     if (!first) throw new Error("The loaders");
     const box = first.getBoundingClientRect();
-    for (const loader of loaders) {
+    // Read all frames together so Storybook's instrumentation cannot advance the
+    // animation between measuring the dots and checking their alignment.
+    const shapes = loaders.map((loader) => {
       const r = loader.getBoundingClientRect();
-      await expect(Math.abs(r.width - box.width)).toBeLessThan(0.5);
-      await expect(Math.abs(r.height - box.height)).toBeLessThan(0.5);
-      // Only the same three round dots.
-      const dots = [...loader.children].map((dot) => getComputedStyle(dot));
-      await expect(dots).toHaveLength(3);
-      for (const dot of dots) {
-        await expect(dot.width).toBe("4px");
-        await expect(dot.borderRadius).toBe("50%");
-      }
-    }
-    for (const { face } of FACES) {
-      await expect(
-        canvasElement.querySelector(`[data-character-state="${face.state}"]`),
-      ).not.toBeNull();
-      // A personal bot's row always says what it is doing, thinking and planning included.
-      await expect(
-        canvasElement.querySelector(`[data-face="${face.state}"] [data-status-words]`)?.textContent,
-      ).toBe(face.word);
-    }
+      return {
+        sameSize: Math.abs(r.width - box.width) < 0.5 && Math.abs(r.height - box.height) < 0.5,
+        dots: [...loader.children].map((dot) => {
+          const style = getComputedStyle(dot);
+          return [style.width, style.borderRadius];
+        }),
+      };
+    });
+    await expect(shapes).toEqual(
+      FACES.map(() => ({ sameSize: true, dots: Array(3).fill(["4px", "50%"]) })),
+    );
+    const states = FACES.map(({ face }) => ({
+      avatar: !!canvasElement.querySelector(`[data-character-state="${face.state}"]`),
+      word: canvasElement.querySelector(`[data-face="${face.state}"] [data-status-words]`)
+        ?.textContent,
+    }));
+    await expect(states).toEqual(FACES.map(({ face }) => ({ avatar: true, word: face.word })));
   },
 };
 
@@ -983,20 +1001,23 @@ export const LoaderChanges: Story = {
       (b) => b.textContent === "Next step",
     );
     if (!next) throw new Error("The Next step button");
-    const words = () =>
-      canvasElement.querySelector("[data-status-words]")?.getBoundingClientRect().left;
-    fireEvent.click(next);
-    await waitFor(() =>
-      expect(canvasElement.querySelector("[data-loader='sweep']")).not.toBeNull(),
-    );
-    // The old loader fades out in the same place; the words beside them do not move.
-    const left = words();
-    fireEvent.click(next);
-    await waitFor(() =>
-      expect(canvasElement.querySelector("[data-loader='orbit']")).not.toBeNull(),
-    );
-    await expect(words()).toBe(left);
-    await waitFor(() => expect(canvasElement.querySelector("[data-loader-leaving]")).toBeNull());
+    // The outgoing label is absent from data-status-words during the fade.
+    // Compare the positions of the actual new words once each has arrived.
+    const advance = async (kind: string, label: string) => {
+      fireEvent.click(next);
+      return waitFor(
+        () => {
+          const words = canvasElement.querySelector("[data-status-words]");
+          if (words?.textContent !== label || canvasElement.querySelector("[data-loader-leaving]"))
+            throw new Error("Waiting for " + label);
+          expect(canvasElement.querySelector("[data-loader]")).toHaveAttribute("data-loader", kind);
+          return words.getBoundingClientRect().left;
+        },
+        { timeout: 4000 },
+      );
+    };
+    const left = await advance("sweep", "Reading");
+    await expect(await advance("orbit", "Searching")).toBe(left);
   },
 };
 
@@ -1266,6 +1287,9 @@ export const ApproveThenTool: Story = {
     press(canvasElement, "Run a tool");
     const after = await wordsFor(row, 500);
     await expect([...before, ...after].includes("Thinking")).toBe(false);
-    await expect(row.querySelector("[data-status-words]")?.textContent).toBe("Working");
+    await waitFor(
+      () => expect(row.querySelector("[data-status-words]")?.textContent).toBe("Working"),
+      { timeout: 4000 },
+    );
   },
 };

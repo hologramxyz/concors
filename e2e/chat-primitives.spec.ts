@@ -23,13 +23,23 @@ test("chat presents native forms, plan review, file content and durable attachme
     };
     await send("primitive-form");
     await expect(page.getByLabel("Agent status: Needs input").first()).toBeVisible();
+    // One question at a time: the checks, then the optional notes, which Skip leaves out.
+    const card = page.locator("[data-paged-questions]");
+    await expect(card).toContainText("1 of 2");
+    await expect(page.getByRole("button", { name: "Cancel turn", exact: true })).toHaveCount(0);
     await page.getByRole("checkbox", { name: "Unit tests Run the focused suite" }).click();
     await page.getByRole("checkbox", { name: "Type check Verify types" }).click();
+    await expect(card).toContainText("2 selected");
+    await page.getByRole("button", { name: "Next", exact: true }).click();
+    await expect(card).toContainText("2 of 2");
     await expect(page.getByRole("textbox", { name: "Additional notes", exact: true })).toHaveValue(
       "Keep the public API stable.",
     );
     await page.getByRole("textbox", { name: "Additional notes", exact: true }).fill("");
-    await page.getByRole("button", { name: "Submit answers", exact: true }).click();
+    // Right after a change of question the card ignores a pointer's click for a moment.
+    await expect(card).not.toHaveAttribute("data-settling");
+    await expect(card).not.toHaveAttribute("data-skip-settling");
+    await page.getByRole("button", { name: "Skip", exact: true }).click();
     // The open chat has seen its finished turn, so it reads as Ready rather than Done.
     await expect(page.getByLabel("Agent status: Ready").first()).toBeVisible();
     await expect(page.getByRole("log")).toContainText("Unit tests, Type check");

@@ -46,7 +46,7 @@ export class Arrivals {
   /** How far into its arrival each of those was when it was stored, decided once. */
   #resumed = new Map<string, number | null>();
   /** What each live stream showed last, by the message it answers. */
-  #streamed = new Map<string, string>();
+  #streamed = new Map<string, { text: string; since: number }>();
   /** Which stream each settled reply was, by the reply's id. */
   #replies = new Map<string, string>();
   /** Messages a bot is answering now, in the order asked, with nothing said yet. */
@@ -77,7 +77,7 @@ export class Arrivals {
   }
 
   /**
-   * How long (ms) the entrance of the bubble shown as `id` (your message, sending) still has to
+   * How long (ms) the entrance of the bubble shown as `id` (sending or streaming) still has to
    * run, so what answers it can arrive after it; undefined when it was never shown here (a
    * conversation opened while its bot works).
    */
@@ -101,8 +101,9 @@ export class Arrivals {
   }
 
   /** The live stream answering message `prompt` shows `text`. */
-  streamed(prompt: string, text: string) {
-    this.#streamed.set(prompt, text);
+  streamed(prompt: string, text: string, now = performance.now()) {
+    const since = this.#streamed.get(prompt)?.since ?? now;
+    this.#streamed.set(prompt, { text, since });
   }
 
   /** A bot is answering message `prompt` (its live row is on screen). */
@@ -125,9 +126,12 @@ export class Arrivals {
     // Written before the conversation opened: history, whenever it is fetched.
     if (arriving && at < this.#opened - CLOCK_SKEW) arriving = false;
     if (arriving && message.fromBot) {
-      for (const [prompt, text] of this.#streamed) {
+      for (const [prompt, { text, since }] of this.#streamed) {
         const start = text.trim().slice(0, STREAM_PREFIX);
         if (start && message.text.trim().startsWith(start)) {
+          // A one-frame stream can settle before the live bubble has faded in. Carry
+          // its elapsed time into the stored row, just as for an outgoing message.
+          this.shown(message.id, since);
           this.#streamed.delete(prompt);
           this.#waiting.delete(prompt);
           this.#answered.add(prompt);

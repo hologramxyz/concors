@@ -4,7 +4,7 @@
 
 Tasks opens in List unless you previously chose Board. A task opens the coding session behind it. Reply there or open the same chat under Projects. The provider icon and state belong to that session. Hover over the project chat to see which bot started it. The task row shows its current assignee.
 
-Use **Bot chats** in the desktop dock to open a bot conversation or **New bot** to create one. Closing a bot chat keeps its shortcut available. The dock shows up to three shortcuts. Bots you run yourself and managed bots share the dock. Only managed bots with direct messaging access can take assignments.
+Choose **Bots** in the bottom right of the desktop app to search conversations or choose **New bot**. Open several chats side by side and scroll horizontally to switch between them. Each page remembers its open chats for the session. Use × to hide one and select it again in **Bots** to resume your draft. Bots you run yourself and managed bots share the dock. Only managed bots with direct messaging access can take assignments.
 
 ## Share a chat
 

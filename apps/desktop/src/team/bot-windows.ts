@@ -18,6 +18,13 @@ const margin = parseFloat(primitive.space[4]);
 /** The launcher's rail: as wide as the circle it is with one bot. */
 export const railWidth = parseFloat(primitive.size.touch);
 
+// Reserve the full stack even when a face moves into a chat. Opening a chat
+// should never move the page underneath it, including in a narrow split.
+export function railClearance(bots: number) {
+  const step = parseFloat(primitive.size.control) - parseFloat(primitive.space[2]);
+  return 2 * margin + railWidth + Math.max(0, Math.min(bots - 1, clusterLimit)) * step;
+}
+
 /**
  * How far the row of floating chats stays from the pane's right edge: the margin, then the rail
  * (or, while it is open, the Bots panel in its place), then the gap. Nothing in the row passes it.

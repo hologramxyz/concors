@@ -99,6 +99,19 @@ describe("Arrivals", () => {
     expect(arrivals.replyTo("next")).toBeUndefined();
   });
 
+  it("continues a short stream’s entrance from the first chunk without replaying long ones", () => {
+    const arrivals = new Arrivals(OPENED);
+    arrivals.open();
+    arrivals.streamed("prompt", "O", 100);
+    arrivals.streamed("prompt", "OK", 115);
+    expect(arrivals.arrives(message("short", 1, "OK", true))).toBe(false);
+    expect(arrivals.resume("short", 200, 130)).toBe(30);
+    expect(arrivals.resume("short", 200, 180)).toBe(30);
+    arrivals.streamed("second", "More", 200);
+    expect(arrivals.arrives(message("long", 2, "More details", true))).toBe(false);
+    expect(arrivals.resume("long", 200, 500)).toBeNull();
+  });
+
   it("knows a settled reply as the stream it replaces, and only that one", () => {
     const arrivals = new Arrivals(OPENED);
     arrivals.open();

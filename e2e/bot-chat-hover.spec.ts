@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { tmpdir } from "node:os";
+import { mkdir } from "node:fs/promises";
 import { expect, signedIn, test } from "./signed-in";
 import { chooseProvider } from "./support/agents";
 import { seedProject } from "./support/projects";
@@ -574,7 +574,12 @@ test("hovering bubbles never re-renders, moves or repaints a bot's avatar", asyn
             for (let c = 0; c < 3; c++)
               changed = Math.max(changed, Math.abs((base[p + c] ?? 0) - (now[p + c] ?? 0)));
         }
-        expect(changed, `${where}: bubble ${index} over face ${last + face}`).toBe(0);
+        // A composited layer can round an antialiased edge by one 8-bit step.
+        // Keep geometry exact above and check every colour channel independently.
+        expect(now).toHaveLength(base.length);
+        expect(changed, `${where}: bubble ${index} over face ${last + face}`).toBeLessThanOrEqual(
+          1,
+        );
       }
       hovered++;
     }
@@ -1050,17 +1055,41 @@ test("a list reopened while it closes keeps its opacity, and a closing chat its 
     expect
       .poll(() => dock.evaluate((element) => element.getAnimations({ subtree: true }).length))
       .toBe(0);
+  // Pause each closing animation as soon as its copy is mounted. That lets
+  // Playwright click the visible control normally, even on a slow runner.
+  const holdClose = async (target: "panel" | "chat", at: number) => {
+    await dock.evaluate(
+      (element, { target, at }) => {
+        const layer =
+          target === "panel" ? element : element.querySelector("[data-bot-row]")?.parentElement;
+        if (!layer) throw new Error("No chat row");
+        // React appends the copy in the click handler and starts its motion in
+        // a layout effect. Wait for both before seeking the animation.
+        const hold = () => {
+          const shell = layer.querySelector(":scope > [aria-hidden][inert]");
+          const animations = shell?.getAnimations({ subtree: true }) ?? [];
+          if (!animations.length) return requestAnimationFrame(hold);
+          for (const animation of animations) {
+            animation.pause();
+            animation.currentTime = at;
+          }
+          shell?.setAttribute("data-test-held", "");
+        };
+        requestAnimationFrame(hold);
+      },
+      { target, at },
+    );
+    await dock.getByRole("button", { name: "Close bot chats", exact: true }).click();
+    await expect(dock.locator("[data-test-held]")).toHaveCount(1);
+  };
   await launcher.click();
+  await expect(dock.getByRole("searchbox")).toBeVisible();
   await settled();
   // Closing, held at 160ms, then opened again: the panel starts as faded as its shell had got.
-  await dock.getByRole("button", { name: "Close bot chats" }).click();
+  await holdClose("panel", 160);
   const faded = await dock.evaluate(async (element) => {
     const shell = element.querySelector<HTMLElement>(":scope > [aria-hidden][inert]");
     if (!shell) throw new Error("No closing panel");
-    for (const animation of shell.getAnimations({ subtree: true })) {
-      animation.pause();
-      animation.currentTime = 160;
-    }
     const before = Number(getComputedStyle(shell).opacity);
     element.querySelector<HTMLElement>('button[title="Bots"]')?.click();
     await new Promise(requestAnimationFrame);
@@ -1076,16 +1105,11 @@ test("a list reopened while it closes keeps its opacity, and a closing chat its 
   const pm = dock.getByRole("region", { name: "pm", exact: true });
   await expect(pm).toBeVisible();
   await settled();
-  const content = await pm.evaluate(async (element) => {
-    const row = element.closest("[data-bot-row]")?.parentElement;
-    element.querySelector<HTMLElement>('button[aria-label="Close bot chats"]')?.click();
-    await new Promise(requestAnimationFrame);
+  await holdClose("chat", 150);
+  const content = await dock.evaluate((element) => {
+    const row = element.querySelector("[data-bot-row]")?.parentElement;
     const shell = row?.querySelector(":scope > [aria-hidden][inert]");
     if (!shell) throw new Error("No closing chat");
-    for (const animation of shell.getAnimations({ subtree: true })) {
-      animation.pause();
-      animation.currentTime = 150;
-    }
     return [...shell.children].map((child) => Number(getComputedStyle(child).opacity));
   });
   expect(content.length).toBeGreaterThan(0);
@@ -1345,6 +1369,10 @@ test("the page never moves for floating chats or the Bots list", async ({ page }
       await expect(chat(name)).toBeVisible();
       await settled();
       expect(await at()).toEqual(rest);
+      const input = await composer.boundingBox();
+      const floating = await chat(name).boundingBox();
+      if (!floating || !input) throw new Error("Chat or composer missing");
+      expect(floating.y + floating.height).toBeLessThanOrEqual(input.y);
       // Two are there in full, with no fade; a third goes past the page's left edge.
       await expect(row.locator("..")).toHaveAttribute(
         "data-fade-start",
@@ -1365,7 +1393,10 @@ test("the page never moves for floating chats or the Bots list", async ({ page }
   await expect(channel.getByText("Message number 29").first()).toBeVisible();
   await still(page.getByPlaceholder("Message #launch"), channel.getByRole("log").locator("> div"));
 
-  await seedProject(page, "Website", tmpdir());
+  // Tasks survive closing a project and follow its directory when reopened.
+  const project = test.info().outputPath("project");
+  await mkdir(project, { recursive: true });
+  await seedProject(page, "Website", project);
   await page.getByRole("button", { name: "New tab options", exact: true }).click();
   await page.getByRole("menuitem", { name: "New chat", exact: true }).click();
   await chooseProvider(page);
@@ -1509,4 +1540,31 @@ test("no chat rests cut a few pixels past the row's left edge, nor its shadow", 
   await dock.evaluate((element) => (element.style.visibility = "hidden"));
   const bare = await strip();
   expect(shadowed.equals(bare)).toBe(true);
+});
+
+test("a floating chat leaves the thread reply box usable as the draft grows", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1280, height: 840 });
+  await team(page, ["pm", "scribe"], "Studio", "pilot", messages, ["launch"]);
+  const { chat, open, go } = dockOf(page);
+  await go(/launch/);
+  const last = page.locator("[data-team-message]").last();
+  await last.hover();
+  await last.getByRole("button", { name: "Reply in thread" }).click();
+  const reply = page.getByRole("textbox", { name: "Thread reply" });
+  await expect(reply).toBeVisible();
+  await open("scribe");
+  const form = reply.locator("xpath=ancestor::form");
+  for (const text of ["One line", "A longer draft\nwith more\nthan one line"]) {
+    await reply.click();
+    await reply.fill(text);
+    await expect
+      .poll(async () => {
+        const box = await chat("scribe").boundingBox();
+        const input = await form.boundingBox();
+        return box && input && box.y + box.height <= input.y;
+      })
+      .toBe(true);
+    await expect(reply).toBeFocused();
+  }
 });

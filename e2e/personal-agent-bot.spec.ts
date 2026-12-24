@@ -196,10 +196,8 @@ test("a personal bot runs independently of coding projects while team bots stay 
   await expect(dock.getByRole("log")).toContainText("Shorten this draft");
   await button("Expand").click();
   await expect(page.getByRole("log")).toContainText("Shorten this draft");
-  // Its full chat is the page, so the only bot is not in the launcher as well: create the next one
-  // from Tasks.
-  await expect(page.getByRole("button", { name: /^Bots(: |$)/ })).toHaveCount(0);
-  await button("Tasks").click();
+  // Keep New bot within reach when the first bot is full screen.
+  await expect(page.getByRole("button", { name: "Bots", exact: true })).toBeVisible();
   await newBot(page);
   // The last runtime is remembered. Access always starts private.
   await expect(summary).toContainText("Your computer");
