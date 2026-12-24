@@ -57,8 +57,8 @@ test("review a desktop agent’s question and continue its chat on a phone", asy
     });
     await expect(ui.locator("[data-pending-input]:visible")).toContainText("Which color?");
     await expect(ui.locator("[data-team-page]")).toHaveCount(0);
+    // The chat's question card sends a single question's pick at once.
     await ui.getByRole("radio", { name: "Blue Use blue" }).click();
-    await ui.getByRole("button", { name: "Submit answer", exact: true }).click();
     await expect(desktop.locator("[data-pending-input]:visible")).toHaveCount(0);
     const composer = ui.locator("[data-agent-composer]:visible");
     await expect(composer).toBeVisible();
