@@ -106,7 +106,9 @@ export function shownPanes(
   if (selected !== undefined && chat.has(selected) && !sides.includes(selected)) {
     const open = sides.indexOf(undefined);
     const last = previous.selected === undefined ? -1 : sides.indexOf(previous.selected);
-    sides[open >= 0 ? open : last >= 0 ? last : count - 1] = selected;
+    // With no last side to take (the phone was folded meanwhile), one the person filled stays.
+    const free = sides.findLastIndex((id) => id === undefined || !placed.has(id));
+    sides[open >= 0 ? open : last >= 0 ? last : free >= 0 ? free : count - 1] = selected;
   }
   const next = (wanted: boolean) =>
     panes.find((pane) => pane.chat === wanted && !sides.includes(pane.id))?.id;
@@ -124,7 +126,7 @@ export function shownPanes(
 
 /**
  * The row once the person puts a pane on a side: it takes that side, and the pane it replaces there
- * takes the side it came from when it was showing on another, so the two swap. Null when the pane is
+ * takes the side it came from when it was showing on another, so the two swap and both stay. Null when the pane is
  * already there or there is no such side.
  */
 export function placePane(row: PaneRow, id: string, side: number): PaneRow | null {
@@ -136,7 +138,12 @@ export function placePane(row: PaneRow, id: string, side: number): PaneRow | nul
   return {
     shown,
     selected: id,
-    placed: [...(row.placed ?? []).filter((item) => item !== id && shown.includes(item)), id],
+    // The pane it swapped with was put on its side by the same gesture.
+    placed: [
+      ...(row.placed ?? []).filter((item) => item !== id && shown.includes(item)),
+      ...(from >= 0 ? [row.shown[side]].filter((item) => item !== undefined) : []),
+      id,
+    ].filter((item, index, all) => all.indexOf(item) === index),
   };
 }
 

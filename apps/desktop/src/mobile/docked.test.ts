@@ -72,7 +72,7 @@ test("a pane put on a side takes it, and swaps with the one there when it was al
   const row = { shown: ["a", "b"], selected: "b" };
   expect(placePane(row, "c", 0)).toEqual({ shown: ["c", "b"], selected: "c", placed: ["c"] });
   expect(placePane(row, "c", 1)).toEqual({ shown: ["a", "c"], selected: "c", placed: ["c"] });
-  expect(placePane(row, "b", 0)).toEqual({ shown: ["b", "a"], selected: "b", placed: ["b"] });
+  expect(placePane(row, "b", 0)).toEqual({ shown: ["b", "a"], selected: "b", placed: ["a", "b"] });
   // Already there, or no such side: nothing changes.
   expect(placePane(row, "a", 0)).toBeNull();
   expect(placePane(row, "c", 2)).toBeNull();
@@ -91,6 +91,14 @@ test("a placed pane keeps its side", () => {
   expect(shownPanes(panes, "c", { ...placed, selected: "b" }, 2)).toEqual(["t", "c"]);
   // Sides saved from before come back as they were, not in tab order.
   expect(shownPanes(panes, "a", { shown: ["c", "a"], placed: ["c"] }, 2)).toEqual(["c", "a"]);
+  // A chat dragged across a terminal swaps with it, though another chat could take its place.
+  const swapped = placePane({ shown: ["a", "t"], selected: "a" }, "a", 1)!;
+  expect(shownPanes(panes, "a", swapped, 2)).toEqual(["t", "a"]);
+  // A tab picked while folded takes the side nobody filled, not the placed one.
+  expect(shownPanes(panes, "b", { shown: ["a", "t"], placed: ["t"], selected: "c" }, 2)).toEqual([
+    "b",
+    "t",
+  ]);
   // Unfolding with one of them selected brings the other back to its side.
   expect(shownPanes(panes, "c", { shown: ["c"], selected: "c" }, 2)).toEqual(["a", "c"]);
 });
