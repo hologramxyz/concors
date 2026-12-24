@@ -1,5 +1,11 @@
 import { expect, test } from "vitest";
-import { dockedSidebarWidth, headerSharesStatusBar, paneColumnCount, shownPanes } from "./docked";
+import {
+  dockedSidebarWidth,
+  headerSharesStatusBar,
+  paneColumnCount,
+  shortScreen,
+  shownPanes,
+} from "./docked";
 
 test("the sidebar docks on an unfolded phone and a tablet, not on a phone", () => {
   // iPhone Duo unfolded, on its side and upright.
@@ -21,6 +27,13 @@ test("an unfolded phone on its side and a tablet show two panes, everything else
   expect(paneColumnCount(669, 256)).toBe(1);
   // Not docked: a folded phone, whatever its width.
   expect(paneColumnCount(678, null)).toBe(1);
+});
+
+test("only an unfolded phone on its side is too short for the tabs' own row", () => {
+  expect(shortScreen(669)).toBe(true);
+  // iPad and iPad mini on their sides.
+  expect(shortScreen(820)).toBe(false);
+  expect(shortScreen(744)).toBe(false);
 });
 
 const chat = (id: string) => ({ id, chat: true });

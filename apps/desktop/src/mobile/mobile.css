@@ -38,9 +38,12 @@
 :root:has(.mobile-header .mobile-tab-strip):has(.mobile-pane form[data-expanded="true"]) {
   --mobile-strip-height: 0px;
 }
-/* Side by side, the screen is wide and short: the tabs sit in the header's one row, between the
-   project and its buttons, and the panes get the strip's height. */
-:root:has(.mobile-header .mobile-tab-strip):has(.mobile-pane[data-pane-columns]) {
+/* Side by side on a short screen, an unfolded phone on its side: the tabs sit in the header's one
+   row, between the project and its buttons, and the panes get the strip's height. A tablet has
+   the height to keep the strip's own row. */
+:root:has(.mobile-header .mobile-tab-strip):has(
+    .mobile-pane[data-pane-columns][data-short-screen]
+  ) {
   --mobile-strip-height: 0px;
 }
 :root[data-corner-style="square"] {
@@ -736,33 +739,34 @@ body {
     translate 260ms cubic-bezier(0.2, 0.8, 0.2, 1),
     visibility 0s 260ms;
 }
-.mobile-main:has(.mobile-pane[data-pane-columns]) .mobile-header:has(.mobile-tab-strip) {
+.mobile-main:has(.mobile-pane[data-pane-columns][data-short-screen])
+  .mobile-header:has(.mobile-tab-strip) {
   flex-direction: row;
   align-items: center;
   gap: 10px;
   padding-bottom: 12px;
 }
-.mobile-main:has(.mobile-pane[data-pane-columns])
+.mobile-main:has(.mobile-pane[data-pane-columns][data-short-screen])
   .mobile-header:has(.mobile-tab-strip)
   .mobile-header-row {
   display: contents;
 }
 /* The project keeps its name's width, so the tabs get the rest. */
-.mobile-main:has(.mobile-pane[data-pane-columns])
+.mobile-main:has(.mobile-pane[data-pane-columns][data-short-screen])
   .mobile-header:has(.mobile-tab-strip)
   .mobile-picker {
   flex: 0 1 auto;
   width: auto;
   max-width: 30%;
 }
-.mobile-main:has(.mobile-pane[data-pane-columns])
+.mobile-main:has(.mobile-pane[data-pane-columns][data-short-screen])
   .mobile-header:has(.mobile-tab-strip)
   .mobile-picker
   ~ * {
   order: 2;
 }
 /* The keyboard takes no row from a header that has only one. */
-.mobile-main:has(.mobile-pane[data-pane-columns])
+.mobile-main:has(.mobile-pane[data-pane-columns][data-short-screen])
   .mobile-header:has(.mobile-tab-strip)
   .mobile-tab-strip {
   order: 1;
