@@ -34,6 +34,7 @@ import { BotAvatarButton } from "./bot-customize";
 import { ConversationDialog } from "./forms";
 import { api } from "@/auth/api";
 import { botRoom, ensureBotRoom } from "./bot-room";
+import { useChatClearance } from "./chat-clearance";
 import { ChatSizeButton } from "./chat-size-button";
 import {
   arrive,
@@ -135,7 +136,7 @@ const resizeEdges: [Edge, string][] = [
 // A floating chat's size: the person's, if they resized it. Never wider than the row beside the
 // rail, nor taller than the pane under its header; the row does not narrow it while the panel is
 // open (it scrolls instead), so nothing in it wraps again as it slides.
-const sizeStyle = (size: FloatSize | undefined, pane: DOMRect | null, narrow: boolean) => ({
+const sizeStyle = (size: FloatSize | undefined, pane: FloatSize | null, narrow: boolean) => ({
   ...(size && { width: size.width, height: size.height }),
   ...(pane && {
     // In a narrow pane it has the rail's place too.
@@ -546,10 +547,12 @@ function Dock(props: Props & { page: string }) {
   // Resizing a chat from its top or left edge, or the corner between: it stays in its corner by
   // the launcher and grows up and left. A pane that shrinks makes it smaller for as long as it
   // has to; the size chosen comes back with the room.
+  const clearance = useChatClearance(dock, available && !compact && windows.open.length > 0);
+  const chatPane = pane && { width: pane.width, height: pane.height - clearance };
   const sizeOf = (key: string) => {
     const chosen = sized.get(key);
-    return chosen && pane && !compact
-      ? { width: chosen.width, height: Math.min(chosen.height, floatMaxHeight(pane.height)) }
+    return chosen && chatPane && !compact
+      ? { width: chosen.width, height: Math.min(chosen.height, floatMaxHeight(chatPane.height)) }
       : undefined;
   };
   const sizeChat = (key: string, next: FloatSize | null) => {
@@ -1364,6 +1367,7 @@ function Dock(props: Props & { page: string }) {
         // The cover stays off the room under the chats for their shadow, where nothing floats.
         style={
           {
+            bottom: clearance,
             right: layout.narrow ? railRight : rowRight(open),
             "--edge-cover-end": primitive.space[4],
           } as CSSProperties
@@ -1403,7 +1407,7 @@ function Dock(props: Props & { page: string }) {
                   // Resized, it keeps the person's size in its corner, as much of it as the pane has
                   // room for (narrower, the dock's row shrinks it, down to the minimum).
                   data-sized={sizeOf(current.key) ? "" : undefined}
-                  style={sizeStyle(sizeOf(current.key), pane, layout.narrow)}
+                  style={sizeStyle(sizeOf(current.key), chatPane, layout.narrow)}
                   className={cn(
                     paneClass,
                     "relative mb-ds-4 h-[min(720px,60dvh)] w-[calc(var(--ds-layout-reading)/2)] shrink-0 rounded-b-ds-lg border-b",

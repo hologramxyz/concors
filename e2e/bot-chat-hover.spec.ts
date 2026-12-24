@@ -1345,6 +1345,10 @@ test("the page never moves for floating chats or the Bots list", async ({ page }
       await expect(chat(name)).toBeVisible();
       await settled();
       expect(await at()).toEqual(rest);
+      const input = await composer.boundingBox();
+      const floating = await chat(name).boundingBox();
+      if (!floating || !input) throw new Error("Chat or composer missing");
+      expect(floating.y + floating.height).toBeLessThanOrEqual(input.y);
       // Two are there in full, with no fade; a third goes past the page's left edge.
       await expect(row.locator("..")).toHaveAttribute(
         "data-fade-start",
@@ -1509,4 +1513,31 @@ test("no chat rests cut a few pixels past the row's left edge, nor its shadow", 
   await dock.evaluate((element) => (element.style.visibility = "hidden"));
   const bare = await strip();
   expect(shadowed.equals(bare)).toBe(true);
+});
+
+test("a floating chat leaves the thread reply box usable as the draft grows", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1280, height: 840 });
+  await team(page, ["pm", "scribe"], "Studio", "pilot", messages, ["launch"]);
+  const { chat, open, go } = dockOf(page);
+  await go(/launch/);
+  const last = page.locator("[data-team-message]").last();
+  await last.hover();
+  await last.getByRole("button", { name: "Reply in thread" }).click();
+  const reply = page.getByRole("textbox", { name: "Thread reply" });
+  await expect(reply).toBeVisible();
+  await open("scribe");
+  const form = reply.locator("xpath=ancestor::form");
+  for (const text of ["One line", "A longer draft\nwith more\nthan one line"]) {
+    await reply.click();
+    await reply.fill(text);
+    await expect
+      .poll(async () => {
+        const box = await chat("scribe").boundingBox();
+        const input = await form.boundingBox();
+        return box && input && box.y + box.height <= input.y;
+      })
+      .toBe(true);
+    await expect(reply).toBeFocused();
+  }
 });
