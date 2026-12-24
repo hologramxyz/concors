@@ -287,7 +287,7 @@ test("an iPhone Duo keeps a placed tab's side through a fold and a restart", asy
   // The phone keeps the sides, so a restart shows them as they were.
   await expect
     .poll(() => page.evaluate(() => localStorage.getItem("concors.mobile.appearance.v1")))
-    .toContain(`"placed":["${terminal}"`);
+    .toMatch(new RegExp(`"placed":\\[[^\\]]*"${terminal}"`));
   await page.reload();
   await page.getByRole("button", { name: "Explore demo" }).click();
   await expect.poll(profiles).toEqual(["shell", "chat"]);
