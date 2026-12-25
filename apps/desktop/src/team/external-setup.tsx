@@ -77,8 +77,8 @@ export function ExternalSetup({
       )}
       {!prompt && !devin && (
         <p className={fieldHelp}>
-          Ask Grok Bot to create a routine with a webhook trigger. It gives you the URL and key to
-          paste here.
+          Ask Grok Bot to create a routine with a webhook trigger, then copy the routine’s URL and
+          key here.
         </p>
       )}
       {!prompt && connect?.link?.state === "manual" && (
