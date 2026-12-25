@@ -132,6 +132,9 @@ for (const provider of ["devin", "grok-bot"] as const) {
       // A connected bot needs no template: the list is gone and the action is ready.
       await expect(page.getByRole("group", { name: "Templates" })).toHaveCount(0);
       await page.screenshot({ path: testInfo.outputPath(provider + "-prompt.png") });
+      // Copying with Bot settings collapsed opens it again, where the prompt and progress are.
+      await dialog.getByLabel("Bot settings").click();
+      await expect(how).toBeHidden();
       await dialog.getByRole("button", { name: "Copy prompt", exact: true }).click();
       const steps = dialog.getByRole("list", { name: "Connection progress" });
       await expect(steps.getByRole("listitem").first()).toHaveAttribute("data-status", "done");

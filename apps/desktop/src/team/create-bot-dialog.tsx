@@ -120,6 +120,7 @@ export function CreateBotDialog({
     if (inTeam) go("room", room.id);
     else goSolo("room", room.id);
   };
+  const [expanded, setExpanded] = useState(!!external || !personalBot);
   const { busy, error, onSubmit } = useSubmit(async (form) => {
     if (!appearance || !canCreate) throw new Error("Check the bot settings and try again.");
     const profile = botProfile(form);
@@ -166,6 +167,8 @@ export function CreateBotDialog({
         state: "waiting",
         detail: null,
       });
+      // The prompt and its progress are in Bot settings, so a collapsed one opens.
+      setExpanded(true);
       // The choices made so far stay: the bot is still connecting.
       return false;
     }
@@ -236,7 +239,6 @@ export function CreateBotDialog({
 
   const RunnerIcon = runners[runner].icon;
   const AccessIcon = shared ? Users : Lock;
-  const [expanded, setExpanded] = useState(!!external || !personalBot);
   const access = !shared
     ? "Only me"
     : external && everyone
