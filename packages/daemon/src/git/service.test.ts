@@ -360,6 +360,22 @@ describe("commit", () => {
     expect(git(repo, "show", "--name-status", "--format=", removed.sha)).toBe("D\tsrc/gone.ts");
   });
 
+  it("counts a rename once, as the review lists it", async () => {
+    git(repo, "mv", "src/old.ts", "src/moved.ts");
+    write("new.ts", "new\n");
+    expect((await files("uncommitted")).length).toBe(2);
+    expect((await state()).uncommitted).toBe(2);
+    // Moved on disk only, Git's status has a removal and a new file.
+    git(repo, "reset", "--quiet");
+    expect((await files("uncommitted")).length).toBe(2);
+    expect((await state()).uncommitted).toBe(2);
+    const done = expectStatus(
+      await ask("commit", { message: "Move", paths: ["src/moved.ts"] }),
+      "committed",
+    );
+    expect(done.state.uncommitted).toBe(1);
+  });
+
   it("pairs a rename by the review the files were chosen in", async () => {
     const chat = randomUUID();
     const body = readFileSync(join(repo, "src/old.ts"), "utf8");

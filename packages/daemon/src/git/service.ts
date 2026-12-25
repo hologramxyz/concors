@@ -1,7 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { lstat, realpath, rm } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
-import type { GitOperation, GitRequest, GitResult, GitReviewScope } from "@concors/protocol";
+import type {
+  GitOperation,
+  GitRequest,
+  GitResult,
+  GitReviewScope,
+  GitState,
+} from "@concors/protocol";
 import { GitHubCredentials } from "../github/credentials.ts";
 import {
   gitHubCreatePullRequest,
@@ -77,7 +83,10 @@ export class ChatGit {
       if (!top) return reply({ status: "no-repository" });
       const session = "sessionId" in operation ? operation.sessionId : undefined;
       const state = async () =>
-        readGitState(top, !!session && !!(await this.turns.latest(session, top)));
+        this.#counted(
+          top,
+          await readGitState(top, !!session && !!(await this.turns.latest(session, top))),
+        );
       switch (operation.kind) {
         case "status":
           return reply({ status: "status", state: await state() });
@@ -118,6 +127,26 @@ export class ChatGit {
     if (!(await childRepositories(root)).includes(operation.folder))
       throw new Error("This repository is no longer part of the workspace.");
     return workTreeRoot(join(root, operation.folder));
+  }
+
+  /**
+   * The count a person sees beside the uncommitted review must be its number of rows. Git's
+   * status lists a rename as a removal and an addition, and a file moved on disk as two files;
+   * the review pairs both into one row. Fewer than two entries cannot hold a pair.
+   */
+  async #counted(top: string, state: GitState): Promise<GitState> {
+    if (state.uncommitted < 2) return state;
+    const scratch = join(this.#directory, `review-${randomUUID()}`);
+    const store = { directory: scratch };
+    try {
+      const before = await this.#before(top, "uncommitted", undefined, store);
+      if (!before) return state;
+      const review = await reviewFiles(top, store, before, await snapshotWorkTree(top, store));
+      // A list cut short has no count of its own.
+      return review.truncated ? state : { ...state, uncommitted: review.files.length };
+    } finally {
+      await rm(scratch, { recursive: true, force: true });
+    }
   }
 
   /**
