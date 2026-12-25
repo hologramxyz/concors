@@ -774,6 +774,17 @@ body {
   background: var(--raised-fill);
   pointer-events: none;
 }
+/* A pane on screen beside the selected one has a short line under its name, so the strip says
+   which panes show, and the fill says which side the next tab takes. */
+.mobile-tab-strip-tab[data-shown-tab]::before {
+  content: "";
+  position: absolute;
+  inset: auto 0.625rem 8px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--muted-foreground);
+  pointer-events: none;
+}
 /* Chats that share a desktop tab: one thin line around them, at the selected fill's height and
    corners, so the fill of a selected one sits just inside it. */
 .mobile-tab-strip-group {

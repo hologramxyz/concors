@@ -1136,6 +1136,7 @@ function MobileWorkspaceContent({
                                       project={project}
                                       tab={tab}
                                       pane={pane}
+                                      shown={shownIds}
                                       canEdit={canEdit}
                                       keyboard={commandsAvailable}
                                       execute={execute}

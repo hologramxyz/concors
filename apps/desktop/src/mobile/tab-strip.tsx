@@ -26,6 +26,7 @@ export function MobileTabStrip({
   project,
   tab,
   pane,
+  shown,
   canEdit,
   keyboard,
   execute,
@@ -36,6 +37,8 @@ export function MobileTabStrip({
   project: WorkspaceProject;
   tab: WorkspaceTab | null;
   pane: PaneNode | null;
+  /** The panes on screen side by side. The ones beside the selected pane are marked too. */
+  shown: string[];
   canEdit: boolean;
   keyboard: boolean;
   execute(operation: WorkspaceOperation): Promise<void>;
@@ -94,6 +97,8 @@ export function MobileTabStrip({
         key={key}
         data-tab-id={key}
         data-active-tab={selected ? "" : undefined}
+        // On screen beside the selected pane, which is the side the next tab takes.
+        data-shown-tab={!selected && shown.includes(node.id) ? "" : undefined}
         // The whole 44pt box takes the tap; the selected fill is drawn smaller inside it,
         // in the phone's corner style (mobile.css).
         className="mobile-tab-strip-tab flex shrink-0 items-center"

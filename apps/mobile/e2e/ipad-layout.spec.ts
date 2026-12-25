@@ -134,6 +134,10 @@ test("an unfolded iPhone Duo on its side shows the project's panes side by side"
   await columns.nth(1).click({ position: { x: 40, y: 300 } });
   await expect(tabs.nth(1)).toHaveAttribute("aria-pressed", "true");
   await expect(columns).toHaveCount(2);
+  // The strip marks both panes on screen: the selected one, and the one beside it.
+  const marks = ui.locator(".mobile-tab-strip-tab");
+  await expect(marks.nth(1)).toHaveAttribute("data-active-tab", "");
+  await expect(marks.nth(0)).toHaveAttribute("data-shown-tab", "");
   expect((await columns.nth(0).boundingBox())?.x).toBe(256);
   await tabs.nth(0).click();
   await expect(tabs.nth(0)).toHaveAttribute("aria-pressed", "true");
@@ -153,6 +157,10 @@ test("an unfolded iPhone Duo on its side shows the project's panes side by side"
   await expect.poll(profiles).toEqual(["chat", "chat"]);
   await expect(columns.nth(0).locator("form")).toBeVisible();
   await expect(columns.nth(1).locator("form")).toBeVisible();
+  // The terminal is not on screen, so its tab has no mark.
+  await expect(marks.nth(0)).toHaveAttribute("data-shown-tab", "");
+  await expect(marks.nth(1)).not.toHaveAttribute("data-shown-tab");
+  await expect(marks.nth(1)).not.toHaveAttribute("data-active-tab");
   await page.screenshot({ path: test.info().outputPath("duo-chat-per-side.png") });
 
   // Its tab shows the terminal in the selected chat's place, beside the other chat, and going
