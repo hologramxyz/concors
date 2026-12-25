@@ -76,7 +76,7 @@ export function ModelPicker({
           className={cn(
             "min-w-0 font-normal",
             placement === "composer" && botModelTrigger,
-            placement === "settings" && "max-w-52",
+            placement === "settings" && "max-w-52 shrink",
             placement === "field" && "w-full",
           )}
         >

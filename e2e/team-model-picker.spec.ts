@@ -109,3 +109,29 @@ test("a new bot gets its name and instructions from a template and its look from
     appearance: expect.objectContaining({ material: expect.any(String) }),
   });
 });
+
+test("a long model name fits the bot's row in Team settings at phone width", async ({ page }) => {
+  const button = await openBot(page);
+  await button("Account: Pilot member").click();
+  await page.getByRole("menuitem", { name: "Team settings" }).click();
+  const bots = page.getByRole("region", { name: "Bots", exact: true });
+  const picker = bots.getByRole("button", { name: "Model for @chief" });
+  const fits = () =>
+    picker.evaluate((el) => {
+      const row = el.parentElement?.getBoundingClientRect();
+      const box = el.getBoundingClientRect();
+      return !!row && box.left >= row.left && box.right <= row.right;
+    });
+  await expect(picker).toContainText("DeepSeek V4.1 Flash 1017");
+  const width = () => picker.evaluate((el) => el.getBoundingClientRect().width);
+  const wide = await width();
+  expect(await fits()).toBe(true);
+  // Settings keeps its sidebar here, so the row is narrower than the name: it shortens, not clips.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await picker.scrollIntoViewIfNeeded();
+  expect(await fits()).toBe(true);
+  expect(await width()).toBeLessThan(wide);
+  await picker.click();
+  await page.getByRole("dialog", { name: "Choose a model" }).getByText("GLM 5.4").click();
+  await expect(picker).toContainText("GLM 5.4");
+});
