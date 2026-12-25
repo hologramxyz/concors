@@ -17,7 +17,9 @@ for (const provider of ["devin", "grok-bot"] as const) {
         bot = randomUUID(),
         actor = "e2e-user";
       const name = devin ? "product-engineer" : "writer";
-      const address = "https://fixture.test/api/v1/team/bot-replies/mcp";
+      const shared = "https://fixture.test/api/v1/team/bot-replies/mcp";
+      // Each bot has its own address, so the approval page can name the one that asked.
+      const address = `https://fixture.test/api/v1/team/bot-replies/bots/${bot}/mcp`;
       let replyState = "off";
       const messages: object[] = [];
       await page.addInitScript(() => {
@@ -41,7 +43,7 @@ for (const provider of ["devin", "grok-bot"] as const) {
               externalReplies: true,
               externalSetup: true,
               externalReplySetup: true,
-              externalReplySignIn: address,
+              externalReplySignIn: shared,
               privateBotWorkspaces: true,
               teams: [],
               invitations: [],
@@ -80,7 +82,13 @@ for (const provider of ["devin", "grok-bot"] as const) {
               messages,
               actions: [],
               turns: [],
-              external: { state: "ready", replyState, sessionUrl: null, detail: null },
+              external: {
+                state: "ready",
+                replyState,
+                replySignIn: address,
+                sessionUrl: null,
+                detail: null,
+              },
             },
           });
         }

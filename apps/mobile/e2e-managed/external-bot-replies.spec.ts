@@ -6,7 +6,7 @@ import { managedHost } from "../../../e2e/support/managed-host.ts";
 // both the copied prompt and the key made by hand have to send their request from there.
 // A server that offers sign-in leads with the connector address and keeps both as backups; an
 // older server offers the prompt first.
-const address = "https://fixture.test/api/v1/team/bot-replies/mcp";
+const shared = "https://fixture.test/api/v1/team/bot-replies/mcp";
 for (const scheme of ["light", "dark"] as const)
   for (const server of ["sign-in", "older"] as const)
     for (const path of ["prompt", "key"] as const)
@@ -21,6 +21,8 @@ for (const scheme of ["light", "dark"] as const)
           bot = crypto.randomUUID(),
           room = crypto.randomUUID(),
           owner = "e2e-user";
+        // A server with sign-in gives each bot its own address; the key by hand uses the shared one.
+        const address = `https://fixture.test/api/v1/team/bot-replies/bots/${bot}/mcp`;
         const prompt = `Set yourself up to reply in Concors as the bot "reviewer".\nFetch https://fixture.test/api/v1/team/bot-reply-setups/${"a".repeat(43)} and follow the steps it returns.`;
         let replyState = "off",
           replySetupPending = false;
@@ -48,7 +50,7 @@ for (const scheme of ["light", "dark"] as const)
               externalReplies: true,
               externalSetup: true,
               externalReplySetup: true,
-              ...(server === "sign-in" ? { externalReplySignIn: address } : {}),
+              ...(server === "sign-in" ? { externalReplySignIn: shared } : {}),
               teams: [],
               invitations: [],
               models: [],
@@ -68,7 +70,7 @@ for (const scheme of ["light", "dark"] as const)
             expect(request.method()).toBe("POST");
             keys++;
             return reply({
-              url: address,
+              url: shared,
               token: "1".repeat(43),
             });
           }
@@ -100,6 +102,7 @@ for (const scheme of ["light", "dark"] as const)
                 state: "ready",
                 replyState,
                 replySetupPending,
+                ...(server === "sign-in" ? { replySignIn: address } : {}),
                 sessionUrl: null,
                 detail: null,
               },
@@ -187,7 +190,7 @@ for (const scheme of ["light", "dark"] as const)
         } else {
           await button("Add the connector yourself").click();
           await button("Create reply key").click();
-          await expect(settings.getByLabel("MCP URL", { exact: true })).toHaveValue(address);
+          await expect(settings.getByLabel("MCP URL", { exact: true })).toHaveValue(shared);
           expect(keys).toBe(1);
           expect(prompts).toBe(0);
           await shot("key");

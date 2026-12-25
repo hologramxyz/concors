@@ -169,7 +169,9 @@ export function ExternalSettings({
                   state={status.replyState}
                   pending={!!status.replySetupPending}
                   prompt={!!home.data?.externalReplySetup}
-                  signIn={home.data?.externalReplySignIn}
+                  // The bot's own address names it on the approval page; the shared one makes the
+                  // person pick, and is all an older server has.
+                  signIn={status.replySignIn ?? home.data?.externalReplySignIn}
                   refresh={refresh}
                 />
               )}
