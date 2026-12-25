@@ -97,7 +97,7 @@ import {
   BubbleArticle,
   BubbleLive,
   BubbleRow,
-  LiveBubble,
+  WrittenBubble,
   TimeDivider,
 } from "./bot-bubbles";
 import { startsStretch } from "./bubble-time";
@@ -1035,6 +1035,12 @@ export function TeamConversation({
     );
     // A bot conversation is bubble chat (team/bot-bubbles.tsx); people and channels keep rows.
     if (bot) {
+      const arriving = arrivals.arrives({
+        id: m.id,
+        createdAt: m.createdAt,
+        text: m.text,
+        fromBot: !!m.botId,
+      });
       const bubble = m.deletedAt ? (
         <p className="text-fg-secondary italic">Message deleted</p>
       ) : editing === m.id ? (
@@ -1055,10 +1061,14 @@ export function TeamConversation({
       ) : local && m.botId ? (
         // A personal bot's reply is written in place: one bubble while it is written and after, so
         // finishing mounts nothing again. It grows and fades its new words in.
-        <LiveBubble data-team-text="" text={m.text}>
-          <BotAnswer>{m.text}</BotAnswer>
-          {edited}
-        </LiveBubble>
+        <WrittenBubble data-team-text="" text={m.text} fromStart={arriving}>
+          {(written) => (
+            <>
+              <BotAnswer>{written}</BotAnswer>
+              {edited}
+            </>
+          )}
+        </WrittenBubble>
       ) : (
         <BotBubble data-team-text="">
           {m.botId ? <BotAnswer>{m.text}</BotAnswer> : <MentionText text={m.text} view={view} />}
@@ -1066,12 +1076,6 @@ export function TeamConversation({
         </BotBubble>
       );
       const files = mine && !m.deletedAt && local?.attachments(m.id);
-      const arriving = arrivals.arrives({
-        id: m.id,
-        createdAt: m.createdAt,
-        text: m.text,
-        fromBot: !!m.botId,
-      });
       const last = !sameGroup(m, options.next);
       const resumed = arrivals.resume(m.id, duration("base"));
       // A reply that was streaming keeps the avatar it streamed beside.

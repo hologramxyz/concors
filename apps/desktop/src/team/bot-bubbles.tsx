@@ -14,6 +14,7 @@ import { useToolbarPlace } from "./use-toolbar-place";
 import { useReducedMotion } from "./bot-character-support";
 import { useBubbleGrow } from "./bubble-grow";
 import { useFreshText } from "./fresh-text";
+import { usePacedText } from "./paced-text";
 import type { WorkingLoaderKind } from "./working-face";
 import { WorkingStatus } from "./working-status";
 
@@ -471,6 +472,29 @@ export function BubbleLive({
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * A stored reply's bubble: LiveBubble, with what the reply grows by written out (usePacedText).
+ * `fromStart` is for a reply that arrives whole, which is written from its first word. `children`
+ * draws the text as far as it has been written.
+ */
+export function WrittenBubble({
+  text,
+  fromStart = false,
+  children,
+  ...props
+}: Omit<ComponentProps<"div">, "children"> & {
+  text: string;
+  fromStart?: boolean;
+  children: (written: string) => ReactNode;
+}) {
+  const written = usePacedText(text, fromStart);
+  return (
+    <LiveBubble text={written.text} {...props}>
+      {children(written.text)}
+    </LiveBubble>
   );
 }
 
