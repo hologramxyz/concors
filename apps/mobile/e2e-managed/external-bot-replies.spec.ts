@@ -1,0 +1,138 @@
+import { expect, test } from "@playwright/test";
+import { signedIn } from "../../../e2e/signed-in.ts";
+import { managedHost } from "../../../e2e/support/managed-host.ts";
+
+// Reply setup in the phone app, where every control-plane call crosses the allowlisted bridge:
+// both the copied prompt and the key made by hand have to send their request from there.
+for (const scheme of ["light", "dark"] as const)
+  for (const path of ["prompt", "key"] as const)
+    test(`a connected bot sets up replies by ${path} in the phone app (${scheme})`, async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.emulateMedia({ colorScheme: scheme });
+      await signedIn(page, undefined, undefined, { teamPilot: true });
+      await managedHost(page, true);
+      const space = crypto.randomUUID(),
+        bot = crypto.randomUUID(),
+        room = crypto.randomUUID(),
+        owner = "e2e-user";
+      const prompt = `Set yourself up to reply in Concors as the bot "reviewer".\nFetch https://fixture.test/api/v1/team/bot-reply-setups/${"a".repeat(43)} and follow the steps it returns.`;
+      let replyState = "off",
+        replySetupPending = false;
+      let prompts = 0,
+        keys = 0;
+      await page.route("**/api/v1/team/**", async (route) => {
+        const request = route.request();
+        const at = new URL(request.url()).pathname;
+        const headers = {
+          "access-control-allow-origin": request.headers()["origin"] ?? "http://localhost:8088",
+          "access-control-allow-credentials": "true",
+          "access-control-allow-methods": "GET, POST, OPTIONS",
+          "access-control-allow-headers": "authorization, content-type",
+        };
+        const reply = (json: unknown) => route.fulfill({ headers, json });
+        if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
+        if (at.endsWith("/team/"))
+          return reply({
+            personalSpaceId: space,
+            externalBots: true,
+            externalReplies: true,
+            externalSetup: true,
+            externalReplySetup: true,
+            teams: [],
+            invitations: [],
+            models: [],
+            held: 0,
+            spent: 0,
+            turnReserve: 250000,
+            micros: 0,
+            ledger: [],
+          });
+        if (at.endsWith("/bots/" + bot + "/reply-setups")) {
+          expect(request.method()).toBe("POST");
+          prompts++;
+          replySetupPending = true;
+          return reply({ prompt });
+        }
+        if (at.endsWith("/bots/" + bot + "/replies")) {
+          expect(request.method()).toBe("POST");
+          keys++;
+          return reply({
+            url: "https://fixture.test/api/v1/team/bot-replies/mcp",
+            token: "1".repeat(43),
+          });
+        }
+        if (at.endsWith("/rooms/" + room))
+          return reply({
+            messages: [],
+            actions: [],
+            turns: [],
+            external: {
+              state: "ready",
+              replyState,
+              replySetupPending,
+              sessionUrl: null,
+              detail: null,
+            },
+          });
+        return reply({
+          members: [{ id: owner, name: "E2E User" }],
+          bots: [
+            {
+              id: bot,
+              name: "reviewer",
+              owner,
+              model: "",
+              canDm: true,
+              sharedWith: [],
+              externalProvider: "devin",
+            },
+          ],
+          rooms: [{ id: room, name: "reviewer", kind: "dm", people: [owner], bots: [bot] }],
+          tasks: [],
+          artifacts: [],
+          pulls: [],
+        });
+      });
+      await page.goto("http://localhost:8088/?view=workspaces");
+      const ui = page.frameLocator('iframe[title="Concors project"]');
+      const button = (name: string) => ui.getByRole("button", { name, exact: true });
+      const shot = (name: string) =>
+        page.screenshot({ path: testInfo.outputPath(`phone-${scheme}-${path}-${name}.png`) });
+      await ui.getByRole("button", { name: /^Bots(: |$)/ }).click();
+      await button("reviewer").click();
+      await button("Set up replies").click();
+      const settings = ui.getByRole("dialog", { name: "Bot settings" });
+      if (path === "prompt") {
+        await settings.getByRole("button", { name: "Copy prompt", exact: true }).click();
+        const steps = settings
+          .getByRole("list", { name: "Reply setup progress" })
+          .getByRole("listitem");
+        await expect(steps).toHaveText([
+          "Prompt copied",
+          "Waiting for the bot to add the connector",
+          "Test reply arrives",
+        ]);
+        await expect(settings.getByLabel("Prompt", { exact: true })).toHaveValue(prompt);
+        expect(prompts).toBe(1);
+        await shot("waiting");
+        replyState = "configured";
+        replySetupPending = false;
+        await expect(steps.nth(1)).toHaveText("Bot added the connector");
+        await shot("added");
+        expect(keys).toBe(0);
+      } else {
+        await button("Add the connector yourself").click();
+        await button("Create reply key").click();
+        await expect(settings.getByLabel("MCP URL", { exact: true })).toHaveValue(
+          "https://fixture.test/api/v1/team/bot-replies/mcp",
+        );
+        expect(keys).toBe(1);
+        expect(prompts).toBe(0);
+        await shot("key");
+      }
+      await expect(ui.getByText("This account feature is not available on mobile yet")).toHaveCount(
+        0,
+      );
+    });
