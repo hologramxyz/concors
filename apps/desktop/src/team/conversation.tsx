@@ -1782,6 +1782,19 @@ export function TeamConversation({
                 onSetUpReplies={() => setBotSettingsOpen(true)}
               />
             )}
+            {/* A docked chat has no header, so "Set up replies" needs its settings here. */}
+            {external && bot && docked && (
+              <ExternalSettings
+                key={id}
+                bot={bot}
+                teamId={teamId}
+                status={remote.data?.external}
+                refresh={refreshExternal}
+                open={botSettingsOpen}
+                onOpenChange={setBotSettingsOpen}
+                trigger={false}
+              />
+            )}
             <TeamComposer
               local={local}
               attachment={attachment}

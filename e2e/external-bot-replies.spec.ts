@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { openFullBot } from "./support/bot-dock";
+import { openBotChat } from "./support/bot-dock";
 import { expect, signedIn, test } from "./signed-in";
 
 // A bot that is connected but cannot answer offers "Set up replies" in its chat. The person
@@ -24,7 +24,8 @@ for (const provider of ["devin", "grok-bot"] as const) {
         "The link works once and expires in 24 hours. Do not repeat any key or this link in this chat.",
         `If you cannot finish, say so and I will add the connector to ${runner} myself.`,
       ].join("\n");
-      let replyState = "off";
+      let replyState = "off",
+        replySetupPending = false;
       let prompts = 0,
         keys = 0;
       const messages: object[] = [];
@@ -63,6 +64,7 @@ for (const provider of ["devin", "grok-bot"] as const) {
         if (path.endsWith("/bots/" + bot + "/reply-setups")) {
           expect(req.method()).toBe("POST");
           prompts++;
+          replySetupPending = true;
           return route.fulfill({ json: { prompt } });
         }
         if (path.endsWith("/bots/" + bot + "/replies")) {
@@ -101,7 +103,13 @@ for (const provider of ["devin", "grok-bot"] as const) {
               messages,
               actions: [],
               turns: [],
-              external: { state: "ready", replyState, sessionUrl: null, detail: null },
+              external: {
+                state: "ready",
+                replyState,
+                replySetupPending,
+                sessionUrl: null,
+                detail: null,
+              },
             },
           });
         }
@@ -127,7 +135,7 @@ for (const provider of ["devin", "grok-bot"] as const) {
         });
       });
       await page.goto("/");
-      await openFullBot(page, name);
+      const dock = await openBotChat(page, name);
       const shot = (file: string) =>
         page.screenshot({ path: testInfo.outputPath(provider + "-" + file + ".png") });
       const status = page.getByRole("status").filter({ hasText: runner + " ·" });
@@ -136,6 +144,12 @@ for (const provider of ["devin", "grok-bot"] as const) {
         .getByRole("list", { name: "Reply setup progress" })
         .getByRole("listitem");
       const button = (label: string) => page.getByRole("button", { name: label, exact: true });
+
+      // The floating chat has no header, and its offer still opens the settings.
+      await button("Set up replies").click();
+      await expect(settings.getByRole("button", { name: "Copy prompt" })).toBeVisible();
+      await button("Close bot settings").click();
+      await dock.getByRole("button", { name: "Expand", exact: true }).click();
 
       // The chat says what is missing and offers the way to fix it.
       await expect(status).toHaveText(runner + " · Replies not set up");
@@ -186,6 +200,7 @@ for (const provider of ["devin", "grok-bot"] as const) {
 
       // The bot opens the link and adds the connector: the setup notices without a reload.
       replyState = "configured";
+      replySetupPending = false;
       await expect(steps.nth(1)).toHaveText("Bot added the connector");
       await expect(steps.nth(2)).toHaveText("Send a test message in this chat");
       await expect(steps.nth(2)).toHaveAttribute("data-status", "working");
@@ -217,6 +232,17 @@ for (const provider of ["devin", "grok-bot"] as const) {
         "https://fixture.test/api/v1/team/bot-replies/mcp",
       );
       expect(keys).toBe(1);
+
+      // Setting up again: the old connector stays until the bot opens the new link, and the
+      // spent prompt goes away then, with nothing left asking to paste it.
+      await button("Copy prompt").click();
+      await expect(settings.getByLabel("Prompt", { exact: true })).toHaveValue(prompt);
+      await expect(steps.nth(1)).toHaveText("Waiting for the bot to add the connector");
+      replyState = "configured";
+      replySetupPending = false;
+      await expect(settings.getByLabel("Prompt", { exact: true })).toHaveCount(0);
+      await expect(steps.nth(2)).toHaveText("Send a test message in this chat");
+      await expect(settings.getByText("Paste it into")).toHaveCount(0);
     },
   );
 }

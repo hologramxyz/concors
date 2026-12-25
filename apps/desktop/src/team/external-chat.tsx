@@ -81,6 +81,7 @@ export function ExternalSettings({
   refresh,
   open,
   onOpenChange,
+  trigger,
 }: {
   teamId: string;
   bot: TeamView["bots"][number];
@@ -89,6 +90,8 @@ export function ExternalSettings({
   /** The chat's "Set up replies" opens these settings too, so the chat holds whether they are open. */
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Off in a docked chat, which has no header to hold the Settings button. */
+  trigger?: boolean;
 }) {
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -122,7 +125,7 @@ export function ExternalSettings({
         setError("");
       }}
     >
-      <BotSettingsPanel name={bot.name}>
+      <BotSettingsPanel name={bot.name} trigger={trigger ?? true}>
         <div className="grid content-start gap-ds-4 overflow-y-auto p-ds-5 text-ui">
           <h3 className="font-medium">
             {bot.externalProvider === "devin"
@@ -164,6 +167,7 @@ export function ExternalSettings({
                   botId={bot.id}
                   provider={bot.externalProvider}
                   state={status.replyState}
+                  pending={!!status.replySetupPending}
                   prompt={!!home.data?.externalReplySetup}
                   refresh={refresh}
                 />

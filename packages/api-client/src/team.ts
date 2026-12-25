@@ -272,6 +272,8 @@ export const roomView = z.object({
       state: z.enum(["ready", "sending", "working", "uncertain", "closed", "disconnected"]),
       sessionUrl: z.string().nullable(),
       replyState: z.enum(["off", "configured", "verified"]).nullish(),
+      // The owner copied a setup prompt whose link the bot has not opened yet.
+      replySetupPending: z.boolean().optional(),
       pendingReplies: z.number().int().nonnegative().optional(),
       detail: z.string().nullable(),
     })

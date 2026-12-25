@@ -15,6 +15,7 @@ export function ExternalReplies({
   botId,
   provider,
   state,
+  pending = false,
   prompt: canPrompt = false,
   refresh,
 }: {
@@ -22,6 +23,8 @@ export function ExternalReplies({
   botId: string;
   provider: ExternalProvider;
   state: "off" | "configured" | "verified";
+  /** A copied prompt's link is still unopened. Once the bot opens it, the prompt is spent. */
+  pending?: boolean;
   /** The server can hand the bot its connector from a copied prompt, so no key is pasted. */
   prompt?: boolean;
   refresh: () => Promise<unknown>;
@@ -34,14 +37,12 @@ export function ExternalReplies({
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  // The prompt the person copied, and whether replies already worked then: a bot that is
-  // being set up again has no "connector added" moment to wait for.
-  const [prompt, setPrompt] = useState<{ text: string; copied: boolean; fresh: boolean }>();
+  const [prompt, setPrompt] = useState<{ text: string; copied: boolean }>();
   const [manual, setManual] = useState(!canPrompt);
   const active = state !== "off" || !!issued;
   const devin = provider === "devin";
   const name = devin ? "Devin" : "Grok Bot";
-  const waiting = !!prompt && state !== "verified";
+  const waiting = !!prompt && (pending || state !== "verified");
   useEffect(() => {
     if (!waiting) return;
     // The bot acts outside Concors, so nothing here announces it: ask until a reply lands.
@@ -57,7 +58,9 @@ export function ExternalReplies({
         () => true,
         () => false,
       );
-      setPrompt({ text, copied, fresh: state === "off" });
+      // The room has to report the new link before the prompt shows as waiting on it.
+      await refresh().catch(() => undefined);
+      setPrompt({ text, copied });
     } catch {
       setError("Couldn’t create the prompt. Try again.");
     } finally {
@@ -89,12 +92,15 @@ export function ExternalReplies({
       </p>
       {canPrompt && (
         <>
-          {prompt?.fresh && <StepList label="Reply setup progress" steps={replySteps(state)} />}
-          {prompt && state === "verified" && prompt.fresh && (
+          {/* A bot set up again keeps its old connector until it opens the new link. */}
+          {prompt && (
+            <StepList label="Reply setup progress" steps={replySteps(pending ? "off" : state)} />
+          )}
+          {prompt && !pending && state === "verified" && (
             <Notice>Replies are connected. Answers from {name} now show in this chat.</Notice>
           )}
           {/* Once the bot has used the link, its prompt is left out: the link no longer works. */}
-          {prompt && (!prompt.fresh || state === "off") && (
+          {prompt && pending && (
             <>
               <CopyField label="Prompt" value={prompt.text} multiline />
               <p className="text-fg-secondary">
