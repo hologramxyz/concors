@@ -528,7 +528,7 @@ function Writing({
         text={text}
         avatar={avatar(true)}
       >
-        {text && <AgentMarkdown>{text}</AgentMarkdown>}
+        {(written) => <AgentMarkdown>{written}</AgentMarkdown>}
       </BubbleLive>
       <div className="mt-ds-6 flex justify-center gap-ds-2">
         <Button
@@ -895,7 +895,7 @@ export const OpenedMidReply: Story = {
         Where is the checklist pull request?
       </Own>
       <BubbleLive data-team-stream="turn" text={REPLY[1] ?? ""} avatar={avatar(true)}>
-        <AgentMarkdown>{REPLY[1] ?? ""}</AgentMarkdown>
+        {(written) => <AgentMarkdown>{written}</AgentMarkdown>}
       </BubbleLive>
     </Column>
   ),
@@ -1309,7 +1309,7 @@ function AfterApproval() {
         text={text}
         avatar={avatar(true)}
       >
-        {text && <AgentMarkdown>{text}</AgentMarkdown>}
+        {(written) => <AgentMarkdown>{written}</AgentMarkdown>}
       </BubbleLive>
       <div className="mt-ds-6 flex justify-center gap-ds-2">
         <Button size="sm" variant="secondary" onClick={() => setFace(THINKING)}>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LONGEST, paceOf, pacedEnd, SLOWEST } from "./paced-text";
+import { LONGEST, paceOf, pacedEnd, SLOWEST, startOf } from "./paced-text";
 
 describe("pacedEnd", () => {
   const text = "The shop on the corner opens at seven";
@@ -27,6 +27,24 @@ describe("pacedEnd", () => {
   it("does not split a character in two", () => {
     const emoji = "ab😀".repeat(20);
     expect(pacedEnd(emoji, 3)).toBe(4);
+  });
+});
+
+describe("startOf", () => {
+  const reply = "Reviewed the release notes and fixed three links.";
+  it("shows history whole", () => {
+    expect(startOf(reply, false)).toBe(reply.length);
+  });
+  it("starts a reply that arrives whole at its first word", () => {
+    expect(reply.slice(0, startOf(reply, true))).toBe("Reviewed ");
+  });
+  it("carries on where the reply's last bubble was, even one that had finished", () => {
+    expect(startOf(reply, true, "Reviewed the ")).toBe(13);
+    expect(startOf(reply, true, reply)).toBe(reply.length);
+    expect(startOf(reply, false, "Reviewed the ")).toBe(13);
+  });
+  it("does not carry on from different words", () => {
+    expect(startOf(reply, false, "Checked the ")).toBe(reply.length);
   });
 });
 

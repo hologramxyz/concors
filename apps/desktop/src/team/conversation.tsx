@@ -904,13 +904,15 @@ export function TeamConversation({
               outgoing ? arrivals.entranceLeft(outgoing.id, duration("base")) : undefined
             }
             text={personalTurn.live?.text ?? ""}
+            id={personalTurn.live?.id}
+            fromStart={arrivals.waited(personalTurn.prompt)}
             avatar={keptAvatar(
               personalTurn.prompt,
               personalTurn.face.state !== "needsInput",
               personalTurn.live ? "success" : personalTurn.shown.state,
             )}
           >
-            {personalTurn.live && <BotAnswer>{personalTurn.live.text}</BotAnswer>}
+            {(written) => <BotAnswer>{written}</BotAnswer>}
           </BubbleLive>
         )}
         {turns.length === 0 &&
@@ -1061,7 +1063,7 @@ export function TeamConversation({
       ) : local && m.botId ? (
         // A personal bot's reply is written in place: one bubble while it is written and after, so
         // finishing mounts nothing again. It grows and fades its new words in.
-        <WrittenBubble data-team-text="" text={m.text} fromStart={arriving}>
+        <WrittenBubble data-team-text="" text={m.text} fromStart={arriving} id={m.id}>
           {(written) => (
             <>
               <BotAnswer>{written}</BotAnswer>

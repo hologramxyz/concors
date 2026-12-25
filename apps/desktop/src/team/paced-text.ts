@@ -55,21 +55,50 @@ function opening(text: string) {
 }
 
 /**
+ * How far each reply has been written, by `id`. A reply's bubble is drawn in one place while its
+ * turn runs and in another once it is stored, and either can be mounted again on the way, so each
+ * carries on where the last was instead of starting again or showing the rest at once. Only the
+ * latest replies are kept: an older one is history, which is shown whole anyway.
+ */
+const written = new Map<string, string>();
+const KEPT = 32;
+function keep(id: string, shown: string) {
+  written.delete(id);
+  written.set(id, shown);
+  if (written.size > KEPT) for (const oldest of written.keys()) return written.delete(oldest);
+}
+
+/**
+ * How much of `text` a bubble shows when it is first drawn: as much as the bubble it carries on
+ * from had written (`before`), else its first word when it is written `fromStart`, else all of it.
+ */
+export function startOf(text: string, fromStart: boolean, before?: string) {
+  if (before !== undefined && text.startsWith(before)) return before.length;
+  return fromStart ? opening(text) : text.length;
+}
+
+/**
  * `text` as far as it has been written, and whether more is still to come. `fromStart` is for a
  * reply that arrives whole: it is written from its first word, where one already on the page (a
- * conversation's history) is shown as it is and only what it grows by is paced.
+ * conversation's history) is shown as it is and only what it grows by is paced. `id` names the
+ * reply, for one whose bubble is drawn again elsewhere: it carries on from where that one was.
  */
-export function usePacedText(text: string, fromStart = false) {
+export function usePacedText(text: string, fromStart = false, id?: string) {
   const reduced = useReducedMotion();
   const [state, setState] = useState(() => ({
     text,
-    count: fromStart ? opening(text) : text.length,
+    count: startOf(text, fromStart, id === undefined ? undefined : written.get(id)),
   }));
   let current = state;
   if (state.text !== text) {
     current = {
       text,
-      count: text.startsWith(state.text) ? Math.min(state.count, text.length) : text.length,
+      count: !text.startsWith(state.text)
+        ? text.length
+        : // Its first words, where there were none: they are there at once, as fromStart's are.
+          state.text
+          ? Math.min(state.count, text.length)
+          : opening(text),
     };
     setState(current);
   }
@@ -78,6 +107,7 @@ export function usePacedText(text: string, fromStart = false) {
   const shown = useRef(count);
   useEffect(() => {
     shown.current = count;
+    if (id !== undefined) keep(id, text.slice(0, count));
   });
   useEffect(() => {
     if (!behind) return;

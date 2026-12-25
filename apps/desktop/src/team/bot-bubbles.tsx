@@ -381,6 +381,8 @@ export function BubbleLive({
   status,
   loader,
   text,
+  id,
+  fromStart = false,
   arriveAfter,
   grouped = false,
   children,
@@ -400,8 +402,15 @@ export function BubbleLive({
   arriveAfter?: number | undefined;
   /** The reply's words so far; empty while it works. */
   text: string;
-  /** Those words, drawn. */
-  children?: ReactNode;
+  /** The reply, when its stored bubble carries on writing where this one was (usePacedText). */
+  id?: string | undefined;
+  /**
+   * The reply is new here, so it is written from its first word even when this row is mounted
+   * with it already whole (the row's dots were on screen in an earlier mount).
+   */
+  fromStart?: boolean | undefined;
+  /** Draws those words as far as they have been written. */
+  children?: (written: string) => ReactNode;
 }) {
   const reduced = useReducedMotion();
   const statusRef = useRef<HTMLDivElement>(null);
@@ -465,9 +474,15 @@ export function BubbleLive({
             </div>
           )}
           {talking && (
-            <LiveBubble from={statusRef} text={text} arrive={quietAtFirst}>
-              {children}
-            </LiveBubble>
+            <WrittenBubble
+              from={statusRef}
+              text={text}
+              id={id}
+              arrive={quietAtFirst}
+              fromStart={quietAtFirst || fromStart}
+            >
+              {(written) => children?.(written)}
+            </WrittenBubble>
           )}
         </div>
       </div>
@@ -483,14 +498,15 @@ export function BubbleLive({
 export function WrittenBubble({
   text,
   fromStart = false,
+  id,
   children,
   ...props
-}: Omit<ComponentProps<"div">, "children"> & {
-  text: string;
+}: Omit<ComponentProps<typeof LiveBubble>, "children"> & {
   fromStart?: boolean;
+  id?: string | undefined;
   children: (written: string) => ReactNode;
 }) {
-  const written = usePacedText(text, fromStart);
+  const written = usePacedText(text, fromStart, id);
   return (
     <LiveBubble text={written.text} {...props}>
       {children(written.text)}
