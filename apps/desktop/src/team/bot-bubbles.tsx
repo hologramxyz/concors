@@ -381,6 +381,7 @@ export function BubbleLive({
   status,
   loader,
   text,
+  paced = false,
   id,
   fromStart = false,
   arriveAfter,
@@ -402,6 +403,11 @@ export function BubbleLive({
   arriveAfter?: number | undefined;
   /** The reply's words so far; empty while it works. */
   text: string;
+  /**
+   * Write the words out at a steady pace (usePacedText), for a reply that can come whole or in
+   * large pieces: a personal bot's. Otherwise they are shown as they come.
+   */
+  paced?: boolean | undefined;
   /** The reply, when its stored bubble carries on writing where this one was (usePacedText). */
   id?: string | undefined;
   /**
@@ -473,17 +479,22 @@ export function BubbleLive({
               <WorkingStatus label={status} loader={loader} wordless={talking} />
             </div>
           )}
-          {talking && (
-            <WrittenBubble
-              from={statusRef}
-              text={text}
-              id={id}
-              arrive={quietAtFirst}
-              fromStart={quietAtFirst || fromStart}
-            >
-              {(written) => children?.(written)}
-            </WrittenBubble>
-          )}
+          {talking &&
+            (paced ? (
+              <WrittenBubble
+                from={statusRef}
+                text={text}
+                id={id}
+                arrive={quietAtFirst}
+                fromStart={quietAtFirst || fromStart}
+              >
+                {(written) => children?.(written)}
+              </WrittenBubble>
+            ) : (
+              <LiveBubble from={statusRef} text={text} arrive={quietAtFirst}>
+                {children?.(text)}
+              </LiveBubble>
+            ))}
         </div>
       </div>
     </div>

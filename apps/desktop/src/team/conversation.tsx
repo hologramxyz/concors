@@ -904,6 +904,7 @@ export function TeamConversation({
               outgoing ? arrivals.entranceLeft(outgoing.id, duration("base")) : undefined
             }
             text={personalTurn.live?.text ?? ""}
+            paced
             id={personalTurn.live?.id}
             fromStart={arrivals.waited(personalTurn.prompt)}
             avatar={keptAvatar(
