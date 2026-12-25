@@ -46,9 +46,7 @@ export function ExternalReplies({
   // The room reported this prompt's link, and now reports none with no connector added: the
   // link ran out unopened. A bot replacing a working connector looks the same either way.
   const expired = !!prompt?.seen && !pending && state === "off";
-  useEffect(() => {
-    if (pending) setPrompt((now) => (now && !now.seen ? { ...now, seen: true } : now));
-  }, [pending, prompt?.text]);
+  if (pending && prompt && !prompt.seen) setPrompt({ ...prompt, seen: true });
   useEffect(() => {
     if (!waiting || expired) return;
     // The bot acts outside Concors, so nothing here announces it: ask until a reply lands.
