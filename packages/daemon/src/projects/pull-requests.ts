@@ -3,6 +3,7 @@ import { join } from "node:path";
 import type {
   PullRequestState,
   MergeMethod,
+  PullRequestDetail,
   PullRequestOperation,
   PullRequestRepository,
   PullRequestRequest,
@@ -25,6 +26,7 @@ import {
 } from "../github/pull-request-actions.ts";
 import type { WorkspaceStore } from "../workspace/store.ts";
 import { childRepositories, workTreeRoot } from "./repositories.ts";
+import type { PullRequestAutomator } from "./pull-request-automation.ts";
 import { heldBranches, readCheckout, type Checkout } from "./held-branches.ts";
 
 /**
@@ -84,7 +86,7 @@ export interface PullRequestApi {
   readonly close: (token: string, id: string) => Promise<void>;
   readonly comment: (token: string, id: string, body: string) => Promise<void>;
 }
-const gitHubPullRequests: PullRequestApi = {
+export const gitHubPullRequests: PullRequestApi = {
   detail: (token, repository, number) => fetchPullRequestDetail(token, repository, number),
   merge: (token, id, method, head) => mergePullRequest(token, id, method, head),
   close: (token, id) => closePullRequest(token, id),
@@ -109,6 +111,8 @@ export class WorkspacePullRequests {
     string,
     { fetchedAt: number; result: Promise<RepositoryPullRequests & { viewer: string | null }> }
   >();
+  /** Set once chats exist to send to; without it the page shows no switches. */
+  automation: PullRequestAutomator | undefined;
   constructor(
     workspace: WorkspaceStore,
     credentials = new GitHubCredentials(),
@@ -120,6 +124,12 @@ export class WorkspacePullRequests {
     this.#credentials = credentials;
     this.#fetch = fetcher;
     this.#api = api;
+  }
+
+  /** Something changed `owner/name`'s pull requests, so its listings are read again. */
+  forget(repository: string): void {
+    for (const state of ["open", "merged", "closed"])
+      this.#cache.delete(`${state}:${repository.toLowerCase()}`);
   }
 
   async request(request: PullRequestRequest): Promise<PullRequestResult> {
@@ -156,12 +166,41 @@ export class WorkspacePullRequests {
     const root = await realpath(
       this.#workspace.fileDirectory(operation.projectId, operation.directory),
     );
-    const repository = (await workspaceCheckouts(root)).find(
+    const checkout = (await workspaceCheckouts(root)).find(
       (checkout) => repositoryKey(checkout.repository) === operation.repository.toLowerCase(),
-    )?.repository;
-    if (!repository) throw new Error("This repository is no longer part of the workspace.");
+    );
+    const repository = checkout?.repository;
+    if (!checkout || !repository)
+      throw new Error("This repository is no longer part of the workspace.");
+    const automated = async (detail: PullRequestDetail): Promise<PullRequestDetail> =>
+      this.automation
+        ? {
+            ...detail,
+            automation: await this.automation.describe(
+              repository,
+              detail,
+              join(root, checkout.folder),
+            ),
+          }
+        : detail;
     const current = await this.#api.detail(token, repository, operation.number);
-    if (operation.kind === "detail") return { status: "detail", detail: current.detail };
+    if (operation.kind === "detail") {
+      // Looking at the page is also a moment to act, rather than waiting for the next round.
+      await this.automation?.advance(token, repository, current);
+      return { status: "detail", detail: await automated(current.detail) };
+    }
+    if (operation.kind === "automate") {
+      if (!this.automation) throw new Error("Update this machine to use these switches.");
+      if (current.detail.state !== "open")
+        throw new Error(`This pull request is already ${current.detail.state}.`);
+      await this.automation.set(token, repository, current, join(root, checkout.folder), operation);
+      this.forget(repositoryKey(repository));
+      const after = await this.#api
+        .detail(token, repository, operation.number)
+        .then((record) => record.detail)
+        .catch(() => current.detail);
+      return { status: "updated", action: "automated", detail: await automated(after) };
+    }
     const { detail } = current;
     if (operation.kind !== "comment" && detail.state !== "open")
       throw new Error(`This pull request is already ${detail.state}.`);
@@ -184,8 +223,7 @@ export class WorkspacePullRequests {
       action = "commented";
     }
     // Counts change at once rather than after the minute-long cache expires.
-    for (const state of ["open", "merged", "closed"])
-      this.#cache.delete(`${state}:${repositoryKey(repository)}`);
+    this.forget(repositoryKey(repository));
     // The change already happened on GitHub; a failed re-read must not report it as failed, or a
     // retry would post a closing comment twice. Fall back to what the change implies.
     const after = await this.#api
@@ -196,7 +234,7 @@ export class WorkspacePullRequests {
           ? detail
           : ({ ...detail, state: action === "merged" ? "merged" : "closed" } as const),
       );
-    return { status: "updated", action, detail: after };
+    return { status: "updated", action, detail: await automated(after) };
   }
 
   async #list(

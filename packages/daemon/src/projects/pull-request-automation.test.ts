@@ -1,0 +1,280 @@
+import { execFileSync } from "node:child_process";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, expect, it } from "vitest";
+import type { AgentInfo, AgentRequest, PullRequestDetail } from "@concors/protocol";
+import {
+  AutomationStore,
+  MAX_FIX_ATTEMPTS,
+  PullRequestAutomator,
+  branchChat,
+  describeAutomation,
+  nextStep,
+  problem,
+  readyToMerge,
+  type AutomationRecord,
+} from "./pull-request-automation.ts";
+
+const repository = { owner: "hologram", name: "app" };
+const sha = (letter: string) => letter.repeat(40);
+const detail = (overrides: Partial<PullRequestDetail> = {}): PullRequestDetail => ({
+  repository: "hologram/app",
+  number: 7,
+  title: "Ship it",
+  url: "https://github.com/hologram/app/pull/7",
+  body: "",
+  bodyTruncated: false,
+  state: "open",
+  draft: false,
+  author: "octocat",
+  mine: true,
+  baseBranch: "main",
+  headBranch: "ship-it",
+  headSha: sha("a"),
+  createdAt: "2026-09-18T10:00:00Z",
+  updatedAt: "2026-09-18T11:00:00Z",
+  commits: 1,
+  additions: 1,
+  deletions: 0,
+  changedFiles: 1,
+  review: null,
+  mergeable: "mergeable",
+  mergeState: "clean",
+  mergeMethods: ["squash", "merge"],
+  defaultMergeMethod: "squash",
+  canMerge: true,
+  canClose: true,
+  checks: [],
+  checkCount: 0,
+  labels: [],
+  timeline: [],
+  commentCount: 0,
+  ...overrides,
+});
+const failing = (name = "Browser acceptance (3/4)") =>
+  ({ name, state: "failing", url: `https://github.com/hologram/app/runs/1` }) as const;
+const passing = { name: "Lint", state: "passing" } as const;
+const record = (overrides: Partial<AutomationRecord> = {}): AutomationRecord => ({
+  repository,
+  number: 7,
+  sessionId: "11111111-1111-4111-8111-111111111111",
+  fixChecks: false,
+  mergeWhenReady: false,
+  sent: [],
+  stopped: false,
+  message: null,
+  ...overrides,
+});
+const chat = (busy = false) => ({ sessionId: record().sessionId!, name: "Tidy the copy", busy });
+const agent = (overrides: Partial<AgentInfo> = {}): AgentInfo =>
+  ({
+    id: record().sessionId,
+    projectId: "22222222-2222-4222-8222-222222222222",
+    provider: "codex",
+    name: "Tidy the copy",
+    directory: "/tmp",
+    model: null,
+    status: "idle",
+    pending: [],
+    updatedAt: "2026-09-18T11:00:00.000Z",
+    ...overrides,
+  }) as AgentInfo;
+
+it("says what a chat could fix: failing checks first, then conflicts, never a check's output", () => {
+  expect(problem(detail())).toBeNull();
+  expect(problem(detail({ checks: [passing] }))).toBeNull();
+  const one = problem(detail({ checks: [failing(), passing] }));
+  expect(one?.check).toBe("Browser acceptance (3/4)");
+  expect(one?.text).toContain("- Browser acceptance (3/4) https://github.com/hologram/app/runs/1");
+  expect(one?.text).toContain("pull request #7 (hologram/app, branch ship-it)");
+  expect(problem(detail({ checks: [failing("A"), failing("B")] }))?.check).toBe("A and 1 more");
+  const conflict = problem(detail({ mergeable: "conflicting", mergeState: "dirty" }));
+  expect(conflict?.check).toBe("conflicts with main");
+});
+
+it("merges only when nothing fails, runs or conflicts", () => {
+  expect(readyToMerge(detail({ checks: [passing] }))).toBe(true);
+  for (const blocked of [
+    { checks: [failing()] },
+    { checks: [{ name: "Build", state: "pending" } as const] },
+    { draft: true },
+    { canMerge: false },
+    { mergeable: "conflicting" as const },
+    { mergeState: "blocked" as const },
+    { mergeState: "unstable" as const },
+    { mergeMethods: [] },
+    { state: "merged" as const },
+  ])
+    expect(readyToMerge(detail(blocked)), JSON.stringify(blocked)).toBe(false);
+});
+
+it("does nothing with both switches off", () => {
+  expect(nextStep(record(), detail({ checks: [failing()] }), chat())).toEqual({ kind: "wait" });
+});
+
+it("sends a failure once per commit, waits while the chat works and stops when it gives up", () => {
+  const on = record({ fixChecks: true });
+  const broken = detail({ checks: [failing()] });
+  expect(nextStep(on, detail({ checks: [passing] }), chat())).toEqual({ kind: "wait" });
+  expect(nextStep(on, broken, chat())).toMatchObject({ kind: "send" });
+  const told = { ...on, sent: [{ headSha: sha("a"), check: "x", at: "2026-09-18T11:00:00.000Z" }] };
+  expect(nextStep(told, broken, chat(true))).toEqual({ kind: "wait" });
+  expect(nextStep(told, broken, chat(false))).toEqual({ kind: "stop" });
+  // A new commit that still fails is sent again, up to the limit.
+  const pushed = detail({ checks: [failing()], headSha: sha("b") });
+  expect(nextStep(told, pushed, chat())).toMatchObject({ kind: "send" });
+  const spent = { ...told, sent: Array.from({ length: MAX_FIX_ATTEMPTS }, () => told.sent[0]!) };
+  expect(nextStep(spent, pushed, chat())).toEqual({ kind: "stop" });
+  expect(nextStep({ ...told, stopped: true }, pushed, chat())).toEqual({ kind: "wait" });
+  expect(nextStep(on, broken, null)).toMatchObject({ kind: "off", switch: "fixChecks" });
+});
+
+it("merges with the repository's default method, and forgets a pull request that is over", () => {
+  const on = record({ mergeWhenReady: true });
+  expect(nextStep(on, detail({ checks: [passing] }), null)).toEqual({
+    kind: "merge",
+    method: "squash",
+  });
+  expect(nextStep(on, detail({ defaultMergeMethod: null }), null)).toEqual({
+    kind: "merge",
+    method: "squash",
+  });
+  expect(nextStep(on, detail({ checks: [failing()] }), null)).toEqual({ kind: "wait" });
+  expect(nextStep(on, detail({ canMerge: false }), null)).toMatchObject({
+    kind: "off",
+    switch: "mergeWhenReady",
+  });
+  expect(nextStep(on, detail({ state: "merged" }), null)).toEqual({ kind: "forget" });
+});
+
+it("describes both switches as off until turned on, and who is fixing what", () => {
+  expect(describeAutomation(undefined, detail(), chat())).toEqual({
+    chat: { sessionId: record().sessionId, name: "Tidy the copy" },
+    fixChecks: false,
+    fixing: null,
+    mergeWhenReady: false,
+    message: null,
+  });
+  const at = "2026-09-18T11:00:00.000Z";
+  const told = record({ fixChecks: true, sent: [{ headSha: sha("a"), check: "Lint", at }] });
+  const broken = detail({ checks: [failing()] });
+  expect(describeAutomation(told, broken, chat(true)).fixing).toEqual({
+    state: "fixing",
+    check: "Lint",
+    startedAt: at,
+  });
+  expect(describeAutomation(told, broken, chat(false)).fixing).toBeNull();
+  expect(describeAutomation({ ...told, stopped: true }, broken, chat(false)).fixing).toEqual({
+    state: "stopped",
+    check: "Browser acceptance (3/4)",
+    startedAt: at,
+  });
+  // Fixed since: nothing to say.
+  expect(describeAutomation({ ...told, stopped: true }, detail(), chat()).fixing).toBeNull();
+  expect(describeAutomation(told, detail({ state: "merged" }), chat()).fixChecks).toBe(false);
+});
+
+let directory: string;
+beforeEach(async () => {
+  directory = await mkdtemp(join(tmpdir(), "concors-automation-"));
+});
+afterEach(async () => {
+  await rm(directory, { recursive: true, force: true });
+});
+const git = (cwd: string, ...args: string[]) =>
+  execFileSync("git", ["-C", cwd, "-c", "user.name=t", "-c", "user.email=t@t", ...args]);
+
+it("finds the chat in the work tree that has the branch checked out", async () => {
+  const clone = join(directory, "app");
+  execFileSync("git", ["init", "--quiet", "--initial-branch=main", clone]);
+  git(clone, "commit", "--quiet", "--allow-empty", "-m", "first");
+  const tree = join(directory, "tree");
+  git(clone, "worktree", "add", "--quiet", "-b", "ship-it", tree);
+  const main = agent({ id: "33333333-3333-4333-8333-333333333333", directory: clone });
+  const older = agent({ directory: tree, updatedAt: "2026-09-18T09:00:00.000Z" });
+  const newer = agent({ id: "44444444-4444-4444-8444-444444444444", directory: tree });
+  const supervisor = agent({
+    directory: tree,
+    supervisor: true,
+    updatedAt: "2027-01-01T00:00:00.000Z",
+  });
+  const all = [main, older, newer, supervisor];
+  expect((await branchChat(clone, "ship-it", all))?.id).toBe(newer.id);
+  expect((await branchChat(clone, "main", all))?.id).toBe(main.id);
+  expect(await branchChat(clone, "elsewhere", all)).toBeNull();
+  expect(await branchChat(directory, "main", all)).toBeNull();
+});
+
+function automator(initial: Partial<PullRequestDetail> = {}, agents: AgentInfo[] = [agent()]) {
+  const state = { detail: detail(initial), agents };
+  const sent: AgentRequest[] = [];
+  const merged: string[] = [];
+  const store = new AutomationStore();
+  const service = new PullRequestAutomator(store, {
+    agents: () => state.agents,
+    send: async (request) => {
+      sent.push(request);
+      return {
+        type: "agent.result",
+        requestId: request.requestId,
+        outcome: { status: "ok" },
+      } as never;
+    },
+    token: async () => "token",
+    detail: async () => ({ id: "PR_1", detail: state.detail }),
+    merge: async (_token, _id, method, head) => {
+      merged.push(`${method}:${head}`);
+      state.detail = { ...state.detail, state: "merged" };
+    },
+  });
+  const set = (change: { fixChecks?: boolean; mergeWhenReady?: boolean }) =>
+    service.set("token", repository, { id: "PR_1", detail: state.detail }, directory, change);
+  return { state, sent, merged, store, service, set };
+}
+
+it("wakes the chat once, queues behind a busy one, and merges when the checks pass", async () => {
+  const { state, sent, merged, store, service, set } = automator({ checks: [failing()] });
+  store.save(record());
+  await set({ fixChecks: true, mergeWhenReady: true });
+  expect(sent.map((request) => request.operation.kind)).toEqual(["send"]);
+  await service.tick();
+  // Idle on the same commit: it stopped, and is not asked again.
+  expect(sent).toHaveLength(1);
+  expect(store.get(repository, 7)?.stopped).toBe(true);
+  await set({ fixChecks: true });
+  state.agents = [agent({ status: "working" })];
+  state.detail = { ...state.detail, headSha: sha("b") };
+  await service.tick();
+  expect(sent.map((request) => request.operation.kind)).toEqual(["send", "send", "queue-add"]);
+  expect(merged).toEqual([]);
+  state.detail = { ...state.detail, checks: [passing] };
+  await service.tick();
+  expect(merged).toEqual([`squash:${sha("b")}`]);
+  expect(store.all()).toEqual([]);
+});
+
+it("needs a chat on the branch to turn fixing on, and turns merging off when GitHub refuses", async () => {
+  const none = automator({ checks: [failing()] }, []);
+  await expect(none.set({ fixChecks: true })).rejects.toThrow("No chat is working on ship-it");
+  const refused = automator();
+  refused.store.save(record({ mergeWhenReady: true }));
+  refused.service = new PullRequestAutomator(refused.store, {
+    agents: () => [],
+    send: async () => {
+      throw new Error("unused");
+    },
+    token: async () => "token",
+    detail: async () => ({ id: "PR_1", detail: refused.state.detail }),
+    merge: async () => {
+      throw new Error("Head branch was modified.");
+    },
+  });
+  await refused.service.tick();
+  expect(refused.store.get(repository, 7)).toMatchObject({
+    mergeWhenReady: false,
+    message: "Head branch was modified.",
+  });
+  await refused.set({ mergeWhenReady: false });
+  expect(refused.store.all()).toEqual([]);
+});

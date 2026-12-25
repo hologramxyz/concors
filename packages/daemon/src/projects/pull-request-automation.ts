@@ -1,0 +1,406 @@
+import { randomUUID } from "node:crypto";
+import { realpath } from "node:fs/promises";
+import { normalize, sep } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import type {
+  AgentInfo,
+  AgentRequest,
+  AgentResult,
+  MergeMethod,
+  PullRequestAutomation,
+  PullRequestDetail,
+} from "@concors/protocol";
+import type { GitHubRepository } from "../github/remotes.ts";
+import type { PullRequestRecord } from "../github/pull-request-detail.ts";
+import { readCheckout } from "./held-branches.ts";
+
+/**
+ * What the machine does about a pull request without being asked: send its failing checks and
+ * conflicts to the chat working on its branch, and merge it once everything has passed. Both are
+ * off until someone turns them on, and both end when the pull request merges or closes.
+ *
+ * The chat is sent the names and links of what failed, never a check's output or a review comment:
+ * those are written by whoever can open a pull request, and the chat may run without asking first.
+ * It reads the log itself. Merging happens here rather than through GitHub's auto-merge, which a
+ * repository must allow and which refuses a pull request with no required checks.
+ */
+
+/** Sent this many times per switching on; a chat that still cannot fix it is not asked again. */
+export const MAX_FIX_ATTEMPTS = 3;
+const POLL_MS = 30_000;
+
+export interface AutomationRecord {
+  readonly repository: GitHubRepository;
+  readonly number: number;
+  readonly sessionId: string | null;
+  readonly fixChecks: boolean;
+  readonly mergeWhenReady: boolean;
+  /** Newest last: each head commit the chat was sent, and what failed on it. */
+  readonly sent: readonly {
+    readonly headSha: string;
+    readonly check: string;
+    readonly at: string;
+  }[];
+  readonly stopped: boolean;
+  readonly message: string | null;
+}
+export interface AutomationChat {
+  readonly sessionId: string;
+  readonly name: string;
+  readonly busy: boolean;
+}
+export type AutomationStep =
+  | { readonly kind: "wait" }
+  /** Merged or closed: nothing is left to do, and the record goes. */
+  | { readonly kind: "forget" }
+  | { readonly kind: "send"; readonly check: string; readonly text: string }
+  | { readonly kind: "stop" }
+  | { readonly kind: "merge"; readonly method: MergeMethod }
+  | {
+      readonly kind: "off";
+      readonly switch: "fixChecks" | "mergeWhenReady";
+      readonly message: string;
+    };
+
+const key = (repository: GitHubRepository, number: number) =>
+  `${repository.owner}/${repository.name}#${number}`.toLowerCase();
+
+/** What is wrong that a chat could fix: the failing checks, else the conflicts. */
+export function problem(detail: PullRequestDetail): { check: string; text: string } | null {
+  const where = `pull request #${detail.number} (${detail.repository}, branch ${detail.headBranch})`;
+  const failing = detail.checks.filter((check) => check.state === "failing");
+  if (failing.length) {
+    const [first] = failing;
+    const check =
+      failing.length === 1 ? first!.name : `${first!.name} and ${failing.length - 1} more`;
+    return {
+      check: check.slice(0, 200),
+      text: [
+        `${failing.length === 1 ? "A check" : `${failing.length} checks`} failed on ${where}:`,
+        ...failing.map((item) => `- ${item.name}${item.url ? ` ${item.url}` : ""}`),
+        "",
+        "Read the failing log (for example with `gh run view --log-failed`), fix the cause, commit and push to the same branch. Say so if it cannot be fixed from here.",
+      ].join("\n"),
+    };
+  }
+  if (detail.mergeable === "conflicting" || detail.mergeState === "dirty")
+    return {
+      check: `conflicts with ${detail.baseBranch}`,
+      text: `${where[0]!.toUpperCase()}${where.slice(1)} has conflicts with ${detail.baseBranch}. Bring ${detail.baseBranch} into the branch, resolve the conflicts, commit and push to the same branch. Say so if they cannot be resolved from here.`,
+    };
+  return null;
+}
+
+/** Ready in the sense the switch promises: nothing failing, nothing still running, no conflicts. */
+export function readyToMerge(detail: PullRequestDetail): boolean {
+  return (
+    detail.state === "open" &&
+    !detail.draft &&
+    detail.canMerge &&
+    detail.mergeable === "mergeable" &&
+    (detail.mergeState === "clean" || detail.mergeState === "has-hooks") &&
+    detail.mergeMethods.length > 0 &&
+    detail.checks.every((check) => check.state === "passing" || check.state === "skipped")
+  );
+}
+
+/** One decision from what is known now; the caller carries it out and asks again later. */
+export function nextStep(
+  record: AutomationRecord,
+  detail: PullRequestDetail,
+  chat: AutomationChat | null,
+): AutomationStep {
+  if (detail.state !== "open") return { kind: "forget" };
+  if (record.mergeWhenReady) {
+    if (!detail.canMerge)
+      return {
+        kind: "off",
+        switch: "mergeWhenReady",
+        message: "This machine's GitHub account cannot merge into this repository.",
+      };
+    if (readyToMerge(detail))
+      return { kind: "merge", method: detail.defaultMergeMethod ?? detail.mergeMethods[0]! };
+  }
+  if (!record.fixChecks || record.stopped) return { kind: "wait" };
+  if (!chat)
+    return {
+      kind: "off",
+      switch: "fixChecks",
+      message: "The chat working on this branch is gone.",
+    };
+  const found = problem(detail);
+  if (!found) return { kind: "wait" };
+  const last = record.sent.at(-1);
+  if (last?.headSha === detail.headSha)
+    // It was told about this commit. Still working: wait. Finished without a new commit: it stopped.
+    return chat.busy ? { kind: "wait" } : { kind: "stop" };
+  if (record.sent.length >= MAX_FIX_ATTEMPTS) return { kind: "stop" };
+  return { kind: "send", ...found };
+}
+
+/** What the page shows for a record, or for none: both switches off. */
+export function describeAutomation(
+  record: AutomationRecord | undefined,
+  detail: PullRequestDetail,
+  chat: AutomationChat | null,
+): PullRequestAutomation {
+  const last = record?.sent.at(-1);
+  const found = problem(detail);
+  const open = detail.state === "open";
+  return {
+    chat: chat ? { sessionId: chat.sessionId, name: chat.name.slice(0, 200) } : null,
+    fixChecks: open && !!record?.fixChecks,
+    fixing:
+      open && record?.fixChecks && last && found
+        ? record.stopped
+          ? { state: "stopped", check: found.check, startedAt: last.at }
+          : last.headSha === detail.headSha && chat?.busy
+            ? { state: "fixing", check: last.check, startedAt: last.at }
+            : null
+        : null,
+    mergeWhenReady: open && !!record?.mergeWhenReady,
+    message: record?.message ?? null,
+  };
+}
+
+export class AutomationStore {
+  readonly #db: DatabaseSync;
+  constructor(path = ":memory:") {
+    this.#db = new DatabaseSync(path);
+    this.#db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
+      CREATE TABLE IF NOT EXISTS automation (key TEXT PRIMARY KEY, value TEXT NOT NULL);`);
+  }
+  get(repository: GitHubRepository, number: number): AutomationRecord | undefined {
+    const row = this.#db
+      .prepare("SELECT value FROM automation WHERE key=?")
+      .get(key(repository, number));
+    return row ? (JSON.parse(String(row["value"])) as AutomationRecord) : undefined;
+  }
+  all(): AutomationRecord[] {
+    return this.#db
+      .prepare("SELECT value FROM automation ORDER BY rowid")
+      .all()
+      .map((row) => JSON.parse(String(row["value"])) as AutomationRecord);
+  }
+  save(record: AutomationRecord): void {
+    this.#db
+      .prepare(
+        "INSERT INTO automation(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+      )
+      .run(key(record.repository, record.number), JSON.stringify(record));
+  }
+  remove(repository: GitHubRepository, number: number): void {
+    this.#db.prepare("DELETE FROM automation WHERE key=?").run(key(repository, number));
+  }
+  close(): void {
+    this.#db.close();
+  }
+}
+
+const working = (agent: AgentInfo) =>
+  ["starting", "working", "needs_input"].includes(agent.status) ||
+  !!agent.queue?.length ||
+  !!agent.pending.length;
+
+const within = (path: string, root: string) =>
+  path === root || path.startsWith(root.endsWith(sep) ? root : root + sep);
+
+/** The chat in the work tree that has `branch` checked out, the most recently active first. */
+export async function branchChat(
+  checkout: string,
+  branch: string,
+  agents: readonly AgentInfo[],
+): Promise<AgentInfo | null> {
+  const tree = (await readCheckout(checkout))?.branches.find(
+    (item) => item.name === branch,
+  )?.worktree;
+  if (!tree) return null;
+  const root = await realpath(tree).catch(() => normalize(tree));
+  const inside = await Promise.all(
+    agents
+      .filter((agent) => !agent.supervisor && !agent.personalBot)
+      .map(async (agent) =>
+        within(await realpath(agent.directory).catch(() => normalize(agent.directory)), root)
+          ? [agent]
+          : [],
+      ),
+  );
+  return inside.flat().sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))[0] ?? null;
+}
+
+export interface AutomationDependencies {
+  readonly agents: () => AgentInfo[];
+  readonly send: (request: AgentRequest, owner: string) => Promise<AgentResult>;
+  readonly token: () => Promise<string | null>;
+  readonly detail: (
+    token: string,
+    repository: GitHubRepository,
+    number: number,
+  ) => Promise<PullRequestRecord>;
+  readonly merge: (
+    token: string,
+    id: string,
+    method: MergeMethod,
+    expectedHeadSha: string,
+  ) => Promise<void>;
+  /** A merge here changed what the repository's lists show. */
+  readonly changed?: (repository: GitHubRepository) => void;
+  readonly clock?: () => Date;
+}
+
+export class PullRequestAutomator {
+  readonly #store: AutomationStore;
+  readonly #deps: AutomationDependencies;
+  #timer: ReturnType<typeof setInterval> | undefined;
+  #running = new Map<string, Promise<void>>();
+  constructor(store: AutomationStore, deps: AutomationDependencies) {
+    this.#store = store;
+    this.#deps = deps;
+  }
+
+  /** Checks every pull request with a switch on, for as long as the machine runs. */
+  start(interval = POLL_MS): void {
+    this.#timer = setInterval(() => void this.tick(), interval);
+    this.#timer.unref();
+  }
+  async close(): Promise<void> {
+    clearInterval(this.#timer);
+    await Promise.allSettled(this.#running.values());
+    this.#store.close();
+  }
+
+  async tick(): Promise<void> {
+    const records = this.#store.all();
+    if (!records.length) return;
+    const token = await this.#deps.token().catch(() => null);
+    if (!token) return;
+    await Promise.all(
+      records.map(async (record) => {
+        try {
+          const current = await this.#deps.detail(token, record.repository, record.number);
+          await this.advance(token, record.repository, current);
+        } catch {
+          // GitHub being unreachable is not the pull request's fault; the next round asks again.
+        }
+      }),
+    );
+  }
+
+  #chat(record: AutomationRecord | undefined, fallback: AgentInfo | null): AutomationChat | null {
+    const agents = this.#deps.agents();
+    const agent = record?.sessionId
+      ? agents.find((item) => item.id === record.sessionId)
+      : (fallback ?? undefined);
+    return agent ? { sessionId: agent.id, name: agent.name, busy: working(agent) } : null;
+  }
+
+  /** `checkout`: the repository's folder in the workspace, used to find the chat on the branch. */
+  async describe(
+    repository: GitHubRepository,
+    detail: PullRequestDetail,
+    checkout: string,
+  ): Promise<PullRequestAutomation> {
+    const record = this.#store.get(repository, detail.number);
+    const fallback = record?.sessionId
+      ? null
+      : await branchChat(checkout, detail.headBranch, this.#deps.agents());
+    return describeAutomation(record, detail, this.#chat(record, fallback));
+  }
+
+  async set(
+    token: string,
+    repository: GitHubRepository,
+    current: PullRequestRecord,
+    checkout: string,
+    change: { fixChecks?: boolean | undefined; mergeWhenReady?: boolean | undefined },
+  ): Promise<void> {
+    const { detail } = current;
+    const before = this.#store.get(repository, detail.number);
+    let sessionId = before?.sessionId ?? null;
+    if (change.fixChecks) {
+      const agents = this.#deps.agents();
+      const chat =
+        agents.find((agent) => agent.id === sessionId) ??
+        (await branchChat(checkout, detail.headBranch, agents));
+      if (!chat)
+        throw new Error(
+          `No chat is working on ${detail.headBranch}. Open one in its folder, then turn this on.`,
+        );
+      sessionId = chat.id;
+    }
+    if (change.mergeWhenReady && !detail.canMerge)
+      throw new Error("This machine's GitHub account cannot merge into this repository.");
+    const record: AutomationRecord = {
+      repository,
+      number: detail.number,
+      sessionId,
+      fixChecks: change.fixChecks ?? before?.fixChecks ?? false,
+      mergeWhenReady: change.mergeWhenReady ?? before?.mergeWhenReady ?? false,
+      // Turning it on again is asking again: the count and the stop start over.
+      sent: change.fixChecks === undefined ? (before?.sent ?? []) : [],
+      stopped: change.fixChecks === undefined ? (before?.stopped ?? false) : false,
+      message: null,
+    };
+    if (!record.fixChecks && !record.mergeWhenReady) this.#store.remove(repository, detail.number);
+    else {
+      this.#store.save(record);
+      await this.advance(token, repository, current);
+    }
+  }
+
+  /** Carries out the next step for one pull request, one at a time per pull request. */
+  advance(token: string, repository: GitHubRepository, current: PullRequestRecord): Promise<void> {
+    const id = key(repository, current.detail.number);
+    const run = (this.#running.get(id) ?? Promise.resolve())
+      .then(() => this.#advance(token, repository, current))
+      .finally(() => {
+        if (this.#running.get(id) === run) this.#running.delete(id);
+      });
+    this.#running.set(id, run);
+    return run;
+  }
+
+  async #advance(token: string, repository: GitHubRepository, current: PullRequestRecord) {
+    const { detail } = current;
+    const record = this.#store.get(repository, detail.number);
+    if (!record) return;
+    const chat = this.#chat(record, null);
+    const step = nextStep(record, detail, chat);
+    const now = (this.#deps.clock?.() ?? new Date()).toISOString();
+    const off = (which: "fixChecks" | "mergeWhenReady", message: string) => {
+      // Kept even with both off, so the page can still say why it turned itself off.
+      this.#store.save({ ...record, [which]: false, message: message.slice(0, 1000) });
+    };
+    if (step.kind === "forget") this.#store.remove(repository, detail.number);
+    else if (step.kind === "off") off(step.switch, step.message);
+    else if (step.kind === "stop") this.#store.save({ ...record, stopped: true });
+    else if (step.kind === "merge") {
+      try {
+        await this.#deps.merge(token, current.id, step.method, detail.headSha);
+        this.#store.remove(repository, detail.number);
+        this.#deps.changed?.(repository);
+      } catch (error) {
+        off("mergeWhenReady", error instanceof Error ? error.message : "GitHub refused the merge.");
+      }
+    } else if (step.kind === "send" && chat) {
+      const result = await this.#deps.send(
+        {
+          type: "agent.request",
+          requestId: randomUUID(),
+          operation: {
+            kind: chat.busy ? "queue-add" : "send",
+            sessionId: chat.sessionId,
+            text: step.text,
+          },
+        },
+        "webhook",
+      );
+      if (result.outcome.status === "error") off("fixChecks", result.outcome.message);
+      else
+        this.#store.save({
+          ...record,
+          sent: [...record.sent, { headSha: detail.headSha, check: step.check, at: now }],
+        });
+    }
+  }
+}

@@ -5,6 +5,8 @@ export const PULL_REQUESTS_CAPABILITY = "workspace-pull-requests";
 export const PULL_REQUEST_ACTIONS_CAPABILITY = "pull-request-actions";
 /** Listing merged or closed pull requests, and each repository's permission. */
 export const PULL_REQUEST_STATES_CAPABILITY = "pull-request-states";
+/** The chat that made a pull request, and the two switches that act on it without being asked. */
+export const PULL_REQUEST_AUTOMATION_CAPABILITY = "pull-request-automation";
 export const PullRequestStateSchema = z.enum(["open", "merged", "closed"]);
 export type PullRequestState = z.infer<typeof PullRequestStateSchema>;
 /** Each repository lists its most recently updated open pull requests; `openCount` has the rest. */
@@ -97,6 +99,34 @@ export const PullRequestTimelineEntrySchema = z.object({
 });
 export type PullRequestTimelineEntry = z.infer<typeof PullRequestTimelineEntrySchema>;
 
+/**
+ * What the machine does about a pull request by itself. Both switches are off until someone turns
+ * them on, and both stop when the pull request merges or closes.
+ */
+export const PullRequestAutomationSchema = z.object({
+  /** The chat working on the pull request's branch, which failing checks are sent to. */
+  chat: z.object({ sessionId: Id, name: z.string().max(200) }).nullable(),
+  /** Failing checks and conflicts are sent to the chat as a message. */
+  fixChecks: z.boolean(),
+  /**
+   * `fixing`: the chat was sent `check` at `startedAt` and has not finished with it.
+   * `stopped`: it finished, or was sent the limit, and `check` still fails; nothing more is sent
+   * until the switch is turned on again.
+   */
+  fixing: z
+    .object({
+      state: z.enum(["fixing", "stopped"]),
+      check: z.string().max(200),
+      startedAt: z.string().datetime(),
+    })
+    .nullable(),
+  /** The machine merges once GitHub says it is ready and every check has passed. */
+  mergeWhenReady: z.boolean(),
+  /** Why a switch turned itself off, as written by Git or GitHub. */
+  message: z.string().max(1000).nullable(),
+});
+export type PullRequestAutomation = z.infer<typeof PullRequestAutomationSchema>;
+
 export const PullRequestDetailSchema = z.object({
   repository: z.string().max(200),
   number: z.number().int().positive(),
@@ -143,6 +173,8 @@ export const PullRequestDetailSchema = z.object({
   /** Oldest first: the most recent comments and reviews. */
   timeline: z.array(PullRequestTimelineEntrySchema).max(50),
   commentCount: z.number().int().nonnegative(),
+  /** Absent from a machine without PULL_REQUEST_AUTOMATION_CAPABILITY. */
+  automation: PullRequestAutomationSchema.optional(),
 });
 export type PullRequestDetail = z.infer<typeof PullRequestDetailSchema>;
 
@@ -188,6 +220,13 @@ export const PullRequestOperationSchema = z.discriminatedUnion("kind", [
     ...PullRequestTarget,
     body: z.string().trim().min(1).max(MAX_PULL_REQUEST_COMMENT),
   }),
+  /** Turns a switch on or off; the one left out stays as it is. */
+  z.object({
+    kind: z.literal("automate"),
+    ...PullRequestTarget,
+    fixChecks: z.boolean().optional(),
+    mergeWhenReady: z.boolean().optional(),
+  }),
 ]);
 export type PullRequestOperation = z.infer<typeof PullRequestOperationSchema>;
 
@@ -214,7 +253,7 @@ export const PullRequestResultSchema = z.object({
     /** A merge, close or comment succeeded; `detail` is the pull request afterwards. */
     z.object({
       status: z.literal("updated"),
-      action: z.enum(["merged", "closed", "commented"]),
+      action: z.enum(["merged", "closed", "commented", "automated"]),
       detail: PullRequestDetailSchema,
     }),
     /** The machine has no GitHub credentials; workspaces are not queried. */
