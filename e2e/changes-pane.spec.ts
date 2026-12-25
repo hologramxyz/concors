@@ -74,6 +74,20 @@ test("changes beside a chat are read, commented on, committed and pushed", async
         return narrow && bots ? narrow.y + narrow.height <= bots.y : false;
       })
       .toBe(true);
+    // The pane covers the chat there, and the launcher over it still takes its own presses.
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const bots = [...document.querySelectorAll("button")].find((button) =>
+            /^Bots(: |$)/.test(button.getAttribute("aria-label") ?? ""),
+          );
+          if (!bots) return false;
+          const box = bots.getBoundingClientRect();
+          const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+          return bots.contains(hit);
+        }),
+      )
+      .toBe(true);
     await page.setViewportSize({ width: 1360, height: 850 });
     await panel.getByRole("button", { name: "Send to chat" }).click();
     await expect(page.getByRole("log")).toContainText("Keep this at 100");
