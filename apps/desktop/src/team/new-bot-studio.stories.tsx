@@ -8,7 +8,7 @@ export default meta;
 const appearance = fn();
 const submit = fn();
 
-function Example({ external = false }) {
+function Example({ external }: { external?: string }) {
   return (
     <NewBotDialog
       title="New bot"
@@ -49,14 +49,16 @@ export const Ready: StoryObj = {
 };
 
 export const External: StoryObj = {
-  render: () => <Example external />,
+  render: () => <Example external="devin" />,
   play: async ({ userEvent }) => {
     const dialog = within(
       await screen.findByRole("dialog", { name: "New bot" }, { timeout: 8000 }),
     );
     const connect = dialog.getByRole("button", { name: "Connect bot" });
     await userEvent.click(dialog.getByRole("button", { name: "Use this avatar" }));
-    await expect(connect).toBeDisabled();
+    // A connected bot has no template to pick, so an avatar is all it needs.
+    await expect(dialog.queryByRole("group", { name: "Templates" })).toBeNull();
+    await expect(connect).toBeEnabled();
     await userEvent.click(dialog.getByRole("radio", { name: "Face" }));
     await userEvent.click(dialog.getByRole("button", { name: "Goofy" }));
     await userEvent.click(dialog.getByRole("button", { name: "Violet" }));
@@ -72,9 +74,9 @@ export const External: StoryObj = {
         material: "glass",
       }),
     );
-    await userEvent.click(dialog.getByRole("button", { name: "Custom" }));
+    // It is named after its provider.
     await userEvent.click(connect);
-    await expect(submit).toHaveBeenLastCalledWith({ name: "bot", template: "Custom" });
+    await expect(submit).toHaveBeenLastCalledWith({ name: "devin", template: "" });
   },
 };
 

@@ -17,7 +17,7 @@ for (const scheme of ["light", "dark"] as const)
       room = crypto.randomUUID(),
       setup = crypto.randomUUID(),
       owner = "e2e-user";
-    const prompt = `Connect yourself to Concors as the bot "reviewer".\nFetch https://fixture.test/api/v1/team/bot-setups/${"a".repeat(43)} and follow the steps it returns.`;
+    const prompt = `Connect yourself to Concors as the bot "devin".\nFetch https://fixture.test/api/v1/team/bot-setups/${"a".repeat(43)} and follow the steps it returns.`;
     let state = "waiting";
     const started: unknown[] = [];
     const polled: string[] = [];
@@ -96,7 +96,7 @@ for (const scheme of ["light", "dark"] as const)
           ? [
               {
                 id: bot,
-                name: "reviewer",
+                name: "devin",
                 owner,
                 model: "",
                 canDm: true,
@@ -106,7 +106,7 @@ for (const scheme of ["light", "dark"] as const)
             ]
           : [],
         rooms: connected
-          ? [{ id: room, name: "reviewer", kind: "dm", people: [owner], bots: [bot] }]
+          ? [{ id: room, name: "devin", kind: "dm", people: [owner], bots: [bot] }]
           : [],
         tasks: [],
         artifacts: [],
@@ -119,28 +119,30 @@ for (const scheme of ["light", "dark"] as const)
     await ui.getByRole("button", { name: /^Bots(: |$)/ }).click();
     await button("New bot").click();
     const dialog = ui.getByRole("dialog", { name: "New bot" });
-    await dialog.getByLabel("Bot settings", { exact: true }).click();
+    // "Runs on" starts open, so Devin can be picked without finding the row that hides it.
     await dialog.getByRole("combobox", { name: "Runs on" }).click();
     await ui.getByRole("option", { name: "Devin", exact: true }).click();
     await expect(dialog.getByRole("radio", { name: "Copy a prompt" })).toBeChecked();
+    // No template to pick: an avatar alone is enough.
+    await expect(ui.getByRole("group", { name: "Templates" })).toHaveCount(0);
     await button("Use this avatar").click();
-    await button("Reviewer").click();
     await dialog.getByRole("button", { name: "Copy prompt", exact: true }).click();
     const steps = dialog.getByRole("list", { name: "Connection progress" });
     await expect(steps.getByRole("listitem").nth(1)).toHaveText(
       "Waiting for the bot to open the link",
     );
-    expect(started).toEqual([
-      { provider: "devin", name: "reviewer", appearance: expect.any(Object) },
-    ]);
+    expect(started).toEqual([{ provider: "devin", name: "devin", appearance: expect.any(Object) }]);
     await expect(dialog.getByLabel("Prompt", { exact: true })).toHaveValue(prompt);
+    await expect(
+      dialog.getByRole("button", { name: "Replace with a new prompt", exact: true }),
+    ).toBeVisible();
     await expect.poll(() => polled).toContain("GET");
     await page.screenshot({ path: testInfo.outputPath(`phone-${scheme}-waiting.png`) });
     state = "connected";
-    await expect(ui.getByPlaceholder("Message @reviewer")).toBeVisible({ timeout: 20_000 });
+    await expect(ui.getByPlaceholder("Message @devin")).toBeVisible({ timeout: 20_000 });
     await page.screenshot({ path: testInfo.outputPath(`phone-${scheme}-connected.png`) });
     // A message from the phone reaches the connected bot.
-    const input = ui.getByPlaceholder("Message @reviewer");
+    const input = ui.getByPlaceholder("Message @devin");
     await input.fill("Are you there?");
     await input.press("Enter");
     await expect.poll(() => messages.length).toBe(1);

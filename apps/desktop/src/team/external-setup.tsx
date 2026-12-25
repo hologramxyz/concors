@@ -29,7 +29,7 @@ function PromptProgress({ provider, link }: { provider: ExternalProvider; link: 
       <CopyField label="Prompt" value={link.prompt} multiline />
       <p className={fieldHelp}>
         {link.copied ? "Paste it into " + bot + "." : "Copy it into " + bot + "."} The link works
-        once and expires in 24 hours.
+        once and expires in 24 hours; a new prompt replaces it.
         {provider === "devin" ? " Devin asks you to approve its webhook once." : ""}
       </p>
     </div>
@@ -73,6 +73,12 @@ export function ExternalSetup({
           {devin
             ? " Devin asks you to approve its webhook once."
             : " If it cannot read its own webhook, paste it here instead."}
+        </p>
+      )}
+      {!prompt && !devin && (
+        <p className={fieldHelp}>
+          Ask Grok Bot to create a routine with a webhook trigger, then copy the routine’s URL and
+          key here.
         </p>
       )}
       {!prompt && connect?.link?.state === "manual" && (

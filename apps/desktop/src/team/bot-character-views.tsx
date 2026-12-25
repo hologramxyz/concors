@@ -903,8 +903,9 @@ export function NewBotStudio({
   title,
   description,
   taken,
-  external = false,
+  external,
   action,
+  connects,
   setup,
   error,
   busy,
@@ -917,9 +918,13 @@ export function NewBotStudio({
   description: ReactNode;
   /** Names already in use, so a role picked twice gets a name of its own. */
   taken: readonly string[];
-  external?: boolean;
+  /** The provider's name for a bot that connects to one: it has no template to pick. */
+  external?: string | undefined;
   /** Replaces the submit label and its hint, for a connection that is not one click. */
-  action?: { label: string; hint: string } | undefined;
+  /** `waiting` holds the action back until the person has done what the hint asks. */
+  action?: { label?: string; hint: string; waiting?: boolean } | undefined;
+  /** Devin or Grok Bot can be picked in the setup, where no template is needed. */
+  connects?: boolean;
   setup: ReactNode;
   error: string;
   busy: boolean;
@@ -937,15 +942,22 @@ export function NewBotStudio({
   useEffect(() => {
     if (FIRST_LOOK) announce.current({ ...FIRST_LOOK });
   }, []);
-  const handle = freeBotName(template === "Custom" ? "bot" : template.toLowerCase(), taken);
-  const ready = !!chosen && !!template && canCreate && !busy;
+  // A connected bot is named after its provider: its role comes from there, not from a template.
+  const handle = freeBotName(
+    external ?? (template === "Custom" ? "bot" : template.toLowerCase()),
+    taken,
+  );
+  const picked = !!external || !!template;
+  const ready = !!chosen && picked && canCreate && !busy && !action?.waiting;
   const hint =
-    !chosen && !template
+    !chosen && !picked
       ? "Choose an avatar and a template."
       : !chosen
         ? "Choose an avatar to continue."
-        : !template
-          ? "Choose a template or Custom."
+        : !picked
+          ? connects
+            ? "Choose a template, or Devin or Grok Bot in Runs on."
+            : "Choose a template or Custom."
           : !canCreate
             ? "Finish the access settings."
             : action
@@ -977,7 +989,7 @@ export function NewBotStudio({
           }}
         >
           <input type="hidden" name="name" value={handle} />
-          <input type="hidden" name="template" value={template} />
+          <input type="hidden" name="template" value={external ? "" : template} />
           <DialogHeader className="shrink-0 px-ds-6 pt-ds-5 pb-ds-4">
             <DialogTitle className="text-xl">{title}</DialogTitle>
             <DialogDescription className="sr-only">{description}</DialogDescription>
@@ -1003,59 +1015,64 @@ export function NewBotStudio({
                 !stacked && "max-h-[min(524px,calc(100dvh-180px))] overflow-y-auto",
               )}
             >
-              <h3 className="mb-ds-3 text-base font-medium">Choose a template</h3>
-              <div role="group" aria-label="Templates" className="grid gap-1.5 p-px">
-                {TEMPLATES.map(([name, Icon, summary]) => {
-                  const selected = template === name;
-                  return (
-                    <div
-                      key={name}
-                      className={cn(
-                        "relative min-h-(--ds-size-touch) rounded-ds-md border px-ds-3 py-2.5 has-focus-visible:ring-1 has-focus-visible:ring-focus",
-                        selected
-                          ? "border-border-field bg-fill-control"
-                          : "border-border-default hover:bg-fill-hover",
-                      )}
-                    >
-                      <button
-                        type="button"
-                        aria-pressed={selected}
-                        aria-expanded={selected}
-                        aria-describedby={selected ? summaryId : undefined}
-                        disabled={busy}
-                        onClick={() => setTemplate(name)}
-                        className="flex w-full cursor-pointer items-center gap-ds-3 text-ui font-medium outline-none after:absolute after:inset-0 disabled:cursor-default"
+              <h3 className="mb-ds-3 text-base font-medium">
+                {external ? "Connect your bot" : "Choose a template"}
+              </h3>
+              {!external && (
+                <div role="group" aria-label="Templates" className="grid gap-1.5 p-px">
+                  {TEMPLATES.map(([name, Icon, summary]) => {
+                    const selected = template === name;
+                    return (
+                      <div
+                        key={name}
+                        className={cn(
+                          "relative min-h-(--ds-size-touch) rounded-ds-md border px-ds-3 py-2.5 has-focus-visible:ring-1 has-focus-visible:ring-focus",
+                          selected
+                            ? "border-border-field bg-fill-control"
+                            : "border-border-default hover:bg-fill-hover",
+                        )}
                       >
-                        <Icon className="size-ds-icon-md shrink-0 text-fg-secondary" />
-                        {name}
-                        <span
-                          aria-hidden="true"
-                          className={cn(
-                            "ml-auto grid size-ds-4 shrink-0 place-items-center rounded-full",
-                            selected ? "bg-action text-on-action" : "border border-border-field",
-                          )}
+                        <button
+                          type="button"
+                          aria-pressed={selected}
+                          aria-expanded={selected}
+                          aria-describedby={selected ? summaryId : undefined}
+                          disabled={busy}
+                          onClick={() => setTemplate(name)}
+                          className="flex w-full cursor-pointer items-center gap-ds-3 text-ui font-medium outline-none after:absolute after:inset-0 disabled:cursor-default"
                         >
-                          {selected && <Check className="size-ds-icon-xs" />}
-                        </span>
-                      </button>
-                      {selected && (
-                        <p
-                          id={summaryId}
-                          className="mx-(--ds-size-control) mt-ds-1 text-xs text-fg-secondary"
-                        >
-                          {summary}
-                        </p>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
+                          <Icon className="size-ds-icon-md shrink-0 text-fg-secondary" />
+                          {name}
+                          <span
+                            aria-hidden="true"
+                            className={cn(
+                              "ml-auto grid size-ds-4 shrink-0 place-items-center rounded-full",
+                              selected ? "bg-action text-on-action" : "border border-border-field",
+                            )}
+                          >
+                            {selected && <Check className="size-ds-icon-xs" />}
+                          </span>
+                        </button>
+                        {selected && (
+                          <p
+                            id={summaryId}
+                            className="mx-(--ds-size-control) mt-ds-1 text-xs text-fg-secondary"
+                          >
+                            {summary}
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
               {setup}
             </section>
           </div>
           <div
             className={cn(
-              "flex shrink-0 items-center justify-between gap-ds-3",
+              // A long action label takes the row; its hint then sits above it, not squeezed beside.
+              "flex shrink-0 flex-wrap items-center justify-between gap-ds-3",
               stacked ? "px-ds-4 py-ds-3" : "px-ds-6 py-ds-5",
             )}
           >
@@ -1064,17 +1081,17 @@ export function NewBotStudio({
                 {error}
               </p>
             ) : (
-              <span aria-live="polite" className="text-xs text-fg-secondary">
+              <span aria-live="polite" className="min-w-[9rem] flex-1 text-xs text-fg-secondary">
                 {hint}
               </span>
             )}
             <Button
               type="submit"
-              className="sm:min-w-[128px]"
+              className="ml-auto sm:min-w-[128px]"
               size={stacked ? "lg" : "xl"}
               disabled={!ready}
             >
-              {action
+              {action?.label
                 ? action.label
                 : external
                   ? busy

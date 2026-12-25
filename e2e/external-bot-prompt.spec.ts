@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { botChoice, botSettings, chooseTemplate, newBot } from "./support/bot-dock";
+import { botChoice, newBot } from "./support/bot-dock";
 import { expect, signedIn, test } from "./signed-in";
 
 // The person copies one prompt into their bot and the bot connects itself. Pasting a
@@ -18,7 +18,7 @@ for (const provider of ["devin", "grok-bot"] as const) {
         bot = randomUUID(),
         setup = randomUUID(),
         actor = "e2e-user";
-      const name = devin ? "reviewer" : "writer";
+      const name = devin ? "devin" : "grok";
       const prompt = [
         `Connect yourself to Concors as the bot "${name}".`,
         `Fetch https://fixture.test/api/v1/team/bot-setups/${"a".repeat(43)} and follow the steps it returns.`,
@@ -122,15 +122,39 @@ for (const provider of ["devin", "grok-bot"] as const) {
       });
       await page.goto("/");
       const dialog = await newBot(page);
-      await botSettings(page);
       await botChoice(page, "Runs on", devin ? "Devin" : "Grok Bot");
       const how = dialog.getByRole("radiogroup", { name: "How to connect" });
       await expect(how.getByRole("radio", { name: "Copy a prompt" })).toBeChecked();
       // The default path asks for no credential.
       await expect(dialog.getByLabel("Webhook key")).toHaveCount(0);
       await expect(dialog.getByLabel("Devin API key")).toHaveCount(0);
-      await chooseTemplate(page, devin ? "Reviewer" : "Writer");
+      // Pasted fields filled, then "Copy a prompt" and back: they return empty, and the action
+      // waits for them at once.
+      const connect = dialog.getByRole("button", { name: "Connect bot", exact: true });
+      await how.getByRole("radio", { name: "Paste a webhook" }).click();
+      await dialog
+        .getByLabel(devin ? "Automation webhook" : "Routine webhook")
+        .fill("https://hooks.example/run/1");
+      await dialog.getByLabel("Webhook key").fill("test-fixture");
+      await expect(connect).toBeEnabled();
+      await how.getByRole("radio", { name: "Copy a prompt" }).click();
+      await how.getByRole("radio", { name: "Paste a webhook" }).click();
+      await expect(connect).toBeDisabled({ timeout: 1000 });
+      await expect(
+        dialog.getByText(
+          devin
+            ? "Paste the automation webhook and key to connect."
+            : "Paste the webhook URL and key to connect.",
+          { exact: true },
+        ),
+      ).toBeVisible({ timeout: 1000 });
+      await how.getByRole("radio", { name: "Copy a prompt" }).click();
+      // A connected bot needs no template: the list is gone and the action is ready.
+      await expect(page.getByRole("group", { name: "Templates" })).toHaveCount(0);
       await page.screenshot({ path: testInfo.outputPath(provider + "-prompt.png") });
+      // Copying with Bot settings collapsed opens it again, where the prompt and progress are.
+      await dialog.getByLabel("Bot settings").click();
+      await expect(how).toBeHidden();
       await dialog.getByRole("button", { name: "Copy prompt", exact: true }).click();
       const steps = dialog.getByRole("list", { name: "Connection progress" });
       await expect(steps.getByRole("listitem").first()).toHaveAttribute("data-status", "done");
@@ -145,6 +169,11 @@ for (const provider of ["devin", "grok-bot"] as const) {
         prompt,
       );
       await expect(dialog.getByLabel("Prompt", { exact: true })).toHaveValue(prompt);
+      // The icon copies this prompt again; the action says it starts a new link.
+      await expect(
+        dialog.getByRole("button", { name: "Replace with a new prompt", exact: true }),
+      ).toBeVisible();
+      await expect(dialog.getByText(/a new prompt replaces it/)).toBeVisible();
       state = "joined";
       await expect(steps.getByRole("listitem").nth(2)).toHaveAttribute("data-status", "working");
       await expect(steps.getByRole("listitem").nth(1)).toHaveText("Bot opened the link");
@@ -178,6 +207,8 @@ for (const provider of ["devin", "grok-bot"] as const) {
         state = "expired";
         const renew = dialog.getByRole("button", { name: "Copy a new prompt", exact: true });
         await expect(dialog.getByText("This link expired. Copy a new prompt.")).toBeVisible();
+        // Said once: the footer does not repeat the notice.
+        await expect(dialog.getByText("The link expired.", { exact: true })).toHaveCount(0);
         await renew.scrollIntoViewIfNeeded();
         await page.screenshot({ path: testInfo.outputPath(provider + "-expired-phone.png") });
         await page.setViewportSize({ width: 1360, height: 850 });

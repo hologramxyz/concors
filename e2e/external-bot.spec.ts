@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { botChoice, botSettings, chooseTemplate, newBot, openBotChat } from "./support/bot-dock";
+import { botChoice, newBot, openBotChat } from "./support/bot-dock";
 import { expect, signedIn, test } from "./signed-in";
 
 for (const mode of ["devin", "grok-bot", "devin-automation"] as const) {
@@ -15,7 +15,7 @@ for (const mode of ["devin", "grok-bot", "devin-automation"] as const) {
         bot = randomUUID(),
         actor = "e2e-user";
       const devin = provider === "devin";
-      const name = devin ? "reviewer" : "writer";
+      const name = devin ? "devin" : "grok";
       const webhook = devin
         ? "https://api.devin.ai/automations/demo"
         : "https://api.grok.com/routines/test";
@@ -141,19 +141,71 @@ for (const mode of ["devin", "grok-bot", "devin-automation"] as const) {
       await page.goto("/");
       const button = (name: string) => page.getByRole("button", { name, exact: true });
       const dock = page.getByRole("complementary", { name: "Bot chats" });
-      await newBot(page);
-      await botSettings(page);
+      const dialog = await newBot(page);
+      // "Runs on" starts in view where a bot can be connected: no row to open first.
       await botChoice(page, "Runs on", devin ? "Devin" : "Grok Bot");
+      // The action waits for the pasted fields, which sit below the fold on a phone.
+      await expect(button("Connect bot")).toBeDisabled();
+      if (!devin) {
+        await expect(dialog.getByText("Paste the webhook URL and key to connect.")).toBeVisible();
+        await expect(dialog.getByText(/create a routine with a webhook trigger/)).toBeVisible();
+      }
       if (devin && !session) {
         await page.getByRole("combobox", { name: "Connection", exact: true }).click();
         await page.getByRole("option", { name: "Existing automation" }).click();
       }
-      if (session) await page.getByLabel("Organization ID").fill("org_sample");
-      else await page.getByLabel(devin ? "Automation webhook" : "Routine webhook").fill(webhook);
-      await page
-        .getByLabel(session ? "Devin API key" : "Webhook key")
-        .fill(devin ? "test-fixture" : "Bearer test-fixture");
-      await chooseTemplate(page, devin ? "Reviewer" : "Writer");
+      const fill = async () => {
+        if (session) await page.getByLabel("Organization ID").fill("org_sample");
+        else await page.getByLabel(devin ? "Automation webhook" : "Routine webhook").fill(webhook);
+        await page
+          .getByLabel(session ? "Devin API key" : "Webhook key")
+          .fill(devin ? "test-fixture" : "Bearer test-fixture");
+      };
+      await fill();
+      await expect(button("Connect bot")).toBeEnabled();
+      // Going to another provider or connection and back brings the fields back empty: the action
+      // waits again, and says what to enter.
+      // Read at once, not at the next reload: the swap itself holds the action back.
+      const held = async (hint: string) => {
+        await expect(button("Connect bot")).toBeDisabled({ timeout: 1000 });
+        await expect(dialog.getByText(hint, { exact: true })).toBeVisible({ timeout: 1000 });
+      };
+      const webhookHint = devin
+        ? "Paste the automation webhook and key to connect."
+        : "Paste the webhook URL and key to connect.";
+      const sessionHint = "Enter the organization ID and API key to connect.";
+      if (devin) {
+        await botChoice(page, "Connection", session ? "Existing automation" : "New session");
+        await held(session ? webhookHint : sessionHint);
+        await botChoice(page, "Connection", session ? "New session" : "Existing automation");
+      } else {
+        await botChoice(page, "Runs on", "Devin");
+        await botChoice(page, "Runs on", "Grok Bot");
+      }
+      await held(session ? sessionHint : webhookHint);
+      await fill();
+      // Every partly filled form holds the action back with its own form's hint.
+      const fields = session
+        ? ["Organization ID", "Devin API key", "ACU limit"]
+        : [devin ? "Automation webhook" : "Routine webhook", "Webhook key"];
+      for (let mask = 1; mask < 1 << fields.length; mask++) {
+        const cleared = fields.filter((_, at) => mask & (1 << at));
+        for (const label of cleared) await page.getByLabel(label).fill("");
+        await held(
+          !session
+            ? webhookHint
+            : cleared.length === 1 && cleared[0] === "ACU limit"
+              ? "Enter an ACU limit to connect."
+              : sessionHint,
+        );
+        await fill();
+        if (session) await page.getByLabel("ACU limit").fill("5");
+        await expect(button("Connect bot")).toBeEnabled({ timeout: 1000 });
+      }
+      await fill();
+      // A connected bot needs no template: the list is gone and the action is ready.
+      await expect(page.getByRole("group", { name: "Templates" })).toHaveCount(0);
+      await expect(button("Connect bot")).toBeEnabled();
       await page.screenshot({
         path: testInfo.outputPath(provider + "-setup.png"),
         animations: "disabled",
@@ -327,7 +379,7 @@ test("a team Grok Bot is shared with picked teammates or the whole team and only
           ? [
               {
                 id: bot,
-                name: "writer",
+                name: "grok",
                 owner,
                 model: "",
                 canDm: true,
@@ -338,7 +390,7 @@ test("a team Grok Bot is shared with picked teammates or the whole team and only
             ]
           : [],
         rooms: connected
-          ? [{ id: room, name: "writer", kind: "dm", people: [actor], bots: [bot] }]
+          ? [{ id: room, name: "grok", kind: "dm", people: [actor], bots: [bot] }]
           : [],
         tasks: [],
         pulls: [],
@@ -349,16 +401,14 @@ test("a team Grok Bot is shared with picked teammates or the whole team and only
   await page.goto("/");
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   const dialog = await newBot(page);
-  await botSettings(page);
   await botChoice(page, "Runs on", "Grok Bot");
   await botChoice(page, "Access", "Share with teammates");
   await expect(dialog.getByText(/Each person gets a private chat/)).toBeVisible();
   await dialog.getByRole("checkbox", { name: "Riley" }).check();
   await page.getByLabel("Routine webhook").fill("https://api.grok.com/routines/test");
   await page.getByLabel("Webhook key").fill("test-fixture");
-  await chooseTemplate(page, "Writer");
   await button("Connect bot").click();
-  await expect(page.getByPlaceholder("Message @writer")).toBeVisible();
+  await expect(page.getByPlaceholder("Message @grok")).toBeVisible();
   const connect = commands.find((c) => c.kind === "connect_bot");
   expect(connect?.people).toEqual([mate]);
   expect(connect?.path).toContain(team);
@@ -369,7 +419,7 @@ test("a team Grok Bot is shared with picked teammates or the whole team and only
   await expect(settings.getByRole("button", { name: "Disconnect" })).toBeVisible();
   // The whole team is a standing choice, so it also covers people who join later.
   await settings.getByRole("button", { name: "Share with teammates" }).click();
-  const share = page.getByRole("dialog").filter({ hasText: "Who can message @writer" });
+  const share = page.getByRole("dialog").filter({ hasText: "Who can message @grok" });
   await share.getByRole("checkbox", { name: "Everyone in Northwind" }).check();
   await share.getByRole("button", { name: "Save" }).click();
   await expect(share).toHaveCount(0);
@@ -378,7 +428,7 @@ test("a team Grok Bot is shared with picked teammates or the whole team and only
 
   owner = mate;
   await page.reload();
-  const dock = await openBotChat(page, "writer");
+  const dock = await openBotChat(page, "grok");
   await dock.getByRole("button", { name: "Expand", exact: true }).click();
   await button("Bot settings").click();
   await expect(settings.getByText(/Shared by Riley/)).toBeVisible();

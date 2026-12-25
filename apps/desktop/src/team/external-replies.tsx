@@ -38,7 +38,8 @@ export function ExternalReplies({
     version: number;
   }>();
   const [confirm, setConfirm] = useState(false);
-  const [busy, setBusy] = useState(false);
+  // Which of the two requests is running: only its own button says so.
+  const [busy, setBusy] = useState<"prompt" | "key" | false>(false);
   const [error, setError] = useState("");
   const [prompt, setPrompt] = useState<{ text: string; copied: boolean; seen: boolean }>();
   const [manual, setManual] = useState(!canPrompt && !signIn);
@@ -67,7 +68,7 @@ export function ExternalReplies({
     return () => clearInterval(timer);
   }, [waiting, expired, following, refresh]);
   async function copyPrompt() {
-    setBusy(true);
+    setBusy("prompt");
     setError("");
     try {
       const { prompt: text } = await api.createBotReplySetup(teamId, botId);
@@ -86,7 +87,7 @@ export function ExternalReplies({
     }
   }
   async function issue() {
-    setBusy(true);
+    setBusy("key");
     setError("");
     try {
       const key = await api.issueBotReplyKey(teamId, botId);
@@ -169,8 +170,8 @@ export function ExternalReplies({
               />
               <p className="text-fg-secondary">
                 {prompt.copied ? "Paste it into " + name + "." : "Copy it into " + name + "."} The
-                link works once and expires in 24 hours. {name} may ask you to approve the
-                connector.
+                link works once and expires in 24 hours; a new prompt replaces it. {name} may ask
+                you to approve the connector.
               </p>
             </>
           )}
@@ -181,11 +182,18 @@ export function ExternalReplies({
             </p>
           )}
           <Button
-            disabled={busy}
+            disabled={!!busy}
             variant={state === "off" && (!prompt || expired) && !signIn ? "default" : "outline"}
             onClick={() => void copyPrompt()}
           >
-            {busy && !manual ? "Creating prompt…" : prompt ? "Copy a new prompt" : "Copy prompt"}
+            {/* A live link's prompt can be copied again above; this one starts a new link. */}
+            {busy === "prompt"
+              ? "Creating prompt…"
+              : !prompt
+                ? "Copy prompt"
+                : pending
+                  ? "Replace with a new prompt"
+                  : "Copy a new prompt"}
           </Button>
         </>
       )}
@@ -199,7 +207,8 @@ export function ExternalReplies({
           issued={issued}
           active={active}
           devin={devin}
-          busy={busy}
+          busy={!!busy}
+          creating={busy === "key"}
           confirm={confirm}
           setConfirm={setConfirm}
           issue={() => void issue()}
@@ -220,6 +229,7 @@ function ManualKey({
   active,
   devin,
   busy,
+  creating,
   confirm,
   setConfirm,
   issue,
@@ -229,6 +239,7 @@ function ManualKey({
   active: boolean;
   devin: boolean;
   busy: boolean;
+  creating: boolean;
   confirm: boolean;
   setConfirm: (confirm: boolean) => void;
   issue: () => void;
@@ -289,7 +300,7 @@ function ManualKey({
           variant={active || !primary ? "outline" : "default"}
           onClick={() => (active ? setConfirm(true) : issue())}
         >
-          {busy ? "Creating key…" : active ? "Replace reply key" : "Create reply key"}
+          {creating ? "Creating key…" : active ? "Replace reply key" : "Create reply key"}
         </Button>
       )}
     </>
