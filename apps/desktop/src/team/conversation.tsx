@@ -1791,7 +1791,11 @@ export function TeamConversation({
                 status={remote.data?.external}
                 refresh={refreshExternal}
                 open={botSettingsOpen}
-                onOpenChange={setBotSettingsOpen}
+                // With no Settings button to return to, focus goes back to the composer.
+                onOpenChange={(open) => {
+                  setBotSettingsOpen(open);
+                  if (!open) requestAnimationFrame(() => composer.current?.focus());
+                }}
                 trigger={false}
               />
             )}

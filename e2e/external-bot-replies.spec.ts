@@ -149,6 +149,7 @@ for (const provider of ["devin", "grok-bot"] as const) {
       await button("Set up replies").click();
       await expect(settings.getByRole("button", { name: "Copy prompt" })).toBeVisible();
       await button("Close bot settings").click();
+      await expect(page.getByPlaceholder("Message @" + name)).toBeFocused();
       await dock.getByRole("button", { name: "Expand", exact: true }).click();
 
       // The chat says what is missing and offers the way to fix it.
