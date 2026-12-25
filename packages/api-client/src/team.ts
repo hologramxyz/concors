@@ -16,6 +16,8 @@ export const teamHome = z.object({
   externalSetup: z.boolean().optional(),
   // The owner can copy a prompt that lets a connected bot add its own reply connector.
   externalReplySetup: z.boolean().optional(),
+  // The reply connector's address, when adding it by URL alone ends in Concors sign-in.
+  externalReplySignIn: z.string().optional(),
   // Older servers omit this field. Null means the first personal bot can create a space.
   personalSpaceId: id.nullish(),
   privateBotWorkspaces: z.boolean().optional(),

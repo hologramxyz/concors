@@ -169,6 +169,7 @@ export function ExternalSettings({
                   state={status.replyState}
                   pending={!!status.replySetupPending}
                   prompt={!!home.data?.externalReplySetup}
+                  signIn={home.data?.externalReplySignIn}
                   refresh={refresh}
                 />
               )}

@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { copyText } from "@/lib/clipboard";
 import { CopyField } from "./copy-field";
-import { replySteps, type ExternalProvider } from "./external-provider";
+import { replySteps, signInSteps, type ExternalProvider } from "./external-provider";
 import { StepList } from "./step-list";
 
 const instructions =
@@ -17,6 +17,7 @@ export function ExternalReplies({
   state,
   pending = false,
   prompt: canPrompt = false,
+  signIn,
   refresh,
 }: {
   teamId: string;
@@ -27,6 +28,8 @@ export function ExternalReplies({
   pending?: boolean;
   /** The server can hand the bot its connector from a copied prompt, so no key is pasted. */
   prompt?: boolean;
+  /** The connector's address when adding it ends in Concors sign-in, so nothing else is pasted. */
+  signIn?: string | undefined;
   refresh: () => Promise<unknown>;
 }) {
   // This component lives inside the settings dialog. Closing it discards the only copy of the key.
@@ -38,11 +41,17 @@ export function ExternalReplies({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [prompt, setPrompt] = useState<{ text: string; copied: boolean }>();
-  const [manual, setManual] = useState(!canPrompt);
+  const [manual, setManual] = useState(!canPrompt && !signIn);
+  // With sign-in on offer, the copied prompt is the first backup rather than the main way.
+  const [byPrompt, setByPrompt] = useState(!signIn);
+  // Where replies stood when the address was copied: only a first setup can be followed here.
+  const [adding, setAdding] = useState<typeof state>();
   const active = state !== "off" || !!issued;
   const devin = provider === "devin";
   const name = devin ? "Devin" : "Grok Bot";
-  const waiting = !!prompt && (pending || state !== "verified");
+  const following = adding === "off";
+  const waiting =
+    (!!prompt && (pending || state !== "verified")) || (following && state !== "verified");
   useEffect(() => {
     if (!waiting) return;
     // The bot acts outside Concors, so nothing here announces it: ask until a reply lands.
@@ -90,7 +99,28 @@ export function ExternalReplies({
         {state === "verified" ? "A reply has arrived in this chat. " : null}
         This connector can answer each new message once within 24 hours. It can’t read your chats.
       </p>
-      {canPrompt && (
+      {signIn && (
+        <>
+          <p className="text-fg-secondary">
+            {devin
+              ? "Add this address to Devin as a remote MCP server."
+              : "In Grok Bot, open Connect apps and add this address as a custom connector."}{" "}
+            {name} sends you to Concors to sign in and approve this bot. You paste no key.
+            {state !== "off" && !adding && " Approving replaces the current connector."}
+          </p>
+          <CopyField label="Connector address" value={signIn} onCopy={() => setAdding(state)} />
+          {following && <StepList label="Sign-in setup progress" steps={signInSteps(state)} />}
+          {following && state === "verified" && !prompt && (
+            <Notice>Replies are connected. Answers from {name} now show in this chat.</Notice>
+          )}
+          {!byPrompt && canPrompt && (
+            <Button variant="link" className="justify-self-start" onClick={() => setByPrompt(true)}>
+              Copy a prompt instead
+            </Button>
+          )}
+        </>
+      )}
+      {canPrompt && byPrompt && (
         <>
           {/* A bot set up again keeps its old connector until it opens the new link. */}
           {prompt && (
@@ -118,17 +148,17 @@ export function ExternalReplies({
           )}
           <Button
             disabled={busy}
-            variant={state === "off" && !prompt ? "default" : "outline"}
+            variant={state === "off" && !prompt && !signIn ? "default" : "outline"}
             onClick={() => void copyPrompt()}
           >
             {busy && !manual ? "Creating prompt…" : prompt ? "Copy a new prompt" : "Copy prompt"}
           </Button>
-          {!manual && (
-            <Button variant="link" className="justify-self-start" onClick={() => setManual(true)}>
-              Add the connector yourself
-            </Button>
-          )}
         </>
+      )}
+      {!manual && (byPrompt || !canPrompt) && (
+        <Button variant="link" className="justify-self-start" onClick={() => setManual(true)}>
+          Add the connector yourself
+        </Button>
       )}
       {manual && (
         <ManualKey
@@ -139,7 +169,7 @@ export function ExternalReplies({
           confirm={confirm}
           setConfirm={setConfirm}
           issue={() => void issue()}
-          primary={!canPrompt}
+          primary={!canPrompt && !signIn}
         />
       )}
       {error && (

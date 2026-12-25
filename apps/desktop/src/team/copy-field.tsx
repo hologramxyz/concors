@@ -10,11 +10,14 @@ export function CopyField({
   value,
   secret,
   multiline,
+  onCopy,
 }: {
   label: string;
   value: string;
   secret?: boolean;
   multiline?: boolean;
+  /** Called once the value is on the clipboard. */
+  onCopy?: () => void;
 }) {
   const [status, setStatus] = useState<"idle" | "copied" | "failed" | "revealed">("idle");
   const revealed = status === "revealed";
@@ -55,7 +58,10 @@ export function CopyField({
           aria-label={"Copy " + label}
           onClick={() =>
             void copyText(value).then(
-              () => setStatus("copied"),
+              () => {
+                setStatus("copied");
+                onCopy?.();
+              },
               () => setStatus("failed"),
             )
           }
