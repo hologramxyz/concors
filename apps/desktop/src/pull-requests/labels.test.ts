@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { PullRequestDetail } from "@concors/protocol";
 import {
   ageLabel,
+  automationStatus,
   foldersLabel,
   mergeReadiness,
   splitChecks,
@@ -73,6 +74,41 @@ describe("mergeReadiness", () => {
     commentCount: 0,
     ...overrides,
   });
+  it("says what the machine is doing only while it is doing it", () => {
+    const chat = { sessionId: "11111111-1111-4111-8111-111111111111", name: "Tidy the copy" };
+    const off = { chat, fixChecks: false, fixing: null, mergeWhenReady: false, message: null };
+    const startedAt = new Date(Date.now() - 2 * 60_000).toISOString();
+    const status = (automation: PullRequestDetail["automation"], rest = {}) =>
+      automationStatus(detail({ automation, ...rest }));
+    expect(automationStatus(detail())).toBeNull();
+    expect(status(off)).toBeNull();
+    expect(
+      status({ ...off, fixChecks: true, fixing: { state: "fixing", check: "Lint", startedAt } }),
+    ).toMatchObject({
+      tone: "pending",
+      title: "Tidy the copy is fixing Lint",
+      description: "Started 2m ago",
+    });
+    expect(
+      status({ ...off, fixChecks: true, fixing: { state: "stopped", check: "Lint", startedAt } }),
+    ).toMatchObject({ tone: "blocked", title: "Tidy the copy stopped: Lint still fails" });
+    const waiting = { ...off, mergeWhenReady: true };
+    expect(
+      status(waiting, {
+        mergeState: "unstable",
+        checks: [
+          { name: "a", state: "passing" },
+          { name: "b", state: "passing" },
+          { name: "c", state: "pending" },
+        ],
+        checkCount: 3,
+      }),
+    ).toMatchObject({ title: "Merges when checks pass", description: "2 of 3 checks done" });
+    // What blocks the merge is said instead of "waiting".
+    expect(status(waiting, { checks: [{ name: "a", state: "failing" }] })).toBeNull();
+    expect(status(waiting, { mergeable: "conflicting", mergeState: "dirty" })).toBeNull();
+  });
+
   const summary = (overrides: Partial<PullRequestDetail>) => {
     const { tone, title, allowed } = mergeReadiness(detail(overrides));
     return [tone, title, allowed];

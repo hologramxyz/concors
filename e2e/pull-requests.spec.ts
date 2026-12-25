@@ -5,6 +5,7 @@ import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { test, expect, signedIn } from "./signed-in.ts";
 import { managedHost } from "./support/managed-host.ts";
+import { chooseProvider } from "./support/agents.ts";
 import { seedProject } from "./support/projects.ts";
 
 async function showPhoneLayout(page: Page) {
@@ -646,6 +647,78 @@ test("a failing check is named on the pull request and opens its log", async ({ 
     await expect(status.getByText("Unit tests")).toBeVisible();
     await page.emulateMedia({ colorScheme: "light" });
     await page.screenshot({ path: info.outputPath("checks-light.png"), animations: "disabled" });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("a pull request names its chat, sends it the failing check and opens it when it stops", async ({
+  page,
+}, info) => {
+  test.setTimeout(120_000);
+  const root = await mkdtemp(join(tmpdir(), "concors-pull-request-automation-"));
+  try {
+    // The project is the clone, with the pull request's branch checked out: its chat's branch.
+    repository(root, "https://github.com/hologram/site.git", [7]);
+    execFileSync("git", ["-C", root, "checkout", "--quiet", "change-7"]);
+    await signedIn(page);
+    await page.goto("/");
+    await seedProject(page, "Automation", root);
+    await page.getByRole("button", { name: "New tab options", exact: true }).click();
+    await page.getByRole("menuitem", { name: "New chat", exact: true }).click();
+    await chooseProvider(page);
+    const composer = page.getByRole("textbox", { name: "Message Codex" });
+    await composer.fill("Tidy the pricing table");
+    await page.getByRole("button", { name: "Send message", exact: true }).click();
+    await expect(page.getByText("Tidy the pricing table").first()).toBeVisible();
+
+    const pullRequests = page
+      .getByRole("navigation", { name: "Primary" })
+      .getByRole("button", { name: "Pull requests", exact: true });
+    const view = page.getByRole("article", { name: "Pull request #7" });
+    const status = page.getByRole("region", { name: "Merge status" });
+    const fix = status.getByRole("switch", { name: "Fix failing checks in the chat" });
+    const merge = status.getByRole("switch", { name: "Merge when checks pass" });
+    await pullRequests.click();
+    await page.locator('[data-pull-request="7"]').click();
+    const chat = view.locator("header").getByRole("button", { name: /open chat$/ });
+    await expect(chat).toBeVisible();
+    await expect(fix).toBeEnabled();
+    await page.screenshot({
+      path: info.outputPath("switches-off-light.png"),
+      animations: "disabled",
+    });
+    await merge.click();
+    await expect(merge).toHaveAttribute("aria-checked", "true");
+    await fix.click();
+    await expect(fix).toHaveAttribute("aria-checked", "true");
+    // The fixture chat answers at once without pushing a fix, which is a chat that stopped.
+    await expect(status.getByText(/stopped: Browser acceptance \(3\/4\) still fails/)).toBeVisible({
+      timeout: 30_000,
+    });
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.screenshot({
+      path: info.outputPath("chat-stopped-dark.png"),
+      animations: "disabled",
+    });
+    await page.emulateMedia({ colorScheme: "light" });
+    await status.getByRole("button", { name: "Open chat", exact: true }).click();
+    await expect(page.getByText(/A check failed on pull request #7/).first()).toBeVisible();
+    await expect(
+      page.getByText("https://github.com/hologram/site/actions/runs/1/job/3").first(),
+    ).toBeVisible();
+
+    // On a phone the same card holds the same switches, each a full-width row.
+    await pullRequests.click();
+    await page.locator('[data-pull-request="7"]').click();
+    await showPhoneLayout(page);
+    await expect(fix).toBeVisible();
+    await expect(merge).toHaveAttribute("aria-checked", "true");
+    await page.screenshot({ path: info.outputPath("phone-light.png"), animations: "disabled" });
+    await fix.click();
+    await expect(fix).toHaveAttribute("aria-checked", "false");
+    await merge.click();
+    await expect(merge).toHaveAttribute("aria-checked", "false");
   } finally {
     await rm(root, { recursive: true, force: true });
   }

@@ -1135,6 +1135,7 @@ function AppContent() {
                                       view={pullRequestsView}
                                       scrollContainer={mainScroll}
                                       onNavigate={setPullRequestsView}
+                                      onOpenChat={openAgent}
                                     />
                                   ) : view === "projects" ? (
                                     workspace ? (
