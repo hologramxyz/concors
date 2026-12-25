@@ -223,13 +223,21 @@ it("finds the chat in the work tree that has the branch checked out", async () =
 });
 
 function automator(initial: Partial<PullRequestDetail> = {}, agents: AgentInfo[] = [agent()]) {
-  const state = { detail: detail(initial), agents, onBranch: true };
+  const state: {
+    detail: PullRequestDetail;
+    agents: AgentInfo[];
+    onBranch: boolean;
+    checking?: () => Promise<void>;
+  } = { detail: detail(initial), agents, onBranch: true };
   const sent: AgentRequest[] = [];
   const merged: string[] = [];
   const store = new AutomationStore();
   const service = new PullRequestAutomator(store, {
     agents: () => state.agents,
-    onBranch: async () => state.onBranch,
+    onBranch: async () => {
+      await state.checking?.();
+      return state.onBranch;
+    },
     send: async (request) => {
       sent.push(request);
       return {
@@ -453,4 +461,20 @@ it("stops waiting to merge a fork's pull request once this account cannot merge 
   state.detail = detail();
   await service.advance("token", repository, { id: "PR_1", detail: state.detail, fork: true });
   expect(merged).toHaveLength(1);
+});
+
+it("keeps merging off when it is turned off while the chat's branch is being checked", async () => {
+  const { clone, chat } = branchWithChat();
+  const { service, store, state, merged } = automator({ checks: [failing()] }, [chat]);
+  await service.enroll(repository, 7, "ship-it", clone);
+  store.save({ ...store.get(repository, 7)!, mergeWhenReady: true });
+  state.onBranch = false;
+  state.checking = async () => {
+    store.save({ ...store.get(repository, 7)!, mergeWhenReady: false });
+  };
+  await service.tick();
+  expect(store.get(repository, 7)?.mergeWhenReady ?? false).toBe(false);
+  state.detail = detail();
+  await service.tick();
+  expect(merged).toEqual([]);
 });

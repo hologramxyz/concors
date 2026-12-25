@@ -472,7 +472,7 @@ export class PullRequestAutomator {
     current: PullRequestRecord,
   ): Promise<boolean> {
     const { detail } = current;
-    const record = this.#store.get(repository, detail.number);
+    let record = this.#store.get(repository, detail.number);
     if (!record) return false;
     let chat = this.#chat(record, null);
     let step = nextStep(record, detail, chat);
@@ -483,6 +483,9 @@ export class PullRequestAutomator {
       chat &&
       !(await this.#onBranch(chat.sessionId, detail.headBranch))
     ) {
+      // Read again after the wait: merging may have been turned off meanwhile.
+      record = this.#store.get(repository, detail.number);
+      if (!record) return false;
       chat = null;
       step = nextStep(record, detail, null);
     }
