@@ -140,9 +140,20 @@ for (const provider of ["devin", "grok-bot"] as const) {
       await page.screenshot({ path: testInfo.outputPath(provider + "-waiting.png") });
       // On a phone the long link wraps, so the copy button stays within reach.
       await page.setViewportSize({ width: 390, height: 844 });
-      await expect(dialog.getByRole("button", { name: "Copy Prompt" })).toBeInViewport({
-        ratio: 1,
-      });
+      const copy = dialog.getByRole("button", { name: "Copy Prompt" });
+      // The status poll leaves the dialog where the person scrolled it.
+      const scrolled = () =>
+        copy.evaluate((el) => {
+          let box = el.parentElement;
+          while (box && box.scrollHeight <= box.clientHeight) box = box.parentElement;
+          if (box) box.scrollTop = 0;
+          return !!box;
+        });
+      expect(await scrolled()).toBe(true);
+      await page.waitForResponse((res) => res.url().endsWith("/bot-setups/" + setup));
+      await expect(copy).not.toBeInViewport();
+      await copy.scrollIntoViewIfNeeded();
+      await expect(copy).toBeInViewport({ ratio: 1 });
       await page.screenshot({ path: testInfo.outputPath(provider + "-phone.png") });
       await page.setViewportSize({ width: 1360, height: 850 });
       if (devin) {

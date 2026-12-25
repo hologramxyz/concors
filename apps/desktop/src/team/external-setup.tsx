@@ -16,11 +16,14 @@ import { Field, fieldHelp, fieldStack } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { CopyField } from "./copy-field";
 
+// The steps open below the fold of a short dialog: bring them to the person once. Declared
+// outside the component so the status poll's rerenders do not pull the dialog back.
+const reveal = (el: HTMLDivElement | null) => el?.scrollIntoView({ block: "nearest" });
+
 function PromptProgress({ provider, link }: { provider: ExternalProvider; link: SetupLink }) {
   const bot = runners[provider].label;
   return (
-    // The steps open below the fold of a short dialog: bring them to the person.
-    <div className={fieldStack} ref={(el) => el?.scrollIntoView({ block: "nearest" })}>
+    <div className={fieldStack} ref={reveal}>
       {link.state === "expired" ? (
         <Notice tone="warning">This link expired. Copy a new prompt.</Notice>
       ) : (

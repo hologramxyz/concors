@@ -169,6 +169,17 @@ export function CreateBotDialog({
       // The choices made so far stay: the bot is still connecting.
       return false;
     }
+    if (link) {
+      // The link is retired before the webhook connects, so the two cannot both make a bot.
+      // If the bot got there first, the retire leaves it and that bot is the one to open.
+      await api.cancelBotSetup(link.space, link.id);
+      const done = await api.botSetup(link.space, link.id).catch(() => null);
+      setLink(null);
+      if (done?.state === "connected" && done.botId) {
+        await openChat(link.space, link.inTeam, done.botId, link.name);
+        return;
+      }
+    }
     const bot = await api.teamCommand(
       space,
       external
@@ -188,8 +199,6 @@ export function CreateBotDialog({
             people: shared ? people : [],
           },
     );
-    // A pasted webhook replaces the link, which must not connect a second bot later.
-    if (link) void api.cancelBotSetup(link.space, link.id).catch(() => undefined);
     await openChat(space, inTeam, bot.id, profile.name);
   });
   const [linkError, setLinkError] = useState("");
