@@ -36,6 +36,10 @@ export function useBubbleGrow(change: unknown, from?: RefObject<HTMLElement | nu
   const stop = useRef<(() => void) | undefined>(undefined);
   /** The frame after a move, in which it stops counting as growing. */
   const settled = useRef(0);
+  // When the move under way last drew a frame. A move that takes over from it counts from then:
+  // words written a frame at a time start a new move every frame, and on a slow device each would
+  // otherwise be replaced before it had moved at all, leaving the bubble far behind its words.
+  const drew = useRef<number | null>(null);
   useLayoutEffect(() => {
     const element = bubble.current;
     if (!element) return;
@@ -58,6 +62,7 @@ export function useBubbleGrow(change: unknown, from?: RefObject<HTMLElement | nu
     cancelAnimationFrame(settled.current);
     const settle = () => {
       held.current = null;
+      drew.current = null;
       // A frame later, so the log follows the last step exactly too. That step is as large as the
       // frame was long, and after a slow one the log would glide after an edge already in place.
       settled.current = requestAnimationFrame(() => delete element.dataset["growing"]);
@@ -77,13 +82,15 @@ export function useBubbleGrow(change: unknown, from?: RefObject<HTMLElement | nu
     element.dataset["growing"] = "";
     stop.current = move(
       duration("base"),
-      (progress) => {
+      (progress, time) => {
+        if (time > 0 || drew.current === null) drew.current = performance.now();
         const height = Math.round(start + (end - start) * progress);
         held.current = height;
         element.style.height = `${height}px`;
       },
       settle,
       outCurve,
+      drew.current ?? undefined,
     );
   }, [change, from]);
   return { bubble, content };
