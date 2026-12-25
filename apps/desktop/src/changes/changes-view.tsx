@@ -1,4 +1,5 @@
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import {
   ArrowUp,
   ChevronDown,
@@ -333,7 +334,15 @@ export function ChangesView({
           <SidePanelTitle icon={<FileDiffIcon />} detail={state?.branch ?? undefined}>
             Changes
           </SidePanelTitle>
-          {repository && !compact && stepButton("md")}
+          {repository && !compact && (
+            // Quieter beside Send to chat, and still pressable: say what pressing it leaves.
+            <SidebarTooltip
+              place="title-bar"
+              content={drafting && step.kind !== "off" ? "Comments stay as drafts" : null}
+            >
+              {stepButton("md")}
+            </SidebarTooltip>
+          )}
           {repository && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -370,13 +379,16 @@ export function ChangesView({
         />
       ) : (
         <>
-          <div className="flex shrink-0 items-center gap-ds-2 px-ds-3 pt-ds-1 pb-ds-2">
-            <SegmentedControl
-              aria-label="Which changes"
-              options={scopes}
-              value={scope}
-              onValueChange={onScope}
-            />
+          <div className="flex shrink-0 flex-wrap items-center gap-ds-2 px-ds-3 pt-ds-1 pb-ds-2">
+            <div className="max-w-full min-w-0 overflow-x-auto">
+              <SegmentedControl
+                className="w-max"
+                aria-label="Which changes"
+                options={scopes}
+                value={scope}
+                onValueChange={onScope}
+              />
+            </div>
             {files.length > 0 && (
               <span className="ml-auto shrink-0 text-xs tabular-nums">
                 <span className="text-status-success">+{additions}</span>{" "}
@@ -510,7 +522,7 @@ export function ChangesView({
           </div>
           {(drafting || compact) && (
             // The Bots launcher floats over this corner of the page: end where it starts.
-            <div className="flex shrink-0 flex-col gap-ds-2 pr-[var(--bot-dock-gutter,var(--ds-space-3))] pb-ds-3 pl-ds-3">
+            <div className="changes-footer flex shrink-0 flex-col gap-ds-2 pr-[var(--bot-dock-gutter,var(--ds-space-3))] pb-ds-3 pl-ds-3">
               {unsent && (
                 <Notice
                   tone="danger"
@@ -524,35 +536,41 @@ export function ChangesView({
                 </Notice>
               )}
               {drafting ? (
-                <div className="flex items-center gap-ds-2">
+                // Too narrow for one row, the buttons go under the count, not past the edge.
+                <div className="flex flex-wrap items-center justify-end gap-ds-2">
                   {!compact && (
-                    <span className="mr-auto text-ui text-fg-secondary" role="status">
+                    <span
+                      className="mr-auto text-ui whitespace-nowrap text-fg-secondary"
+                      role="status"
+                    >
                       {comments.length} {comments.length === 1 ? "comment" : "comments"}
                     </span>
                   )}
-                  <Button
-                    variant={compact ? "secondary" : "ghost"}
-                    size={compact ? "xl" : "md"}
-                    className={compact ? "shrink-0" : undefined}
-                    onClick={() => onComments([])}
-                  >
-                    Discard
-                  </Button>
-                  <Button
-                    size={compact ? "xl" : "md"}
-                    className={compact ? "flex-1" : undefined}
-                    disabled={busy === "send"}
-                    onClick={() => void sendComments()}
-                  >
-                    {busy === "send" ? <LoaderCircle className="animate-spin" /> : <ArrowUp />}
-                    {compact
-                      ? `Send ${comments.length} ${comments.length === 1 ? "comment" : "comments"}`
-                      : "Send to chat"}
-                  </Button>
+                  <div className={cn("flex flex-wrap justify-end gap-ds-2", compact && "flex-1")}>
+                    <Button
+                      variant={compact ? "secondary" : "ghost"}
+                      size={compact ? "xl" : "md"}
+                      className={compact ? "shrink-0" : undefined}
+                      onClick={() => onComments([])}
+                    >
+                      Discard
+                    </Button>
+                    <Button
+                      size={compact ? "xl" : "md"}
+                      className={compact ? "flex-1" : undefined}
+                      disabled={busy === "send"}
+                      onClick={() => void sendComments()}
+                    >
+                      {busy === "send" ? <LoaderCircle className="animate-spin" /> : <ArrowUp />}
+                      {compact
+                        ? `Send ${comments.length} ${comments.length === 1 ? "comment" : "comments"}`
+                        : "Send to chat"}
+                    </Button>
+                  </div>
                 </div>
-              ) : (
-                stepButton("xl")
-              )}
+              ) : null}
+              {/* On a phone the next step stays under the comments, where it always is. */}
+              {compact && stepButton("xl")}
             </div>
           )}
         </>

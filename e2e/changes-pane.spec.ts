@@ -59,6 +59,27 @@ test("changes beside a chat are read, commented on, committed and pushed", async
     const launcher = await page.getByRole("button", { name: /^Bots(: |$)/ }).boundingBox();
     if (!send || !launcher) throw new Error("Missing Send to chat or the Bots launcher");
     expect(send.x + send.width).toBeLessThanOrEqual(launcher.x);
+    // Quieter while comments wait, Commit still works and says what pressing it leaves.
+    const commit = page.getByRole("button", { name: "Commit", exact: true });
+    await expect(commit).toBeEnabled();
+    await commit.hover();
+    await expect(page.getByRole("tooltip")).toContainText("Comments stay as drafts");
+    // A phone-wide window with the sidebar open leaves the pane a sliver: it stays inside it, and
+    // its footer wraps instead of running under the launcher.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect
+      .poll(async () => {
+        const pane = await panel.boundingBox();
+        const narrow = await panel.getByRole("button", { name: "Send to chat" }).boundingBox();
+        const bots = await page.getByRole("button", { name: /^Bots(: |$)/ }).boundingBox();
+        return pane && narrow && bots
+          ? pane.x + pane.width <= 390 &&
+              narrow.x >= pane.x &&
+              (narrow.x + narrow.width <= bots.x || narrow.y + narrow.height <= bots.y)
+          : false;
+      })
+      .toBe(true);
+    await page.setViewportSize({ width: 1360, height: 850 });
     await panel.getByRole("button", { name: "Send to chat" }).click();
     await expect(page.getByRole("log")).toContainText("Keep this at 100");
     await expect(panel.getByRole("button", { name: "Send to chat" })).toHaveCount(0);

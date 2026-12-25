@@ -1099,6 +1099,19 @@ html[data-pane-resizing="row"] * {
     padding-bottom: var(--bot-rail-clearance, var(--ds-space-3));
   }
 }
+/* The same for the Changes footer: too narrow to end beside the launcher, it ends above it. */
+@container chat-with-sub-agent (max-width: 360px) {
+  .changes-panel h2 {
+    flex-shrink: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .changes-footer {
+    padding-right: var(--ds-space-3);
+    padding-bottom: var(--bot-rail-clearance, var(--ds-space-3));
+  }
+}
 /* The smallest pane a window allows leaves just enough for the send button and the box around it. */
 @container agent-composer (max-width: 60px) {
   .agent-composer-toolbar.agent-composer-toolbar {

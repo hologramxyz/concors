@@ -576,7 +576,7 @@ export function PaneLayout(props: Props) {
       onFocusCapture={rememberPane}
       onPointerDownCapture={rememberPane}
       data-testid="pane-workspace"
-      className="relative h-full min-h-[220px] min-w-[320px]"
+      className="relative h-full min-h-[220px] min-w-[min(320px,100%)]"
     >
       {tree}
       {placed.map((node) =>
