@@ -66,6 +66,14 @@ export class TurnSnapshots {
     if (this.#turns.delete(sessionId)) this.#save();
   }
 
+  /** Forgets every chat not among `sessionIds`: the chats that exist, each time the list changes. */
+  keep(sessionIds: ReadonlySet<string>): void {
+    let changed = false;
+    for (const id of this.#turns.keys())
+      if (!sessionIds.has(id)) changed = this.#turns.delete(id) || changed;
+    if (changed) this.#save();
+  }
+
   /** The chat's latest turn start in the repository at `top`, once any snapshot in flight lands. */
   async latest(sessionId: string, top: string): Promise<Snapshot | null> {
     await this.#pending.get(sessionId);

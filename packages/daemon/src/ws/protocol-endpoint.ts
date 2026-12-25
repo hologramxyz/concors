@@ -255,10 +255,10 @@ export function registerProtocolEndpoint(
     options.workspace,
     (event) => {
       if (event.type === "agent.list")
-        for (const retired of event.retired ?? []) {
-          nextSteps.retire(retired.id);
-          chatGit.turns.forget(retired.id);
-        }
+        for (const retired of event.retired ?? []) nextSteps.retire(retired.id);
+      // Deleting a chat sends the new list without naming it, so the list itself is what counts.
+      if (event.type === "agent.list")
+        chatGit.turns.keep(new Set(event.agents.map((agent) => agent.id)));
       if (event.type === "agent.state") {
         chatGit.turns.observe(event.agent);
         nextSteps.observe(event.agent);
