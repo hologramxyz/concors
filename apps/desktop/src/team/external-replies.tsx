@@ -161,7 +161,12 @@ export function ExternalReplies({
           {/* Once the bot has used the link, its prompt is left out: the link no longer works. */}
           {prompt && pending && (
             <>
-              <CopyField label="Prompt" value={prompt.text} multiline />
+              <CopyField
+                label="Prompt"
+                value={prompt.text}
+                multiline
+                onCopy={() => setVia("prompt")}
+              />
               <p className="text-fg-secondary">
                 {prompt.copied ? "Paste it into " + name + "." : "Copy it into " + name + "."} The
                 link works once and expires in 24 hours. {name} may ask you to approve the
