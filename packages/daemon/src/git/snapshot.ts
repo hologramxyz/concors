@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
+import { constants } from "node:fs";
 import { access, copyFile, lstat, mkdir, rm, stat, utimes } from "node:fs/promises";
 import { delimiter, join, resolve } from "node:path";
-import { runGit } from "./run.ts";
+import { GitFailure, runGit } from "./run.ts";
 
 /**
  * The work tree as one Git tree, untracked files included, without touching the repository: the
@@ -10,7 +11,7 @@ import { runGit } from "./run.ts";
  */
 export interface Snapshot {
   readonly tree: string;
-  /** Untracked files too large to copy; they are listed but not read. */
+  /** Untracked files too large to copy, or that cannot be read; they are listed but not read. */
   readonly large: readonly string[];
 }
 
@@ -55,7 +56,12 @@ export async function snapshotWorkTree(top: string, store: ObjectStore): Promise
     const current = (await runGit(top, ["rev-parse", "--git-path", "index"])).stdout.trim();
     // Starting from the real index keeps its file times, so unchanged files are not read again.
     await copyIndex(resolve(top, current), index).catch(() => undefined);
-    await runGit(top, ["add", "--update"], { env, timeout: 60_000 });
+    // A tracked file this user cannot read stays as it was staged; the rest is still compared.
+    await runGit(top, ["add", "--update", "--ignore-errors"], { env, timeout: 60_000 }).catch(
+      (error: unknown) => {
+        if (!(error instanceof GitFailure && /Permission denied/.test(error.stderr))) throw error;
+      },
+    );
     const listed = await runGit(top, ["ls-files", "--others", "--exclude-standard", "-z"], {
       env,
       maxBuffer: LIST_BYTES,
@@ -68,7 +74,14 @@ export async function snapshotWorkTree(top: string, store: ObjectStore): Promise
     for (const path of untracked.slice(0, MAX_UNTRACKED_FILES)) {
       const info = await lstat(join(top, path)).catch(() => null);
       if (!info) continue;
-      if (info.isFile() && info.size > MAX_UNTRACKED_BYTES) large.push(path);
+      const skipped =
+        info.isFile() &&
+        (info.size > MAX_UNTRACKED_BYTES ||
+          (await access(join(top, path), constants.R_OK).then(
+            () => false,
+            () => true,
+          )));
+      if (skipped) large.push(path);
       else small.push(path);
     }
     if (small.length)
