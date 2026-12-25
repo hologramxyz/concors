@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, userEvent, within } from "storybook/test";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 import type { GitReviewFile, GitReviewScope, GitState } from "@concors/protocol";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { ChangesView } from "./changes-view";
@@ -215,7 +215,8 @@ export const CreatePullRequest: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Create pull request" }));
-    const dialog = within(document.body).getByRole("dialog");
+    const dialog = await within(document.body).findByRole("dialog");
+    await waitFor(() => expect(within(dialog).getByLabelText("Title")).toBeVisible());
     await expect(within(dialog).getByLabelText("Title")).toHaveValue(
       "Format prices in the buyer's currency",
     );
@@ -229,7 +230,8 @@ export const CommitDialog: Story = {
   play: async ({ canvasElement }) => {
     await userEvent.click(within(canvasElement).getByRole("button", { name: "Commit" }));
     const dialog = within(document.body).getByRole("dialog");
-    await expect(within(dialog).getByText("Commit 3 files")).toBeVisible();
+    // The dialog fades in.
+    await waitFor(() => expect(within(dialog).getByText("Commit 3 files")).toBeVisible());
     await userEvent.click(within(dialog).getByRole("checkbox", { name: "public/logo.txt" }));
     await expect(within(dialog).getByText("Commit 2 files")).toBeVisible();
   },
