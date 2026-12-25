@@ -109,12 +109,13 @@ export const PullRequestAutomationSchema = z.object({
   /** Failing checks and conflicts are sent to the chat as a message. */
   fixChecks: z.boolean(),
   /**
+   * `queued`: `check` waits in the chat's queue, since `startedAt`, and it has not begun on it.
    * `fixing`: the chat was sent `check` at `startedAt` and has not finished with it.
    * `stopped`: it finished, or was sent the limit, and `check` still fails; nothing more is sent.
    */
   fixing: z
     .object({
-      state: z.enum(["fixing", "stopped"]),
+      state: z.enum(["queued", "fixing", "stopped"]),
       check: z.string().max(200),
       startedAt: z.string().datetime(),
     })

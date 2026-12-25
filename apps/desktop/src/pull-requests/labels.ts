@@ -165,6 +165,13 @@ export function automationStatus(detail: PullRequestDetail): MergeReadiness | nu
   if (!automation) return null;
   // The chat's name is its first message, so it is quoted: unquoted it reads as part of the line.
   const chat = automation.chat ? `Chat "${automation.chat.name}"` : "The chat";
+  if (automation.fixing?.state === "queued")
+    return {
+      tone: "pending",
+      title: `Waiting to fix ${automation.fixing.check}`,
+      description: `Queued in ${automation.chat ? `chat "${automation.chat.name}"` : "the chat"} ${ageLabel(automation.fixing.startedAt)}`,
+      allowed: mergeReadiness(detail).allowed,
+    };
   if (automation.fixing?.state === "fixing")
     return {
       tone: "pending",

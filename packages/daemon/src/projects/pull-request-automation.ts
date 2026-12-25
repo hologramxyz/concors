@@ -183,9 +183,11 @@ export function describeAutomation(
       open && record?.fixChecks && last && found
         ? record.stopped
           ? { state: "stopped", check: found.check, startedAt: last.at }
-          : told && chat?.busy
-            ? { state: "fixing", check: told.check, startedAt: told.at }
-            : null
+          : told && chat?.waiting
+            ? { state: "queued", check: told.check, startedAt: told.at }
+            : told && chat?.busy
+              ? { state: "fixing", check: told.check, startedAt: told.at }
+              : null
         : null,
     mergeWhenReady: open && !!record?.mergeWhenReady,
     message: record?.message ?? null,

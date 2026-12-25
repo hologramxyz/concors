@@ -261,6 +261,11 @@ it("describes nothing as fixing or merging until it is, and who is fixing what",
     check: "Lint",
     startedAt: at,
   });
+  // Still in the chat's queue: it has not started, so the page does not say it is fixing.
+  for (const busy of [true, false])
+    expect(describeAutomation(told, broken, { ...chat(busy), waiting: true }).fixing).toMatchObject(
+      { state: "queued", check: "Lint" },
+    );
   expect(describeAutomation(told, broken, chat(false)).fixing).toBeNull();
   expect(describeAutomation({ ...told, stopped: true }, broken, chat(false)).fixing).toEqual({
     state: "stopped",

@@ -112,6 +112,24 @@ export const Fixing: Story = {
   },
 };
 
+export const Queued: Story = {
+  args: {
+    detail: detail({
+      ...broken,
+      automation: {
+        ...off,
+        fixChecks: true,
+        fixing: { state: "queued", check: failing.name, startedAt },
+      },
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("Waiting to fix Browser acceptance (3/4)")).toBeVisible();
+    await expect(canvas.getByText(/^Queued in chat "/)).toBeVisible();
+  },
+};
+
 export const ChatStopped: Story = {
   args: {
     detail: detail({
