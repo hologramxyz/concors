@@ -253,6 +253,42 @@ test("an unfolded iPhone Duo held upright puts the header's controls beside the 
   await page.screenshot({ path: test.info().outputPath("duo-upright-header.png") });
 });
 
+test("an unfolded iPhone Duo held upright with its sidebar collapsed has a one row header", async ({
+  page,
+}) => {
+  const pose = duo.unfoldedPortrait;
+  const ui = await openDuo(page, pose);
+  const box = async (selector: string) => {
+    const found = await ui.locator(selector).boundingBox();
+    if (!found) throw new Error(`Missing ${selector}`);
+    return found;
+  };
+  // Beside the sidebar the row has no room for the tabs, so they keep their own.
+  expect((await box(".mobile-header")).height).toBe(pose.safe.top + 44);
+  await ui.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
+  await expect.poll(async () => (await box(".mobile-header")).height).toBe(pose.safe.top);
+  const [picker, strip, files] = await Promise.all([
+    box(".mobile-header .mobile-picker"),
+    box(".mobile-header .mobile-tab-strip"),
+    box("#mobile-files-toggle"),
+  ]);
+  // The tabs sit between the project and the files button, which stops short of the clock.
+  expect(strip.y).toBe(picker.y);
+  expect(strip.y + strip.height).toBeLessThanOrEqual(pose.safe.top);
+  expect(strip.x).toBeGreaterThanOrEqual(picker.x + picker.width);
+  expect(strip.x + strip.width).toBeLessThanOrEqual(files.x);
+  expect(files.x + files.width).toBeLessThanOrEqual(pose.width - 132);
+  expect(strip.width).toBeGreaterThanOrEqual(200);
+  await ui.locator(".mobile-tab-strip [data-pane-choice]").nth(1).click();
+  await expect(ui.locator(".mobile-tab-strip [data-pane-choice]").nth(1)).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.screenshot({ path: test.info().outputPath("duo-upright-one-row.png") });
+  await ui.getByRole("button", { name: "Expand sidebar", exact: true }).click();
+  await expect.poll(async () => (await box(".mobile-header")).height).toBe(pose.safe.top + 44);
+});
+
 for (const [name, pose] of [
   ["on its side", duo.unfoldedLandscape],
   ["upright", duo.unfoldedPortrait],

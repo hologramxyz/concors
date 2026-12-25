@@ -1,11 +1,11 @@
 import { expect, test } from "vitest";
-<<<<<<< HEAD
-import { dockedSidebarWidth, paneColumnCount, shortScreen, shownPanes } from "./docked";
-||||||| 5f1097e9
-import { dockedSidebarWidth, paneColumnCount, shownPanes } from "./docked";
-=======
-import { dockedSidebarWidth, headerSharesStatusBar, paneColumnCount, shownPanes } from "./docked";
->>>>>>> pr490
+import {
+  dockedSidebarWidth,
+  headerSharesStatusBar,
+  paneColumnCount,
+  shortScreen,
+  shownPanes,
+} from "./docked";
 
 test("the sidebar docks on an unfolded phone and a tablet, not on a phone", () => {
   // iPhone Duo unfolded, on its side and upright.
