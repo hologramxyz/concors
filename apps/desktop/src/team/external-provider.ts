@@ -100,6 +100,11 @@ export function setupSteps(state: BotSetup["state"]) {
 }
 
 type ReplyState = NonNullable<NonNullable<TeamRoomView["external"]>["replyState"]>;
+const testReply = {
+  done: "Test reply arrived",
+  working: "Send a test message in this chat",
+  pending: "Test reply arrives",
+};
 const replyLabels = [
   { done: "Prompt copied", working: "Prompt copied", pending: "Prompt copied" },
   {
@@ -107,17 +112,27 @@ const replyLabels = [
     working: "Waiting for the bot to add the connector",
     pending: "Bot adds the connector",
   },
+  testReply,
+];
+
+const signInLabels = [
+  { done: "Address copied", working: "Address copied", pending: "Address copied" },
   {
-    done: "Test reply arrived",
-    working: "Send a test message in this chat",
-    pending: "Test reply arrives",
+    done: "Approved in Concors",
+    working: "Waiting for you to sign in and approve",
+    pending: "Sign in and approve",
   },
+  testReply,
 ];
 
 /** What each step of setting up replies shows. Replies count as ready only once one arrives. */
-export function replySteps(state: ReplyState) {
+export const replySteps = (state: ReplyState) => stepsFor(replyLabels, state);
+/** The same, for a connector added by address and approved on the Concors sign-in page. */
+export const signInSteps = (state: ReplyState) => stepsFor(signInLabels, state);
+
+function stepsFor(labels: typeof replyLabels, state: ReplyState) {
   const reached = { off: 1, configured: 2, verified: 3 }[state];
-  return replyLabels.map((labels, index) => {
+  return labels.map((labels, index) => {
     const status =
       index < reached
         ? ("done" as const)
