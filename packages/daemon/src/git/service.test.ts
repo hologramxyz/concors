@@ -376,6 +376,17 @@ describe("commit", () => {
     expect(done.state.uncommitted).toBe(1);
   });
 
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "keeps Git's own count when the work tree cannot be read",
+    async () => {
+      write("a.ts", "a\n");
+      write("locked.ts", "locked\n");
+      chmodSync(join(repo, "locked.ts"), 0o000);
+      expect((await ask("changes", { scope: "uncommitted" })).status).toBe("error");
+      expect((await state()).uncommitted).toBe(2);
+    },
+  );
+
   it("pairs a rename by the review the files were chosen in", async () => {
     const chat = randomUUID();
     const body = readFileSync(join(repo, "src/old.ts"), "utf8");

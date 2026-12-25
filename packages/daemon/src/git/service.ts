@@ -144,6 +144,9 @@ export class ChatGit {
       const review = await reviewFiles(top, store, before, await snapshotWorkTree(top, store));
       // A list cut short has no count of its own.
       return review.truncated ? state : { ...state, uncommitted: review.files.length };
+    } catch {
+      // Git's own count stands: a commit or push that worked must not be reported as failed.
+      return state;
     } finally {
       await rm(scratch, { recursive: true, force: true });
     }
