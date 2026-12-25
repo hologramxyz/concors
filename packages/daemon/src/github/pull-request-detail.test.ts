@@ -160,6 +160,18 @@ it("maps a pull request into the bounded detail clients render", () => {
   ]);
 });
 
+it("reports requested changes where the branch requires no reviews", () => {
+  const review = (overrides: Record<string, unknown>) =>
+    readPullRequestDetail(response("WRITE", { reviewDecision: null, ...overrides })).detail.review;
+  expect(review({})).toBeNull();
+  expect(
+    review({
+      latestOpinionatedReviews: { nodes: [{ state: "APPROVED" }, { state: "CHANGES_REQUESTED" }] },
+    }),
+  ).toBe("changes-requested");
+  expect(review({ latestOpinionatedReviews: { nodes: [{ state: "DISMISSED" }] } })).toBeNull();
+});
+
 it("only lets write access merge, and triage or authors close", () => {
   const read = readPullRequestDetail(response("READ")).detail;
   expect([read.canMerge, read.canClose]).toEqual([false, false]);

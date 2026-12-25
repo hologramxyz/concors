@@ -44,6 +44,7 @@ export const PULL_REQUEST_DETAIL_QUERY = `query($owner: String!, $name: String!,
       labels(first: 20) { nodes { name color } }
       comments(last: 30) { totalCount nodes { id body createdAt author { login } } }
       reviews(last: 20) { nodes { id body state submittedAt createdAt author { login } } }
+      latestOpinionatedReviews(first: 50) { nodes { state } }
     }
   }
 }`;
@@ -123,6 +124,9 @@ const PullRequestNode = z.object({
       )
       .nullish(),
   }),
+  latestOpinionatedReviews: z
+    .object({ nodes: z.array(z.object({ state: z.string() }).nullish()).nullish() })
+    .nullish(),
   reviews: z
     .object({
       nodes: z
@@ -304,7 +308,15 @@ export function readPullRequestDetail(body: unknown): PullRequestRecord {
       additions: node.additions,
       deletions: node.deletions,
       changedFiles: node.changedFiles,
-      review: reviews[node.reviewDecision ?? ""] ?? null,
+      // GitHub gives no decision where the branch requires no reviews, so a reviewer's standing
+      // request for changes is read from each reviewer's latest review instead.
+      review:
+        reviews[node.reviewDecision ?? ""] ??
+        (node.latestOpinionatedReviews?.nodes?.some(
+          (review) => review?.state === "CHANGES_REQUESTED",
+        )
+          ? "changes-requested"
+          : null),
       mergeable:
         node.mergeable === "MERGEABLE"
           ? "mergeable"
