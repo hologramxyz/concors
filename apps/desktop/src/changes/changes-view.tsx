@@ -399,7 +399,7 @@ export function ChangesView({
           <div
             tabIndex={-1}
             data-changes-scroll=""
-            className="flex min-h-0 flex-1 flex-col gap-ds-2 overflow-y-auto px-ds-3 pb-ds-3 outline-none"
+            className="changes-list flex min-h-0 flex-1 flex-col gap-ds-2 overflow-y-auto px-ds-3 pb-ds-3 outline-none"
           >
             {review.error && (
               <Notice

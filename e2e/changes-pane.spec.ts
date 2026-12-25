@@ -156,3 +156,51 @@ test("a chosen rename is committed with its old name's removal", async ({ page }
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("the last row of a long list scrolls up clear of the Bots launcher", async ({ page }) => {
+  const root = await mkdtemp(join(tmpdir(), "concors-changes-"));
+  const directory = join(root, "work");
+  git(root, "init", "-b", "main", directory);
+  git(directory, "config", "user.email", "test@example.test");
+  git(directory, "config", "user.name", "Test");
+  await writeFile(join(directory, "start.ts"), "export const start = 1;\n");
+  git(directory, "add", ".");
+  git(directory, "commit", "-m", "Start");
+  for (let index = 10; index < 42; index++)
+    await writeFile(join(directory, `file-${index}.ts`), `export const value = ${index};\n`);
+  try {
+    await signedIn(page);
+    await page.goto("/");
+    await seedProject(page, "Storefront", directory);
+    await page.getByRole("button", { name: "New tab options", exact: true }).click();
+    await page.getByRole("menuitem", { name: "New chat", exact: true }).click();
+    await chooseProvider(page);
+    await page.getByRole("textbox", { name: "Message Codex" }).fill("Say hello");
+    await page.getByRole("button", { name: "Send message", exact: true }).click();
+    await expect(page.getByRole("log")).toContainText("Hello from");
+
+    await page.getByRole("button", { name: "Changes", exact: true }).click();
+    const panel = page.getByRole("complementary", { name: "Changes" });
+    const last = panel.getByRole("button", { name: /^file-41\.ts / });
+    // Beside the chat, then covering it in a window too narrow for both.
+    for (const size of [
+      { width: 1360, height: 850 },
+      { width: 860, height: 700 },
+    ]) {
+      await page.setViewportSize(size);
+      await last.scrollIntoViewIfNeeded();
+      await panel.locator("[data-changes-scroll]").evaluate((list) => {
+        list.scrollTop = list.scrollHeight;
+      });
+      await expect
+        .poll(async () => {
+          const row = await last.boundingBox();
+          const bots = await page.getByRole("button", { name: /^Bots(: |$)/ }).boundingBox();
+          return row && bots ? row.y + row.height <= bots.y : false;
+        })
+        .toBe(true);
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

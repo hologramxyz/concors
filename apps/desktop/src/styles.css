@@ -1111,6 +1111,9 @@ html[data-pane-resizing="row"] * {
     padding-right: var(--ds-space-3);
     padding-bottom: var(--bot-rail-clearance, var(--ds-space-3));
   }
+  .changes-list:has(+ .changes-footer) {
+    padding-bottom: var(--ds-space-3);
+  }
 }
 /* The smallest pane a window allows leaves just enough for the send button and the box around it. */
 @container agent-composer (max-width: 60px) {
@@ -1415,6 +1418,10 @@ html[data-pane-resizing="row"] * {
 }
 .changes-panel {
   flex: 0 0 50%;
+}
+/* The Bots dock floats over the list's bottom corner: its last rows scroll up clear of it. */
+.changes-list {
+  padding-bottom: var(--bot-rail-clearance, var(--ds-space-3));
 }
 .sub-agent-panel {
   /* Its first line is level with the chat's, which starts lower in a narrow pane (below). */
