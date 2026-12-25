@@ -782,7 +782,7 @@ body {
   inset: auto 0.625rem 8px;
   height: 2px;
   border-radius: 1px;
-  background: var(--ds-border-hover);
+  background: var(--ds-text-disabled);
   pointer-events: none;
 }
 /* Chats that share a desktop tab: one thin line around them, at the selected fill's height and
