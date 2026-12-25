@@ -17,6 +17,16 @@ export function dispatchMobileApi(api: ApiClient, call: MobileApiCall) {
       return api.teamView(...call.args);
     case "teamCommand":
       return api.teamCommand(...call.args);
+    case "createBotSetup":
+      return api.createBotSetup(...call.args);
+    case "botSetup":
+      return api.botSetup(...call.args);
+    case "cancelBotSetup":
+      return api.cancelBotSetup(...call.args);
+    case "createBotReplySetup":
+      return api.createBotReplySetup(...call.args);
+    case "issueBotReplyKey":
+      return api.issueBotReplyKey(...call.args);
     case "teamKanban":
       return api.teamKanban(...call.args);
     case "teamAutomations":
@@ -88,6 +98,11 @@ export function assertCompanionApiAllowed(call: MobileApiCall) {
       "joinTeam",
       "teamView",
       "teamCommand",
+      "createBotSetup",
+      "botSetup",
+      "cancelBotSetup",
+      "createBotReplySetup",
+      "issueBotReplyKey",
       "teamKanban",
       "teamAutomations",
       "changeTeamAutomation",
