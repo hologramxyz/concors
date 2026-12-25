@@ -503,7 +503,7 @@ export class PullRequestAutomator {
     if (step.kind === "wait" && chat?.waiting && record.sent.at(-1)?.headSha !== detail.headSha) {
       await this.#unqueue(record);
       const fresh = this.#store.get(repository, detail.number);
-      if (fresh?.queued === record.queued)
+      if (fresh && fresh.queued === record.queued)
         this.#store.save({ ...fresh, sent: fresh.sent.slice(0, -1), queued: null });
       return false;
     }
