@@ -46,10 +46,14 @@ export function ExternalReplies({
   const [byPrompt, setByPrompt] = useState(!signIn);
   // Where replies stood when the address was copied: only a first setup can be followed here.
   const [adding, setAdding] = useState<typeof state>();
+  // The way the person last started. A connector says nothing about how it was added, so only
+  // that way's steps are shown: the others would tick off things that never happened.
+  const [via, setVia] = useState<"address" | "prompt" | "key">();
   const active = state !== "off" || !!issued;
   const devin = provider === "devin";
   const name = devin ? "Devin" : "Grok Bot";
-  const following = adding === "off";
+  const following = adding === "off" && via === "address";
+  const prompted = !!prompt && via === "prompt";
   const waiting =
     (!!prompt && (pending || state !== "verified")) || (following && state !== "verified");
   // The room reported this prompt's link, and now reports none with no connector added: the
@@ -74,6 +78,7 @@ export function ExternalReplies({
       // The room has to report the new link before the prompt shows as waiting on it.
       await refresh().catch(() => undefined);
       setPrompt({ text, copied, seen: false });
+      setVia("prompt");
     } catch {
       setError("Couldn’t create the prompt. Try again.");
     } finally {
@@ -87,6 +92,7 @@ export function ExternalReplies({
       const key = await api.issueBotReplyKey(teamId, botId);
       setIssued((previous) => ({ key, version: (previous?.version ?? 0) + 1 }));
       setConfirm(false);
+      setVia("key");
       await refresh().catch(() =>
         setError("Key created. Copy it now, then reopen the chat to refresh the status."),
       );
@@ -103,7 +109,7 @@ export function ExternalReplies({
         {state === "verified" ? "A reply has arrived in this chat. " : null}
         This connector can answer each new message once within 24 hours. It can’t read your chats.
       </p>
-      {signIn && (
+      {signIn && !byPrompt && (
         <>
           <p className="text-fg-secondary">
             {devin
@@ -112,12 +118,21 @@ export function ExternalReplies({
             {name} sends you to Concors to sign in and approve this bot. You paste no key.
             {state !== "off" && !adding && " Approving replaces the current connector."}
           </p>
-          <CopyField label="Connector address" value={signIn} onCopy={() => setAdding(state)} />
+          {/* Each bot's address ends in its own id, so it wraps rather than hiding its end. */}
+          <CopyField
+            label="Connector address"
+            value={signIn}
+            multiline
+            onCopy={() => {
+              setAdding(state);
+              setVia("address");
+            }}
+          />
           {following && <StepList label="Sign-in setup progress" steps={signInSteps(state)} />}
-          {following && state === "verified" && !prompt && (
+          {following && state === "verified" && (
             <Notice>Replies are connected. Answers from {name} now show in this chat.</Notice>
           )}
-          {!byPrompt && canPrompt && (
+          {canPrompt && (
             <Button variant="link" className="justify-self-start" onClick={() => setByPrompt(true)}>
               Use a prompt instead
             </Button>
@@ -126,12 +141,21 @@ export function ExternalReplies({
       )}
       {canPrompt && byPrompt && (
         <>
+          {signIn && (
+            <Button
+              variant="link"
+              className="justify-self-start"
+              onClick={() => setByPrompt(false)}
+            >
+              Use the connector address instead
+            </Button>
+          )}
           {/* A bot set up again keeps its old connector until it opens the new link. */}
           {prompt && expired && <Notice>This link expired. Copy a new prompt.</Notice>}
-          {prompt && !expired && (
+          {prompted && !expired && (
             <StepList label="Reply setup progress" steps={replySteps(pending ? "off" : state)} />
           )}
-          {prompt && !pending && state === "verified" && (
+          {prompted && !pending && state === "verified" && (
             <Notice>Replies are connected. Answers from {name} now show in this chat.</Notice>
           )}
           {/* Once the bot has used the link, its prompt is left out: the link no longer works. */}

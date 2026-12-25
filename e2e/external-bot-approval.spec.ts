@@ -5,11 +5,17 @@ import { expect, signedIn, test } from "./signed-in";
 // Where the server can sign people in for a connector, "Set up replies" leads with the
 // connector's address: the person adds it to their bot, signs in to Concors there and approves.
 // The copied prompt and the manual key are the backups, in that order.
-for (const provider of ["devin", "grok-bot"] as const) {
+for (const [provider, switching] of [
+  ["devin", false],
+  ["grok-bot", false],
+  ["devin", true],
+] as const) {
   const devin = provider === "devin";
   const runner = devin ? "Devin" : "Grok Bot";
   test(
-    "a connected " + runner + " bot sets up replies by address and sign-in",
+    switching
+      ? "switching from the address to a prompt and then a key by hand ticks off no step"
+      : "a connected " + runner + " bot sets up replies by address and sign-in",
     async ({ page }, testInfo) => {
       await signedIn(page, "Morgan", undefined, { teamPilot: true });
       const team = randomUUID(),
@@ -55,6 +61,13 @@ for (const provider of ["devin", "grok-bot"] as const) {
               ledger: [],
             },
           });
+        if (path.endsWith("/bots/" + bot + "/reply-setups"))
+          return route.fulfill({ json: { prompt: "Set yourself up to reply in Concors." } });
+        if (path.endsWith("/bots/" + bot + "/replies")) {
+          // A key made by hand is a connector as far as the server can tell.
+          replyState = "configured";
+          return route.fulfill({ json: { url: shared, token: "1".repeat(43) } });
+        }
         if (path.endsWith("/rooms/" + room)) {
           if (req.method() === "POST") {
             const body = req.postDataJSON() as { id: string; text: string };
@@ -150,14 +163,46 @@ for (const provider of ["devin", "grok-bot"] as const) {
         "Test reply arrives",
       ]);
       await shot("waiting");
-      // At phone width the address and its copy button stay on screen.
+      // At phone width the address and its copy button stay on screen, and the address shows
+      // to its end: that is where the bot's own id is.
       await page.setViewportSize({ width: 390, height: 844 });
       const copy = button("Copy Connector address");
       await copy.scrollIntoViewIfNeeded();
       const box = await copy.boundingBox();
       expect(box && box.x + box.width).toBeLessThanOrEqual(390);
+      expect(
+        await settings
+          .getByLabel("Connector address", { exact: true })
+          .evaluate(
+            (field) =>
+              field.scrollWidth <= field.clientWidth && field.scrollHeight <= field.clientHeight,
+          ),
+      ).toBe(true);
       await shot("waiting-phone");
       await page.setViewportSize({ width: 1360, height: 850 });
+
+      if (switching) {
+        // Each way shows only its own steps, and only what the person did that way.
+        const promptSteps = settings.getByRole("list", { name: "Reply setup progress" });
+        await button("Use a prompt instead").click();
+        await expect(settings.getByLabel("Connector address", { exact: true })).toHaveCount(0);
+        await expect(steps).toHaveCount(0);
+        await button("Copy prompt").click();
+        await expect(promptSteps.getByRole("listitem").nth(1)).toHaveText(
+          "Waiting for the bot to add the connector",
+        );
+        await button("Add the connector yourself").click();
+        await button("Create reply key").click();
+        await expect(settings.getByLabel("MCP URL", { exact: true })).toHaveValue(shared);
+        // The key made a connector, which neither the bot nor an approval did.
+        await expect(promptSteps).toHaveCount(0);
+        await expect(settings.getByText("Bot added the connector")).toHaveCount(0);
+        await button("Use the connector address instead").click();
+        await expect(steps).toHaveCount(0);
+        await expect(settings.getByText("Approved in Concors")).toHaveCount(0);
+        await shot("switched");
+        return;
+      }
 
       // The person approves on the Concors page: the setup notices without a reload.
       replyState = "configured";

@@ -66,6 +66,8 @@ for (const scheme of ["light", "dark"] as const)
           if (at.endsWith("/bots/" + bot + "/replies")) {
             expect(request.method()).toBe("POST");
             keys++;
+            // A key made by hand is a connector as far as the server can tell.
+            replyState = "configured";
             return reply({
               url: shared,
               token: "1".repeat(43),
@@ -138,7 +140,28 @@ for (const scheme of ["light", "dark"] as const)
           await expect(settings.getByLabel("Connector address", { exact: true })).toHaveValue(
             address,
           );
+          // The address shows to its end, where the bot's own id is.
+          expect(
+            await settings
+              .getByLabel("Connector address", { exact: true })
+              .evaluate(
+                (field) =>
+                  field.scrollWidth <= field.clientWidth &&
+                  field.scrollHeight <= field.clientHeight,
+              ),
+          ).toBe(true);
+          await shot("address");
+          if (path === "key") {
+            await button("Copy Connector address").click();
+            await expect(
+              settings.getByRole("list", { name: "Sign-in setup progress" }),
+            ).toBeVisible();
+          }
+          // The prompt takes the address's place rather than sitting under it.
           await button("Use a prompt instead").click();
+          await expect(settings.getByLabel("Connector address", { exact: true })).toHaveCount(0);
+          await expect(settings.getByText("sign in and approve this bot")).toHaveCount(0);
+          await shot("prompt-instead");
         }
         if (path === "prompt") {
           await settings.getByRole("button", { name: "Copy prompt", exact: true }).click();
@@ -176,11 +199,17 @@ for (const scheme of ["light", "dark"] as const)
           await expect(ui.getByText("Devin · Replies connected")).toBeVisible();
           await shot("connected");
         } else {
+          // Started by address and then by prompt, the key by hand ticks off neither's steps.
+          if (server === "sign-in")
+            await settings.getByRole("button", { name: "Copy prompt", exact: true }).click();
           await button("Add the connector yourself").click();
           await button("Create reply key").click();
           await expect(settings.getByLabel("MCP URL", { exact: true })).toHaveValue(shared);
           expect(keys).toBe(1);
-          expect(prompts).toBe(0);
+          expect(prompts).toBe(server === "sign-in" ? 1 : 0);
+          await expect(settings.getByRole("list")).toHaveCount(0);
+          await expect(settings.getByText("Bot added the connector")).toHaveCount(0);
+          await expect(settings.getByText("Approved in Concors")).toHaveCount(0);
           await shot("key");
         }
         await expect(
