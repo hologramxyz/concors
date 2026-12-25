@@ -78,6 +78,17 @@ export function startOf(text: string, fromStart: boolean, before?: string) {
 }
 
 /**
+ * How much time a frame writes words for, given how long it took to come. A frame that was held up
+ * (a busy device, a tab in the background) counts as a short one, so the reply carries on from
+ * where it was instead of landing whole when the frame finally comes.
+ */
+export const HELD = duration("base");
+
+export function stepOf(elapsed: number) {
+  return Math.min(Math.max(0, elapsed), HELD);
+}
+
+/**
  * `text` as far as it has been written, and whether more is still to come. `fromStart` is for a
  * reply that arrives whole: it is written from its first word, where one already on the page (a
  * conversation's history) is shown as it is and only what it grows by is paced. `id` names the
@@ -115,7 +126,7 @@ export function usePacedText(text: string, fromStart = false, id?: string) {
     let last = performance.now();
     const pace = paceOf(text.length - at);
     let request = requestAnimationFrame(function step(now) {
-      at = Math.min(text.length, at + (now - last) * pace);
+      at = Math.min(text.length, at + stepOf(now - last) * pace);
       last = now;
       const end = at >= text.length ? text.length : pacedEnd(text, Math.floor(at), shown.current);
       if (end !== shown.current) {
