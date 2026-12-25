@@ -308,15 +308,14 @@ export function readPullRequestDetail(body: unknown): PullRequestRecord {
       additions: node.additions,
       deletions: node.deletions,
       changedFiles: node.changedFiles,
-      // GitHub gives no decision where the branch requires no reviews, so a reviewer's standing
-      // request for changes is read from each reviewer's latest review instead.
-      review:
-        reviews[node.reviewDecision ?? ""] ??
-        (node.latestOpinionatedReviews?.nodes?.some(
-          (review) => review?.state === "CHANGES_REQUESTED",
-        )
-          ? "changes-requested"
-          : null),
+      // Any reviewer whose latest review requests changes counts, whatever GitHub decides overall:
+      // it gives no decision where the branch requires no reviews, and calls a pull request
+      // approved or still awaiting review while someone outside the required reviewers objects.
+      review: node.latestOpinionatedReviews?.nodes?.some(
+        (review) => review?.state === "CHANGES_REQUESTED",
+      )
+        ? "changes-requested"
+        : (reviews[node.reviewDecision ?? ""] ?? null),
       mergeable:
         node.mergeable === "MERGEABLE"
           ? "mergeable"

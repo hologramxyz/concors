@@ -160,16 +160,23 @@ it("maps a pull request into the bounded detail clients render", () => {
   ]);
 });
 
-it("reports requested changes where the branch requires no reviews", () => {
-  const review = (overrides: Record<string, unknown>) =>
-    readPullRequestDetail(response("WRITE", { reviewDecision: null, ...overrides })).detail.review;
-  expect(review({})).toBeNull();
-  expect(
-    review({
-      latestOpinionatedReviews: { nodes: [{ state: "APPROVED" }, { state: "CHANGES_REQUESTED" }] },
-    }),
-  ).toBe("changes-requested");
-  expect(review({ latestOpinionatedReviews: { nodes: [{ state: "DISMISSED" }] } })).toBeNull();
+it.each([
+  [null, null],
+  ["APPROVED", "approved"],
+  ["REVIEW_REQUIRED", "review-required"],
+  ["CHANGES_REQUESTED", "changes-requested"],
+])("reports a reviewer's requested changes when GitHub decides %s", (reviewDecision, decided) => {
+  const review = (states: string[]) =>
+    readPullRequestDetail(
+      response("WRITE", {
+        reviewDecision,
+        latestOpinionatedReviews: { nodes: states.map((state) => ({ state })) },
+      }),
+    ).detail.review;
+  expect(review(["APPROVED", "CHANGES_REQUESTED"])).toBe("changes-requested");
+  // Without one, GitHub's decision stands; a dismissed request no longer counts.
+  expect(review(["APPROVED", "DISMISSED"])).toBe(decided);
+  expect(readPullRequestDetail(response("WRITE", { reviewDecision })).detail.review).toBe(decided);
 });
 
 it("only lets write access merge, and triage or authors close", () => {
