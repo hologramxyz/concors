@@ -1,5 +1,6 @@
 import {
   devinOrganizationIdSchema,
+  type BotSetup,
   type TeamCommand,
   type TeamRoomView,
 } from "@concors/api-client";
@@ -53,3 +54,33 @@ export function introduction(
 
 export const canSubmit = (status: TeamRoomView["external"]) =>
   status?.state === "ready" || status?.state === "working";
+
+export type ConnectMode = "prompt" | "paste";
+/** A prompt the person copied, and how far their bot has got with it. */
+export interface SetupLink {
+  id: string;
+  provider: ExternalProvider;
+  space: string;
+  inTeam: boolean;
+  name: string;
+  prompt: string;
+  copied: boolean;
+  state: BotSetup["state"];
+  detail: string | null;
+}
+
+/** What each step of the prompt path shows for a link's state. */
+export function setupSteps(state: BotSetup["state"]) {
+  const reached = { waiting: 1, expired: 1, joined: 2, manual: 2, connected: 4 }[state];
+  return ["Prompt copied", "Bot opened the link", "Webhook received", "Connected"].map(
+    (label, index) => ({
+      label,
+      status:
+        index < reached
+          ? ("done" as const)
+          : index === reached && state !== "expired" && state !== "manual"
+            ? ("working" as const)
+            : ("pending" as const),
+    }),
+  );
+}

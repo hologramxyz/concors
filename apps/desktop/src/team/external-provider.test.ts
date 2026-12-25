@@ -1,6 +1,6 @@
 import { teamCommandSchema } from "@concors/api-client";
 import { expect, it } from "vitest";
-import { externalConfig, introduction } from "./external-provider";
+import { externalConfig, introduction, setupSteps } from "./external-provider";
 
 function devinForm(organization: string) {
   const form = new FormData();
@@ -34,4 +34,15 @@ it("tells a teammate whose account pays and does not ask them to set up replies"
   const shared = introduction("grok-bot", off, "Maya");
   expect(shared).toContain("Maya’s Grok Bot routine");
   expect(shared).not.toContain("Set up replies");
+});
+
+it("walks the prompt path one step at a time and stops when the bot gives up", () => {
+  const marks = (state: Parameters<typeof setupSteps>[0]) =>
+    setupSteps(state).map((step) => step.status);
+  expect(marks("waiting")).toEqual(["done", "working", "pending", "pending"]);
+  expect(marks("joined")).toEqual(["done", "done", "working", "pending"]);
+  expect(marks("connected")).toEqual(["done", "done", "done", "done"]);
+  // Nothing is under way once the link is dead or the bot handed the job back.
+  expect(marks("expired")).toEqual(["done", "pending", "pending", "pending"]);
+  expect(marks("manual")).toEqual(["done", "done", "pending", "pending"]);
 });

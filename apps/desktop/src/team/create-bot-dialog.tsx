@@ -1,5 +1,5 @@
 import { rememberGreeting } from "./greeting-memory";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChevronDown, Lock, Users } from "lucide-react";
 import { cn } from "cn";
 import { api } from "@/auth/api";
@@ -15,8 +15,9 @@ import { NewBotDialog, PersonAvatar } from "./avatars";
 import { botProfile } from "./bot-profile";
 import { AgentBotSetup, BotRuntimeChoice } from "./bot-runtime";
 import { runners, type Runner } from "./bot-runners";
-import { externalConfig } from "./external-provider";
+import { externalConfig, type ConnectMode, type SetupLink } from "./external-provider";
 import { ExternalSetup } from "./external-setup";
+import { copyText } from "@/lib/clipboard";
 import { useTeam } from "./state";
 import { useBotRuntime, type BotMachine } from "./use-bot-runtime";
 import { useSubmit } from "./use-submit";
@@ -86,6 +87,13 @@ export function CreateBotDialog({
         : runner === "local"
           ? !!personalBot && runtime.ready
           : privateCloud);
+  // Copying a prompt is the default way to connect; pasting a webhook is the backup.
+  const selfConnect = !!home.data?.externalSetup;
+  const [connectMode, setConnectMode] = useState<ConnectMode>("prompt");
+  const [made, setLink] = useState<SetupLink | null>(null);
+  // A prompt written for one provider is no use to the other.
+  const link = made?.provider === external ? made : null;
+  const prompting = !!external && selfConnect && connectMode === "prompt";
   const remember = () => {
     if (!personalBot) return;
     try {
@@ -93,6 +101,24 @@ export function CreateBotDialog({
     } catch {
       // The bot was created even if storage is unavailable.
     }
+  };
+  const openChat = async (space: string, inTeam: boolean, botId: string, name: string) => {
+    remember();
+    const room = await api.teamCommand(space, {
+      kind: "room",
+      type: "dm",
+      name,
+      people: [],
+      bots: [botId],
+      ...(!external ? { introduce: true } : {}),
+    });
+    if (!room.introduced) rememberGreeting(botId);
+    if (inTeam) await data.refresh();
+    else if (solo) await soloData.refresh();
+    else apiCache().invalidate("personal-space:" + space);
+    onClose();
+    if (inTeam) go("room", room.id);
+    else goSolo("room", room.id);
   };
   const { busy, error, onSubmit } = useSubmit(async (form) => {
     if (!appearance || !canCreate) throw new Error("Check the bot settings and try again.");
@@ -118,6 +144,31 @@ export function CreateBotDialog({
       space = id;
     }
     if (!space) throw new Error("Reconnect your account and try again.");
+    if (prompting && external) {
+      const made = await api.createBotSetup(space, {
+        provider: external,
+        name: profile.name,
+        appearance,
+        ...(shared ? (everyone ? { people: [], everyone: true } : { people }) : {}),
+      });
+      // The prompt stays on screen to copy by hand if the clipboard is refused.
+      const copied = await copyText(made.prompt).then(
+        () => true,
+        () => false,
+      );
+      setLink({
+        ...made,
+        provider: external,
+        space,
+        inTeam,
+        name: profile.name,
+        copied,
+        state: "waiting",
+        detail: null,
+      });
+      // The choices made so far stay: the bot is still connecting.
+      return false;
+    }
     const bot = await api.teamCommand(
       space,
       external
@@ -137,23 +188,42 @@ export function CreateBotDialog({
             people: shared ? people : [],
           },
     );
-    remember();
-    const room = await api.teamCommand(space, {
-      kind: "room",
-      type: "dm",
-      name: profile.name,
-      people: [],
-      bots: [bot.id],
-      ...(!external ? { introduce: true } : {}),
-    });
-    if (!room.introduced) rememberGreeting(bot.id);
-    if (inTeam) await data.refresh();
-    else if (solo) await soloData.refresh();
-    else apiCache().invalidate("personal-space:" + space);
-    onClose();
-    if (inTeam) go("room", room.id);
-    else goSolo("room", room.id);
+    // A pasted webhook replaces the link, which must not connect a second bot later.
+    if (link) void api.cancelBotSetup(link.space, link.id).catch(() => undefined);
+    await openChat(space, inTeam, bot.id, profile.name);
   });
+  const [linkError, setLinkError] = useState("");
+  const finish = useRef(openChat);
+  useEffect(() => {
+    finish.current = openChat;
+  });
+  const waiting = link && (link.state === "waiting" || link.state === "joined") ? link : null;
+  const waitingId = waiting?.id;
+  useEffect(() => {
+    if (!waiting) return;
+    let stopped = false;
+    const check = async () => {
+      const next = await api.botSetup(waiting.space, waiting.id).catch(() => null);
+      if (stopped || !next) return;
+      setLink((current) =>
+        current?.id === next.id ? { ...current, state: next.state, detail: next.detail } : current,
+      );
+      if (next.state === "manual") setConnectMode("paste");
+      if (next.state === "connected" && next.botId)
+        await finish
+          .current(waiting.space, waiting.inTeam, next.botId, waiting.name)
+          .catch((error: unknown) =>
+            setLinkError(error instanceof Error ? error.message : "Could not open the chat."),
+          );
+    };
+    const timer = setInterval(() => void check(), 2000);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+    // Only a new link restarts the poll; its state changes come from the poll itself.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [waitingId]);
 
   const RunnerIcon = runners[runner].icon;
   const AccessIcon = shared ? Users : Lock;
@@ -178,8 +248,21 @@ export function CreateBotDialog({
       description="Choose an avatar and a template. You can rename your bot in chat."
       taken={taken}
       external={!!external}
+      action={
+        prompting
+          ? link
+            ? {
+                label: busy ? "Copying…" : "Copy a new prompt",
+                hint:
+                  link.state === "expired"
+                    ? "The link expired."
+                    : "Waiting for @" + link.name + " to connect",
+              }
+            : { label: busy ? "Copying…" : "Copy prompt", hint: "Copy the prompt into your bot." }
+          : undefined
+      }
       busy={busy}
-      error={error}
+      error={error || linkError}
       canCreate={canCreate}
       onAppearance={setAppearance}
       onSubmit={onSubmit}
@@ -262,6 +345,9 @@ export function CreateBotDialog({
                   key={external}
                   provider={external}
                   replies={!!home.data?.externalReplies}
+                  {...(selfConnect
+                    ? { connect: { mode: connectMode, onMode: setConnectMode, link } }
+                    : {})}
                 />
                 <p className={fieldHelp}>
                   The template sets the starting name. Your connected provider controls instructions

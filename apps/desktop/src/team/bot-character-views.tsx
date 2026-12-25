@@ -904,6 +904,7 @@ export function NewBotStudio({
   description,
   taken,
   external = false,
+  action,
   setup,
   error,
   busy,
@@ -917,6 +918,8 @@ export function NewBotStudio({
   /** Names already in use, so a role picked twice gets a name of its own. */
   taken: readonly string[];
   external?: boolean;
+  /** Replaces the submit label and its hint, for a connection that is not one click. */
+  action?: { label: string; hint: string } | undefined;
   setup: ReactNode;
   error: string;
   busy: boolean;
@@ -945,9 +948,11 @@ export function NewBotStudio({
           ? "Choose a template or Custom."
           : !canCreate
             ? "Finish the access settings."
-            : external
-              ? "Connect @" + handle
-              : "You can rename your bot and change models in chat.";
+            : action
+              ? action.hint
+              : external
+                ? "Connect @" + handle
+                : "You can rename your bot and change models in chat.";
 
   return (
     <Dialog
@@ -1069,13 +1074,15 @@ export function NewBotStudio({
               size={stacked ? "lg" : "xl"}
               disabled={!ready}
             >
-              {external
-                ? busy
-                  ? "Connecting…"
-                  : "Connect bot"
-                : busy
-                  ? "Creating…"
-                  : "Create bot"}
+              {action
+                ? action.label
+                : external
+                  ? busy
+                    ? "Connecting…"
+                    : "Connect bot"
+                  : busy
+                    ? "Creating…"
+                    : "Create bot"}
             </Button>
           </div>
         </InlineErrorForm>

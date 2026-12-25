@@ -135,6 +135,7 @@ export {
   teamAutomationCommandSchema,
   teamCommandSchema,
 } from "./team.ts";
+export type { BotSetup, BotSetupInput } from "./team.ts";
 
 export type {
   ChatTurn,
