@@ -8,14 +8,14 @@ Clients send `git.request` and receive `git.result` (`packages/protocol/src/git.
 direct child repository of it, the same folders the file tree and pull requests accept. A folder
 outside a repository answers `no-repository`.
 
-| Request               | Does                                                                                                                                                                            |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `status`              | Branch, last commit, base branch, upstream with ahead and behind, uncommitted count, an unfinished merge or rebase, the GitHub repository, and whether the chat has a last turn |
-| `changes`             | The changed files in one scope, with lines added and removed                                                                                                                    |
-| `diff`                | One file's unified diff in one scope                                                                                                                                            |
-| `commit`              | Commits everything changed, or only the named files, optionally to a new branch                                                                                                 |
-| `push`                | Pushes the branch to its upstream, or to the remote Git would choose, and tracks it                                                                                             |
-| `create-pull-request` | Opens a pull request on GitHub for the pushed branch                                                                                                                            |
+| Request               | Does                                                                                                                                                                                                                 |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `status`              | Branch, last commit, base branch, upstream with ahead and behind, uncommitted count (the rows of the uncommitted review), an unfinished merge or rebase, the GitHub repository, and whether the chat has a last turn |
+| `changes`             | The changed files in one scope, with lines added and removed                                                                                                                                                         |
+| `diff`                | One file's unified diff in one scope                                                                                                                                                                                 |
+| `commit`              | Commits everything changed, or only the named files, optionally to a new branch                                                                                                                                      |
+| `push`                | Pushes the branch to its upstream, or to the remote Git would choose, and tracks it                                                                                                                                  |
+| `create-pull-request` | Opens a pull request on GitHub for the pushed branch                                                                                                                                                                 |
 
 ## Scopes
 
