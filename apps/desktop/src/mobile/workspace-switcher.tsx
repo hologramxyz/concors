@@ -197,10 +197,11 @@ export function WorkspaceSwitcher({
                     type="button"
                     data-workspace-choice={item.id}
                     data-current-project={item.id === project.id ? "" : undefined}
-                    aria-expanded={isOpen}
+                    aria-expanded={count ? isOpen : undefined}
                     aria-label={isOpen ? name : `${name}, ${count} ${count === 1 ? "tab" : "tabs"}`}
                     className="mobile-pane-choice"
-                    onClick={() => toggle(item.id)}
+                    // A project with no tabs has nothing to unfold, so its row goes to it.
+                    onClick={() => (count ? toggle(item.id) : choose({ projectId: item.id }))}
                   >
                     <span className="relative flex shrink-0">
                       <ProjectImage
@@ -224,7 +225,7 @@ export function WorkspaceSwitcher({
                     {!isOpen && count > 0 && (
                       <span className="text-muted-foreground tabular-nums">{count}</span>
                     )}
-                    {isOpen ? (
+                    {count === 0 ? null : isOpen ? (
                       <ChevronDown className="mobile-project-fold" />
                     ) : (
                       <ChevronRight className="mobile-project-fold" />
