@@ -8,6 +8,7 @@ import {
   type GitState,
 } from "@concors/protocol";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
+import { inReview } from "./commit-request";
 
 const CHECK_EVERY_MS = 10_000;
 
@@ -239,13 +240,16 @@ export function useGitReview(
       async (operation) => {
         if (!connection) throw new Error("Machine is disconnected");
         const { outcome } = await connection.requestGit(
-          { ...operation, ...base() } as GitOperation,
+          {
+            ...inReview(operation, { scope, sessionId: target.sessionId }),
+            ...base(),
+          } as GitOperation,
           crypto.randomUUID(),
         );
         setAsked((count) => count + 1);
         return outcome;
       },
-      [connection, base],
+      [connection, base, scope, target.sessionId],
     ),
   };
 }

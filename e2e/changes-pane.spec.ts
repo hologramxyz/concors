@@ -83,3 +83,46 @@ test("changes beside a chat are read, commented on, committed and pushed", async
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("a chosen rename is committed with its old name's removal", async ({ page }) => {
+  const root = await mkdtemp(join(tmpdir(), "concors-changes-"));
+  const directory = join(root, "work");
+  git(root, "init", "-b", "main", directory);
+  git(directory, "config", "user.email", "test@example.test");
+  git(directory, "config", "user.name", "Test");
+  await writeFile(join(directory, "money.ts"), "export const cents = 100;\n");
+  git(directory, "add", ".");
+  git(directory, "commit", "-m", "Start");
+  // Renamed with Git itself, so the old name is in neither the folder nor the index.
+  git(directory, "mv", "money.ts", "cash.ts");
+  await writeFile(join(directory, "tax.ts"), "export const rate = 0.2;\n");
+  try {
+    await signedIn(page);
+    await page.goto("/");
+    await seedProject(page, "Storefront", directory);
+    await page.getByRole("button", { name: "New tab options", exact: true }).click();
+    await page.getByRole("menuitem", { name: "New chat", exact: true }).click();
+    await chooseProvider(page);
+    await page.getByRole("textbox", { name: "Message Codex" }).fill("Say hello");
+    await page.getByRole("button", { name: "Send message", exact: true }).click();
+    await expect(page.getByRole("log")).toContainText("Hello from");
+
+    await page.getByRole("button", { name: "Changes", exact: true }).click();
+    const panel = page.getByRole("complementary", { name: "Changes" });
+    await expect(panel.getByRole("radio", { name: /Uncommitted/ })).toBeChecked();
+    await expect(panel.getByRole("button", { name: /^cash\.ts .* Renamed$/ })).toBeVisible();
+    await page.getByRole("button", { name: "Commit", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("tax.ts").uncheck();
+    await expect(dialog.getByText("Commit 1 file")).toBeVisible();
+    await dialog.getByLabel("Message").fill("Rename money");
+    await dialog.getByRole("button", { name: "Commit", exact: true }).click();
+    await expect(panel.getByRole("radio", { name: /Uncommitted 1/ })).toBeChecked();
+
+    expect(git(directory, "log", "-1", "--format=%s")).toBe("Rename money");
+    expect(git(directory, "ls-tree", "--name-only", "HEAD")).toBe("cash.ts");
+    expect(git(directory, "status", "--porcelain")).toBe("?? tax.ts");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
