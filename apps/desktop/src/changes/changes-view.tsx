@@ -509,7 +509,8 @@ export function ChangesView({
             )}
           </div>
           {(drafting || compact) && (
-            <div className="flex shrink-0 flex-col gap-ds-2 px-ds-3 pb-ds-3">
+            // The Bots launcher floats over this corner of the page: end where it starts.
+            <div className="flex shrink-0 flex-col gap-ds-2 pr-[var(--bot-dock-gutter,var(--ds-space-3))] pb-ds-3 pl-ds-3">
               {unsent && (
                 <Notice
                   tone="danger"

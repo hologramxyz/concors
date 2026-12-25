@@ -54,6 +54,11 @@ test("changes beside a chat are read, commented on, committed and pushed", async
     await panel.getByRole("textbox", { name: "Comment" }).fill("Keep this at 100");
     await panel.getByRole("button", { name: "Add comment" }).click();
     await page.screenshot({ path: test.info().outputPath("changes-comment.png") });
+    // The Bots launcher floats over the page's bottom right corner: the footer ends before it.
+    const send = await panel.getByRole("button", { name: "Send to chat" }).boundingBox();
+    const launcher = await page.getByRole("button", { name: /^Bots(: |$)/ }).boundingBox();
+    if (!send || !launcher) throw new Error("Missing Send to chat or the Bots launcher");
+    expect(send.x + send.width).toBeLessThanOrEqual(launcher.x);
     await panel.getByRole("button", { name: "Send to chat" }).click();
     await expect(page.getByRole("log")).toContainText("Keep this at 100");
     await expect(panel.getByRole("button", { name: "Send to chat" })).toHaveCount(0);
