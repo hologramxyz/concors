@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ArrowUp,
   ChevronDown,
@@ -103,7 +103,7 @@ export function ChangesView({
   const step = nextStep(state, pullRequest);
   const drafting = comments.length > 0;
   const isOpen = (file: GitReviewFile, index: number) =>
-    toggled[file.path] ??
+    (Object.hasOwn(toggled, file.path) ? toggled[file.path] : undefined) ??
     (!compact &&
       index < OPEN_UP_TO_FILES &&
       !file.binary &&
@@ -173,6 +173,8 @@ export function ChangesView({
         title,
         ...(body.trim() ? { body } : {}),
         ...(draft ? { draft } : {}),
+        // The branch the dialog names, not whichever GitHub would pick.
+        ...(state?.baseBranch ? { base: state.baseBranch } : {}),
       });
       setCreating(null);
       if (outcome.status === "pull-request-created") onPullRequestCreated(outcome);
@@ -202,6 +204,18 @@ export function ChangesView({
     } finally {
       setBusy(null);
     }
+  };
+
+  // Only what was sent is cleared: a comment added while sending is still a draft.
+  const latest = useRef(comments);
+  useEffect(() => {
+    latest.current = comments;
+  }, [comments]);
+  const sendComments = () => {
+    const sent = new Set(comments.map((comment) => comment.id));
+    return send(commentsMessage(comments), () =>
+      onComments(latest.current.filter((comment) => !sent.has(comment.id))),
+    );
   };
 
   const act = () => {
@@ -474,7 +488,9 @@ export function ChangesView({
                         [file.path]: !isOpen(file, index),
                       }))
                     }
-                    diff={review.diffs[file.path]}
+                    diff={
+                      Object.hasOwn(review.diffs, file.path) ? review.diffs[file.path] : undefined
+                    }
                     onLoad={review.loadDiff}
                     comments={comments.filter((comment) => comment.path === file.path)}
                     onRemoveComment={(id) =>
@@ -499,11 +515,7 @@ export function ChangesView({
                 <Notice
                   tone="danger"
                   action={
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => void send(commentsMessage(comments), () => onComments([]))}
-                    >
+                    <Button variant="secondary" size="sm" onClick={() => void sendComments()}>
                       Retry
                     </Button>
                   }
@@ -530,7 +542,7 @@ export function ChangesView({
                     size={compact ? "xl" : "md"}
                     className={compact ? "flex-1" : undefined}
                     disabled={busy === "send"}
-                    onClick={() => void send(commentsMessage(comments), () => onComments([]))}
+                    onClick={() => void sendComments()}
                   >
                     {busy === "send" ? <LoaderCircle className="animate-spin" /> : <ArrowUp />}
                     {compact
@@ -566,7 +578,8 @@ export function ChangesView({
       {commit && (
         <CommitDialog
           then={commit}
-          files={scope === "uncommitted" ? files : null}
+          // A cut list cannot say which files a commit takes, so it takes them all, by count.
+          files={scope === "uncommitted" && !review.truncated ? files : null}
           count={state?.uncommitted ?? 0}
           subject={subject}
           onBaseBranch={!!state && (!state.branch || state.branch === state.baseBranch)}
