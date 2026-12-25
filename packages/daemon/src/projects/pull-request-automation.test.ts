@@ -102,6 +102,7 @@ it("merges only when nothing fails, runs or conflicts", () => {
     { canMerge: false },
     { mergeable: "conflicting" as const },
     { mergeState: "blocked" as const },
+    { review: "changes-requested" as const },
     { mergeState: "unstable" as const },
     { mergeMethods: [] },
     { state: "merged" as const },

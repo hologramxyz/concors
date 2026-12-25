@@ -95,7 +95,11 @@ export function problem(detail: PullRequestDetail): { check: string; text: strin
   return null;
 }
 
-/** Ready in the sense the switch promises: nothing failing, nothing still running, no conflicts. */
+/**
+ * Ready in the sense the switch promises: nothing failing, nothing still running, no conflicts.
+ * GitHub calls a pull request clean with changes requested unless the branch requires reviews, so
+ * the review is asked about here: a reviewer's "not yet" holds the merge in every repository.
+ */
 export function readyToMerge(detail: PullRequestDetail): boolean {
   return (
     detail.state === "open" &&
@@ -104,6 +108,7 @@ export function readyToMerge(detail: PullRequestDetail): boolean {
     detail.mergeable === "mergeable" &&
     (detail.mergeState === "clean" || detail.mergeState === "has-hooks") &&
     detail.mergeMethods.length > 0 &&
+    detail.review !== "changes-requested" &&
     detail.checks.every((check) => check.state === "passing" || check.state === "skipped")
   );
 }
