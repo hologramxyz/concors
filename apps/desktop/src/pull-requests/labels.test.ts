@@ -86,12 +86,16 @@ describe("mergeReadiness", () => {
       status({ ...off, fixChecks: true, fixing: { state: "fixing", check: "Lint", startedAt } }),
     ).toMatchObject({
       tone: "pending",
-      title: "Tidy the copy is fixing Lint",
-      description: "Started 2m ago",
+      title: "Fixing Lint",
+      description: `Chat "Tidy the copy" started 2m ago`,
     });
     expect(
       status({ ...off, fixChecks: true, fixing: { state: "stopped", check: "Lint", startedAt } }),
-    ).toMatchObject({ tone: "blocked", title: "Tidy the copy stopped: Lint still fails" });
+    ).toMatchObject({
+      tone: "blocked",
+      title: "Lint still fails",
+      description: `Chat "Tidy the copy" stopped without a fix`,
+    });
     const waiting = { ...off, mergeWhenReady: true };
     expect(
       status(waiting, {

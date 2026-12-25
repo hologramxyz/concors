@@ -108,9 +108,7 @@ export const Fixing: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(
-      canvas.getByText("Tidy the checkout copy is fixing Browser acceptance (3/4)"),
-    ).toBeVisible();
+    await expect(canvas.getByText("Fixing Browser acceptance (3/4)")).toBeVisible();
   },
 };
 

@@ -686,7 +686,7 @@ test("a pull request names its chat, sends it the failing check by itself and op
     // Nothing to turn on: the failing check goes to the chat by itself. The fixture chat answers
     // at once without pushing a fix, which is a chat that stopped.
     await expect(status.getByRole("switch")).toHaveCount(0);
-    await expect(status.getByText(/stopped: Browser acceptance \(3\/4\) still fails/)).toBeVisible({
+    await expect(status.getByText("Browser acceptance (3/4) still fails")).toBeVisible({
       timeout: 60_000,
     });
     // Merging by itself is asked for from the Merge button's menu, and starts off.

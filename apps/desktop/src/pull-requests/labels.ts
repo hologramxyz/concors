@@ -163,21 +163,22 @@ export function mergeReadiness(detail: PullRequestDetail): MergeReadiness {
 export function automationStatus(detail: PullRequestDetail): MergeReadiness | null {
   const automation = detail.automation;
   if (!automation) return null;
-  const chat = automation.chat?.name ?? "The chat";
+  // The chat's name is its first message, so it is quoted: unquoted it reads as part of the line.
+  const chat = automation.chat ? `Chat "${automation.chat.name}"` : "The chat";
   if (automation.fixing?.state === "fixing")
     return {
       tone: "pending",
-      title: `${chat} is fixing ${automation.fixing.check}`,
-      description: `Started ${ageLabel(automation.fixing.startedAt)}`,
+      title: `Fixing ${automation.fixing.check}`,
+      description: `${chat} started ${ageLabel(automation.fixing.startedAt)}`,
       allowed: mergeReadiness(detail).allowed,
     };
   if (automation.fixing?.state === "stopped")
     return {
       tone: "blocked",
-      title: `${chat} stopped: ${automation.fixing.check} still ${
-        automation.fixing.check.startsWith("conflicts") ? "there" : "fails"
-      }`,
-      description: mergeReadiness(detail).description,
+      title: automation.fixing.check.startsWith("conflicts")
+        ? `Still ${automation.fixing.check}`
+        : `${automation.fixing.check} still fails`,
+      description: `${chat} stopped without a fix`,
       allowed: mergeReadiness(detail).allowed,
     };
   if (!automation.mergeWhenReady) return null;
