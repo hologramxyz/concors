@@ -17,7 +17,12 @@ export function nextStep(state: GitState | null, pullRequest: { number: number }
   if (state.conflicted || state.operation) return { kind: "off", label: "Commit" };
   if (state.uncommitted > 0) return { kind: "commit" };
   if (!state.branch) return { kind: "off", label: "Commit" };
-  const unpushed = state.upstream ? state.upstream.ahead > 0 : state.aheadOfBase > 0;
+  // A branch with no upstream that is its own base (a first commit, an empty remote) is ahead of
+  // nothing and still has never been pushed.
+  const unpushed = state.upstream
+    ? state.upstream.ahead > 0
+    : state.aheadOfBase > 0 ||
+      (!!state.head && (!state.baseBranch || state.baseBranch === state.branch));
   if (unpushed) return state.remote ? { kind: "push" } : { kind: "off", label: "Push" };
   if (pullRequest) return { kind: "pull-request", number: pullRequest.number };
   if (state.upstream && state.aheadOfBase > 0 && state.branch !== state.baseBranch)

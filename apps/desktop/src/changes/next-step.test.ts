@@ -76,4 +76,12 @@ describe("pullRequestDraft", () => {
     });
     expect(pullRequestDraft("One line")).toEqual({ title: "One line", body: "" });
   });
+
+  it("pushes a first commit on a branch that is its own base", () => {
+    expect(nextStep(state({ branch: "main" }), null)).toEqual({ kind: "push" });
+    expect(nextStep(state({ branch: "main", upstream: upstream(0) }), null)).toEqual({
+      kind: "off",
+      label: "Commit",
+    });
+  });
 });
