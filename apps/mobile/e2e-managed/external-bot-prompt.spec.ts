@@ -139,7 +139,7 @@ for (const scheme of ["light", "dark"] as const)
     await expect(ui.getByPlaceholder("Message @devin")).toBeVisible({ timeout: 20_000 });
     await page.screenshot({ path: testInfo.outputPath(`phone-${scheme}-connected.png`) });
     // A message from the phone reaches the connected bot.
-    const input = ui.getByPlaceholder("Message @reviewer");
+    const input = ui.getByPlaceholder("Message @devin");
     await input.fill("Are you there?");
     await input.press("Enter");
     await expect.poll(() => messages.length).toBe(1);
