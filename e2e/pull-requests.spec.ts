@@ -677,8 +677,10 @@ test("a pull request names its chat, sends it the failing check and opens it whe
       .getByRole("button", { name: "Pull requests", exact: true });
     const view = page.getByRole("article", { name: "Pull request #7" });
     const status = page.getByRole("region", { name: "Merge status" });
-    const fix = status.getByRole("switch", { name: "Fix failing checks in the chat" });
-    const merge = status.getByRole("switch", { name: "Merge when checks pass" });
+    const fix = status.getByRole("switch", {
+      name: /^Let Tidy the pricing table fix failing checks/,
+    });
+    const merge = status.getByRole("switch", { name: /^Merge when checks pass/ });
     await pullRequests.click();
     await page.locator('[data-pull-request="7"]').click();
     const chat = view.locator("header").getByRole("button", { name: /open chat$/ });

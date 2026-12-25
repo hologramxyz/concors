@@ -35,7 +35,14 @@ import { ProjectImage } from "@/workspace/project-image";
 import { projectIconKey } from "@/workspace/project-icons";
 import { useProjectIcons } from "@/workspace/use-project-icons";
 import { CloseDialog, MergeDialog } from "./actions";
-import { ageLabel, automationStatus, mergeReadiness, reviewLabel, splitChecks } from "./labels";
+import {
+  ageLabel,
+  automationStatus,
+  automationSwitches,
+  mergeReadiness,
+  reviewLabel,
+  splitChecks,
+} from "./labels";
 import { usePullRequest } from "./use-pull-request";
 import type { PullRequestTarget } from "./view";
 
@@ -493,7 +500,7 @@ export function MergeStatus({
       {automation && (
         <div className="px-ds-1 pb-ds-1">
           <SwitchRow
-            label="Fix failing checks in the chat"
+            {...automationSwitches(automation).fixChecks}
             checked={automation.fixChecks}
             // Without a chat on the branch there is nobody to send them to.
             disabled={switching !== null || (!automation.fixChecks && !automation.chat)}
@@ -501,7 +508,7 @@ export function MergeStatus({
           />
           {detail.canMerge && (
             <SwitchRow
-              label="Merge when checks pass"
+              {...automationSwitches(automation).mergeWhenReady}
               checked={automation.mergeWhenReady}
               // It can always be turned off: a draft marked ready would otherwise merge unasked.
               disabled={
@@ -525,11 +532,13 @@ export function MergeStatus({
 /** The whole row is the switch, so it is as easy to hit on a phone as a check's row. */
 function SwitchRow({
   label,
+  description,
   checked,
   disabled,
   onChange,
 }: {
   label: string;
+  description: string;
   checked: boolean;
   disabled: boolean;
   onChange: (checked: boolean) => void;
@@ -547,7 +556,11 @@ function SwitchRow({
         "justify-between disabled:cursor-not-allowed disabled:opacity-(--ds-opacity-40) disabled:hover:bg-transparent",
       )}
     >
-      <span className="min-w-0 truncate">{label}</span>
+      {/* The label carries a chat's name, so it wraps rather than cutting off what the switch does. */}
+      <span className="min-w-0 py-ds-2 break-words">
+        {label}
+        <span className="block text-xs text-fg-secondary">{description}</span>
+      </span>
       <SwitchTrack checked={checked} />
     </button>
   );

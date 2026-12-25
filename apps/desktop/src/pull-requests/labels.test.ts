@@ -104,6 +104,10 @@ describe("mergeReadiness", () => {
         checkCount: 3,
       }),
     ).toMatchObject({ title: "Merges when checks pass", description: "2 of 3 checks done" });
+    expect(status(waiting, { review: "changes-requested" })).toMatchObject({
+      tone: "warning",
+      title: "Waiting for requested changes",
+    });
     // What blocks the merge is said instead of "waiting".
     expect(status(waiting, { checks: [{ name: "a", state: "failing" }] })).toBeNull();
     expect(status(waiting, { mergeable: "conflicting", mergeState: "dirty" })).toBeNull();

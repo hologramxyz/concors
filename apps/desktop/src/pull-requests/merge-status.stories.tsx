@@ -76,8 +76,11 @@ export const ChecksFailing: Story = {
   args: { detail: detail(broken) },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const fix = canvas.getByRole("switch", { name: "Fix failing checks in the chat" });
-    const merge = canvas.getByRole("switch", { name: "Merge when checks pass" });
+    const fix = canvas.getByRole("switch", {
+      name: /^Let Tidy the checkout copy fix failing checks/,
+    });
+    const merge = canvas.getByRole("switch", { name: /^Merge when checks pass/ });
+    await expect(fix).toHaveTextContent("Stops after 3 tries.");
     await expect(fix).toHaveAttribute("aria-checked", "false");
     await expect(merge).toHaveAttribute("aria-checked", "false");
     await userEvent.click(fix);
@@ -104,7 +107,7 @@ export const Fixing: Story = {
       canvas.getByText("Tidy the checkout copy is fixing Browser acceptance (3/4)"),
     ).toBeVisible();
     await expect(
-      canvas.getByRole("switch", { name: "Fix failing checks in the chat" }),
+      canvas.getByRole("switch", { name: /^Let Tidy the checkout copy fix failing checks/ }),
     ).toHaveAttribute("aria-checked", "true");
   },
 };
@@ -143,6 +146,16 @@ export const MergesWhenChecksPass: Story = {
   },
 };
 
+/** A reviewer's "not yet" holds the merge even where the repository would allow it. */
+export const WaitsForRequestedChanges: Story = {
+  args: {
+    detail: detail({ review: "changes-requested", automation: { ...off, mergeWhenReady: true } }),
+  },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText("Waiting for requested changes")).toBeVisible();
+  },
+};
+
 export const Conflicts: Story = {
   args: { detail: detail({ mergeable: "conflicting", mergeState: "dirty" }) },
 };
@@ -157,8 +170,11 @@ export const NoChat: Story = {
   },
   play: async ({ canvasElement }) => {
     await expect(
-      within(canvasElement).getByRole("switch", { name: "Fix failing checks in the chat" }),
+      within(canvasElement).getByRole("switch", { name: /^Let the chat fix failing checks/ }),
     ).toBeDisabled();
+    await expect(
+      within(canvasElement).getByText("No chat is working on this branch."),
+    ).toBeVisible();
   },
 };
 
@@ -174,7 +190,7 @@ export const CannotMerge: Story = {
   args: { detail: detail({ ...broken, canMerge: false }) },
   play: async ({ canvasElement }) => {
     await expect(
-      within(canvasElement).queryByRole("switch", { name: "Merge when checks pass" }),
+      within(canvasElement).queryByRole("switch", { name: /^Merge when checks pass/ }),
     ).toBeNull();
   },
 };

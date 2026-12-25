@@ -185,6 +185,14 @@ export function automationStatus(detail: PullRequestDetail): MergeReadiness | nu
   // Conflicts and failures say more than "waiting" does, and the merge cannot happen until they go.
   if (readiness.tone === "blocked" || detail.checks.some((check) => check.state === "failing"))
     return null;
+  if (detail.review === "changes-requested")
+    return {
+      tone: "warning",
+      review: true,
+      title: "Waiting for requested changes",
+      description: "Merges once the reviewer approves and checks pass.",
+      allowed: readiness.allowed,
+    };
   const total = Math.max(detail.checkCount, detail.checks.length);
   const done = detail.checks.filter((check) => check.state !== "pending").length;
   return {
@@ -194,6 +202,22 @@ export function automationStatus(detail: PullRequestDetail): MergeReadiness | nu
       ? `${done} of ${total} check${total === 1 ? "" : "s"} done`
       : readiness.title,
     allowed: readiness.allowed,
+  };
+}
+
+/** The two switches: what each is called and the one line under it saying what it does. */
+export function automationSwitches(automation: NonNullable<PullRequestDetail["automation"]>) {
+  return {
+    fixChecks: {
+      label: `Let ${automation.chat?.name ?? "the chat"} fix failing checks`,
+      description: automation.chat
+        ? "Sends each failing check to this chat. Stops after 3 tries."
+        : "No chat is working on this branch.",
+    },
+    mergeWhenReady: {
+      label: "Merge when checks pass",
+      description: "Waits for every check to pass and for requested changes to be resolved.",
+    },
   };
 }
 
