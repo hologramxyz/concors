@@ -254,9 +254,13 @@ export function CreateBotDialog({
   return (
     <NewBotDialog
       title="New bot"
-      description="Choose an avatar and a template. You can rename your bot in chat."
+      description={
+        external
+          ? "Choose an avatar and connect your bot. You can rename it in chat."
+          : "Choose an avatar and a template. You can rename your bot in chat."
+      }
       taken={taken}
-      external={!!external}
+      external={external ? (external === "devin" ? "devin" : "grok") : undefined}
       action={
         prompting
           ? link
@@ -285,7 +289,11 @@ export function CreateBotDialog({
             if (el.open) el.scrollIntoView({ block: "nearest" });
           }}
           onInvalidCapture={() => setExpanded(true)}
-          className="group/settings mt-ds-4 border-t border-border-default"
+          className={cn(
+            "group/settings",
+            // Without the templates above it, the settings start the column.
+            !external && "mt-ds-4 border-t border-border-default",
+          )}
         >
           <summary
             aria-label="Bot settings"
@@ -359,8 +367,7 @@ export function CreateBotDialog({
                     : {})}
                 />
                 <p className={fieldHelp}>
-                  The template sets the starting name. Your connected provider controls instructions
-                  and models.
+                  Your connected provider controls instructions and models.
                 </p>
               </>
             ) : runner === "local" ? (
