@@ -125,7 +125,7 @@ for (const provider of ["devin", "grok-bot"] as const) {
       await botSettings(page);
       await botChoice(page, "Runs on", devin ? "Devin" : "Grok Bot");
       const how = dialog.getByRole("radiogroup", { name: "How to connect" });
-      await expect(how.getByRole("radio", { name: "Copy a prompt" })).toBeChecked();
+      await expect(how.getByRole("radio", { name: "Prompt" })).toBeChecked();
       // The default path asks for no credential.
       await expect(dialog.getByLabel("Webhook key")).toHaveCount(0);
       await expect(dialog.getByLabel("Devin API key")).toHaveCount(0);
@@ -199,7 +199,7 @@ for (const provider of ["devin", "grok-bot"] as const) {
       } else {
         state = "manual";
         await expect(dialog.getByText(/could not connect itself/)).toBeVisible();
-        await expect(how.getByRole("radio", { name: "Paste a webhook" })).toBeChecked();
+        await expect(how.getByRole("radio", { name: "Webhook" })).toBeChecked();
         await dialog.getByLabel("Routine webhook").fill("https://api.grok.com/routines/test");
         await dialog.getByLabel("Webhook key").fill("Bearer test-fixture");
         await page.screenshot({ path: testInfo.outputPath(provider + "-backup.png") });
