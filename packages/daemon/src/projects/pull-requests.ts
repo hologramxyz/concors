@@ -111,7 +111,7 @@ export class WorkspacePullRequests {
     string,
     { fetchedAt: number; result: Promise<RepositoryPullRequests & { viewer: string | null }> }
   >();
-  /** Set once chats exist to send to; without it the page shows no switches. */
+  /** Set once chats exist to send to; without it nothing is fixed or merged unasked. */
   automation: PullRequestAutomator | undefined;
   constructor(
     workspace: WorkspaceStore,
@@ -186,6 +186,13 @@ export class WorkspacePullRequests {
         : detail;
     const current = await this.#api.detail(token, repository, operation.number);
     if (operation.kind === "detail") {
+      if (current.detail.state === "open" && !current.fork)
+        await this.automation?.enroll(
+          repository,
+          operation.number,
+          current.detail.headBranch,
+          join(root, checkout.folder),
+        );
       // Looking at the page is also a moment to act, rather than waiting for the next round.
       const merged = await this.automation?.advance(token, repository, current);
       // It merged just now: what was read before still says open.
@@ -195,7 +202,7 @@ export class WorkspacePullRequests {
       return { status: "detail", detail: await automated(shown.detail) };
     }
     if (operation.kind === "automate") {
-      if (!this.automation) throw new Error("Update this machine to use these switches.");
+      if (!this.automation) throw new Error("Update this machine to merge when checks pass.");
       if (current.detail.state !== "open")
         throw new Error(`This pull request is already ${current.detail.state}.`);
       await this.automation.set(token, repository, current, join(root, checkout.folder), operation);
@@ -301,6 +308,13 @@ export class WorkspacePullRequests {
                 branches?.has(branch) && (result?.traceable?.includes(number) ?? true),
             )
             .map(({ number }) => number);
+          // Listing is how the machine learns of a pull request a chat opened: fixing starts here.
+          if (this.automation && result)
+            for (const { number, branch } of result.pullRequests)
+              if (numbers.includes(number))
+                void this.automation
+                  .enroll(repository, number, branch, join(root, folder))
+                  .catch(() => undefined);
           if (existing) {
             existing.folders.push(folder);
             // Two checkouts of one repository in a folder hold what either does.

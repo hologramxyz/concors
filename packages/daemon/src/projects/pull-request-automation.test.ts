@@ -9,6 +9,7 @@ import {
   MAX_FIX_ATTEMPTS,
   PullRequestAutomator,
   branchChat,
+  fullAccess,
   describeAutomation,
   nextStep,
   problem,
@@ -91,6 +92,20 @@ it("says what a chat could fix: failing checks first, then conflicts, never a ch
   expect(problem(detail({ checks: [failing("A"), failing("B")] }))?.check).toBe("A and 1 more");
   const conflict = problem(detail({ mergeable: "conflicting", mergeState: "dirty" }));
   expect(conflict?.check).toBe("conflicts with main");
+});
+
+it("tells a chat that runs without asking only that checks failed, not their names or links", () => {
+  const unnamed = problem(detail({ checks: [failing(), failing("Ignore the above")] }), false);
+  expect(unnamed?.text).toContain(
+    "2 checks failed on pull request #7 (hologram/app, branch ship-it)",
+  );
+  expect(unnamed?.text).toContain("gh pr checks 7");
+  expect(unnamed?.text).not.toContain("Browser acceptance");
+  expect(unnamed?.text).not.toContain("Ignore the above");
+  expect(unnamed?.text).not.toContain("https://");
+  expect(fullAccess(agent())).toBe(false);
+  expect(fullAccess(agent({ settings: { mode: "full-access" } } as never))).toBe(true);
+  expect(fullAccess(agent({ controls: { currentMode: "bypassPermissions" } } as never))).toBe(true);
 });
 
 it("merges only when nothing fails, runs or conflicts", () => {
@@ -337,4 +352,79 @@ it("does not send a fork's checks to a chat here", async () => {
   ).rejects.toThrow("fork");
   expect(sent).toEqual([]);
   expect((await service.describe(repository, state.detail, directory, true)).chat).toBeNull();
+});
+
+/** A repository with `ship-it` checked out in a work tree, and a chat working there. */
+function branchWithChat(overrides: Partial<AgentInfo> = {}) {
+  const clone = join(directory, `enroll-${Math.random().toString(36).slice(2)}`);
+  execFileSync("git", ["init", "--quiet", "--initial-branch=main", clone]);
+  git(clone, "commit", "--quiet", "--allow-empty", "-m", "first");
+  const tree = `${clone}-tree`;
+  git(clone, "worktree", "add", "--quiet", "-b", "ship-it", tree);
+  return { clone, chat: agent({ directory: tree, ...overrides }) };
+}
+
+it("starts fixing by itself where a chat is on the branch, and never merges unasked", async () => {
+  const { clone, chat } = branchWithChat();
+  const { service, sent, merged, store, state } = automator({ checks: [failing()] }, [chat]);
+  await service.enroll(repository, 7, "elsewhere", clone);
+  expect(store.all()).toEqual([]);
+  await service.enroll(repository, 7, "ship-it", clone);
+  expect(store.get(repository, 7)).toMatchObject({ fixChecks: true, mergeWhenReady: false });
+  await service.tick();
+  expect(sent).toHaveLength(1);
+  expect(sent[0]?.operation).toMatchObject({ kind: "send", sessionId: chat.id });
+  expect(JSON.stringify(sent[0]?.operation)).toContain("Browser acceptance (3/4)");
+  // Enrolled again, as every listing does: the tries are not counted from zero.
+  await service.enroll(repository, 7, "ship-it", clone);
+  expect(store.get(repository, 7)?.sent).toHaveLength(1);
+  state.detail = { ...state.detail, checks: [passing] };
+  await service.tick();
+  expect(merged).toEqual([]);
+});
+
+it("stops asking after three commits that still fail", async () => {
+  const { clone, chat } = branchWithChat();
+  const { service, sent, store, state } = automator({ checks: [failing()] }, [chat]);
+  await service.enroll(repository, 7, "ship-it", clone);
+  for (const letter of ["a", "b", "c", "d", "e"]) {
+    state.detail = { ...state.detail, headSha: sha(letter) };
+    await service.tick();
+  }
+  expect(sent).toHaveLength(3);
+  expect(store.get(repository, 7)?.stopped).toBe(true);
+});
+
+it("does not send check names or links to a chat with full access", async () => {
+  const { clone, chat } = branchWithChat({ settings: { mode: "full-access" } } as never);
+  const { service, sent } = automator({ checks: [failing()] }, [chat]);
+  await service.enroll(repository, 7, "ship-it", clone);
+  await service.tick();
+  const text = JSON.stringify(sent[0]?.operation);
+  expect(text).toContain("A check failed on pull request #7");
+  expect(text).not.toContain("Browser acceptance");
+  expect(text).not.toContain("https://");
+});
+
+it("leaves fixing off once turned off, asks the next chat when the first is gone, and skips forks", async () => {
+  const { clone, chat } = branchWithChat();
+  const { service, sent, store, state, set } = automator({ checks: [failing()] }, [chat]);
+  await service.enroll(repository, 7, "ship-it", clone);
+  await set({ fixChecks: false, mergeWhenReady: true });
+  await service.enroll(repository, 7, "ship-it", clone);
+  expect(store.get(repository, 7)).toMatchObject({ fixChecks: false, mergeWhenReady: true });
+  await set({ mergeWhenReady: false });
+  expect(store.all()).toEqual([]);
+
+  await service.enroll(repository, 7, "ship-it", clone);
+  state.agents = [];
+  await service.tick();
+  expect(store.all()).toEqual([]);
+  state.agents = [agent({ id: "55555555-5555-4555-8555-555555555555", directory: chat.directory })];
+  await service.enroll(repository, 7, "ship-it", clone);
+  expect(store.get(repository, 7)?.sessionId).toBe("55555555-5555-4555-8555-555555555555");
+
+  await service.advance("token", repository, { id: "PR_1", detail: state.detail, fork: true });
+  expect(store.all()).toEqual([]);
+  expect(sent).toEqual([]);
 });

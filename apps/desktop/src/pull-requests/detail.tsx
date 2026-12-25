@@ -27,7 +27,13 @@ import type {
 import { AgentMarkdown } from "@/agents/markdown";
 import { Button } from "@/components/ui/button";
 import { Collapse } from "@/components/ui/collapse";
-import { SwitchTrack } from "@/components/ui/switch";
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { SplitButton, SplitButtonAction, SplitButtonMenu } from "@/components/ui/split-button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Textarea } from "@/components/ui/textarea";
 import { openExternal } from "@/tauri";
@@ -35,14 +41,7 @@ import { ProjectImage } from "@/workspace/project-image";
 import { projectIconKey } from "@/workspace/project-icons";
 import { useProjectIcons } from "@/workspace/use-project-icons";
 import { CloseDialog, MergeDialog } from "./actions";
-import {
-  ageLabel,
-  automationStatus,
-  automationSwitches,
-  mergeReadiness,
-  reviewLabel,
-  splitChecks,
-} from "./labels";
+import { ageLabel, automationStatus, mergeReadiness, reviewLabel, splitChecks } from "./labels";
 import { usePullRequest } from "./use-pull-request";
 import type { PullRequestTarget } from "./view";
 
@@ -72,21 +71,21 @@ export function PullRequestView({
   const [commenting, setCommenting] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [switching, setSwitching] = useState<"fixChecks" | "mergeWhenReady" | null>(null);
-  const automate = (which: "fixChecks" | "mergeWhenReady", on: boolean) => {
-    setSwitching(which);
+  const [automating, setAutomating] = useState(false);
+  const mergeWhenReady = (on: boolean) => {
+    setAutomating(true);
     setActionError(null);
     setNotice(null);
-    void run({ kind: "automate", [which]: on })
+    void run({ kind: "automate", mergeWhenReady: on })
       .then(({ detail: after }) => {
-        // Turning the switch on can merge at once, when nothing was left to wait for.
+        // Asking can merge at once, when nothing was left to wait for.
         if (after.state === "merged") setNotice(`Merged into ${after.baseBranch}.`);
         if (after.state !== "open") onChanged();
       })
       .catch((cause: unknown) =>
-        setActionError(cause instanceof Error ? cause.message : "Could not change this switch."),
+        setActionError(cause instanceof Error ? cause.message : "Could not change this."),
       )
-      .finally(() => setSwitching(null));
+      .finally(() => setAutomating(false));
   };
   const icon = project && workspace && icons.get(projectIconKey(workspace.epoch, project));
   const submitComment = () => {
@@ -175,13 +174,12 @@ export function PullRequestView({
                   )}
                   {/* Without write access there is nothing to press; the merge status says why. */}
                   {detail.canMerge && (
-                    <Button
-                      disabled={!mergeReadiness(detail).allowed || !detail.mergeMethods.length}
-                      onClick={() => setDialog("merge")}
-                    >
-                      <GitMerge />
-                      Merge
-                    </Button>
+                    <MergeButton
+                      detail={detail}
+                      busy={automating}
+                      onMerge={() => setDialog("merge")}
+                      onMergeWhenReady={mergeWhenReady}
+                    />
                   )}
                 </div>
               )}
@@ -237,14 +235,7 @@ export function PullRequestView({
               {actionError}
             </p>
           )}
-          {detail.state === "open" && (
-            <MergeStatus
-              detail={detail}
-              switching={switching}
-              onAutomate={automate}
-              onOpenChat={onOpenChat}
-            />
-          )}
+          {detail.state === "open" && <MergeStatus detail={detail} onOpenChat={onOpenChat} />}
           <section aria-label="Description" className="mt-ds-6 rounded-ds-lg bg-surface-raised">
             <h3 className="px-ds-4 py-ds-3 text-ui font-normal text-fg-secondary">
               <span className="font-medium text-fg-primary">{detail.author ?? "Someone"}</span>{" "}
@@ -408,15 +399,68 @@ function ChatLink({
   );
 }
 
+/**
+ * Merge, with merging by itself once the checks pass in its menu. The menu works while Merge
+ * cannot be pressed, which is when waiting for the checks is what someone wants.
+ */
+export function MergeButton({
+  detail,
+  busy,
+  onMerge,
+  onMergeWhenReady,
+}: {
+  detail: PullRequestDetail;
+  busy: boolean;
+  onMerge: () => void;
+  onMergeWhenReady: (on: boolean) => void;
+}) {
+  const action = {
+    disabled: !mergeReadiness(detail).allowed || !detail.mergeMethods.length,
+    onClick: onMerge,
+  };
+  const automation = detail.automation;
+  // A machine that cannot merge by itself offers the button alone.
+  if (!automation)
+    return (
+      <Button {...action}>
+        <GitMerge />
+        Merge
+      </Button>
+    );
+  return (
+    <SplitButton variant="default">
+      <SplitButtonAction {...action}>
+        <GitMerge />
+        Merge
+      </SplitButtonAction>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <SplitButtonMenu aria-label="More ways to merge">
+            <ChevronDown />
+          </SplitButtonMenu>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-auto min-w-56">
+          <DropdownMenuCheckboxItem
+            checked={automation.mergeWhenReady}
+            // It can always be turned off: a draft marked ready would otherwise merge unasked.
+            disabled={
+              busy || (!automation.mergeWhenReady && (detail.draft || !detail.mergeMethods.length))
+            }
+            onCheckedChange={onMergeWhenReady}
+          >
+            Merge when checks pass
+          </DropdownMenuCheckboxItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </SplitButton>
+  );
+}
+
 export function MergeStatus({
   detail,
-  switching,
-  onAutomate,
   onOpenChat,
 }: {
   detail: PullRequestDetail;
-  switching: "fixChecks" | "mergeWhenReady" | null;
-  onAutomate: (which: "fixChecks" | "mergeWhenReady", on: boolean) => void;
   onOpenChat?: ((sessionId: string) => void) | undefined;
 }) {
   const automation = detail.automation;
@@ -497,72 +541,12 @@ export function MergeStatus({
           </Collapse>
         </div>
       )}
-      {automation && (
-        <div className="px-ds-1 pb-ds-1">
-          <SwitchRow
-            {...automationSwitches(automation).fixChecks}
-            checked={automation.fixChecks}
-            // Without a chat on the branch there is nobody to send them to.
-            disabled={switching !== null || (!automation.fixChecks && !automation.chat)}
-            onChange={(on) => onAutomate("fixChecks", on)}
-          />
-          {detail.canMerge && (
-            <SwitchRow
-              {...automationSwitches(automation).mergeWhenReady}
-              checked={automation.mergeWhenReady}
-              // It can always be turned off: a draft marked ready would otherwise merge unasked.
-              disabled={
-                switching !== null ||
-                (!automation.mergeWhenReady && (detail.draft || !detail.mergeMethods.length))
-              }
-              onChange={(on) => onAutomate("mergeWhenReady", on)}
-            />
-          )}
-          {automation.message && (
-            <p role="status" className="px-ds-3 py-ds-2 text-fg-secondary">
-              {automation.message}
-            </p>
-          )}
-        </div>
+      {automation?.message && (
+        <p role="status" className="px-ds-4 pb-ds-3 text-fg-secondary">
+          {automation.message}
+        </p>
       )}
     </section>
-  );
-}
-
-/** The whole row is the switch, so it is as easy to hit on a phone as a check's row. */
-function SwitchRow({
-  label,
-  description,
-  checked,
-  disabled,
-  onChange,
-}: {
-  label: string;
-  description: string;
-  checked: boolean;
-  disabled: boolean;
-  onChange: (checked: boolean) => void;
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      disabled={disabled}
-      onClick={() => onChange(!checked)}
-      className={cn(
-        checkRow,
-        checkButton,
-        "justify-between disabled:cursor-not-allowed disabled:opacity-(--ds-opacity-40) disabled:hover:bg-transparent",
-      )}
-    >
-      {/* The label carries a chat's name, so it wraps rather than cutting off what the switch does. */}
-      <span className="min-w-0 py-ds-2 break-words">
-        {label}
-        <span className="block text-xs text-fg-secondary">{description}</span>
-      </span>
-      <SwitchTrack checked={checked} />
-    </button>
   );
 }
 

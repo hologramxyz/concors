@@ -5,7 +5,7 @@ export const PULL_REQUESTS_CAPABILITY = "workspace-pull-requests";
 export const PULL_REQUEST_ACTIONS_CAPABILITY = "pull-request-actions";
 /** Listing merged or closed pull requests, and each repository's permission. */
 export const PULL_REQUEST_STATES_CAPABILITY = "pull-request-states";
-/** The chat that made a pull request, and the two switches that act on it without being asked. */
+/** The chat that made a pull request, and what the machine does about it without being asked. */
 export const PULL_REQUEST_AUTOMATION_CAPABILITY = "pull-request-automation";
 export const PullRequestStateSchema = z.enum(["open", "merged", "closed"]);
 export type PullRequestState = z.infer<typeof PullRequestStateSchema>;
@@ -100,8 +100,8 @@ export const PullRequestTimelineEntrySchema = z.object({
 export type PullRequestTimelineEntry = z.infer<typeof PullRequestTimelineEntrySchema>;
 
 /**
- * What the machine does about a pull request by itself. Both switches are off until someone turns
- * them on, and both stop when the pull request merges or closes.
+ * What the machine does about a pull request by itself: fixing starts where a chat is working on
+ * the branch, merging only once someone asks. Both stop when the pull request merges or closes.
  */
 export const PullRequestAutomationSchema = z.object({
   /** The chat working on the pull request's branch, which failing checks are sent to. */
@@ -110,8 +110,7 @@ export const PullRequestAutomationSchema = z.object({
   fixChecks: z.boolean(),
   /**
    * `fixing`: the chat was sent `check` at `startedAt` and has not finished with it.
-   * `stopped`: it finished, or was sent the limit, and `check` still fails; nothing more is sent
-   * until the switch is turned on again.
+   * `stopped`: it finished, or was sent the limit, and `check` still fails; nothing more is sent.
    */
   fixing: z
     .object({
@@ -122,7 +121,7 @@ export const PullRequestAutomationSchema = z.object({
     .nullable(),
   /** The machine merges once GitHub says it is ready and every check has passed. */
   mergeWhenReady: z.boolean(),
-  /** Why a switch turned itself off, as written by Git or GitHub. */
+  /** Why fixing or merging turned itself off, as written by Git or GitHub. */
   message: z.string().max(1000).nullable(),
 });
 export type PullRequestAutomation = z.infer<typeof PullRequestAutomationSchema>;
@@ -220,7 +219,7 @@ export const PullRequestOperationSchema = z.discriminatedUnion("kind", [
     ...PullRequestTarget,
     body: z.string().trim().min(1).max(MAX_PULL_REQUEST_COMMENT),
   }),
-  /** Turns a switch on or off; the one left out stays as it is. */
+  /** Turns fixing or merging on or off; the one left out stays as it is. */
   z.object({
     kind: z.literal("automate"),
     ...PullRequestTarget,

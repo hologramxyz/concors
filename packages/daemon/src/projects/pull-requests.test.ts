@@ -391,13 +391,13 @@ describe("pull request actions", () => {
     expect(calls).toEqual([]);
   });
 
-  it("shows no switches without automation, and both off with it until one is turned on", async () => {
+  it("shows no automation without it, and nothing fixing or merging with it until asked", async () => {
     const { service, act } = setup();
     const before = await act({ kind: "detail" });
     expect(before.status === "detail" && before.detail.automation).toBeUndefined();
     expect(await act({ kind: "automate", mergeWhenReady: true })).toMatchObject({
       status: "error",
-      message: "Update this machine to use these switches.",
+      message: "Update this machine to merge when checks pass.",
     });
     const merged: string[] = [];
     service.automation = new PullRequestAutomator(new AutomationStore(), {

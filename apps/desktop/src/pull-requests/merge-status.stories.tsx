@@ -1,8 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { PullRequestAutomation, PullRequestCheck, PullRequestDetail } from "@concors/protocol";
-import { expect, fn, userEvent, within } from "storybook/test";
+import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
-import { MergeStatus } from "./detail";
+import { MergeButton, MergeStatus } from "./detail";
 
 const chat = { sessionId: "11111111-1111-4111-8111-111111111111", name: "Tidy the checkout copy" };
 const off: PullRequestAutomation = {
@@ -50,43 +50,48 @@ const broken: Partial<PullRequestDetail> = {
 const startedAt = new Date(Date.now() - 2 * 60_000).toISOString();
 
 const onAutomate = fn();
+const onMerge = fn();
 const onOpenChat = fn();
 const meta: Meta<{ detail: PullRequestDetail; width?: number }> = {
   title: "Pull requests/Merge status",
   render: ({ detail, width = 640 }) => (
     <div className="bg-canvas p-ds-4 text-sm" style={{ width }}>
-      <MergeStatus
-        detail={detail}
-        switching={null}
-        onAutomate={onAutomate}
-        onOpenChat={onOpenChat}
-      />
+      {detail.canMerge && (
+        <div className="flex justify-end">
+          <MergeButton
+            detail={detail}
+            busy={false}
+            onMerge={onMerge}
+            onMergeWhenReady={onAutomate}
+          />
+        </div>
+      )}
+      <MergeStatus detail={detail} onOpenChat={onOpenChat} />
     </div>
   ),
   beforeEach: () => {
     onAutomate.mockClear();
+    onMerge.mockClear();
     onOpenChat.mockClear();
   },
 };
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** Both switches are off until someone turns them on. */
+/** Nothing to turn on: merging by itself is asked for from the Merge button's menu. */
 export const ChecksFailing: Story = {
   args: { detail: detail(broken) },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const fix = canvas.getByRole("switch", {
-      name: /^Let Tidy the checkout copy fix failing checks/,
+    await expect(canvas.queryByRole("switch")).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "More ways to merge" }));
+    const item = await within(document.body).findByRole("menuitemcheckbox", {
+      name: "Merge when checks pass",
     });
-    const merge = canvas.getByRole("switch", { name: /^Merge when checks pass/ });
-    await expect(fix).toHaveTextContent("Stops after 3 tries.");
-    await expect(fix).toHaveAttribute("aria-checked", "false");
-    await expect(merge).toHaveAttribute("aria-checked", "false");
-    await userEvent.click(fix);
-    await expect(onAutomate).toHaveBeenCalledWith("fixChecks", true);
-    await userEvent.click(merge);
-    await expect(onAutomate).toHaveBeenCalledWith("mergeWhenReady", true);
+    await expect(item).toHaveAttribute("aria-checked", "false");
+    await userEvent.click(item);
+    await expect(onAutomate).toHaveBeenCalledWith(true);
+    await waitFor(() => expect(within(document.body).queryByRole("menu")).toBeNull());
   },
 };
 
@@ -106,9 +111,6 @@ export const Fixing: Story = {
     await expect(
       canvas.getByText("Tidy the checkout copy is fixing Browser acceptance (3/4)"),
     ).toBeVisible();
-    await expect(
-      canvas.getByRole("switch", { name: /^Let Tidy the checkout copy fix failing checks/ }),
-    ).toHaveAttribute("aria-checked", "true");
   },
 };
 
@@ -143,6 +145,15 @@ export const MergesWhenChecksPass: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("Merges when checks pass")).toBeVisible();
     await expect(canvas.getByText("2 of 3 checks done")).toBeVisible();
+    // The menu is where it is turned off again, while Merge itself waits for the checks.
+    await userEvent.click(canvas.getByRole("button", { name: "More ways to merge" }));
+    const item = await within(document.body).findByRole("menuitemcheckbox", {
+      name: "Merge when checks pass",
+    });
+    await expect(item).toHaveAttribute("aria-checked", "true");
+    await userEvent.click(item);
+    await expect(onAutomate).toHaveBeenCalledWith(false);
+    await waitFor(() => expect(within(document.body).queryByRole("menu")).toBeNull());
   },
 };
 
@@ -168,29 +179,21 @@ export const NoChat: Story = {
       automation: { ...off, chat: null },
     }),
   },
-  play: async ({ canvasElement }) => {
-    await expect(
-      within(canvasElement).getByRole("switch", { name: /^Let the chat fix failing checks/ }),
-    ).toBeDisabled();
-    await expect(
-      within(canvasElement).getByText("No chat is working on this branch."),
-    ).toBeVisible();
-  },
 };
 
-/** A switch that turned itself off says why. */
+/** Merging by itself that turned itself off says why. */
 export const TurnedItselfOff: Story = {
   args: {
     detail: detail({ automation: { ...off, message: "Head branch was modified." } }),
   },
 };
 
-/** Someone who cannot merge is not offered the merge switch. */
+/** Someone who cannot merge is not offered Merge or its menu. */
 export const CannotMerge: Story = {
   args: { detail: detail({ ...broken, canMerge: false }) },
   play: async ({ canvasElement }) => {
     await expect(
-      within(canvasElement).queryByRole("switch", { name: /^Merge when checks pass/ }),
+      within(canvasElement).queryByRole("button", { name: "More ways to merge" }),
     ).toBeNull();
   },
 };

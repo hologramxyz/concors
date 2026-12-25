@@ -205,22 +205,6 @@ export function automationStatus(detail: PullRequestDetail): MergeReadiness | nu
   };
 }
 
-/** The two switches: what each is called and the one line under it saying what it does. */
-export function automationSwitches(automation: NonNullable<PullRequestDetail["automation"]>) {
-  return {
-    fixChecks: {
-      label: `Let ${automation.chat?.name ?? "the chat"} fix failing checks`,
-      description: automation.chat
-        ? "Sends each failing check to this chat. Stops after 3 tries."
-        : "No chat is working on this branch.",
-    },
-    mergeWhenReady: {
-      label: "Merge when checks pass",
-      description: "Waits for every check to pass and for requested changes to be resolved.",
-    },
-  };
-}
-
 /** Failing checks are always listed; the others wait behind a line that counts them. */
 export function splitChecks({
   checks,

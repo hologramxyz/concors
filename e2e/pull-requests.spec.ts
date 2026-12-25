@@ -652,7 +652,7 @@ test("a failing check is named on the pull request and opens its log", async ({ 
   }
 });
 
-test("a pull request names its chat, sends it the failing check and opens it when it stops", async ({
+test("a pull request names its chat, sends it the failing check by itself and opens it when it stops", async ({
   page,
 }, info) => {
   test.setTimeout(120_000);
@@ -677,27 +677,29 @@ test("a pull request names its chat, sends it the failing check and opens it whe
       .getByRole("button", { name: "Pull requests", exact: true });
     const view = page.getByRole("article", { name: "Pull request #7" });
     const status = page.getByRole("region", { name: "Merge status" });
-    const fix = status.getByRole("switch", {
-      name: /^Let Tidy the pricing table fix failing checks/,
-    });
-    const merge = status.getByRole("switch", { name: /^Merge when checks pass/ });
+    const more = view.getByRole("button", { name: "More ways to merge" });
+    const whenReady = page.getByRole("menuitemcheckbox", { name: "Merge when checks pass" });
     await pullRequests.click();
     await page.locator('[data-pull-request="7"]').click();
     const chat = view.locator("header").getByRole("button", { name: /open chat$/ });
     await expect(chat).toBeVisible();
-    await expect(fix).toBeEnabled();
+    // Nothing to turn on: the failing check goes to the chat by itself. The fixture chat answers
+    // at once without pushing a fix, which is a chat that stopped.
+    await expect(status.getByRole("switch")).toHaveCount(0);
+    await expect(status.getByText(/stopped: Browser acceptance \(3\/4\) still fails/)).toBeVisible({
+      timeout: 60_000,
+    });
+    // Merging by itself is asked for from the Merge button's menu, and starts off.
+    await more.click();
+    await expect(whenReady).toHaveAttribute("aria-checked", "false");
     await page.screenshot({
-      path: info.outputPath("switches-off-light.png"),
+      path: info.outputPath("merge-menu-light.png"),
       animations: "disabled",
     });
-    await merge.click();
-    await expect(merge).toHaveAttribute("aria-checked", "true");
-    await fix.click();
-    await expect(fix).toHaveAttribute("aria-checked", "true");
-    // The fixture chat answers at once without pushing a fix, which is a chat that stopped.
-    await expect(status.getByText(/stopped: Browser acceptance \(3\/4\) still fails/)).toBeVisible({
-      timeout: 30_000,
-    });
+    await whenReady.click();
+    await more.click();
+    await expect(whenReady).toHaveAttribute("aria-checked", "true");
+    await page.keyboard.press("Escape");
     await page.emulateMedia({ colorScheme: "dark" });
     await page.screenshot({
       path: info.outputPath("chat-stopped-dark.png"),
@@ -710,17 +712,21 @@ test("a pull request names its chat, sends it the failing check and opens it whe
       page.getByText("https://github.com/hologram/site/actions/runs/1/job/3").first(),
     ).toBeVisible();
 
-    // On a phone the same card holds the same switches, each a full-width row.
+    // On a phone the same button and menu, and the same card.
     await pullRequests.click();
     await page.locator('[data-pull-request="7"]').click();
     await showPhoneLayout(page);
-    await expect(fix).toBeVisible();
-    await expect(merge).toHaveAttribute("aria-checked", "true");
+    await expect(status).toBeVisible();
     await page.screenshot({ path: info.outputPath("phone-light.png"), animations: "disabled" });
-    await fix.click();
-    await expect(fix).toHaveAttribute("aria-checked", "false");
-    await merge.click();
-    await expect(merge).toHaveAttribute("aria-checked", "false");
+    await more.click();
+    await expect(whenReady).toHaveAttribute("aria-checked", "true");
+    await page.screenshot({
+      path: info.outputPath("phone-menu-light.png"),
+      animations: "disabled",
+    });
+    await whenReady.click();
+    await more.click();
+    await expect(whenReady).toHaveAttribute("aria-checked", "false");
   } finally {
     await rm(root, { recursive: true, force: true });
   }

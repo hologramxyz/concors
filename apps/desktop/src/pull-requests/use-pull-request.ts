@@ -16,7 +16,7 @@ interface Loaded {
 /** GitHub computes mergeability lazily; ask again briefly while it reports unknown. */
 const MERGEABILITY_RETRIES = 5;
 const MERGEABILITY_DELAY_MS = 2500;
-/** With a switch on the machine acts by itself, so the page keeps up with it. */
+/** The machine acts by itself while it fixes or waits to merge, so the page keeps up with it. */
 const AUTOMATION_REFRESH_MS = 15_000;
 
 /**
