@@ -199,6 +199,19 @@ for (const provider of ["devin", "grok-bot"] as const) {
       await shot("waiting-phone");
       await page.setViewportSize({ width: 1360, height: 850 });
 
+      // The link runs out unopened: the setup says so instead of waiting on a bot that cannot
+      // use it, and a new prompt starts over.
+      replySetupPending = false;
+      const expired = settings.getByText("This link expired. Copy a new prompt.");
+      await expect(expired).toBeVisible();
+      await expect(steps).toHaveCount(0);
+      await expect(settings.getByLabel("Prompt", { exact: true })).toHaveCount(0);
+      await shot("expired");
+      await button("Copy a new prompt").click();
+      await expect(expired).toHaveCount(0);
+      await expect(steps.nth(1)).toHaveText("Waiting for the bot to add the connector");
+      expect(prompts).toBe(2);
+
       // The bot opens the link and adds the connector: the setup notices without a reload.
       replyState = "configured";
       replySetupPending = false;
