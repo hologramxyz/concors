@@ -45,4 +45,17 @@ it("walks the prompt path one step at a time and stops when the bot gives up", (
   // Nothing is under way once the link is dead or the bot handed the job back.
   expect(marks("expired")).toEqual(["done", "pending", "pending", "pending"]);
   expect(marks("manual")).toEqual(["done", "done", "pending", "pending"]);
+  // Only a finished step is worded as finished.
+  expect(setupSteps("waiting").map((step) => step.label)).toEqual([
+    "Prompt copied",
+    "Waiting for the bot to open the link",
+    "Bot sends its webhook",
+    "Bot connects",
+  ]);
+  expect(setupSteps("connected").map((step) => step.label)).toEqual([
+    "Prompt copied",
+    "Bot opened the link",
+    "Webhook received",
+    "Connected",
+  ]);
 });

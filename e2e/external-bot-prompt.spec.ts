@@ -19,7 +19,12 @@ for (const provider of ["devin", "grok-bot"] as const) {
         setup = randomUUID(),
         actor = "e2e-user";
       const name = devin ? "reviewer" : "writer";
-      const prompt = `Connect yourself to Concors as the bot "${name}".\nFetch https://fixture.test/api/v1/team/bot-setups/${"a".repeat(43)} and follow the steps it returns.`;
+      const prompt = [
+        `Connect yourself to Concors as the bot "${name}".`,
+        `Fetch https://fixture.test/api/v1/team/bot-setups/${"a".repeat(43)} and follow the steps it returns.`,
+        "The link works once and expires in 24 hours. Do not repeat any webhook secret or key in this chat.",
+        `If you cannot finish, say so and I will paste the ${devin ? "Devin" : "Grok Bot"} webhook into Concors myself.`,
+      ].join("\n");
       let state = "waiting";
       let created = false,
         cancelled = false;
@@ -130,6 +135,11 @@ for (const provider of ["devin", "grok-bot"] as const) {
       const steps = dialog.getByRole("list", { name: "Connection progress" });
       await expect(steps.getByRole("listitem").first()).toHaveAttribute("data-status", "done");
       await expect(steps.getByRole("listitem").nth(1)).toHaveAttribute("data-status", "working");
+      // A step the bot has not reached is not worded as done.
+      await expect(steps.getByRole("listitem").nth(1)).toHaveText(
+        "Waiting for the bot to open the link",
+      );
+      await page.screenshot({ path: testInfo.outputPath(provider + "-opening.png") });
       expect(started).toEqual([{ provider, name, appearance: expect.any(Object) }]);
       expect(await page.evaluate(() => (window as unknown as { copied: string }).copied)).toBe(
         prompt,
@@ -137,6 +147,7 @@ for (const provider of ["devin", "grok-bot"] as const) {
       await expect(dialog.getByLabel("Prompt", { exact: true })).toHaveValue(prompt);
       state = "joined";
       await expect(steps.getByRole("listitem").nth(2)).toHaveAttribute("data-status", "working");
+      await expect(steps.getByRole("listitem").nth(1)).toHaveText("Bot opened the link");
       await page.screenshot({ path: testInfo.outputPath(provider + "-waiting.png") });
       // On a phone the long link wraps, so the copy button stays within reach.
       await page.setViewportSize({ width: 390, height: 844 });
@@ -155,6 +166,29 @@ for (const provider of ["devin", "grok-bot"] as const) {
       await copy.scrollIntoViewIfNeeded();
       await expect(copy).toBeInViewport({ ratio: 1 });
       await page.screenshot({ path: testInfo.outputPath(provider + "-phone.png") });
+      // Only the link is split to fit: ordinary words stay whole.
+      expect(
+        await dialog.getByLabel("Prompt", { exact: true }).evaluate((el) => {
+          const style = getComputedStyle(el);
+          return style.wordBreak + " " + style.overflowWrap;
+        }),
+      ).toBe("normal anywhere");
+      if (devin) {
+        // A dead link's prompt is not left to copy: the only way on is a new one.
+        state = "expired";
+        const renew = dialog.getByRole("button", { name: "Copy a new prompt", exact: true });
+        await expect(dialog.getByText("This link expired. Copy a new prompt.")).toBeVisible();
+        await renew.scrollIntoViewIfNeeded();
+        await page.screenshot({ path: testInfo.outputPath(provider + "-expired-phone.png") });
+        await page.setViewportSize({ width: 1360, height: 850 });
+        await page.screenshot({ path: testInfo.outputPath(provider + "-expired.png") });
+        await expect(dialog.getByLabel("Prompt", { exact: true })).toHaveCount(0);
+        await expect(copy).toHaveCount(0);
+        state = "waiting";
+        await renew.click();
+        await expect(steps.getByRole("listitem").nth(1)).toHaveAttribute("data-status", "working");
+        expect(started).toHaveLength(2);
+      }
       await page.setViewportSize({ width: 1360, height: 850 });
       if (devin) {
         state = "connected";

@@ -22,34 +22,33 @@ const reveal = (el: HTMLDivElement | null) => el?.scrollIntoView({ block: "neare
 
 function PromptProgress({ provider, link }: { provider: ExternalProvider; link: SetupLink }) {
   const bot = runners[provider].label;
+  // A dead link's prompt is left out: copying it would send the bot to a link that refuses it.
+  if (link.state === "expired")
+    return <Notice tone="warning">This link expired. Copy a new prompt.</Notice>;
   return (
     <div className={fieldStack} ref={reveal}>
-      {link.state === "expired" ? (
-        <Notice tone="warning">This link expired. Copy a new prompt.</Notice>
-      ) : (
-        <ol aria-label="Connection progress" className="grid gap-ds-2 text-ui">
-          {setupSteps(link.state).map((step) => (
-            <li
-              key={step.label}
-              data-status={step.status}
-              className={cn(
-                "flex items-center gap-ds-2",
-                step.status === "pending" && "text-fg-secondary",
-              )}
-            >
-              <span className="grid size-ds-4 shrink-0 place-items-center">
-                {step.status === "done" ? (
-                  <Check aria-label="Done" className="size-ds-icon-sm" />
-                ) : step.status === "working" ? (
-                  <StatusMark status="working" label="Waiting" />
-                ) : null}
-              </span>
-              {step.label}
-            </li>
-          ))}
-        </ol>
-      )}
-      {link.detail && link.state !== "expired" && <Notice tone="warning">{link.detail}</Notice>}
+      <ol aria-label="Connection progress" className="grid gap-ds-2 text-ui">
+        {setupSteps(link.state).map((step, index) => (
+          <li
+            key={index}
+            data-status={step.status}
+            className={cn(
+              "flex items-center gap-ds-2",
+              step.status === "pending" && "text-fg-secondary",
+            )}
+          >
+            <span className="grid size-ds-4 shrink-0 place-items-center">
+              {step.status === "done" ? (
+                <Check aria-label="Done" className="size-ds-icon-sm" />
+              ) : step.status === "working" ? (
+                <StatusMark status="working" label="Waiting" />
+              ) : null}
+            </span>
+            {step.label}
+          </li>
+        ))}
+      </ol>
+      {link.detail && <Notice tone="warning">{link.detail}</Notice>}
       <CopyField label="Prompt" value={link.prompt} multiline />
       <p className={fieldHelp}>
         {link.copied ? "Paste it into " + bot + "." : "Copy it into " + bot + "."} The link works

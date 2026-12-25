@@ -54,14 +54,17 @@ export const Providers: StoryObj = {
 };
 
 const made = { provider: "devin", space: "personal", inTeam: false, name: "reviewer" } as const;
-const prompt =
-  'Connect yourself to Concors as the bot "reviewer".\nFetch https://api.concors.dev/api/v1/team/bot-setups/… and follow the steps it returns.';
+const prompt = [
+  'Connect yourself to Concors as the bot "reviewer".',
+  "Fetch https://api.concors.dev/api/v1/team/bot-setups/Zk3vQ8rT1mXw5yBn7cLd2pHs9fJg4aUe6oVi0tKqRzM and follow the steps it returns.",
+  "The link works once and expires in 24 hours. Do not repeat any webhook secret or key in this chat.",
+].join("\n");
 
 /** The prompt path at each point: before copying, while the bot works, and when it gives up. */
 export const CopyPrompt: StoryObj = {
   render: () => (
     <section aria-label="Prompt path" className={`${fieldStack} w-full max-w-md gap-ds-6 p-ds-4`}>
-      {(["joined", "expired"] as const).map((state) => (
+      {(["waiting", "joined", "expired"] as const).map((state) => (
         <ExternalSetup
           key={state}
           provider="devin"
@@ -94,11 +97,13 @@ export const CopyPrompt: StoryObj = {
   ),
   play: async ({ canvasElement }) => {
     const page = within(canvasElement);
-    const steps = page.getByRole("list", { name: "Connection progress" });
-    await expect(within(steps).getAllByRole("listitem")[2]).toHaveAttribute(
-      "data-status",
-      "working",
-    );
+    // The waiting link's four steps come first, then the joined link's.
+    const steps = page.getAllByRole("listitem");
+    // A step the bot has not finished is not worded as finished.
+    await expect(steps[1]).toHaveTextContent("Waiting for the bot to open the link");
+    await expect(steps[6]).toHaveAttribute("data-status", "working");
+    // The expired link's prompt is gone, so only the two live ones can be copied.
+    await expect(page.getAllByRole("button", { name: "Copy Prompt" })).toHaveLength(2);
     await expect(page.getByText("This link expired. Copy a new prompt.")).toBeVisible();
     await expect(page.getByText(/could not connect itself/)).toBeVisible();
     await expect(page.getByLabelText("Webhook key")).toBeVisible();

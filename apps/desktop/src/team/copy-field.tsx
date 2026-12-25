@@ -34,7 +34,8 @@ export function CopyField({
             value={value}
             onFocus={(e) => e.target.select()}
             // A long link has no spaces to wrap at, and would push the copy button off a phone.
-            className="min-w-0 resize-none text-xs break-all"
+            // Only such a link is split: ordinary words move to the next line whole.
+            className="min-w-0 resize-none text-xs wrap-anywhere"
           />
         ) : (
           <Input

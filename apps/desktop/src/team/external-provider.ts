@@ -69,18 +69,32 @@ export interface SetupLink {
   detail: string | null;
 }
 
+// A step is named for what has happened only once it has: until then it says what is awaited.
+const steps = [
+  { done: "Prompt copied", working: "Prompt copied", pending: "Prompt copied" },
+  {
+    done: "Bot opened the link",
+    working: "Waiting for the bot to open the link",
+    pending: "Bot opens the link",
+  },
+  {
+    done: "Webhook received",
+    working: "Waiting for the bot's webhook",
+    pending: "Bot sends its webhook",
+  },
+  { done: "Connected", working: "Connecting", pending: "Bot connects" },
+];
+
 /** What each step of the prompt path shows for a link's state. */
 export function setupSteps(state: BotSetup["state"]) {
   const reached = { waiting: 1, expired: 1, joined: 2, manual: 2, connected: 4 }[state];
-  return ["Prompt copied", "Bot opened the link", "Webhook received", "Connected"].map(
-    (label, index) => ({
-      label,
-      status:
-        index < reached
-          ? ("done" as const)
-          : index === reached && state !== "expired" && state !== "manual"
-            ? ("working" as const)
-            : ("pending" as const),
-    }),
-  );
+  return steps.map((labels, index) => {
+    const status =
+      index < reached
+        ? ("done" as const)
+        : index === reached && state !== "expired" && state !== "manual"
+          ? ("working" as const)
+          : ("pending" as const);
+    return { label: labels[status], status };
+  });
 }
