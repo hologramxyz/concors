@@ -373,7 +373,7 @@ function ChatLink({
 }) {
   const content = (
     <>
-      <Bot aria-hidden="true" className="size-3.5 shrink-0" />
+      <Bot aria-hidden="true" className="size-ds-icon-sm shrink-0" />
       <span className="truncate">{chat.name}</span>
     </>
   );

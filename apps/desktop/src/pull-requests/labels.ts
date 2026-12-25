@@ -177,7 +177,7 @@ export function automationStatus(detail: PullRequestDetail): MergeReadiness | nu
       title: `${chat} stopped: ${automation.fixing.check} still ${
         automation.fixing.check.startsWith("conflicts") ? "there" : "fails"
       }`,
-      description: "Turn the switch off and on to ask it again.",
+      description: mergeReadiness(detail).description,
       allowed: mergeReadiness(detail).allowed,
     };
   if (!automation.mergeWhenReady) return null;

@@ -67,16 +67,15 @@ const key = (repository: GitHubRepository, number: number) =>
 
 /** What is wrong that a chat could fix: the failing checks, else the conflicts. */
 export function problem(detail: PullRequestDetail): { check: string; text: string } | null {
-  const where = `pull request #${detail.number} (${detail.repository}, branch ${detail.headBranch})`;
+  const where = `ull request #${detail.number} (${detail.repository}, branch ${detail.headBranch})`;
   const failing = detail.checks.filter((check) => check.state === "failing");
   if (failing.length) {
-    const [first] = failing;
-    const check =
-      failing.length === 1 ? first!.name : `${first!.name} and ${failing.length - 1} more`;
+    const first = failing[0]?.name ?? "";
+    const check = failing.length === 1 ? first : `${first} and ${failing.length - 1} more`;
     return {
       check: check.slice(0, 200),
       text: [
-        `${failing.length === 1 ? "A check" : `${failing.length} checks`} failed on ${where}:`,
+        `${failing.length === 1 ? "A check" : `${failing.length} checks`} failed on p${where}:`,
         ...failing.map((item) => `- ${item.name}${item.url ? ` ${item.url}` : ""}`),
         "",
         "Read the failing log (for example with `gh run view --log-failed`), fix the cause, commit and push to the same branch. Say so if it cannot be fixed from here.",
@@ -86,7 +85,7 @@ export function problem(detail: PullRequestDetail): { check: string; text: strin
   if (detail.mergeable === "conflicting" || detail.mergeState === "dirty")
     return {
       check: `conflicts with ${detail.baseBranch}`,
-      text: `${where[0]!.toUpperCase()}${where.slice(1)} has conflicts with ${detail.baseBranch}. Bring ${detail.baseBranch} into the branch, resolve the conflicts, commit and push to the same branch. Say so if they cannot be resolved from here.`,
+      text: `P${where} has conflicts with ${detail.baseBranch}. Bring ${detail.baseBranch} into the branch, resolve the conflicts, commit and push to the same branch. Say so if they cannot be resolved from here.`,
     };
   return null;
 }
@@ -119,7 +118,10 @@ export function nextStep(
         message: "This machine's GitHub account cannot merge into this repository.",
       };
     if (readyToMerge(detail))
-      return { kind: "merge", method: detail.defaultMergeMethod ?? detail.mergeMethods[0]! };
+      return {
+        kind: "merge",
+        method: detail.defaultMergeMethod ?? detail.mergeMethods[0] ?? "merge",
+      };
   }
   if (!record.fixChecks || record.stopped) return { kind: "wait" };
   if (!chat)

@@ -198,7 +198,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 10
+    "uses": 11
   },
   {
     "name": "Box",
