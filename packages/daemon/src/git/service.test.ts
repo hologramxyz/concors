@@ -16,6 +16,7 @@ import { GitHubCredentials } from "../github/credentials.ts";
 import { GitHubAuthError } from "../github/graphql.ts";
 import { WorkspaceStore } from "../workspace/store.ts";
 import { parseTreeDiff } from "./review.ts";
+import { runGit } from "./run.ts";
 import { ChatGit, gitReviewDirectory } from "./service.ts";
 import { MAX_UNTRACKED_BYTES } from "./snapshot.ts";
 
@@ -229,10 +230,16 @@ describe("reading changes", () => {
     write("after-restart.ts", "x\n");
     service = new ChatGit(store);
     expect((await files("last-turn", chat)).map((file) => file.path)).toEqual(["after-restart.ts"]);
-    service.turns.forget(chat);
+    // A deleted chat is only ever missing from the list of chats, so the list is what forgets.
+    service.turns.keep(new Set([chat]));
+    expect((await files("last-turn", chat)).length).toBe(1);
+    service.turns.keep(new Set());
     expect(await ask("changes", { scope: "last-turn", sessionId: chat })).toEqual({
       status: "no-turn",
     });
+    expect(
+      await ask("changes", { scope: "last-turn", sessionId: chat }, new ChatGit(store)),
+    ).toEqual({ status: "no-turn" });
   });
 
   it("works before the first commit", async () => {
@@ -314,6 +321,39 @@ describe("commit", () => {
     expect(unreferenced(fingerprint())).toBe(unreferenced(before));
     expect(git(repo, "symbolic-ref", "--short", "HEAD")).toBe("main");
   });
+
+  it("undoes a new branch that a hook refused after Git had switched to it", async () => {
+    write("a.ts", "a\n");
+    write(".git/hooks/post-checkout", "#!/bin/sh\nexit 1\n");
+    chmodSync(join(repo, ".git/hooks/post-checkout"), 0o755);
+    expect((await ask("commit", { message: "Add a", branch: "chat/add-a" })).status).toBe("error");
+    expect(git(repo, "symbolic-ref", "--short", "HEAD")).toBe("main");
+    expect(git(repo, "branch", "--list", "chat/add-a")).toBe("");
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "commits the file that was chosen when its name has a backslash",
+    async () => {
+      write("a\\b.ts", "named with a backslash\n");
+      write("a/b.ts", "in a folder\n");
+      const done = expectStatus(
+        await ask("commit", { message: "One file", paths: ["a\\b.ts"] }),
+        "committed",
+      );
+      expect(git(repo, "show", "--name-only", "--format=", "-z", done.sha)).toBe("a\\b.ts\0");
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "stops a hook that never ends, so later requests are not held up",
+    async () => {
+      const started = Date.now();
+      await expect(
+        runGit(repo, ["-c", "alias.hang=!sleep 30 & sleep 30", "hang"], { timeout: 300 }),
+      ).rejects.toThrow("Git took too long");
+      expect(Date.now() - started).toBeLessThan(5000);
+    },
+  );
 
   it("says what is missing: an identity, a branch, a finished merge", async () => {
     write("a.ts", "a\n");
@@ -490,6 +530,15 @@ describe("create pull request", () => {
     );
     expect(stub.repository).toHaveBeenCalledWith("token", { owner: "hologram", name: "app" });
     expect(calls).toMatchObject([{ base: "release", head: "someone:fix" }]);
+
+    // A remote that pushes somewhere other than where it fetches from: the branch is where it went.
+    git(repo, "remote", "set-url", "origin", "https://github.com/mirror/app.git");
+    git(repo, "remote", "set-url", "--push", "origin", "https://github.com/someone/app.git");
+    expectStatus(
+      await ask("create-pull-request", { title: "Fix" }, signedIn(stub)),
+      "pull-request-created",
+    );
+    expect(calls.at(-1)).toMatchObject({ head: "someone:fix" });
   });
 
   it("refuses without creating anything when it cannot work", async () => {

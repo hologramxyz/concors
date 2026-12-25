@@ -13,7 +13,8 @@ const SLOW = 120_000;
 
 /** A path from the repository's top that names one file and cannot be read as an option. */
 function pathspec(path: string): string {
-  const clean = path.split("\\").join("/");
+  // Only Windows writes folders with a backslash; elsewhere it is part of a file's name.
+  const clean = process.platform === "win32" ? path.split("\\").join("/") : path;
   if (clean.startsWith("/") || clean.split("/").some((part) => part === ".." || part === ""))
     throw new Error("Choose files inside this repository.");
   return `:(top,literal)${clean}`;
@@ -83,7 +84,13 @@ export async function commit(
   const saved = join(tmpdir(), `concors-index-${randomUUID()}`);
   const hadIndex = await copyFile(index, saved).then(
     () => true,
-    () => false,
+    (error: NodeJS.ErrnoException) => {
+      // Before the first staging there is no index; any other failure must not pass for that.
+      if (error.code === "ENOENT") return false;
+      throw new Error("Could not read this repository's staging area. Try again.", {
+        cause: error,
+      });
+    },
   );
   let switched = false;
   try {
@@ -101,6 +108,9 @@ export async function commit(
   } catch (error) {
     if (hadIndex) await copyFile(saved, index).catch(() => undefined);
     else await rm(index, { force: true });
+    // A hook can fail the switch after Git has already made it.
+    if (branch && !switched)
+      switched = (await tryGit(top, ["symbolic-ref", "--short", "-q", "HEAD"])) === branch;
     if (switched) {
       // Back where it was: the new branch has no commit of its own to lose.
       const back = state.branch
