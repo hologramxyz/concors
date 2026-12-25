@@ -17,6 +17,8 @@ import type { GitHubRepository } from "./remotes.ts";
 export interface PullRequestRecord {
   readonly id: string;
   readonly detail: PullRequestDetail;
+  /** Its branch is in someone else's fork: a local branch of the same name is not it. */
+  readonly fork?: boolean;
 }
 
 export const PULL_REQUEST_DETAIL_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
@@ -26,7 +28,7 @@ export const PULL_REQUEST_DETAIL_QUERY = `query($owner: String!, $name: String!,
     pullRequest(number: $number) {
       id number title url body state isDraft mergeable mergeStateStatus
       createdAt updatedAt baseRefName headRefName headRefOid
-      additions deletions changedFiles reviewDecision viewerDidAuthor
+      additions deletions changedFiles reviewDecision viewerDidAuthor isCrossRepository
       author { login }
       commits(last: 1) {
         totalCount
@@ -78,6 +80,7 @@ const PullRequestNode = z.object({
   baseRefName: z.string(),
   headRefName: z.string(),
   headRefOid: z.string().regex(/^[0-9a-f]{40}$/),
+  isCrossRepository: z.boolean().optional(),
   additions: z.number().int().nonnegative(),
   deletions: z.number().int().nonnegative(),
   changedFiles: z.number().int().nonnegative(),
@@ -280,6 +283,7 @@ export function readPullRequestDetail(body: unknown): PullRequestRecord {
   const preferred = methods[repository.viewerDefaultMergeMethod ?? ""];
   return {
     id: node.id,
+    fork: node.isCrossRepository === true,
     detail: {
       repository: clip(repository.nameWithOwner, 200),
       number: node.number,

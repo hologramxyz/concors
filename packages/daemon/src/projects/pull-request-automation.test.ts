@@ -180,7 +180,7 @@ beforeEach(async () => {
   directory = await mkdtemp(join(tmpdir(), "concors-automation-"));
 });
 afterEach(async () => {
-  await rm(directory, { recursive: true, force: true });
+  await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", ["-C", cwd, "-c", "user.name=t", "-c", "user.email=t@t", ...args]);
@@ -277,4 +277,63 @@ it("needs a chat on the branch to turn fixing on, and turns merging off when Git
   });
   await refused.set({ mergeWhenReady: false });
   expect(refused.store.all()).toEqual([]);
+});
+
+it("keeps a switch off when it is turned off while the chat is being told, and takes the message back", async () => {
+  const busy = agent({ status: "working" });
+  const state = { agents: [busy], detail: detail({ checks: [failing()] }) };
+  const sent: AgentRequest[] = [];
+  let delivered = (): void => undefined;
+  const store = new AutomationStore();
+  const service = new PullRequestAutomator(store, {
+    agents: () => state.agents,
+    send: async (request) => {
+      sent.push(request);
+      const { operation } = request;
+      if (operation.kind === "queue-add") {
+        await new Promise<void>((resolve) => (delivered = resolve));
+        state.agents = [
+          agent({
+            status: "working",
+            queue: [
+              {
+                id: sha("c").slice(0, 36),
+                text: operation.text,
+                attachments: [],
+                queuedAt: "2026-09-18T11:00:00.000Z",
+              },
+            ],
+          } as Partial<AgentInfo>),
+        ];
+      }
+      return {
+        type: "agent.result",
+        requestId: request.requestId,
+        outcome: { status: "ok" },
+      } as never;
+    },
+    token: async () => "token",
+    detail: async () => ({ id: "PR_1", detail: state.detail }),
+    merge: () => Promise.resolve(),
+  });
+  const current = { id: "PR_1", detail: state.detail };
+  store.save(record({ fixChecks: true }));
+  const telling = service.advance("token", repository, current);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const off = service.set("token", repository, current, directory, { fixChecks: false });
+  delivered();
+  await Promise.all([telling, off]);
+  expect(store.all()).toEqual([]);
+  expect(sent.map((request) => request.operation.kind)).toEqual(["queue-add", "queue-remove"]);
+});
+
+it("does not send a fork's checks to a chat here", async () => {
+  const { service, sent, state } = automator({ checks: [failing()] });
+  await expect(
+    service.set("token", repository, { id: "PR_1", detail: state.detail, fork: true }, directory, {
+      fixChecks: true,
+    }),
+  ).rejects.toThrow("fork");
+  expect(sent).toEqual([]);
+  expect((await service.describe(repository, state.detail, directory, true)).chat).toBeNull();
 });

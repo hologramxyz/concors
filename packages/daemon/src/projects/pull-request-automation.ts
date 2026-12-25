@@ -43,6 +43,8 @@ export interface AutomationRecord {
   }[];
   readonly stopped: boolean;
   readonly message: string | null;
+  /** The message still waiting in the chat's queue, taken back if the switch goes off first. */
+  readonly queued?: string | null;
 }
 export interface AutomationChat {
   readonly sessionId: string;
@@ -76,7 +78,10 @@ export function problem(detail: PullRequestDetail): { check: string; text: strin
       check: check.slice(0, 200),
       text: [
         `${failing.length === 1 ? "A check" : `${failing.length} checks`} failed on p${where}:`,
-        ...failing.map((item) => `- ${item.name}${item.url ? ` ${item.url}` : ""}`),
+        // One line each: a check's name is whatever its author called it.
+        ...failing.map(
+          (item) => `- ${item.name.replace(/\s+/g, " ")}${item.url ? ` ${item.url}` : ""}`,
+        ),
         "",
         "Read the failing log (for example with `gh run view --log-failed`), fix the cause, commit and push to the same branch. Say so if it cannot be fixed from here.",
       ].join("\n"),
@@ -301,11 +306,13 @@ export class PullRequestAutomator {
     repository: GitHubRepository,
     detail: PullRequestDetail,
     checkout: string,
+    fork = false,
   ): Promise<PullRequestAutomation> {
     const record = this.#store.get(repository, detail.number);
-    const fallback = record?.sessionId
-      ? null
-      : await branchChat(checkout, detail.headBranch, this.#deps.agents());
+    const fallback =
+      record?.sessionId || fork
+        ? null
+        : await branchChat(checkout, detail.headBranch, this.#deps.agents());
     return describeAutomation(record, detail, this.#chat(record, fallback));
   }
 
@@ -320,6 +327,8 @@ export class PullRequestAutomator {
     const before = this.#store.get(repository, detail.number);
     let sessionId = before?.sessionId ?? null;
     if (change.fixChecks) {
+      if (current.fork)
+        throw new Error("This pull request's branch is in a fork, so no chat here can push to it.");
       const agents = this.#deps.agents();
       const chat =
         agents.find((agent) => agent.id === sessionId) ??
@@ -342,7 +351,10 @@ export class PullRequestAutomator {
       sent: change.fixChecks === undefined ? (before?.sent ?? []) : [],
       stopped: change.fixChecks === undefined ? (before?.stopped ?? false) : false,
       message: null,
+      queued: null,
     };
+    if (before && !record.fixChecks) await this.#unqueue(before);
+    else if (before?.queued) Object.assign(record, { queued: before.queued });
     if (!record.fixChecks && !record.mergeWhenReady) this.#store.remove(repository, detail.number);
     else {
       this.#store.save(record);
@@ -350,39 +362,90 @@ export class PullRequestAutomator {
     }
   }
 
-  /** Carries out the next step for one pull request, one at a time per pull request. */
-  advance(token: string, repository: GitHubRepository, current: PullRequestRecord): Promise<void> {
+  /** Takes back a message that has not reached the chat yet: nobody is asking for the fix now. */
+  async #unqueue(record: AutomationRecord, id = record.queued): Promise<void> {
+    const agent = this.#deps.agents().find((item) => item.id === record.sessionId);
+    if (!id || !agent?.queue?.some((item) => item.id === id)) return;
+    await this.#deps
+      .send(
+        {
+          type: "agent.request",
+          requestId: randomUUID(),
+          operation: { kind: "queue-remove", sessionId: agent.id, id },
+        },
+        "webhook",
+      )
+      .catch(() => undefined);
+  }
+
+  /**
+   * Carries out the next step for one pull request, one at a time per pull request. True when it
+   * merged, so the caller knows what it read before is out of date.
+   */
+  advance(
+    token: string,
+    repository: GitHubRepository,
+    current: PullRequestRecord,
+  ): Promise<boolean> {
     const id = key(repository, current.detail.number);
-    const run = (this.#running.get(id) ?? Promise.resolve())
-      .then(() => this.#advance(token, repository, current))
-      .finally(() => {
-        if (this.#running.get(id) === run) this.#running.delete(id);
-      });
-    this.#running.set(id, run);
+    const run = (this.#running.get(id) ?? Promise.resolve(false))
+      .catch(() => false)
+      .then(() => this.#advance(token, repository, current));
+    const settled = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    this.#running.set(id, settled);
+    void settled.then(() => {
+      if (this.#running.get(id) === settled) this.#running.delete(id);
+    });
     return run;
   }
 
-  async #advance(token: string, repository: GitHubRepository, current: PullRequestRecord) {
+  async #advance(
+    token: string,
+    repository: GitHubRepository,
+    current: PullRequestRecord,
+  ): Promise<boolean> {
     const { detail } = current;
     const record = this.#store.get(repository, detail.number);
-    if (!record) return;
+    if (!record) return false;
     const chat = this.#chat(record, null);
     const step = nextStep(record, detail, chat);
     const now = (this.#deps.clock?.() ?? new Date()).toISOString();
-    const off = (which: "fixChecks" | "mergeWhenReady", message: string) => {
+    // Read again after anything awaited: a switch may have been turned off in the meantime, and
+    // saving what was read before would turn it back on.
+    const latest = () => this.#store.get(repository, detail.number);
+    const off = async (which: "fixChecks" | "mergeWhenReady", message: string) => {
+      const fresh = latest();
+      if (!fresh) return;
+      if (which === "fixChecks") await this.#unqueue(fresh);
       // Kept even with both off, so the page can still say why it turned itself off.
-      this.#store.save({ ...record, [which]: false, message: message.slice(0, 1000) });
+      this.#store.save({
+        ...fresh,
+        [which]: false,
+        message: message.slice(0, 1000),
+        ...(which === "fixChecks" ? { queued: null } : {}),
+      });
     };
-    if (step.kind === "forget") this.#store.remove(repository, detail.number);
-    else if (step.kind === "off") off(step.switch, step.message);
+    if (step.kind === "forget") {
+      await this.#unqueue(record);
+      this.#store.remove(repository, detail.number);
+    } else if (step.kind === "off") await off(step.switch, step.message);
     else if (step.kind === "stop") this.#store.save({ ...record, stopped: true });
     else if (step.kind === "merge") {
       try {
         await this.#deps.merge(token, current.id, step.method, detail.headSha);
+        const fresh = latest();
+        if (fresh) await this.#unqueue(fresh);
         this.#store.remove(repository, detail.number);
         this.#deps.changed?.(repository);
+        return true;
       } catch (error) {
-        off("mergeWhenReady", error instanceof Error ? error.message : "GitHub refused the merge.");
+        await off(
+          "mergeWhenReady",
+          error instanceof Error ? error.message : "GitHub refused the merge.",
+        );
       }
     } else if (step.kind === "send" && chat) {
       const result = await this.#deps.send(
@@ -397,12 +460,22 @@ export class PullRequestAutomator {
         },
         "webhook",
       );
-      if (result.outcome.status === "error") off("fixChecks", result.outcome.message);
+      const queued = chat.busy
+        ? (this.#deps
+            .agents()
+            .find((item) => item.id === chat.sessionId)
+            ?.queue?.findLast((item) => item.text === step.text.trim())?.id ?? null)
+        : null;
+      const fresh = latest();
+      if (result.outcome.status === "error") await off("fixChecks", result.outcome.message);
+      else if (!fresh?.fixChecks) await this.#unqueue(record, queued);
       else
         this.#store.save({
-          ...record,
-          sent: [...record.sent, { headSha: detail.headSha, check: step.check, at: now }],
+          ...fresh,
+          sent: [...fresh.sent, { headSha: detail.headSha, check: step.check, at: now }],
+          queued,
         });
     }
+    return false;
   }
 }
