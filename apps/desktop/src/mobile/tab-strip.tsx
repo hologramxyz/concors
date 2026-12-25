@@ -92,13 +92,14 @@ export function MobileTabStrip({
   const tabOf = ({ tab: item, pane: node, label }: (typeof entries)[number]) => {
     const key = paneKey(item.id, node.id);
     const selected = key === active;
+    // On screen beside the selected pane, which is the side the next tab takes.
+    const beside = !selected && shown.includes(node.id);
     return (
       <div
         key={key}
         data-tab-id={key}
         data-active-tab={selected ? "" : undefined}
-        // On screen beside the selected pane, which is the side the next tab takes.
-        data-shown-tab={!selected && shown.includes(node.id) ? "" : undefined}
+        data-shown-tab={beside ? "" : undefined}
         // The whole 44pt box takes the tap; the selected fill is drawn smaller inside it,
         // in the phone's corner style (mobile.css).
         className="mobile-tab-strip-tab flex shrink-0 items-center"
@@ -108,6 +109,7 @@ export function MobileTabStrip({
           pane={node}
           label={label}
           selected={selected}
+          aria-description={beside ? "On screen" : undefined}
           data-pane-choice
           data-value={key}
           className="mobile-tab-strip-item"

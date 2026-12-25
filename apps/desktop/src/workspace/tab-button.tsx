@@ -33,6 +33,7 @@ export function TabButton({
   selected,
   pane: only,
   label,
+  "aria-description": note,
   ...props
 }: {
   tab: WorkspaceTab;
@@ -67,9 +68,9 @@ export function TabButton({
       aria-pressed={selected}
       // Screen readers get the statuses here, so the button's name stays the tab name.
       aria-description={
-        agents.length
-          ? agents.map((agent) => `${agent.providerName}: ${agent.status}`).join(", ")
-          : undefined
+        [note, ...agents.map((agent) => `${agent.providerName}: ${agent.status}`)]
+          .filter(Boolean)
+          .join(", ") || undefined
       }
       className="flex max-w-72 min-w-0 items-center gap-1.5 px-2 py-0.5 text-ui"
       {...props}

@@ -138,6 +138,7 @@ test("an unfolded iPhone Duo on its side shows the project's panes side by side"
   const marks = ui.locator(".mobile-tab-strip-tab");
   await expect(marks.nth(1)).toHaveAttribute("data-active-tab", "");
   await expect(marks.nth(0)).toHaveAttribute("data-shown-tab", "");
+  await expect(tabs.nth(0)).toHaveAttribute("aria-description", /^On screen/);
   expect((await columns.nth(0).boundingBox())?.x).toBe(256);
   await tabs.nth(0).click();
   await expect(tabs.nth(0)).toHaveAttribute("aria-pressed", "true");
