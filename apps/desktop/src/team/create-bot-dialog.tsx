@@ -315,11 +315,12 @@ export function CreateBotDialog({
           onInvalidCapture={() => setExpanded(true)}
           onInput={(event) => {
             const el = event.currentTarget;
-            // After the render: choosing another way to connect swaps the fields.
+            // After the render: choosing another way to connect swaps the fields. Only empty fields
+            // hold the action back; a value the browser rejects is explained by it on submit.
             requestAnimationFrame(() =>
               setFilled(
                 [...el.querySelectorAll<HTMLInputElement>("input[required]")].every(
-                  (input) => input.validity.valid,
+                  (input) => !input.validity.valueMissing,
                 )
                   ? fields
                   : "",
