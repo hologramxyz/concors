@@ -216,9 +216,11 @@ export function SidebarTabRow({
   onMoveDragStart?: (() => void) | undefined;
   onMoveDragEnd?: (() => void) | undefined;
 }) {
-  const [expanded, setExpanded] = useState(false);
+  const phone = useContext(CompactLayoutContext);
+  // A phone's sidebar is its map of every chat, so a split tab starts unfolded there.
+  const [expanded, setExpanded] = useState(phone);
   // Its sessions stay in the page until the list has shut.
-  const [listed, setListed] = useState(false);
+  const [listed, setListed] = useState(phone);
   const toggle = (open: boolean) => {
     setExpanded(open);
     if (open) setListed(true);
@@ -231,7 +233,6 @@ export function SidebarTabRow({
   const chat = row.kind === "closed" ? row.chat.agent : row.kind === "tab" ? row.chat : undefined;
   const bot = !split && chat ? chatBots.get(chat.id) : undefined;
   const background = useContext(BackgroundTerminalsContext);
-  const phone = useContext(CompactLayoutContext);
   const binding = useContext(TeamBindingContext);
   const fleet = useFleet();
   const shared = !!useAudience(binding?.machine ?? fleet?.focused, chat?.id)?.length;
@@ -561,7 +562,10 @@ export function SidebarTabRow({
       {header}
       {split && listed && (
         <Collapse open={expanded} appear onClosed={() => setListed(false)}>
-          <ul className="w-full min-w-0 pl-ds-4">
+          <ul
+            data-tab-sessions=""
+            className={cn("w-full min-w-0 pl-ds-4", phone && "mobile-sidebar-sessions")}
+          >
             {sessions.map(({ name, status }) => (
               <li key={status.id}>
                 <button

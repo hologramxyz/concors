@@ -1085,7 +1085,8 @@ function MobileWorkspaceContent({
                                 <WorkspaceSwitcher
                                   workspace={workspace}
                                   project={project}
-                                  onSelectProject={selectProject}
+                                  paneId={pane?.id}
+                                  onSelect={select}
                                   onOpenWorkspace={() => setWorkspaceMenuOpen(true)}
                                   canOpenWorkspace={canEdit && !newWorkspace.busy}
                                 />
