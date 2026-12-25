@@ -1,10 +1,8 @@
 import { useState } from "react";
-import { Check } from "lucide-react";
-import { cn } from "cn";
 import { Select, SelectOption } from "@/components/ui/select";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Notice } from "@/components/ui/notice";
-import { StatusMark } from "@/components/ui/status-mark";
+import { StepList } from "./step-list";
 import {
   setupSteps,
   type ConnectMode,
@@ -27,27 +25,7 @@ function PromptProgress({ provider, link }: { provider: ExternalProvider; link: 
     return <Notice tone="warning">This link expired. Copy a new prompt.</Notice>;
   return (
     <div className={fieldStack} ref={reveal}>
-      <ol aria-label="Connection progress" className="grid gap-ds-2 text-ui">
-        {setupSteps(link.state).map((step, index) => (
-          <li
-            key={index}
-            data-status={step.status}
-            className={cn(
-              "flex items-center gap-ds-2",
-              step.status === "pending" && "text-fg-secondary",
-            )}
-          >
-            <span className="grid size-ds-4 shrink-0 place-items-center">
-              {step.status === "done" ? (
-                <Check aria-label="Done" className="size-ds-icon-sm" />
-              ) : step.status === "working" ? (
-                <StatusMark status="working" label="Waiting" />
-              ) : null}
-            </span>
-            {step.label}
-          </li>
-        ))}
-      </ol>
+      <StepList label="Connection progress" steps={setupSteps(link.state)} />
       {link.detail && <Notice tone="warning">{link.detail}</Notice>}
       <CopyField label="Prompt" value={link.prompt} multiline />
       <p className={fieldHelp}>
@@ -163,7 +141,7 @@ export function ExternalSetup({
           {session
             ? "Devin bills your organization up to the session limit. Use a dedicated key with UseDevinSessions. Follow-ups require ManageOrgSessions, which grants wider access to organization sessions."
             : replies
-              ? "Each message triggers a separate run billed by your provider. After connecting, open Bot settings to set up replies via MCP."
+              ? "Each message triggers a separate run billed by your provider. After connecting, set up replies from the chat."
               : "Set the routine to read the message field. Check Grok Bot for results and approvals."}{" "}
           Only messages to this bot are sent. Concors encrypts the key on the server.
         </p>

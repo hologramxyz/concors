@@ -14,6 +14,8 @@ export const teamHome = z.object({
   externalSharing: z.boolean().optional(),
   // The owner can copy a prompt that lets their bot connect itself.
   externalSetup: z.boolean().optional(),
+  // The owner can copy a prompt that lets a connected bot add its own reply connector.
+  externalReplySetup: z.boolean().optional(),
   // Older servers omit this field. Null means the first personal bot can create a space.
   personalSpaceId: id.nullish(),
   privateBotWorkspaces: z.boolean().optional(),

@@ -287,6 +287,12 @@ export function TeamConversation({
       ? (view.members.find((m) => m.id === bot.owner)?.name ?? "a teammate")
       : undefined;
   const externalBlocked = !!external && !canSubmit(remote.data?.external);
+  const { resource: remoteResource, refresh: refreshRemote } = remote;
+  // Stable, because reply setup polls with it while it waits for the bot.
+  const refreshExternal = useCallback(async () => {
+    remoteResource.invalidate();
+    await refreshRemote();
+  }, [remoteResource, refreshRemote]);
   const conn = useContext(TerminalConnectionContext);
   const target = useContext(TeamBindingContext);
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null),
@@ -1350,10 +1356,9 @@ export function TeamConversation({
           bot={bot}
           teamId={teamId}
           status={remote.data?.external}
-          refresh={async () => {
-            remote.resource.invalidate();
-            await remote.refresh();
-          }}
+          refresh={refreshExternal}
+          open={botSettingsOpen}
+          onOpenChange={setBotSettingsOpen}
         />
       ) : bot ? (
         <BotSettings
@@ -1774,6 +1779,7 @@ export function TeamConversation({
                 provider={external}
                 status={remote.data?.external}
                 shared={!!lender}
+                onSetUpReplies={() => setBotSettingsOpen(true)}
               />
             )}
             <TeamComposer

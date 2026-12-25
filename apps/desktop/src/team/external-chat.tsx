@@ -11,7 +11,7 @@ import { ShareBotDialog } from "./forms";
 import { useTeam } from "./state";
 
 type Status = TeamRoomView["external"];
-function label(status: NonNullable<Status>, provider: ExternalProvider, shared: boolean) {
+function label(status: NonNullable<Status>, provider: ExternalProvider) {
   switch (status.state) {
     case "sending":
       return "Sending…";
@@ -24,13 +24,12 @@ function label(status: NonNullable<Status>, provider: ExternalProvider, shared: 
     case "working":
       return status.detail === "sync_delayed" ? "Sync delayed. Retrying…" : "Working…";
     case "ready":
-      if (status.replyState === "off")
-        return shared ? "Replies not set up" : "Set up replies in Bot settings";
+      if (status.replyState === "off") return "Replies not set up";
       if (status.pendingReplies)
         return status.pendingReplies === 1
           ? "Waiting for a reply"
           : "Waiting for " + status.pendingReplies + " replies";
-      if (status.replyState === "configured") return "Waiting for the first MCP reply";
+      if (status.replyState === "configured") return "Send a test message to finish replies";
       if (status.replyState === "verified") return "Replies connected";
       if (provider === "grok-bot") return "Results in Grok Bot";
       if (status.detail === "waiting_for_approval") return "Approve the next step in Devin";
@@ -44,19 +43,28 @@ export function ExternalStatus({
   provider,
   status,
   shared = false,
+  onSetUpReplies,
 }: {
   provider: ExternalProvider;
   status: Status;
   /** The reader is a teammate, not the owner, so owner-only steps are not offered. */
   shared?: boolean;
+  /** Opens reply setup. Offered to the owner while the bot can be messaged but cannot answer. */
+  onSetUpReplies?: (() => void) | undefined;
 }) {
   const link = status?.sessionUrl;
+  const needsReplies = !shared && status?.state === "ready" && status.replyState === "off";
   return (
     <div className="mb-ds-2 flex items-center gap-ds-2 text-xs text-fg-secondary">
       <span role="status" className="min-w-0 flex-1">
         {provider === "devin" ? "Devin" : "Grok Bot"} ·{" "}
-        {status ? label(status, provider, shared) : "Connecting…"}
+        {status ? label(status, provider) : "Connecting…"}
       </span>
+      {needsReplies && onSetUpReplies && (
+        <Button variant="outline" size="sm" onClick={onSetUpReplies}>
+          Set up replies
+        </Button>
+      )}
       {link?.startsWith("https://app.devin.ai/") && (
         <Button variant="link" size="sm" onClick={() => void openExternal(link)}>
           Open in Devin
@@ -71,17 +79,22 @@ export function ExternalSettings({
   bot,
   status,
   refresh,
+  open,
+  onOpenChange,
 }: {
   teamId: string;
   bot: TeamView["bots"][number];
   status: Status;
   refresh: () => Promise<unknown>;
+  /** The chat's "Set up replies" opens these settings too, so the chat holds whether they are open. */
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 }) {
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [sharing, setSharing] = useState(false);
-  const { user, activeTeam, data } = useTeam();
+  const { user, activeTeam, data, home } = useTeam();
   if (!bot.externalProvider) return null;
   const owner = bot.owner === user;
   // Sharing needs teammates, so Personal has none to offer.
@@ -102,7 +115,9 @@ export function ExternalSettings({
   };
   return (
     <Dialog
-      onOpenChange={() => {
+      open={open}
+      onOpenChange={(next) => {
+        onOpenChange(next);
         setConfirm(false);
         setError("");
       }}
@@ -149,6 +164,7 @@ export function ExternalSettings({
                   botId={bot.id}
                   provider={bot.externalProvider}
                   state={status.replyState}
+                  prompt={!!home.data?.externalReplySetup}
                   refresh={refresh}
                 />
               )}

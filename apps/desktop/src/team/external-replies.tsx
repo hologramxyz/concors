@@ -1,8 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "@/auth/api";
 import { Button } from "@/components/ui/button";
+import { Notice } from "@/components/ui/notice";
+import { copyText } from "@/lib/clipboard";
 import { CopyField } from "./copy-field";
-import type { ExternalProvider } from "./external-provider";
+import { replySteps, type ExternalProvider } from "./external-provider";
+import { StepList } from "./step-list";
 
 const instructions =
   "Use the webhook’s message as the task. Call concors_reply once with the original top-level request_id and your final answer in text (up to 8000 characters). Omit credentials and private logs.";
@@ -12,12 +15,15 @@ export function ExternalReplies({
   botId,
   provider,
   state,
+  prompt: canPrompt = false,
   refresh,
 }: {
   teamId: string;
   botId: string;
   provider: ExternalProvider;
   state: "off" | "configured" | "verified";
+  /** The server can hand the bot its connector from a copied prompt, so no key is pasted. */
+  prompt?: boolean;
   refresh: () => Promise<unknown>;
 }) {
   // This component lives inside the settings dialog. Closing it discards the only copy of the key.
@@ -28,8 +34,36 @@ export function ExternalReplies({
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // The prompt the person copied, and whether replies already worked then: a bot that is
+  // being set up again has no "connector added" moment to wait for.
+  const [prompt, setPrompt] = useState<{ text: string; copied: boolean; fresh: boolean }>();
+  const [manual, setManual] = useState(!canPrompt);
   const active = state !== "off" || !!issued;
   const devin = provider === "devin";
+  const name = devin ? "Devin" : "Grok Bot";
+  const waiting = !!prompt && state !== "verified";
+  useEffect(() => {
+    if (!waiting) return;
+    // The bot acts outside Concors, so nothing here announces it: ask until a reply lands.
+    const timer = setInterval(() => void refresh().catch(() => undefined), 3000);
+    return () => clearInterval(timer);
+  }, [waiting, refresh]);
+  async function copyPrompt() {
+    setBusy(true);
+    setError("");
+    try {
+      const { prompt: text } = await api.createBotReplySetup(teamId, botId);
+      const copied = await copyText(text).then(
+        () => true,
+        () => false,
+      );
+      setPrompt({ text, copied, fresh: state === "off" });
+    } catch {
+      setError("Couldn’t create the prompt. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
   async function issue() {
     setBusy(true);
     setError("");
@@ -53,6 +87,85 @@ export function ExternalReplies({
         {state === "verified" ? "A reply has arrived in this chat. " : null}
         This connector can answer each new message once within 24 hours. It can’t read your chats.
       </p>
+      {canPrompt && (
+        <>
+          {prompt?.fresh && <StepList label="Reply setup progress" steps={replySteps(state)} />}
+          {prompt && state === "verified" && prompt.fresh && (
+            <Notice>Replies are connected. Answers from {name} now show in this chat.</Notice>
+          )}
+          {/* Once the bot has used the link, its prompt is left out: the link no longer works. */}
+          {prompt && (!prompt.fresh || state === "off") && (
+            <>
+              <CopyField label="Prompt" value={prompt.text} multiline />
+              <p className="text-fg-secondary">
+                {prompt.copied ? "Paste it into " + name + "." : "Copy it into " + name + "."} The
+                link works once and expires in 24 hours. {name} may ask you to approve the
+                connector.
+              </p>
+            </>
+          )}
+          {!prompt && (
+            <p className="text-fg-secondary">
+              Copy one prompt into {name}. It adds the connector itself, so you paste no key.
+              {state !== "off" && " The current connector works until it does."}
+            </p>
+          )}
+          <Button
+            disabled={busy}
+            variant={state === "off" && !prompt ? "default" : "outline"}
+            onClick={() => void copyPrompt()}
+          >
+            {busy && !manual ? "Creating prompt…" : prompt ? "Copy a new prompt" : "Copy prompt"}
+          </Button>
+          {!manual && (
+            <Button variant="link" className="justify-self-start" onClick={() => setManual(true)}>
+              Add the connector yourself
+            </Button>
+          )}
+        </>
+      )}
+      {manual && (
+        <ManualKey
+          issued={issued}
+          active={active}
+          devin={devin}
+          busy={busy}
+          confirm={confirm}
+          setConfirm={setConfirm}
+          issue={() => void issue()}
+          primary={!canPrompt}
+        />
+      )}
+      {error && (
+        <p role="alert" className="text-status-danger">
+          {error}
+        </p>
+      )}
+    </section>
+  );
+}
+
+function ManualKey({
+  issued,
+  active,
+  devin,
+  busy,
+  confirm,
+  setConfirm,
+  issue,
+  primary,
+}: {
+  issued?: { key: Awaited<ReturnType<typeof api.issueBotReplyKey>>; version: number } | undefined;
+  active: boolean;
+  devin: boolean;
+  busy: boolean;
+  confirm: boolean;
+  setConfirm: (confirm: boolean) => void;
+  issue: () => void;
+  primary: boolean;
+}) {
+  return (
+    <>
       {issued && (
         <>
           <p className="text-fg-secondary">
@@ -92,7 +205,7 @@ export function ExternalReplies({
             replies.
           </p>
           <div className="flex gap-ds-2">
-            <Button disabled={busy} variant="destructive" onClick={() => void issue()}>
+            <Button disabled={busy} variant="destructive" onClick={issue}>
               Confirm replacement
             </Button>
             <Button disabled={busy} variant="outline" onClick={() => setConfirm(false)}>
@@ -103,17 +216,12 @@ export function ExternalReplies({
       ) : (
         <Button
           disabled={busy}
-          variant={active ? "outline" : "default"}
-          onClick={() => (active ? setConfirm(true) : void issue())}
+          variant={active || !primary ? "outline" : "default"}
+          onClick={() => (active ? setConfirm(true) : issue())}
         >
           {busy ? "Creating key…" : active ? "Replace reply key" : "Create reply key"}
         </Button>
       )}
-      {error && (
-        <p role="alert" className="text-status-danger">
-          {error}
-        </p>
-      )}
-    </section>
+    </>
   );
 }

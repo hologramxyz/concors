@@ -45,7 +45,7 @@ export function introduction(
     status?.replyState === "off"
       ? lender
         ? lender + " hasn’t set up replies, so answers won’t show here."
-        : "Set up replies in Bot settings to see answers here."
+        : "Set up replies to see answers here."
       : status?.replyState
         ? "Each run can send one answer here."
         : "Check Grok Bot for results.";
@@ -93,6 +93,35 @@ export function setupSteps(state: BotSetup["state"]) {
       index < reached
         ? ("done" as const)
         : index === reached && state !== "expired" && state !== "manual"
+          ? ("working" as const)
+          : ("pending" as const);
+    return { label: labels[status], status };
+  });
+}
+
+type ReplyState = NonNullable<NonNullable<TeamRoomView["external"]>["replyState"]>;
+const replyLabels = [
+  { done: "Prompt copied", working: "Prompt copied", pending: "Prompt copied" },
+  {
+    done: "Bot added the connector",
+    working: "Waiting for the bot to add the connector",
+    pending: "Bot adds the connector",
+  },
+  {
+    done: "Test reply arrived",
+    working: "Send a test message in this chat",
+    pending: "Test reply arrives",
+  },
+];
+
+/** What each step of setting up replies shows. Replies count as ready only once one arrives. */
+export function replySteps(state: ReplyState) {
+  const reached = { off: 1, configured: 2, verified: 3 }[state];
+  return replyLabels.map((labels, index) => {
+    const status =
+      index < reached
+        ? ("done" as const)
+        : index === reached
           ? ("working" as const)
           : ("pending" as const);
     return { label: labels[status], status };
