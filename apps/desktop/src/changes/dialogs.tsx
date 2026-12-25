@@ -78,7 +78,10 @@ export function CommitDialog({
     if (!ready && how === then) return;
     onCommit(
       message.trim(),
-      files && left.size ? taken.map((file) => file.path) : undefined,
+      // A rename is both its paths: the old one alone would stay in the commit's tree.
+      files && left.size
+        ? taken.flatMap((file) => (file.from ? [file.from, file.path] : [file.path]))
+        : undefined,
       branch.trim() || undefined,
       how,
     );
