@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   teamAutomationCommandSchema,
   teamCommandSchema,
+  botSetupInputSchema,
   MachineSchema,
   MachineIconSchema,
   MeSchema,
@@ -33,6 +34,10 @@ export const MobileApiCallSchema = z.discriminatedUnion("method", [
   z.object({ method: z.literal("joinTeam"), args: z.tuple([z.uuid()]) }),
   z.object({ method: z.literal("teamView"), args: z.tuple([z.uuid()]) }),
   z.object({ method: z.literal("teamCommand"), args: z.tuple([z.uuid(), teamCommandSchema]) }),
+  // Connecting your own bot from a copied prompt: start the one-time link, watch it, retire it.
+  z.object({ method: z.literal("createBotSetup"), args: z.tuple([z.uuid(), botSetupInputSchema]) }),
+  z.object({ method: z.literal("botSetup"), args: z.tuple([z.uuid(), id]) }),
+  z.object({ method: z.literal("cancelBotSetup"), args: z.tuple([z.uuid(), id]) }),
   z.object({ method: z.literal("teamKanban"), args: z.tuple([z.uuid(), KanbanInputSchema]) }),
   z.object({ method: z.literal("teamAutomations"), args: z.tuple([z.uuid(), z.uuid()]) }),
   z.object({
