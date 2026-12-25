@@ -24,16 +24,18 @@ export function CopyField({
     return () => clearTimeout(timeout);
   }, [status]);
   return (
-    <div className="grid gap-1.5 text-ui">
+    <div className="grid min-w-0 grid-cols-1 gap-1.5 text-ui">
       <span>{label}</span>
-      <div className="flex items-center gap-2">
+      <div className="flex min-w-0 items-center gap-2">
         {multiline ? (
           <Textarea
             readOnly
             aria-label={label}
             value={value}
             onFocus={(e) => e.target.select()}
-            className="resize-none text-xs"
+            // A long link has no spaces to wrap at, and would push the copy button off a phone.
+            // Only such a link is split: ordinary words move to the next line whole.
+            className="min-w-0 resize-none text-xs wrap-anywhere"
           />
         ) : (
           <Input

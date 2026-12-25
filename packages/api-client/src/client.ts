@@ -17,6 +17,8 @@ import {
   teamReceipt,
   teamOperation,
   type TeamCommand,
+  botSetupSchema,
+  type BotSetupInput,
   type TeamBinding,
 } from "./team.ts";
 import { MachineIconSchema } from "./machine-icon.ts";
@@ -865,6 +867,25 @@ export class ApiClient {
         schema: z.object({ url: z.url(), token: z.string().regex(/^[A-Za-z0-9_-]{43}$/) }),
       })
     ).data;
+  }
+  /** Starts a one-time link, inside a prompt, that lets the owner's own bot connect itself. */
+  async createBotSetup(team: string, body: BotSetupInput) {
+    return (
+      await this.#request("POST", "/api/v1/team/" + encodeURIComponent(team) + "/bot-setups", {
+        body,
+        schema: z.object({ id: z.string().min(1), prompt: z.string().min(1) }),
+      })
+    ).data;
+  }
+  async botSetup(team: string, id: string) {
+    const path =
+      "/api/v1/team/" + encodeURIComponent(team) + "/bot-setups/" + encodeURIComponent(id);
+    return (await this.#request("GET", path, { schema: botSetupSchema })).data;
+  }
+  async cancelBotSetup(team: string, id: string): Promise<void> {
+    const path =
+      "/api/v1/team/" + encodeURIComponent(team) + "/bot-setups/" + encodeURIComponent(id);
+    await this.#request("DELETE", path, { schema: null });
   }
   async teamKanban(id: string, input: unknown) {
     return (
