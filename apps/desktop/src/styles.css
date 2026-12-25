@@ -1400,6 +1400,9 @@ html[data-pane-resizing="row"] * {
 .chat-with-sub-agent {
   container: chat-with-sub-agent / inline-size;
 }
+.changes-panel {
+  flex: 0 0 50%;
+}
 .sub-agent-panel {
   /* Its first line is level with the chat's, which starts lower in a narrow pane (below). */
   --sub-agent-top: 44px;
@@ -1411,6 +1414,12 @@ html[data-pane-resizing="row"] * {
   }
 }
 @container chat-with-sub-agent (max-width: 760px) {
+  .changes-panel {
+    position: absolute;
+    inset: 0;
+    z-index: 30;
+    border-left-width: 0;
+  }
   .sub-agent-panel {
     --sub-agent-top: var(--ds-space-4);
     position: absolute;

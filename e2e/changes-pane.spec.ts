@@ -1,0 +1,80 @@
+import { execFileSync } from "node:child_process";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test, expect, signedIn } from "./signed-in.ts";
+import { seedProject } from "./support/projects.ts";
+import { chooseProvider } from "./support/agents.ts";
+
+const git = (cwd: string, ...args: string[]) =>
+  execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+
+test("changes beside a chat are read, commented on, committed and pushed", async ({ page }) => {
+  const root = await mkdtemp(join(tmpdir(), "concors-changes-"));
+  const directory = join(root, "work");
+  const remote = join(root, "remote.git");
+  git(root, "init", "--bare", "-b", "main", remote);
+  git(root, "init", "-b", "main", directory);
+  git(directory, "config", "user.email", "test@example.test");
+  git(directory, "config", "user.name", "Test");
+  await writeFile(join(directory, "money.ts"), "export const cents = 100;\n");
+  git(directory, "add", ".");
+  git(directory, "commit", "-m", "Start");
+  git(directory, "remote", "add", "origin", remote);
+  git(directory, "push", "-u", "origin", "main");
+  git(directory, "checkout", "-b", "checkout-copy");
+  await writeFile(join(directory, "money.ts"), "export const cents = 2500;\n");
+  await writeFile(join(directory, "tax.ts"), "export const rate = 0.2;\n");
+  try {
+    await signedIn(page);
+    await page.goto("/");
+    await seedProject(page, "Storefront", directory);
+    await page.getByRole("button", { name: "New tab options", exact: true }).click();
+    await page.getByRole("menuitem", { name: "New chat", exact: true }).click();
+    await chooseProvider(page);
+    const composer = page.getByRole("textbox", { name: "Message Codex" });
+    await composer.fill("Say hello");
+    await page.getByRole("button", { name: "Send message", exact: true }).click();
+    await expect(page.getByRole("log")).toContainText("Hello from");
+
+    await page.getByRole("button", { name: "Changes", exact: true }).click();
+    const panel = page.getByRole("complementary", { name: "Changes" });
+    await expect(panel.getByRole("radio", { name: /Uncommitted 2/ })).toBeChecked();
+    await expect(panel.getByRole("group", { name: "Changes to money.ts" })).toContainText(
+      "export const cents = 2500;",
+    );
+    await expect(panel.getByRole("group", { name: "Changes to tax.ts" })).toBeVisible();
+
+    // A comment is a draft until it is sent, and goes to the chat as one message.
+    await panel
+      .getByRole("group", { name: "Changes to money.ts" })
+      .getByRole("button", { name: "Comment on line 1" })
+      .last()
+      .click();
+    await panel.getByRole("textbox", { name: "Comment" }).fill("Keep this at 100");
+    await panel.getByRole("button", { name: "Add comment" }).click();
+    await page.screenshot({ path: test.info().outputPath("changes-comment.png") });
+    await panel.getByRole("button", { name: "Send to chat" }).click();
+    await expect(page.getByRole("log")).toContainText("Keep this at 100");
+    await expect(panel.getByRole("button", { name: "Send to chat" })).toHaveCount(0);
+
+    // The next step is in the pane's header row, outside the panel itself.
+    await page.getByRole("button", { name: "Commit", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByText("Commit 2 files")).toBeVisible();
+    await dialog.getByLabel("Message").fill("Raise the price");
+    await dialog.getByRole("button", { name: "Commit", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Push", exact: true })).toBeVisible();
+    expect(git(directory, "log", "-1", "--format=%s")).toBe("Raise the price");
+    expect(git(directory, "status", "--porcelain")).toBe("");
+    await expect(panel.getByRole("radio", { name: "Branch" })).toBeChecked();
+    await expect(panel.getByRole("group", { name: "Changes to tax.ts" })).toBeVisible();
+
+    await page.getByRole("button", { name: "Push", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Push", exact: true })).toHaveCount(0);
+    expect(git(remote, "log", "-1", "--format=%s", "checkout-copy")).toBe("Raise the price");
+    await page.screenshot({ path: test.info().outputPath("changes-pushed.png") });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

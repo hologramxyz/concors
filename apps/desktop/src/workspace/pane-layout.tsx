@@ -4,6 +4,7 @@ import { SidePanelSlotContext } from "@/components/ui/side-panel";
 import { neighborPane, type Direction } from "./pane-navigation";
 import { useTabVisible } from "./tab-visibility";
 import { PaneHeader, PaneHeaderButton } from "@/components/ui/pane-header";
+import { ChangesToggle } from "@/changes/changes-toggle";
 import { Split } from "./split";
 import { usePaneMotion } from "./pane-motion";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
@@ -797,6 +798,7 @@ function Pane({
             </>
           )}
           {node.profile === "chat" && agent?.botStart && <BotStartedChatOwner agent={agent} />}
+          {node.profile === "chat" && agent && <ChangesToggle sessionId={agent.id} />}
           <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
             <SidebarTooltip place="title-bar" hidden={menuOpen} content="Pane options">
               <DropdownMenuTrigger asChild>
