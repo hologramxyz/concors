@@ -126,10 +126,16 @@ for (const provider of ["devin", "grok-bot"] as const) {
       await expect(steps).toHaveCount(0);
       await shot("address");
 
-      await button("Copy Connector address").click();
-      expect(await page.evaluate(() => (window as unknown as { copied: string }).copied)).toBe(
-        address,
-      );
+      if (provider === "devin") {
+        await button("Copy Connector address").click();
+        expect(await page.evaluate(() => (window as unknown as { copied: string }).copied)).toBe(
+          address,
+        );
+      } else {
+        // Copying the address by hand from the field counts the same as the button.
+        await settings.getByLabel("Connector address", { exact: true }).focus();
+        await page.keyboard.press("ControlOrMeta+c");
+      }
       await expect(steps).toHaveText([
         "Address copied",
         "Waiting for you to sign in and approve",

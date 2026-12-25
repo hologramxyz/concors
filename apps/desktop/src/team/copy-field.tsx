@@ -16,7 +16,7 @@ export function CopyField({
   value: string;
   secret?: boolean;
   multiline?: boolean;
-  /** Called once the value is on the clipboard. */
+  /** Called once the value is on the clipboard, by the button or by hand. */
   onCopy?: () => void;
 }) {
   const [status, setStatus] = useState<"idle" | "copied" | "failed" | "revealed">("idle");
@@ -36,6 +36,7 @@ export function CopyField({
             aria-label={label}
             value={value}
             onFocus={(e) => e.target.select()}
+            onCopy={onCopy}
             // A long link has no spaces to wrap at, and would push the copy button off a phone.
             // Only such a link is split: ordinary words move to the next line whole.
             className="min-w-0 resize-none text-xs wrap-anywhere"
@@ -48,6 +49,7 @@ export function CopyField({
             aria-label={label}
             value={value}
             onFocus={(e) => e.target.select()}
+            onCopy={onCopy}
             className="font-mono text-xs"
           />
         )}
