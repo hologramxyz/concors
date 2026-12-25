@@ -21,8 +21,7 @@ const reveal = (el: HTMLDivElement | null) => el?.scrollIntoView({ block: "neare
 function PromptProgress({ provider, link }: { provider: ExternalProvider; link: SetupLink }) {
   const bot = runners[provider].label;
   // A dead link's prompt is left out: copying it would send the bot to a link that refuses it.
-  if (link.state === "expired")
-    return <Notice tone="warning">This link expired. Copy a new prompt.</Notice>;
+  if (link.state === "expired") return <Notice>This link expired. Copy a new prompt.</Notice>;
   return (
     <div className={fieldStack} ref={reveal}>
       <StepList label="Connection progress" steps={setupSteps(link.state)} />

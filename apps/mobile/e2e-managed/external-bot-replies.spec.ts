@@ -26,6 +26,7 @@ for (const scheme of ["light", "dark"] as const)
           replySetupPending = false;
         let prompts = 0,
           keys = 0;
+        const messages: object[] = [];
         await page.route("**/api/v1/team/**", async (route) => {
           const request = route.request();
           const at = new URL(request.url()).pathname;
@@ -68,9 +69,28 @@ for (const scheme of ["light", "dark"] as const)
               token: "1".repeat(43),
             });
           }
+          if (at.endsWith("/rooms/" + room) && request.method() === "POST") {
+            const body = request.postDataJSON() as { id: string; text: string; external?: string };
+            // The server's rule: a message to a connected bot has to name its provider.
+            if (body.external !== "devin")
+              return route.fulfill({ headers, status: 403, json: { message: "Refused" } });
+            const at = new Date().toISOString();
+            messages.push(
+              { id: body.id, userId: owner, botId: null, text: body.text, createdAt: at },
+              {
+                id: crypto.randomUUID(),
+                userId: null,
+                botId: bot,
+                text: "Replies work.",
+                createdAt: at,
+              },
+            );
+            replyState = "verified";
+            return reply({ id: body.id });
+          }
           if (at.endsWith("/rooms/" + room))
             return reply({
-              messages: [],
+              messages,
               actions: [],
               turns: [],
               external: {
@@ -115,7 +135,7 @@ for (const scheme of ["light", "dark"] as const)
           await expect(settings.getByLabel("Connector address", { exact: true })).toHaveValue(
             address,
           );
-          await button("Copy a prompt instead").click();
+          await button("Use a prompt instead").click();
         }
         if (path === "prompt") {
           await settings.getByRole("button", { name: "Copy prompt", exact: true }).click();
@@ -130,11 +150,28 @@ for (const scheme of ["light", "dark"] as const)
           await expect(settings.getByLabel("Prompt", { exact: true })).toHaveValue(prompt);
           expect(prompts).toBe(1);
           await shot("waiting");
+          // The link runs out unopened: the setup says so, and a new prompt starts over.
+          replySetupPending = false;
+          const expired = settings.getByText("This link expired. Copy a new prompt.");
+          await expect(expired).toBeVisible();
+          await expect(steps).toHaveCount(0);
+          await shot("expired");
+          await settings.getByRole("button", { name: "Copy a new prompt", exact: true }).click();
+          await expect(expired).toHaveCount(0);
+          await expect(steps.nth(1)).toHaveText("Waiting for the bot to add the connector");
           replyState = "configured";
           replySetupPending = false;
           await expect(steps.nth(1)).toHaveText("Bot added the connector");
           await shot("added");
           expect(keys).toBe(0);
+          // The test reply, sent from the phone, is what marks replies connected.
+          await button("Close bot settings").click();
+          const input = ui.getByPlaceholder("Message @reviewer");
+          await input.fill("Are replies working?");
+          await input.press("Enter");
+          await expect(ui.getByText("Replies work.")).toBeVisible();
+          await expect(ui.getByText("Devin · Replies connected")).toBeVisible();
+          await shot("connected");
         } else {
           await button("Add the connector yourself").click();
           await button("Create reply key").click();

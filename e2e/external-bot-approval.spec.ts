@@ -169,7 +169,7 @@ for (const provider of ["devin", "grok-bot"] as const) {
       // The backups are still there, one step further each.
       await button("Bot settings").click();
       await expect(settings.getByText("Approving replaces the current connector.")).toBeVisible();
-      await button("Copy a prompt instead").click();
+      await button("Use a prompt instead").click();
       await expect(button("Copy prompt")).toBeVisible();
       await button("Add the connector yourself").click();
       await expect(button("Replace reply key")).toBeVisible();

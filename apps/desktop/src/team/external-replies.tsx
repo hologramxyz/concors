@@ -40,7 +40,7 @@ export function ExternalReplies({
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [prompt, setPrompt] = useState<{ text: string; copied: boolean }>();
+  const [prompt, setPrompt] = useState<{ text: string; copied: boolean; seen: boolean }>();
   const [manual, setManual] = useState(!canPrompt && !signIn);
   // With sign-in on offer, the copied prompt is the first backup rather than the main way.
   const [byPrompt, setByPrompt] = useState(!signIn);
@@ -52,12 +52,16 @@ export function ExternalReplies({
   const following = adding === "off";
   const waiting =
     (!!prompt && (pending || state !== "verified")) || (following && state !== "verified");
+  // The room reported this prompt's link, and now reports none with no connector added: the
+  // link ran out unopened. A bot replacing a working connector looks the same either way.
+  const expired = !!prompt?.seen && !pending && state === "off";
+  if (pending && prompt && !prompt.seen) setPrompt({ ...prompt, seen: true });
   useEffect(() => {
-    if (!waiting) return;
+    if (!waiting || (expired && !following)) return;
     // The bot acts outside Concors, so nothing here announces it: ask until a reply lands.
     const timer = setInterval(() => void refresh().catch(() => undefined), 3000);
     return () => clearInterval(timer);
-  }, [waiting, refresh]);
+  }, [waiting, expired, following, refresh]);
   async function copyPrompt() {
     setBusy(true);
     setError("");
@@ -69,7 +73,7 @@ export function ExternalReplies({
       );
       // The room has to report the new link before the prompt shows as waiting on it.
       await refresh().catch(() => undefined);
-      setPrompt({ text, copied });
+      setPrompt({ text, copied, seen: false });
     } catch {
       setError("Couldn’t create the prompt. Try again.");
     } finally {
@@ -87,7 +91,7 @@ export function ExternalReplies({
         setError("Key created. Copy it now, then reopen the chat to refresh the status."),
       );
     } catch {
-      setError("Couldn’t confirm the new key. Reopen settings and try again.");
+      setError("Couldn’t create the reply key. Try again.");
     } finally {
       setBusy(false);
     }
@@ -115,7 +119,7 @@ export function ExternalReplies({
           )}
           {!byPrompt && canPrompt && (
             <Button variant="link" className="justify-self-start" onClick={() => setByPrompt(true)}>
-              Copy a prompt instead
+              Use a prompt instead
             </Button>
           )}
         </>
@@ -123,7 +127,8 @@ export function ExternalReplies({
       {canPrompt && byPrompt && (
         <>
           {/* A bot set up again keeps its old connector until it opens the new link. */}
-          {prompt && (
+          {prompt && expired && <Notice>This link expired. Copy a new prompt.</Notice>}
+          {prompt && !expired && (
             <StepList label="Reply setup progress" steps={replySteps(pending ? "off" : state)} />
           )}
           {prompt && !pending && state === "verified" && (
@@ -148,7 +153,7 @@ export function ExternalReplies({
           )}
           <Button
             disabled={busy}
-            variant={state === "off" && !prompt && !signIn ? "default" : "outline"}
+            variant={state === "off" && (!prompt || expired) && !signIn ? "default" : "outline"}
             onClick={() => void copyPrompt()}
           >
             {busy && !manual ? "Creating prompt…" : prompt ? "Copy a new prompt" : "Copy prompt"}
