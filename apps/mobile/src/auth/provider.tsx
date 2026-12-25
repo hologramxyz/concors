@@ -18,6 +18,7 @@ import { useSignInProviders } from "./use-sign-in-providers";
 import { savedAccount } from "./saved-account";
 
 const lastAccount = savedAccount(config.apiUrl, deviceStorage);
+const UNVERIFIED_RECHECK_MS = 5_000;
 
 /** Any bearer works against the simulated API; it only has to exist for the session to restore. */
 const DEMO_SESSION_TOKEN = "demo-session-token";
@@ -64,6 +65,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const generation = useRef(0);
   const changingSession = useRef(false);
   const restored = useRef(false);
+  const verified = useRef(false);
+  const recheck = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [direct, setDirect] = useState(false);
   const [initializing, setInitializing] = useState(true);
   const [state, setState] = useState<AuthState>({ me: null, loading: true, error: null });
@@ -99,7 +102,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       }
       const me = await api.getMe();
-      if (attempt === generation.current) setState({ me, loading: false, error: null });
+      if (attempt === generation.current) {
+        verified.current = true;
+        setState({ me, loading: false, error: null });
+      }
     } catch (error) {
       if (attempt !== generation.current) return;
       if (error instanceof ApiError && error.status === 401) {
@@ -107,12 +113,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await tokenStore.flush().catch(() => undefined);
         query.clear();
         setState({ me: null, loading: false, error: "Your session expired. Sign in again." });
-      } else
+      } else {
         setState((current) => ({
           ...current,
           loading: false,
           error: "Could not verify your session. Check your connection and retry.",
         }));
+        // A saved account shown unverified is asked about again until the API answers, so an
+        // expired session still returns to sign-in once the network is back.
+        if (!verified.current) {
+          clearTimeout(recheck.current);
+          recheck.current = setTimeout(() => void refresh(), UNVERIFIED_RECHECK_MS);
+        }
+      }
     }
   };
   useEffect(() => {
@@ -135,6 +148,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       // eslint-disable-next-line react-hooks/exhaustive-deps
       generation.current++;
+      clearTimeout(recheck.current);
       subscription.remove();
     };
     // refresh intentionally reads the current store, not a render's auth state.
