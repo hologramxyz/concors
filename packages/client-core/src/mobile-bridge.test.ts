@@ -158,6 +158,23 @@ describe("mobile host boundary", () => {
       type: "ready",
     });
   });
+  it("lets a phone connect a bot from a copied prompt, for the named providers only", () => {
+    const team = "7b0c1c5e-3d7b-4f0e-9a51-6f1f6a1f3c11";
+    for (const call of [
+      { method: "createBotSetup", args: [team, { provider: "devin", name: "devin" }] },
+      { method: "createBotSetup", args: [team, { provider: "grok-bot", name: "grok" }] },
+      { method: "botSetup", args: [team, "setup-id"] },
+      { method: "cancelBotSetup", args: [team, "setup-id"] },
+    ])
+      expect(MobileApiCallSchema.safeParse(call).success, JSON.stringify(call)).toBe(true);
+    for (const call of [
+      { method: "createBotSetup", args: ["team", { provider: "devin", name: "devin" }] },
+      { method: "createBotSetup", args: [team, { provider: "other", name: "devin" }] },
+      { method: "botSetup", args: [team] },
+      { method: "cancelBotSetup", args: [team, ""] },
+    ])
+      expect(MobileApiCallSchema.safeParse(call).success, JSON.stringify(call)).toBe(false);
+  });
   it("bounds GitHub and machine metadata calls without exposing credentials", () => {
     for (const call of [
       { method: "githubStatus", args: [] },
