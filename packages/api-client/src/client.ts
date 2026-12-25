@@ -868,6 +868,21 @@ export class ApiClient {
       })
     ).data;
   }
+  /** Starts a one-time link, inside a prompt, that hands a connected bot its reply connector. */
+  async createBotReplySetup(team: string, bot: string) {
+    const path =
+      "/api/v1/team/" +
+      encodeURIComponent(team) +
+      "/bots/" +
+      encodeURIComponent(bot) +
+      "/reply-setups";
+    return (
+      await this.#request("POST", path, {
+        body: {},
+        schema: z.object({ prompt: z.string().min(1) }),
+      })
+    ).data;
+  }
   /** Starts a one-time link, inside a prompt, that lets the owner's own bot connect itself. */
   async createBotSetup(team: string, body: BotSetupInput) {
     return (

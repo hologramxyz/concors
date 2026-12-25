@@ -14,6 +14,8 @@ export const teamHome = z.object({
   externalSharing: z.boolean().optional(),
   // The owner can copy a prompt that lets their bot connect itself.
   externalSetup: z.boolean().optional(),
+  // The owner can copy a prompt that lets a connected bot add its own reply connector.
+  externalReplySetup: z.boolean().optional(),
   // Older servers omit this field. Null means the first personal bot can create a space.
   personalSpaceId: id.nullish(),
   privateBotWorkspaces: z.boolean().optional(),
@@ -270,6 +272,8 @@ export const roomView = z.object({
       state: z.enum(["ready", "sending", "working", "uncertain", "closed", "disconnected"]),
       sessionUrl: z.string().nullable(),
       replyState: z.enum(["off", "configured", "verified"]).nullish(),
+      // The owner copied a setup prompt whose link the bot has not opened yet.
+      replySetupPending: z.boolean().optional(),
       pendingReplies: z.number().int().nonnegative().optional(),
       detail: z.string().nullable(),
     })

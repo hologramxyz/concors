@@ -41,6 +41,8 @@ it("dispatches the explicit team, GitHub and machine metadata methods", async ()
     { method: "createBotSetup", args: ["team", { provider: "devin", name: "devin" }] },
     { method: "botSetup", args: ["team", "setup"] },
     { method: "cancelBotSetup", args: ["team", "setup"] },
+    { method: "createBotReplySetup", args: ["team", "bot"] },
+    { method: "issueBotReplyKey", args: ["team", "bot"] },
     {
       method: "sendTeamMessage",
       args: ["team", "room", { id: "id", text: "hello", binding: null }],

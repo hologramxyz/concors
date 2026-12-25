@@ -1,6 +1,6 @@
 import { teamCommandSchema } from "@concors/api-client";
 import { expect, it } from "vitest";
-import { externalConfig, introduction, setupSteps } from "./external-provider";
+import { externalConfig, introduction, replySteps, setupSteps } from "./external-provider";
 
 function devinForm(organization: string) {
   const form = new FormData();
@@ -30,7 +30,7 @@ it("tells a teammate whose account pays and does not ask them to set up replies"
   expect(introduction("devin", undefined)).toContain("Your Devin organization pays");
   expect(introduction("devin", undefined, "Maya")).toContain("Maya’s Devin organization pays");
   const off = { state: "ready", replyState: "off", sessionUrl: null, detail: null } as const;
-  expect(introduction("grok-bot", off)).toContain("Set up replies in Bot settings");
+  expect(introduction("grok-bot", off)).toContain("Set up replies to see answers here.");
   const shared = introduction("grok-bot", off, "Maya");
   expect(shared).toContain("Maya’s Grok Bot routine");
   expect(shared).not.toContain("Set up replies");
@@ -58,4 +58,14 @@ it("walks the prompt path one step at a time and stops when the bot gives up", (
     "Webhook received",
     "Connected",
   ]);
+});
+
+it("counts replies as ready only once a test reply arrives", () => {
+  expect(replySteps("off").map((step) => step.status)).toEqual(["done", "working", "pending"]);
+  expect(replySteps("configured").map((step) => step.label)).toEqual([
+    "Prompt copied",
+    "Bot added the connector",
+    "Send a test message in this chat",
+  ]);
+  expect(replySteps("verified").map((step) => step.status)).toEqual(["done", "done", "done"]);
 });
