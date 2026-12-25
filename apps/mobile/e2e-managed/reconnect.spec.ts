@@ -43,12 +43,18 @@ test("a phone chat and its draft stay on screen while the machine reconnects", a
 
     // Every repaint from here on must still show the sent message and the reply box.
     await ui.locator("body").evaluate(() => {
-      const state = { blank: 0 };
+      const state = { blank: 0, unexplained: 0 };
       (window as unknown as { __reconnect: typeof state }).__reconnect = state;
       const look = () => {
         const log = document.querySelector('[aria-label="Chat timeline"]');
         const reply = document.querySelector("[data-agent-composer]");
         if (!log?.textContent?.includes("question") || !reply) state.blank++;
+        // The draft covers the placeholder, so the wait has to be said beside it, in every frame.
+        const waiting = reply?.getAttribute("placeholder") === "Reconnecting…";
+        const said = [...(reply?.closest("form")?.querySelectorAll('[role="status"]') ?? [])].some(
+          (status) => status.textContent === "Reconnecting…",
+        );
+        if (waiting && !said) state.unexplained++;
         requestAnimationFrame(look);
       };
       look();
@@ -57,12 +63,18 @@ test("a phone chat and its draft stay on screen while the machine reconnects", a
     // Said in the reply box, which stays writable: only sending waits.
     await expect(composer).toHaveAttribute("placeholder", "Reconnecting…");
     await expect(composer).toBeEnabled();
+    await expect(ui.getByRole("status").filter({ hasText: /^Reconnecting…$/ })).toBeVisible();
+    await expect(ui.locator('form[data-expanded] button[type="submit"]:visible')).toBeDisabled();
     await phone.screenshot({ path: info.outputPath("reconnecting.png") });
     await expect(composer).not.toHaveAttribute("placeholder", "Reconnecting…", { timeout: 30_000 });
     const seen = await ui
       .locator("body")
-      .evaluate(() => (window as unknown as { __reconnect: { blank: number } }).__reconnect);
-    expect(seen.blank).toBe(0);
+      .evaluate(
+        () =>
+          (window as unknown as { __reconnect: { blank: number; unexplained: number } })
+            .__reconnect,
+      );
+    expect(seen).toEqual({ blank: 0, unexplained: 0 });
     await expect(composer).toHaveValue("half a thought");
     await expect(timeline).toContainText("question");
   } finally {

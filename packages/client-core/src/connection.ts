@@ -15,6 +15,11 @@ export const WAKE_PROBE_MS = 4_000;
 export class ConnectionAccessError extends Error {}
 export interface ConnectionSnapshot {
   phase: "idle" | "connecting" | "ready" | "reconnecting" | "paused" | "error";
+  /**
+   * The app came back to a socket that has gone quiet, and it has not answered yet. It is still
+   * the transport, but nothing should look sendable until it proves it is alive.
+   */
+  verifying: boolean;
   transport: DaemonConnection | null;
   workspace: WorkspaceSnapshot | null;
   agents: readonly AgentInfo[];
@@ -25,6 +30,7 @@ export interface ConnectionSnapshot {
 export class ConnectionController {
   private value: ConnectionSnapshot = {
     phase: "idle",
+    verifying: false,
     transport: null,
     workspace: null,
     agents: [],
@@ -99,11 +105,17 @@ export class ConnectionController {
       connection.refreshWorkspace();
       if (Date.now() - since <= HEARTBEAT_INTERVAL_MS) return;
       const generation = this.generation;
-      void connection.requestTerminal({ kind: "list" }, newRequestId()).catch(() => {
+      const settle = () => {
+        if (generation === this.generation && this.value.verifying)
+          this.publish({ verifying: false });
+      };
+      void connection.requestTerminal({ kind: "list" }, newRequestId()).then(settle, () => {
         /* Only whether anything arrives matters. */
       });
+      this.publish({ verifying: true });
       this.probe = setTimeout(() => {
         this.probe = undefined;
+        settle();
         if (
           generation !== this.generation ||
           !this.available ||
@@ -148,6 +160,7 @@ export class ConnectionController {
     this.cleanup = [];
     this.connection?.disconnect();
     this.connection = null;
+    if (this.value.verifying) this.value = { ...this.value, verifying: false };
   }
   private failed(cause?: unknown, authentication = false, opaque = false): void {
     if (!this.available || this.disposed || this.blocked) return;

@@ -1468,6 +1468,15 @@ export function AgentComposer({
               </RevealList>
             </div>
           </Reveal>
+          {/* A draft covers the placeholder, so with one the wait for Send is said beside it. */}
+          <Reveal show={!reachable && !!draft}>
+            <p
+              role="status"
+              className={`pb-1 text-xs text-muted-foreground ${compact ? "px-3" : "px-2"}`}
+            >
+              Reconnecting…
+            </p>
+          </Reveal>
           {dictation.active ? (
             <DictationRecording
               state={dictation}
