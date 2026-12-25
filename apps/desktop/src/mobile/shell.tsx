@@ -35,6 +35,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Search,
+  CircleAlert,
 } from "lucide-react";
 import type { DaemonConnection } from "@concors/daemon-client";
 import type { MobileState, MobileTarget } from "@concors/client-core";
@@ -251,6 +252,11 @@ function MobileWorkspaceContent({
   const reconnecting = !!workspace && !ready;
   const connectionFailed =
     host.phase === "error" || host.phase === "paused" || (reconnecting && reconnectNotice);
+  // Whether the machine could not be reached and no project has arrived since. Retries pass
+  // through "connecting", so this holds across them instead of flashing a spinner between failures.
+  const [unreachable, setUnreachable] = useState(false);
+  if (workspace ? unreachable : !unreachable && (host.phase === "error" || host.phase === "paused"))
+    setUnreachable(!workspace);
   useEffect(() => {
     if (!reconnecting) return;
     const timer = setTimeout(() => setReconnectNotice(true), 2_000);
@@ -298,6 +304,7 @@ function MobileWorkspaceContent({
         ? null
         : { kind: "teams" as const }
       : route;
+  const offline = unreachable && !workspace && !!host.machineId && !page;
   const selected =
     resume ??
     (workspace
@@ -983,7 +990,7 @@ function MobileWorkspaceContent({
                                 workspace={workspace}
                               />
                             </BackgroundTerminalsContext>
-                            {!workspace?.projects.length && (
+                            {workspace && !workspace.projects.length && (
                               <EmptyState compact title="No projects yet" />
                             )}
                           </SidebarSection>
@@ -1147,7 +1154,7 @@ function MobileWorkspaceContent({
                               />
                             )}
                           </header>
-                          {(error || host.message) && (
+                          {(error || (host.message && !offline)) && (
                             <div role="alert" className="mobile-notice">
                               <span>{error ?? host.message}</span>
                               <button
@@ -1282,6 +1289,25 @@ function MobileWorkspaceContent({
                                       </ProjectFileLinks>
                                     </section>
                                   ))
+                                ) : offline ? (
+                                  // One message and one Retry, in place of a spinner under a notice.
+                                  <EmptyState
+                                    titleAs="h1"
+                                    icon={<CircleAlert />}
+                                    title="Can't reach your machine"
+                                    description="Check your connection."
+                                    action={
+                                      <Button
+                                        size="xl"
+                                        onClick={() => {
+                                          runHost({ kind: "retry" });
+                                          runHost({ kind: "refresh" });
+                                        }}
+                                      >
+                                        Retry
+                                      </Button>
+                                    }
+                                  />
                                 ) : host.capabilities.remoteAccess &&
                                   host.machineId &&
                                   !workspace ? (

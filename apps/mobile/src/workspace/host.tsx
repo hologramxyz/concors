@@ -36,7 +36,7 @@ import { createProtocolError } from "@concors/protocol";
 import { useAuth } from "../auth/provider";
 import { api } from "../auth/runtime";
 import { MachineSession, useMachine } from "../connection/provider";
-import { useCapabilities, useMachines } from "../queries";
+import { RECOVER_MS, useCapabilities, useMachines } from "../queries";
 import { config } from "../config";
 import { useAppearance } from "../appearance-provider";
 import { disablePush, enablePush, pushEnabled } from "../platform/notifications";
@@ -253,6 +253,7 @@ function SignedInWorkspace() {
     queryKey: ["organizations", auth.me?.user.id],
     queryFn: () => api.listOrganizations(),
     enabled: !!auth.me && !auth.direct,
+    refetchInterval: (query) => (query.state.status === "error" ? RECOVER_MS : false),
   });
   const transport = connection.phase === "ready" && !failed ? connection.transport : null;
   const connectionId = useMemo(

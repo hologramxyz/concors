@@ -103,6 +103,34 @@ test("reopening the phone app reaches its machine without waiting for the accoun
       const { order } = await launch(true);
       // Held back, the account check cannot have answered before the machine was reached.
       expect(order).toContain("/api/v1/machines/second-machine/token");
+
+      // Opened with no network, the saved account has nothing to show yet: one message with one
+      // Retry, no spinner and no claim that there are no projects.
+      const phone = await context.newPage();
+      await signedIn(phone);
+      await managedHost(phone);
+      let online = false;
+      await phone.route("**/api/v1/**", (route) =>
+        online ? route.fallback() : route.abort("internetdisconnected"),
+      );
+      await phone.goto("http://localhost:8088/?view=workspaces");
+      const ui = phone.frameLocator('iframe[title="Concors project"]');
+      await expect(ui.getByRole("heading", { name: "Can't reach your machine" })).toBeVisible({
+        timeout: 60_000,
+      });
+      await expect(ui.getByRole("alert")).toHaveCount(0);
+      await expect(ui.getByText("Connecting to")).toHaveCount(0);
+      await expect(ui.getByText("No projects yet")).toHaveCount(0);
+      // The lists have failed to load by now, which is what used to leave a notice behind.
+      await phone.waitForTimeout(10_000);
+      await expect(ui.getByRole("heading", { name: "Can't reach your machine" })).toBeVisible();
+      online = true;
+      await ui.getByRole("button", { name: "Retry" }).click();
+      await expect(ui.locator('[aria-label="Chat timeline"]:visible')).toContainText("question", {
+        timeout: 60_000,
+      });
+      await expect(ui.getByRole("alert")).toHaveCount(0, { timeout: 20_000 });
+      await phone.close();
       return;
     }
     const timings: number[] = [];
