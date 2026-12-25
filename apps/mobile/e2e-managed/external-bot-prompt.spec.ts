@@ -21,6 +21,7 @@ for (const scheme of ["light", "dark"] as const)
     let state = "waiting";
     const started: unknown[] = [];
     const polled: string[] = [];
+    const messages: object[] = [];
     await page.route("**/api/v1/team/**", async (route) => {
       const request = route.request();
       const path = new URL(request.url()).pathname;
@@ -61,9 +62,29 @@ for (const scheme of ["light", "dark"] as const)
         });
       }
       if (path.endsWith("/commands")) return reply({ id: room });
+      if (path.endsWith("/rooms/" + room) && request.method() === "POST") {
+        const body = request.postDataJSON() as { id: string; text: string; external?: string };
+        // The server's rule: a message to a connected bot has to name its provider.
+        if (body.external !== "devin")
+          return route.fulfill({
+            headers,
+            status: 403,
+            json: {
+              message: "Use a current Concors client to send a private message to an external bot",
+            },
+          });
+        messages.push({
+          id: body.id,
+          userId: owner,
+          botId: null,
+          text: body.text,
+          createdAt: new Date().toISOString(),
+        });
+        return reply({ id: body.id });
+      }
       if (path.endsWith("/rooms/" + room))
         return reply({
-          messages: [],
+          messages,
           actions: [],
           turns: [],
           external: { state: "ready", replyState: "off", sessionUrl: null, detail: null },
@@ -117,4 +138,12 @@ for (const scheme of ["light", "dark"] as const)
     state = "connected";
     await expect(ui.getByPlaceholder("Message @devin")).toBeVisible({ timeout: 20_000 });
     await page.screenshot({ path: testInfo.outputPath(`phone-${scheme}-connected.png`) });
+    // A message from the phone reaches the connected bot.
+    const input = ui.getByPlaceholder("Message @devin");
+    await input.fill("Are you there?");
+    await input.press("Enter");
+    await expect.poll(() => messages.length).toBe(1);
+    await expect(ui.getByText("Are you there?")).toBeVisible();
+    await expect(ui.getByText("Use a current Concors client")).toHaveCount(0);
+    await page.screenshot({ path: testInfo.outputPath(`phone-${scheme}-sent.png`) });
   });
