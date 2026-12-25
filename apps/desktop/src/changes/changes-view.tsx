@@ -421,12 +421,11 @@ export function ChangesView({
                   </Button>
                 }
               >
-                {state.conflicted
-                  ? `Files conflict${state.baseBranch ? ` with ${state.baseBranch}` : ""}`
-                  : `A ${state.operation} is not finished`}
+                {state.conflicted ? "Files conflict" : `A ${state.operation} is not finished`}
               </Notice>
             )}
-            {problem && (
+            {/* An earlier failure is not the news while a merge or rebase waits. */}
+            {problem && !state?.conflicted && !state?.operation && (
               <Notice
                 tone={problem.tone}
                 className="[overflow-wrap:anywhere]"

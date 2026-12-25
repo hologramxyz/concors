@@ -308,7 +308,7 @@ export const Conflict: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText("Files conflict with main")).toBeVisible();
+    await expect(canvas.getByText("Files conflict")).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Commit" })).toBeDisabled();
   },
 };
