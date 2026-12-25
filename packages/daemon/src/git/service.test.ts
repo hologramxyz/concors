@@ -1,0 +1,583 @@
+import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  GitResultSchema,
+  type AgentInfo,
+  type GitOperation,
+  type GitResult,
+} from "@concors/protocol";
+import type { CreatePullRequestApi } from "../github/create-pull-request.ts";
+import { GitHubCredentials } from "../github/credentials.ts";
+import { GitHubAuthError } from "../github/graphql.ts";
+import { WorkspaceStore } from "../workspace/store.ts";
+import { parseTreeDiff } from "./review.ts";
+import { ChatGit, gitReviewDirectory } from "./service.ts";
+import { MAX_UNTRACKED_BYTES } from "./snapshot.ts";
+
+// Every test runs Git itself, against repositories made for it, with no machine configuration.
+let directory: string, repo: string, store: WorkspaceStore, projectId: string, service: ChatGit;
+const saved = { global: process.env.GIT_CONFIG_GLOBAL, system: process.env.GIT_CONFIG_NOSYSTEM };
+beforeAll(() => {
+  process.env.GIT_CONFIG_GLOBAL = "/dev/null";
+  process.env.GIT_CONFIG_NOSYSTEM = "1";
+});
+afterAll(() => {
+  if (saved.global === undefined) delete process.env.GIT_CONFIG_GLOBAL;
+  else process.env.GIT_CONFIG_GLOBAL = saved.global;
+  if (saved.system === undefined) delete process.env.GIT_CONFIG_NOSYSTEM;
+  else process.env.GIT_CONFIG_NOSYSTEM = saved.system;
+});
+
+const git = (cwd: string, ...args: string[]) =>
+  execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8", stdio: "pipe" }).trim();
+const write = (path: string, content: string | Buffer, root = repo) => {
+  mkdirSync(join(root, path, ".."), { recursive: true });
+  writeFileSync(join(root, path), content);
+};
+const init = (path: string) => {
+  mkdirSync(path, { recursive: true });
+  git(path, "init", "--quiet", "--initial-branch=main");
+  git(path, "config", "user.name", "Test");
+  git(path, "config", "user.email", "test@example.com");
+  git(path, "config", "commit.gpgsign", "false");
+};
+const commitAll = (message: string, root = repo) => {
+  git(root, "add", "--all");
+  git(root, "commit", "--quiet", "-m", message);
+};
+const addProject = (folder: string) => {
+  const id = randomUUID();
+  store.execute({
+    type: "workspace.command",
+    commandId: randomUUID(),
+    epoch: store.snapshot().epoch,
+    operation: { kind: "project.add", projectId: id, name: "Project", directory: folder },
+  });
+  return id;
+};
+type Body<K extends GitOperation["kind"]> = Omit<
+  Extract<GitOperation, { kind: K }>,
+  "epoch" | "projectId" | "kind"
+>;
+async function ask<K extends GitOperation["kind"]>(
+  kind: K,
+  body: Body<K>,
+  from: ChatGit = service,
+): Promise<GitResult["outcome"]> {
+  const result = await from.request({
+    type: "git.request",
+    requestId: randomUUID(),
+    operation: { kind, epoch: store.snapshot().epoch, projectId, ...body } as GitOperation,
+  });
+  expect(GitResultSchema.safeParse(result).success).toBe(true);
+  return result.outcome;
+}
+function expectStatus<S extends GitResult["outcome"]["status"]>(
+  outcome: GitResult["outcome"],
+  status: S,
+): Extract<GitResult["outcome"], { status: S }> {
+  if (outcome.status !== status)
+    throw new Error(`Expected ${status}, got ${JSON.stringify(outcome)}`);
+  return outcome as Extract<GitResult["outcome"], { status: S }>;
+}
+const files = async (scope: "uncommitted" | "branch" | "last-turn", sessionId?: string) =>
+  expectStatus(await ask("changes", { scope, ...(sessionId ? { sessionId } : {}) }), "changes")
+    .files;
+const state = async () => expectStatus(await ask("status", {}), "status").state;
+const turn = (id: string, at = new Date().toISOString(), folder = repo) =>
+  service.turns.observe({ id, directory: folder, turnStartedAt: at } as AgentInfo);
+/** What a review must leave alone: the index, the refs and the repository's objects. */
+const fingerprint = () =>
+  [
+    git(repo, "status", "--porcelain=v1"),
+    git(repo, "for-each-ref"),
+    git(repo, "count-objects", "-v"),
+    readFileSync(join(repo, ".git", "index")).toString("base64"),
+  ].join("\n");
+
+beforeEach(async () => {
+  directory = await realpath(await mkdtemp(join(tmpdir(), "concors-git-")));
+  repo = join(directory, "repo");
+  init(repo);
+  write("README.md", "one\ntwo\nthree\n");
+  write("src/old.ts", "export const a = 1;\nexport const b = 2;\nexport const c = 3;\n");
+  write("src/gone.ts", "gone\n");
+  write(".gitignore", "ignored/\n");
+  commitAll("Initial");
+  store = new WorkspaceStore();
+  projectId = addProject(repo);
+  service = new ChatGit(store);
+});
+afterEach(async () => {
+  store.close();
+  await rm(gitReviewDirectory(store.attachmentsDirectory), { recursive: true, force: true });
+  await rm(directory, { recursive: true, force: true });
+});
+
+describe("reading changes", () => {
+  it("lists uncommitted edits, new, deleted and renamed files without touching the repository", async () => {
+    write("README.md", "one\n2\nthree\nfour\n");
+    write("src/new.ts", "new\n");
+    write("ignored/secret.txt", "never listed\n");
+    rmSync(join(repo, "src/gone.ts"));
+    git(repo, "mv", "src/old.ts", "src/renamed.ts");
+    write("image.bin", Buffer.from([0, 1, 2, 0, 255]));
+    const before = fingerprint();
+
+    expect(await files("uncommitted")).toEqual([
+      { path: "image.bin", change: "added", additions: 0, deletions: 0, binary: true },
+      { path: "README.md", change: "modified", additions: 2, deletions: 1, binary: false },
+      { path: "src/gone.ts", change: "deleted", additions: 0, deletions: 1, binary: false },
+      { path: "src/new.ts", change: "added", additions: 1, deletions: 0, binary: false },
+      {
+        path: "src/renamed.ts",
+        change: "renamed",
+        from: "src/old.ts",
+        additions: 0,
+        deletions: 0,
+        binary: false,
+      },
+    ]);
+    expect(fingerprint()).toBe(before);
+    // Nothing is left in the daemon's folder either, once no chat has a turn to remember.
+    expect(existsSync(join(gitReviewDirectory(store.attachmentsDirectory), "objects"))).toBe(false);
+  });
+
+  it("returns one file's patch, and says when a file is binary or unchanged", async () => {
+    write("README.md", "one\n2\nthree\n");
+    write("image.bin", Buffer.from([0, 1, 2, 0, 255]));
+    const text = expectStatus(
+      await ask("diff", { scope: "uncommitted", path: "README.md" }),
+      "diff",
+    );
+    expect(text.patch).toContain("-two\n+2\n");
+    expect(text).toMatchObject({ binary: false, truncated: false });
+    expect(
+      expectStatus(await ask("diff", { scope: "uncommitted", path: "image.bin" }), "diff"),
+    ).toMatchObject({ patch: "", binary: true });
+    expect(await ask("diff", { scope: "uncommitted", path: "src/old.ts" })).toEqual({
+      status: "error",
+      message: "This file has no changes to show any more.",
+    });
+  });
+
+  it("names a large new file without reading it", async () => {
+    write("big.dat", Buffer.alloc(MAX_UNTRACKED_BYTES + 1, 1));
+    expect(await files("uncommitted")).toEqual([
+      { path: "big.dat", change: "added", additions: 0, deletions: 0, binary: true },
+    ]);
+    expect(
+      expectStatus(await ask("diff", { scope: "uncommitted", path: "big.dat" }), "diff").binary,
+    ).toBe(true);
+  });
+
+  it("compares a branch with where it left the base branch, uncommitted work included", async () => {
+    git(repo, "switch", "--quiet", "--create", "feature");
+    write("committed.ts", "committed\n");
+    commitAll("On the branch");
+    git(repo, "switch", "--quiet", "main");
+    write("main-only.ts", "main moved on\n");
+    commitAll("Main moves on");
+    git(repo, "switch", "--quiet", "feature");
+    write("pending.ts", "pending\n");
+
+    expect((await files("branch")).map((file) => file.path)).toEqual([
+      "committed.ts",
+      "pending.ts",
+    ]);
+    expect((await files("uncommitted")).map((file) => file.path)).toEqual(["pending.ts"]);
+    expect(await state()).toMatchObject({ branch: "feature", baseBranch: "main", aheadOfBase: 1 });
+  });
+
+  it("shows only what changed since the chat's latest turn began", async () => {
+    const chat = randomUUID();
+    expect(await ask("changes", { scope: "last-turn", sessionId: chat })).toEqual({
+      status: "no-turn",
+    });
+    write("before-turn.ts", "edited before the turn\n");
+    const before = fingerprint();
+    turn(chat);
+    await service.turns.latest(chat, repo);
+    expect(fingerprint()).toBe(before);
+    write("README.md", "one\ntwo\nthree\nadded in the turn\n");
+    write("during-turn.ts", "new in the turn\n");
+
+    expect(await files("last-turn", chat)).toEqual([
+      { path: "during-turn.ts", change: "added", additions: 1, deletions: 0, binary: false },
+      { path: "README.md", change: "modified", additions: 1, deletions: 0, binary: false },
+    ]);
+    expect((await files("uncommitted")).map((file) => file.path)).toContain("before-turn.ts");
+    expect(expectStatus(await ask("status", { sessionId: chat }), "status").state.lastTurn).toBe(
+      true,
+    );
+    // A commit made during the turn does not hide what the turn changed.
+    commitAll("Commit mid-turn");
+    expect((await files("last-turn", chat)).map((file) => file.path)).toEqual([
+      "during-turn.ts",
+      "README.md",
+    ]);
+    git(repo, "reset", "--quiet", "--mixed", "HEAD~1");
+
+    // The next turn replaces it, the turn survives a restart, and a closed chat is forgotten.
+    turn(chat, new Date(Date.now() + 1000).toISOString());
+    expect(await files("last-turn", chat)).toEqual([]);
+    write("after-restart.ts", "x\n");
+    service = new ChatGit(store);
+    expect((await files("last-turn", chat)).map((file) => file.path)).toEqual(["after-restart.ts"]);
+    service.turns.forget(chat);
+    expect(await ask("changes", { scope: "last-turn", sessionId: chat })).toEqual({
+      status: "no-turn",
+    });
+  });
+
+  it("works before the first commit", async () => {
+    const fresh = join(directory, "fresh");
+    init(fresh);
+    write("first.ts", "first\n", fresh);
+    projectId = addProject(fresh);
+    expect(await files("uncommitted")).toEqual([
+      { path: "first.ts", change: "added", additions: 1, deletions: 0, binary: false },
+    ]);
+    expect(await state()).toMatchObject({ head: null, branch: "main", uncommitted: 1 });
+  });
+});
+
+describe("commit", () => {
+  it("commits everything, or only the chosen files", async () => {
+    write("a.ts", "a\n");
+    write("b.ts", "b\n");
+    const one = expectStatus(
+      await ask("commit", { message: "Add a", paths: ["a.ts"] }),
+      "committed",
+    );
+    expect(git(repo, "show", "--name-only", "--format=%s", one.sha)).toBe("Add a\n\na.ts");
+    expect(one.state.uncommitted).toBe(1);
+    const rest = expectStatus(
+      await ask("commit", { message: "Add the rest\n\nBody" }),
+      "committed",
+    );
+    expect(git(repo, "log", "-1", "--format=%B")).toBe("Add the rest\n\nBody");
+    expect(rest.state).toMatchObject({ uncommitted: 0, head: rest.sha, branch: "main" });
+  });
+
+  it("commits to a new branch, leaving the old one where it was", async () => {
+    const main = git(repo, "rev-parse", "HEAD");
+    write("a.ts", "a\n");
+    const done = expectStatus(
+      await ask("commit", { message: "Add a", branch: "chat/add-a" }),
+      "committed",
+    );
+    expect(done.state).toMatchObject({ branch: "chat/add-a", aheadOfBase: 1 });
+    expect(git(repo, "rev-parse", "main")).toBe(main);
+  });
+
+  it("refuses what cannot be committed and changes nothing", async () => {
+    expect(await ask("commit", { message: "Empty" })).toEqual({
+      status: "error",
+      message: "There is nothing to commit.",
+    });
+    write("a.ts", "a\n");
+    const before = fingerprint();
+    const refused = async (body: Body<"commit">) => {
+      const outcome = expectStatus(await ask("commit", body), "error");
+      expect(fingerprint()).toBe(before);
+      return outcome.message;
+    };
+    expect(await refused({ message: "x", branch: "main" })).toMatch(/already exists/);
+    expect(await refused({ message: "x", branch: "bad..name" })).toMatch(/not a valid branch/);
+    expect(await refused({ message: "x", paths: ["../outside"] })).toMatch(/inside this repo/);
+    expect(await refused({ message: "x", paths: ["src/old.ts"] })).toBe(
+      "There is nothing to commit.",
+    );
+  });
+
+  it("puts everything back when a hook refuses the commit", async () => {
+    write("staged.ts", "staged by the person\n");
+    git(repo, "add", "staged.ts");
+    write("a.ts", "a\n");
+    write(".git/hooks/pre-commit", "#!/bin/sh\necho 'lint: a.ts has errors' >&2\nexit 1\n");
+    chmodSync(join(repo, ".git/hooks/pre-commit"), 0o755);
+    const before = fingerprint();
+    const outcome = expectStatus(
+      await ask("commit", { message: "Add a", branch: "chat/add-a" }),
+      "error",
+    );
+    expect(outcome.message).toContain("lint: a.ts has errors");
+    expect(git(repo, "status", "--porcelain=v1")).toBe("A  staged.ts\n?? a.ts");
+    // Staging wrote the file's contents as loose objects, which nothing refers to.
+    const unreferenced = (text: string) => text.replace(/^(count|size): .*\n/gm, "");
+    expect(unreferenced(fingerprint())).toBe(unreferenced(before));
+    expect(git(repo, "symbolic-ref", "--short", "HEAD")).toBe("main");
+  });
+
+  it("says what is missing: an identity, a branch, a finished merge", async () => {
+    write("a.ts", "a\n");
+    git(repo, "config", "--unset", "user.email");
+    git(repo, "config", "user.useConfigOnly", "true");
+    expect(expectStatus(await ask("commit", { message: "x" }), "error").message).toMatch(
+      /no name and email/,
+    );
+    git(repo, "config", "user.email", "test@example.com");
+
+    git(repo, "checkout", "--quiet", "--detach");
+    expect(expectStatus(await ask("commit", { message: "x" }), "error").message).toMatch(
+      /No branch is checked out/,
+    );
+    git(repo, "switch", "--quiet", "main");
+    rmSync(join(repo, "a.ts"));
+
+    git(repo, "switch", "--quiet", "--create", "other");
+    write("README.md", "theirs\n");
+    commitAll("Theirs");
+    git(repo, "switch", "--quiet", "main");
+    write("README.md", "ours\n");
+    commitAll("Ours");
+    expect(() => git(repo, "merge", "other")).toThrow();
+    expect(expectStatus(await ask("commit", { message: "x" }), "error").message).toBe(
+      "Finish the merge in a terminal before committing.",
+    );
+    expect(await state()).toMatchObject({ operation: "merge", conflicted: true });
+  });
+});
+
+describe("push", () => {
+  let remote: string;
+  beforeEach(() => {
+    remote = join(directory, "remote.git");
+    execFileSync("git", ["init", "--quiet", "--bare", "--initial-branch=main", remote]);
+    git(repo, "remote", "add", "origin", remote);
+  });
+
+  it("pushes the branch and remembers where it went", async () => {
+    expect(await state()).toMatchObject({ remote: "origin", upstream: null });
+    const first = expectStatus(await ask("push", {}), "pushed");
+    expect(first.state.upstream).toEqual({ remote: "origin", branch: "main", ahead: 0, behind: 0 });
+    expect(git(remote, "rev-parse", "main")).toBe(git(repo, "rev-parse", "HEAD"));
+
+    write("a.ts", "a\n");
+    expectStatus(await ask("commit", { message: "Add a", branch: "chat/add-a" }), "committed");
+    expect(expectStatus(await ask("push", {}), "pushed").state.upstream).toMatchObject({
+      branch: "chat/add-a",
+      ahead: 0,
+    });
+    expect(git(remote, "rev-parse", "chat/add-a")).toBe(git(repo, "rev-parse", "HEAD"));
+    expect((await state()).baseBranch).toBe("main");
+  });
+
+  it("never overwrites commits the remote has and this machine lacks", async () => {
+    expectStatus(await ask("push", {}), "pushed");
+    const other = join(directory, "other");
+    execFileSync("git", ["clone", "--quiet", remote, other]);
+    git(other, "config", "user.name", "Other");
+    git(other, "config", "user.email", "other@example.com");
+    write("theirs.ts", "theirs\n", other);
+    commitAll("Theirs", other);
+    git(other, "push", "--quiet");
+    const theirs = git(remote, "rev-parse", "main");
+
+    write("ours.ts", "ours\n");
+    expectStatus(await ask("commit", { message: "Ours" }), "committed");
+    expect(await ask("push", {})).toEqual({
+      status: "error",
+      message:
+        "The remote branch has commits this machine does not. Pull them in a terminal, then push again.",
+    });
+    expect(git(remote, "rev-parse", "main")).toBe(theirs);
+  });
+
+  it("explains a missing or unreachable remote, and a checkout with nothing to push", async () => {
+    git(repo, "remote", "set-url", "origin", join(directory, "missing.git"));
+    expect(expectStatus(await ask("push", {}), "error").message).toMatch(/could not reach/);
+    git(repo, "remote", "remove", "origin");
+    expect(expectStatus(await ask("push", {}), "error").message).toBe(
+      "This repository has no remote to push to.",
+    );
+    git(repo, "checkout", "--quiet", "--detach");
+    expect(expectStatus(await ask("push", {}), "error").message).toMatch(/No branch/);
+  });
+});
+
+describe("create pull request", () => {
+  let remote: string;
+  const api = () => {
+    const calls: unknown[] = [];
+    const stub: CreatePullRequestApi = {
+      repository: vi.fn(async () => ({ id: "R_1", defaultBranch: "main" })),
+      create: vi.fn(async (_token, input) => {
+        calls.push(input);
+        return { number: 7, url: "https://github.com/hologram/app/pull/7" };
+      }),
+    };
+    return { stub, calls };
+  };
+  const signedIn = (stub: CreatePullRequestApi, created = vi.fn()) =>
+    new ChatGit(store, {
+      credentials: new GitHubCredentials(async () => "token"),
+      api: stub,
+      created,
+    });
+  /** A github.com address that really pushes to the local bare repository. */
+  const gitHubRemote = (name: string, slug: string) => {
+    git(repo, "remote", "add", name, `https://github.com/${slug}.git`);
+    git(repo, "config", `url.${remote}.insteadOf`, `https://github.com/${slug}.git`);
+  };
+  beforeEach(async () => {
+    remote = join(directory, "remote.git");
+    execFileSync("git", ["init", "--quiet", "--bare", "--initial-branch=main", remote]);
+    gitHubRemote("origin", "hologram/app");
+    expectStatus(await ask("push", {}), "pushed");
+  });
+
+  it("opens one for a pushed branch and refreshes the repository's listing", async () => {
+    const { stub, calls } = api();
+    const created = vi.fn();
+    const from = signedIn(stub, created);
+    write("a.ts", "a\n");
+    expectStatus(await ask("commit", { message: "Add a", branch: "chat/add-a" }), "committed");
+    expect(await ask("create-pull-request", { title: "Add a" }, from)).toEqual({
+      status: "error",
+      message: "Push this branch before opening a pull request.",
+    });
+    expectStatus(await ask("push", {}), "pushed");
+    write("b.ts", "b\n");
+    expectStatus(await ask("commit", { message: "Add b" }), "committed");
+    expect(
+      expectStatus(await ask("create-pull-request", { title: "Add a" }, from), "error").message,
+    ).toMatch(/Push this branch/);
+    expectStatus(await ask("push", {}), "pushed");
+
+    expect(
+      await ask("create-pull-request", { title: "Add a", body: "Why", draft: true }, from),
+    ).toEqual({
+      status: "pull-request-created",
+      repository: "hologram/app",
+      number: 7,
+      url: "https://github.com/hologram/app/pull/7",
+    });
+    expect(calls).toEqual([
+      {
+        repositoryId: "R_1",
+        base: "main",
+        head: "chat/add-a",
+        title: "Add a",
+        body: "Why",
+        draft: true,
+      },
+    ]);
+    expect(created).toHaveBeenCalledWith("hologram/app");
+  });
+
+  it("opens from a fork against the repository it was forked from", async () => {
+    const { stub, calls } = api();
+    git(repo, "remote", "rename", "origin", "upstream");
+    git(repo, "config", "--unset", `url.${remote}.insteadOf`);
+    const fork = join(directory, "fork.git");
+    execFileSync("git", ["init", "--quiet", "--bare", fork]);
+    git(repo, "remote", "add", "origin", "https://github.com/someone/app.git");
+    git(repo, "config", `url.${fork}.insteadOf`, "https://github.com/someone/app.git");
+    write("a.ts", "a\n");
+    expectStatus(await ask("commit", { message: "Add a", branch: "fix" }), "committed");
+    git(repo, "config", "branch.fix.pushRemote", "origin");
+    expectStatus(await ask("push", {}), "pushed");
+    expectStatus(
+      await ask("create-pull-request", { title: "Fix", base: "release" }, signedIn(stub)),
+      "pull-request-created",
+    );
+    expect(stub.repository).toHaveBeenCalledWith("token", { owner: "hologram", name: "app" });
+    expect(calls).toMatchObject([{ base: "release", head: "someone:fix" }]);
+  });
+
+  it("refuses without creating anything when it cannot work", async () => {
+    const { stub } = api();
+    expect(await ask("create-pull-request", { title: "x" }, signedIn(stub))).toEqual({
+      status: "error",
+      message:
+        "This branch is main, the branch pull requests merge into. Commit to a new branch first.",
+    });
+    const signedOut = new ChatGit(store, {
+      credentials: new GitHubCredentials(async () => null),
+      api: stub,
+    });
+    expect((await ask("create-pull-request", { title: "x" }, signedOut)).status).toBe("signed-out");
+
+    write("a.ts", "a\n");
+    expectStatus(await ask("commit", { message: "Add a", branch: "chat/add-a" }), "committed");
+    expectStatus(await ask("push", {}), "pushed");
+    const exists: CreatePullRequestApi = {
+      ...stub,
+      create: async () => {
+        throw new Error("A pull request already exists for hologram:chat/add-a.");
+      },
+    };
+    expect(await ask("create-pull-request", { title: "x" }, signedIn(exists))).toEqual({
+      status: "error",
+      message: "A pull request already exists for hologram:chat/add-a.",
+    });
+    const rejected: CreatePullRequestApi = {
+      ...stub,
+      repository: async () => {
+        throw new GitHubAuthError("rejected");
+      },
+    };
+    expect((await ask("create-pull-request", { title: "x" }, signedIn(rejected))).status).toBe(
+      "signed-out",
+    );
+    expect(stub.create).not.toHaveBeenCalled();
+
+    git(repo, "remote", "set-url", "origin", "https://gitlab.com/hologram/app.git");
+    expect(
+      expectStatus(await ask("create-pull-request", { title: "x" }, signedIn(stub)), "error")
+        .message,
+    ).toBe("This repository has no remote on github.com.");
+  });
+});
+
+describe("which repository", () => {
+  it("answers for a child repository of a folder, and only for the project's folders", async () => {
+    const folder = join(directory, "workspace");
+    init(join(folder, "app"));
+    write("a.ts", "a\n", join(folder, "app"));
+    projectId = addProject(folder);
+    expect(await ask("status", {})).toEqual({ status: "no-repository" });
+    expect(
+      expectStatus(await ask("changes", { scope: "uncommitted", folder: "app" }), "changes").files,
+    ).toHaveLength(1);
+    expect(await ask("status", { folder: "elsewhere" })).toMatchObject({ status: "error" });
+    expect(await ask("status", { directory: directory })).toEqual({
+      status: "error",
+      message: "This folder does not belong to the workspace.",
+    });
+    const stale = await service.request({
+      type: "git.request",
+      requestId: randomUUID(),
+      operation: { kind: "status", epoch: randomUUID(), projectId },
+    });
+    expect(stale.outcome.status).toBe("error");
+  });
+});
+
+it("reads Git's tree comparison, renames and binaries included", () => {
+  expect(
+    parseTreeDiff(
+      "M\0a b.ts\0R090\0old.ts\0new.ts\0A\0bin\0D\0gone\0",
+      "3\t1\ta b.ts\x002\t0\t\0old.ts\0new.ts\0-\t-\tbin\x000\t4\tgone\0",
+    ),
+  ).toEqual([
+    { path: "a b.ts", change: "modified", additions: 3, deletions: 1, binary: false },
+    {
+      path: "new.ts",
+      change: "renamed",
+      from: "old.ts",
+      additions: 2,
+      deletions: 0,
+      binary: false,
+    },
+    { path: "bin", change: "added", additions: 0, deletions: 0, binary: true },
+    { path: "gone", change: "deleted", additions: 0, deletions: 4, binary: false },
+  ]);
+});

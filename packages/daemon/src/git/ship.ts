@@ -1,0 +1,134 @@
+import { randomUUID } from "node:crypto";
+import { copyFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { GitFailure, runGit, tryGit } from "./run.ts";
+import { pushRemote, readGitState } from "./state.ts";
+
+/**
+ * Commit and push, as a person would in a terminal: hooks run, nothing is forced, and a refusal
+ * leaves the repository as it was. What Git says is shown, with the common refusals reworded.
+ */
+const SLOW = 120_000;
+
+/** A path from the repository's top that names one file and cannot be read as an option. */
+function pathspec(path: string): string {
+  const clean = path.split("\\").join("/");
+  if (clean.startsWith("/") || clean.split("/").some((part) => part === ".." || part === ""))
+    throw new Error("Choose files inside this repository.");
+  return `:(top,literal)${clean}`;
+}
+
+export function commitError(error: unknown): string {
+  if (!(error instanceof GitFailure)) return error instanceof Error ? error.message : "Git failed.";
+  const output = error.stderr + error.stdout;
+  if (
+    /Please tell me who you are|unable to auto-detect email|auto-detection is disabled|empty ident name/i.test(
+      output,
+    )
+  )
+    return "Git has no name and email on this machine. Set user.name and user.email, then commit again.";
+  if (/nothing to commit|no changes added to commit|nothing added to commit/i.test(output))
+    return "There is nothing to commit.";
+  if (/gpg failed to sign|failed to write commit object/i.test(output))
+    return "Git could not sign the commit on this machine. Check its signing key, then commit again.";
+  return error.message;
+}
+
+export function pushError(error: unknown): string {
+  if (!(error instanceof GitFailure)) return error instanceof Error ? error.message : "Git failed.";
+  const output = error.stderr + error.stdout;
+  if (/non-fast-forward|fetch first|\[rejected\].*\(stale info\)/i.test(output))
+    return "The remote branch has commits this machine does not. Pull them in a terminal, then push again.";
+  if (
+    /Authentication failed|could not read Username|could not read Password|Permission denied \(publickey|terminal prompts disabled|Invalid username or (password|token)/i.test(
+      output,
+    )
+  )
+    return "Git could not sign in to the remote. Check this machine's Git credentials, then push again.";
+  if (
+    /Repository not found|does not appear to be a git repository|Could not resolve host/i.test(
+      output,
+    )
+  )
+    return "Git could not reach the remote. Check the remote's address and this machine's connection.";
+  return error.message;
+}
+
+export async function commit(
+  top: string,
+  message: string,
+  paths?: readonly string[],
+  branch?: string,
+): Promise<string> {
+  const state = await readGitState(top);
+  if (state.operation)
+    throw new Error(`Finish the ${state.operation} in a terminal before committing.`);
+  if (state.conflicted) throw new Error("Resolve the conflicted files before committing.");
+  if (!state.branch && !branch)
+    throw new Error("No branch is checked out. Commit to a new branch instead.");
+  if (!state.uncommitted) throw new Error("There is nothing to commit.");
+  const specs = paths?.map(pathspec) ?? [];
+  if (branch) {
+    if ((await tryGit(top, ["check-ref-format", "--branch", branch])) !== branch)
+      throw new Error("That is not a valid branch name.");
+    if ((await tryGit(top, ["rev-parse", "--verify", "-q", `refs/heads/${branch}`])) !== null)
+      throw new Error(`A branch named ${branch} already exists. Choose another name.`);
+  }
+  // A refused commit (a failing hook, no identity) must not leave its staging behind.
+  const index = resolve(
+    top,
+    (await runGit(top, ["rev-parse", "--git-path", "index"])).stdout.trim(),
+  );
+  const saved = join(tmpdir(), `concors-index-${randomUUID()}`);
+  const hadIndex = await copyFile(index, saved).then(
+    () => true,
+    () => false,
+  );
+  let switched = false;
+  try {
+    if (branch) {
+      await runGit(top, ["switch", "--create", branch]);
+      switched = true;
+    }
+    await runGit(top, ["add", "--all", "--", ...(specs.length ? specs : [":/"])], {
+      timeout: SLOW,
+    });
+    await runGit(top, ["commit", "--file=-", ...(specs.length ? ["--", ...specs] : [])], {
+      input: message,
+      timeout: SLOW,
+    });
+  } catch (error) {
+    if (hadIndex) await copyFile(saved, index).catch(() => undefined);
+    else await rm(index, { force: true });
+    if (switched) {
+      // Back where it was: the new branch has no commit of its own to lose.
+      const back = state.branch
+        ? await tryGit(top, ["symbolic-ref", "HEAD", `refs/heads/${state.branch}`])
+        : state.head && (await tryGit(top, ["update-ref", "--no-deref", "HEAD", state.head]));
+      if (back !== null && branch) await tryGit(top, ["branch", "--delete", "--force", branch]);
+    }
+    throw new Error(commitError(error), { cause: error });
+  } finally {
+    await rm(saved, { force: true });
+  }
+  return (await runGit(top, ["rev-parse", "HEAD"])).stdout.trim();
+}
+
+export async function push(top: string): Promise<void> {
+  const state = await readGitState(top);
+  if (!state.branch) throw new Error("No branch is checked out, so there is nothing to push.");
+  if (!state.head) throw new Error("Commit something before pushing.");
+  const remote = state.upstream?.remote ?? (await pushRemote(top, state.branch));
+  if (!remote) throw new Error("This repository has no remote to push to.");
+  const target = state.upstream?.branch ?? state.branch;
+  try {
+    await runGit(
+      top,
+      ["push", "--porcelain", "--set-upstream", remote, `HEAD:refs/heads/${target}`],
+      { timeout: SLOW },
+    );
+  } catch (error) {
+    throw new Error(pushError(error), { cause: error });
+  }
+}
