@@ -503,7 +503,11 @@ export function MergeStatus({
             <SwitchRow
               label="Merge when checks pass"
               checked={automation.mergeWhenReady}
-              disabled={switching !== null || detail.draft || !detail.mergeMethods.length}
+              // It can always be turned off: a draft marked ready would otherwise merge unasked.
+              disabled={
+                switching !== null ||
+                (!automation.mergeWhenReady && (detail.draft || !detail.mergeMethods.length))
+              }
               onChange={(on) => onAutomate("mergeWhenReady", on)}
             />
           )}
