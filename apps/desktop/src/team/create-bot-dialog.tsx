@@ -101,15 +101,15 @@ export function CreateBotDialog({
   const [settings, setSettings] = useState<HTMLDetailsElement | null>(null);
   const [missing, setMissing] = useState<"webhook" | "session" | "limit" | null>(null);
   const readFields = (el: HTMLElement) => {
-    const empty = [...el.querySelectorAll<HTMLInputElement>("input[required]")]
-      .filter((input) => input.validity.valueMissing)
-      .map((input) => input.name);
+    const inputs = [...el.querySelectorAll<HTMLInputElement>("input[required]")];
+    const empty = inputs.filter((input) => input.validity.valueMissing);
+    // The hint names the form on screen, whichever of its fields is the empty one.
     setMissing(
       !empty.length
         ? null
-        : empty.includes("webhook")
+        : !inputs.some((input) => input.name === "organization")
           ? "webhook"
-          : empty.every((name) => name === "maxAcu")
+          : empty.every((input) => input.name === "maxAcu")
             ? "limit"
             : "session",
     );

@@ -184,11 +184,23 @@ for (const mode of ["devin", "grok-bot", "devin-automation"] as const) {
       }
       await held(session ? sessionHint : webhookHint);
       await fill();
-      if (session) {
-        // The hint names the one field left empty.
-        await page.getByLabel("ACU limit").fill("");
-        await held("Enter an ACU limit to connect.");
-        await page.getByLabel("ACU limit").fill("5");
+      // Every partly filled form holds the action back with its own form's hint.
+      const fields = session
+        ? ["Organization ID", "Devin API key", "ACU limit"]
+        : [devin ? "Automation webhook" : "Routine webhook", "Webhook key"];
+      for (let mask = 1; mask < 1 << fields.length; mask++) {
+        const cleared = fields.filter((_, at) => mask & (1 << at));
+        for (const label of cleared) await page.getByLabel(label).fill("");
+        await held(
+          !session
+            ? webhookHint
+            : cleared.length === 1 && cleared[0] === "ACU limit"
+              ? "Enter an ACU limit to connect."
+              : sessionHint,
+        );
+        await fill();
+        if (session) await page.getByLabel("ACU limit").fill("5");
+        await expect(button("Connect bot")).toBeEnabled({ timeout: 1000 });
       }
       await fill();
       // A connected bot needs no template: the list is gone and the action is ready.
