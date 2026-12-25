@@ -134,6 +134,7 @@ export {
   devinOrganizationIdSchema,
   teamAutomationCommandSchema,
   teamCommandSchema,
+  botSetupInputSchema,
 } from "./team.ts";
 export type { BotSetup, BotSetupInput } from "./team.ts";
 
