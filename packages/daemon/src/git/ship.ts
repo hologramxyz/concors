@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { copyFile, rm } from "node:fs/promises";
+import { lstat, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { GitFailure, runGit, tryGit } from "./run.ts";
+import { copyIndex } from "./snapshot.ts";
 import { pushRemote, readGitState } from "./state.ts";
 
 /**
@@ -56,6 +57,35 @@ export function pushError(error: unknown): string {
   return error.message;
 }
 
+/**
+ * The chosen files Git can still stage: those on disk or in the index. A file removed or renamed
+ * with Git itself is in neither, its removal is staged already, and `git add` refuses its name.
+ */
+async function present(
+  top: string,
+  paths: readonly string[],
+  specs: readonly string[],
+): Promise<string[]> {
+  const listed = await runGit(top, ["ls-files", "--cached", "-z", "--", ...specs], {
+    maxBuffer: 16 * 1024 * 1024,
+    timeout: 30_000,
+  });
+  const indexed = listed.stdout.split("\0").filter(Boolean);
+  const kept: string[] = [];
+  for (const [position, path] of paths.entries()) {
+    const spec = specs[position];
+    if (!spec) continue;
+    const onDisk = await lstat(join(top, path)).then(
+      () => true,
+      () => false,
+    );
+    // A folder is in the index only through the files inside it.
+    if (onDisk || indexed.some((file) => file === path || file.startsWith(path + "/")))
+      kept.push(spec);
+  }
+  return kept;
+}
+
 export async function commit(
   top: string,
   message: string,
@@ -82,7 +112,7 @@ export async function commit(
     (await runGit(top, ["rev-parse", "--git-path", "index"])).stdout.trim(),
   );
   const saved = join(tmpdir(), `concors-index-${randomUUID()}`);
-  const hadIndex = await copyFile(index, saved).then(
+  const hadIndex = await copyIndex(index, saved).then(
     () => true,
     (error: NodeJS.ErrnoException) => {
       // Before the first staging there is no index; any other failure must not pass for that.
@@ -98,15 +128,14 @@ export async function commit(
       await runGit(top, ["switch", "--create", branch]);
       switched = true;
     }
-    await runGit(top, ["add", "--all", "--", ...(specs.length ? specs : [":/"])], {
-      timeout: SLOW,
-    });
+    const staging = specs.length ? await present(top, paths ?? [], specs) : [":/"];
+    if (staging.length) await runGit(top, ["add", "--all", "--", ...staging], { timeout: SLOW });
     await runGit(top, ["commit", "--file=-", ...(specs.length ? ["--", ...specs] : [])], {
       input: message,
       timeout: SLOW,
     });
   } catch (error) {
-    if (hadIndex) await copyFile(saved, index).catch(() => undefined);
+    if (hadIndex) await copyIndex(saved, index).catch(() => undefined);
     else await rm(index, { force: true });
     // A hook can fail the switch after Git has already made it.
     if (branch && !switched)

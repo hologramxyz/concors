@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { access, copyFile, lstat, mkdir, rm } from "node:fs/promises";
+import { access, copyFile, lstat, mkdir, rm, stat, utimes } from "node:fs/promises";
 import { delimiter, join, resolve } from "node:path";
 import { runGit } from "./run.ts";
 
@@ -54,7 +54,7 @@ export async function snapshotWorkTree(top: string, store: ObjectStore): Promise
   try {
     const current = (await runGit(top, ["rev-parse", "--git-path", "index"])).stdout.trim();
     // Starting from the real index keeps its file times, so unchanged files are not read again.
-    await copyFile(resolve(top, current), index).catch(() => undefined);
+    await copyIndex(resolve(top, current), index).catch(() => undefined);
     await runGit(top, ["add", "--update"], { env, timeout: 60_000 });
     const listed = await runGit(top, ["ls-files", "--others", "--exclude-standard", "-z"], {
       env,
@@ -83,6 +83,18 @@ export async function snapshotWorkTree(top: string, store: ObjectStore): Promise
     await rm(index, { force: true });
     await rm(index + ".lock", { force: true });
   }
+}
+
+/**
+ * Copies an index with its modified time. Git rereads a file whose size and time are unchanged
+ * only when it was written no earlier than the index itself, so a copy stamped now would make an
+ * edit of the same length, made in the instant after a commit, look like no edit at all.
+ */
+export async function copyIndex(from: string, to: string): Promise<void> {
+  const { atime, mtimeMs } = await stat(from);
+  await copyFile(from, to);
+  // Never later than the original: an earlier time only makes Git reread more files.
+  await utimes(to, atime, Math.floor(mtimeMs) / 1000);
 }
 
 /** The tree with nothing in it, for a repository with no commit to compare with. */

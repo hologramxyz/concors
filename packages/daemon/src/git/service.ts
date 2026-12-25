@@ -85,8 +85,9 @@ export class ChatGit {
         case "diff":
           return reply(await this.#review(top, operation));
         case "commit": {
+          const paths = operation.paths && (await this.#whole(top, operation.paths));
           const sha = await this.#serial(top, () =>
-            commit(top, operation.message, operation.paths, operation.branch),
+            commit(top, operation.message, paths, operation.branch),
           );
           return reply({ status: "committed", sha, state: await state() });
         }
@@ -115,6 +116,25 @@ export class ChatGit {
     if (!(await childRepositories(root)).includes(operation.folder))
       throw new Error("This repository is no longer part of the workspace.");
     return workTreeRoot(join(root, operation.folder));
+  }
+
+  /**
+   * The chosen files, with the old name of each one a review shows as renamed: a rename is one
+   * row to choose, and committing only its new name would leave the old file's removal behind.
+   */
+  async #whole(top: string, paths: readonly string[]): Promise<string[]> {
+    const scratch = join(this.#directory, `review-${randomUUID()}`);
+    const store = { directory: scratch };
+    try {
+      const before = await this.#before(top, "uncommitted", undefined, store);
+      if (!before) return [...paths];
+      const { files } = await reviewFiles(top, store, before, await snapshotWorkTree(top, store));
+      const chosen = new Set(paths);
+      for (const file of files) if (file.from && chosen.has(file.path)) chosen.add(file.from);
+      return [...chosen];
+    } finally {
+      await rm(scratch, { recursive: true, force: true });
+    }
   }
 
   #serial<T>(top: string, task: () => Promise<T>): Promise<T> {
