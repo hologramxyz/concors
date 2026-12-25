@@ -58,6 +58,8 @@ export const MobileApiCallSchema = z.discriminatedUnion("method", [
         text: z.string().min(1).max(4000),
         binding: z.object({ machine: id, daemonId: z.uuid() }).nullable(),
         threadId: z.uuid().nullish(),
+        // The server refuses a message to a connected bot that does not name its provider.
+        external: z.enum(["devin", "grok-bot"]).optional(),
       }),
     ]),
   }),

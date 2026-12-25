@@ -158,6 +158,19 @@ describe("mobile host boundary", () => {
       type: "ready",
     });
   });
+  it("keeps a connected bot's provider on a message, and nothing else unlisted", () => {
+    const team = "7b0c1c5e-3d7b-4f0e-9a51-6f1f6a1f3c11";
+    const message = { id: team, text: "hello", binding: null };
+    const sent = (extra: object) =>
+      MobileApiCallSchema.safeParse({
+        method: "sendTeamMessage",
+        args: [team, team, { ...message, ...extra }],
+      });
+    for (const external of ["devin", "grok-bot"])
+      expect(sent({ external }).data?.args[2]).toEqual({ ...message, external });
+    expect(sent({ token: "secret" }).data?.args[2]).toEqual(message);
+    expect(sent({ external: "other" }).success).toBe(false);
+  });
   it("lets a phone connect a bot from a copied prompt, for the named providers only", () => {
     const team = "7b0c1c5e-3d7b-4f0e-9a51-6f1f6a1f3c11";
     for (const call of [
