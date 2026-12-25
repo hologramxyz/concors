@@ -263,7 +263,7 @@ for (const mode of ["devin", "grok-bot", "devin-automation"] as const) {
   );
 }
 
-test("a team Grok Bot is shared with picked teammates and only its owner configures it", async ({
+test("a team Grok Bot is shared with picked teammates or the whole team and only its owner configures it", async ({
   page,
 }) => {
   test.setTimeout(60000);
@@ -279,7 +279,7 @@ test("a team Grok Bot is shared with picked teammates and only its owner configu
   });
   // The second visit shows the same bot to the teammate it was shared with.
   let owner = actor;
-  const commands: { kind: string; people?: string[]; path: string }[] = [];
+  const commands: { kind: string; people?: string[]; everyone?: boolean; path: string }[] = [];
   await page.route("**/api/v1/team/**", async (route) => {
     const req = route.request();
     if (req.method() === "OPTIONS") return route.fallback();
@@ -303,7 +303,7 @@ test("a team Grok Bot is shared with picked teammates and only its owner configu
         },
       });
     if (path.endsWith("/commands")) {
-      const op = req.postDataJSON() as { kind: string; people?: string[] };
+      const op = req.postDataJSON() as { kind: string; people?: string[]; everyone?: boolean };
       commands.push({ ...op, path });
       return route.fulfill({ json: { id: op.kind === "room" ? room : bot } });
     }
@@ -332,6 +332,7 @@ test("a team Grok Bot is shared with picked teammates and only its owner configu
                 model: "",
                 canDm: true,
                 sharedWith: owner === actor ? [mate] : [],
+                sharedWithTeam: commands.some((c) => c.kind === "share" && c.everyone),
                 externalProvider: "grok-bot",
               },
             ]
@@ -366,6 +367,14 @@ test("a team Grok Bot is shared with picked teammates and only its owner configu
   await expect(settings.getByText(/You and 1 teammate can message this bot/)).toBeVisible();
   await expect(settings.getByRole("button", { name: "Share with teammates" })).toBeVisible();
   await expect(settings.getByRole("button", { name: "Disconnect" })).toBeVisible();
+  // The whole team is a standing choice, so it also covers people who join later.
+  await settings.getByRole("button", { name: "Share with teammates" }).click();
+  const share = page.getByRole("dialog").filter({ hasText: "Who can message @writer" });
+  await share.getByRole("checkbox", { name: "Everyone in Northwind" }).check();
+  await share.getByRole("button", { name: "Save" }).click();
+  await expect(share).toHaveCount(0);
+  expect(commands.find((c) => c.kind === "share")).toMatchObject({ everyone: true });
+  await expect(settings.getByText(/Everyone in the team can message this bot/)).toBeVisible();
 
   owner = mate;
   await page.reload();

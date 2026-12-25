@@ -757,6 +757,7 @@ export function ShareBotDialog({
       kind: "share",
       botId: bot.id,
       people: values(form, "people"),
+      ...(bot.externalProvider ? { everyone: form.has("everyone") } : {}),
     });
     await data.refresh();
     onClose();
@@ -771,10 +772,16 @@ export function ShareBotDialog({
             <DialogTitle className="truncate">Who can message @{bot.name}</DialogTitle>
             <DialogDescription>
               {bot.externalProvider
-                ? "These people can message it, each in a private chat. Their messages use your provider account."
+                ? "Everyone in the team, or only the people you pick, can message it, each in a private chat. Their messages use your provider account."
                 : "Anyone in a channel with it can mention it there. These people can also message it directly."}
             </DialogDescription>
           </DialogHeader>
+          {bot.externalProvider && (
+            <Choice name="everyone" value="on" checked={!!bot.sharedWithTeam}>
+              <Users className="size-ds-icon-sm" />
+              Everyone in {team.name}
+            </Choice>
+          )}
           <Picker people={people} selected={bot.sharedWith} />
           {error && (
             <p role="alert" className="text-ui text-status-danger">

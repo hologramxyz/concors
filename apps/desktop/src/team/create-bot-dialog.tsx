@@ -50,7 +50,9 @@ export function CreateBotDialog({
   const canShare = !!user && !!team && !!model && (!personalBot || !!activeTeam);
   // A connected bot lives where it is created: Personal, or the team it can be shared in.
   const teamConnect = !!activeTeam && !!team && !!home.data?.externalSharing;
-  const canConnect = !!personalBot && !!home.data?.externalBots && (!activeTeam || teamConnect);
+  // Team Settings opens this without a computer: a connected bot needs none.
+  const canConnect =
+    !!home.data?.externalBots && (personalBot ? !activeTeam || teamConnect : teamConnect);
   const options: Runner[] = [];
   if (privateCloud || canShare) options.push("cloud");
   if (personalBot) options.push("local");
@@ -70,6 +72,7 @@ export function CreateBotDialog({
   const [pending, setPending] = useState<Runner | "share" | null>(null);
   const [appearance, setAppearance] = useState<Record<string, unknown> | null>(null);
   const [people, setPeople] = useState<string[]>([]);
+  const [everyone, setEveryone] = useState(false);
   const peers = data.data?.members.filter((m) => m.id !== user) ?? [];
   const external = runner === "devin" || runner === "grok-bot" ? runner : null;
   const canCreate =
@@ -123,7 +126,7 @@ export function CreateBotDialog({
             name: profile.name,
             appearance,
             connection: externalConfig(external, form),
-            ...(shared ? { people } : {}),
+            ...(shared ? (everyone ? { people: [], everyone: true } : { people }) : {}),
           }
         : {
             kind: "bot",
@@ -157,11 +160,13 @@ export function CreateBotDialog({
   const [expanded, setExpanded] = useState(!!external || !personalBot);
   const access = !shared
     ? "Only me"
-    : people.length
-      ? people.length + (people.length === 1 ? " teammate" : " teammates")
-      : external
-        ? "Only me"
-        : "Team channels";
+    : external && everyone
+      ? "Everyone in the team"
+      : people.length
+        ? people.length + (people.length === 1 ? " teammate" : " teammates")
+        : external
+          ? "Only me"
+          : "Team channels";
   const taken = [
     ...(soloData.resource.getSnapshot().data?.bots.map((b) => b.name) ?? []),
     ...(data.data?.bots.map((b) => b.name) ?? []),
@@ -339,38 +344,51 @@ export function CreateBotDialog({
               <div role="group" aria-label="Teammates" className="grid gap-ds-2">
                 <p className={fieldHelp}>
                   {external
-                    ? "Choose who can message this bot. Each person gets a private chat. Their messages use your provider account."
+                    ? "Share with everyone in the team, or pick people. Each person gets a private chat. Their messages use your provider account."
                     : "Anyone in a " +
                       team.name +
                       " channel can mention this bot once added. Choose who can also message it directly. Each person uses their own credits."}
                 </p>
-                {peers.map((person) => (
-                  <label
-                    key={person.id}
-                    className="flex min-w-0 cursor-pointer items-center gap-ds-2 rounded-ds-md p-ds-2 text-ui hover:bg-fill-hover"
-                  >
-                    <PersonAvatar
-                      id={person.id}
-                      name={person.name}
-                      image={person.image}
-                      size={20}
-                    />
-                    <span className="truncate">{person.name}</span>
+                {external && (
+                  <label className="flex min-w-0 cursor-pointer items-center gap-ds-2 rounded-ds-md p-ds-2 text-ui hover:bg-fill-hover">
+                    <Users className="size-ds-icon-sm" />
+                    <span className="truncate">Everyone in {team.name}</span>
                     <Checkbox
                       className="ml-auto"
-                      name="people"
-                      value={person.id}
-                      checked={people.includes(person.id)}
-                      onChange={(e) =>
-                        setPeople(
-                          e.target.checked
-                            ? [...people, person.id]
-                            : people.filter((id) => id !== person.id),
-                        )
-                      }
+                      name="everyone"
+                      checked={everyone}
+                      onChange={(e) => setEveryone(e.target.checked)}
                     />
                   </label>
-                ))}
+                )}
+                {!(external && everyone) &&
+                  peers.map((person) => (
+                    <label
+                      key={person.id}
+                      className="flex min-w-0 cursor-pointer items-center gap-ds-2 rounded-ds-md p-ds-2 text-ui hover:bg-fill-hover"
+                    >
+                      <PersonAvatar
+                        id={person.id}
+                        name={person.name}
+                        image={person.image}
+                        size={20}
+                      />
+                      <span className="truncate">{person.name}</span>
+                      <Checkbox
+                        className="ml-auto"
+                        name="people"
+                        value={person.id}
+                        checked={people.includes(person.id)}
+                        onChange={(e) =>
+                          setPeople(
+                            e.target.checked
+                              ? [...people, person.id]
+                              : people.filter((id) => id !== person.id),
+                          )
+                        }
+                      />
+                    </label>
+                  ))}
               </div>
             )}
           </fieldset>

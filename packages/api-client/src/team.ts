@@ -194,6 +194,8 @@ export const teamView = z.object({
       model: z.string(),
       appearance: z.record(z.string(), z.unknown()).nullable().default(null),
       sharedWith: id.array(),
+      /** A connected bot its owner opened to everyone in the team. */
+      sharedWithTeam: z.boolean().optional(),
       canDm: z.boolean(),
       externalProvider: z.enum(["devin", "grok-bot"]).optional(),
       workspaceId: id.optional(),
@@ -341,6 +343,8 @@ export const teamCommandSchema = z.discriminatedUnion("kind", [
         key: z.string().min(8).max(2048),
       }),
     ]),
+    people: people.optional(),
+    everyone: z.boolean().optional(),
   }),
   z.object({ kind: z.literal("disconnect_bot"), botId: z.uuid() }),
   z.object({
@@ -396,7 +400,12 @@ export const teamCommandSchema = z.discriminatedUnion("kind", [
     model: z.string().min(1).max(256).optional(),
     appearance: z.record(z.string(), z.unknown()).nullable().optional(),
   }),
-  z.object({ kind: z.literal("share"), botId: z.uuid(), people }),
+  z.object({
+    kind: z.literal("share"),
+    botId: z.uuid(),
+    people,
+    everyone: z.boolean().optional(),
+  }),
   z.object({
     kind: z.literal("room"),
     introduce: z.boolean().optional(),
