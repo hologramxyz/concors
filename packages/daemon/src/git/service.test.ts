@@ -360,6 +360,46 @@ describe("commit", () => {
     expect(git(repo, "show", "--name-status", "--format=", removed.sha)).toBe("D\tsrc/gone.ts");
   });
 
+  it("pairs a rename by the review the files were chosen in", async () => {
+    const chat = randomUUID();
+    const body = readFileSync(join(repo, "src/old.ts"), "utf8");
+    rmSync(join(repo, "src/old.ts"));
+    turn(chat);
+    await service.turns.latest(chat, repo);
+    write("src/new.ts", body);
+    // Since the turn began this is a new file; the earlier removal was never shown with it.
+    expect(await files("last-turn", chat)).toMatchObject([{ path: "src/new.ts", change: "added" }]);
+    const added = expectStatus(
+      await ask("commit", {
+        message: "Add",
+        paths: ["src/new.ts"],
+        scope: "last-turn",
+        sessionId: chat,
+      }),
+      "committed",
+    );
+    expect(git(repo, "show", "--name-status", "--format=", added.sha)).toBe("A\tsrc/new.ts");
+    expect(git(repo, "diff", "--cached", "--name-only")).toBe("");
+    expect(git(repo, "diff", "--name-status")).toBe("D\tsrc/old.ts");
+  });
+
+  it("leaves a folder that replaced a renamed file out of the commit", async () => {
+    git(repo, "mv", "src/gone.ts", "src/kept.ts");
+    write("src/gone.ts/inner.ts", "not chosen\n");
+    expect((await files("uncommitted")).find((file) => file.path === "src/kept.ts")).toMatchObject({
+      change: "renamed",
+      from: "src/gone.ts",
+    });
+    const kept = expectStatus(
+      await ask("commit", { message: "Keep", paths: ["src/kept.ts"] }),
+      "committed",
+    );
+    expect(git(repo, "show", "--name-only", "--format=", kept.sha)).toBe("src/kept.ts");
+    expect(git(repo, "status", "--porcelain=v1", "--untracked-files=all")).toContain(
+      "?? src/gone.ts/inner.ts",
+    );
+  });
+
   it("commits to a new branch, leaving the old one where it was", async () => {
     const main = git(repo, "rev-parse", "HEAD");
     write("a.ts", "a\n");

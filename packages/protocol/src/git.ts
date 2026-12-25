@@ -98,6 +98,9 @@ export const GitOperationSchema = z.discriminatedUnion("kind", [
     paths: z.array(Path).min(1).max(MAX_COMMIT_PATHS).optional(),
     /** Create this branch from the current commit and commit there. */
     branch: Branch.optional(),
+    /** The review `paths` were chosen in, which decides the old names that go with renames. */
+    scope: GitReviewScopeSchema.optional(),
+    sessionId: Id.optional(),
   }),
   z.object({ kind: z.literal("push"), ...Target }),
   z.object({
