@@ -34,6 +34,8 @@ export function useBubbleGrow(change: unknown, from?: RefObject<HTMLElement | nu
   /** The height held mid-move, or null when it is not moving. */
   const held = useRef<number | null>(null);
   const stop = useRef<(() => void) | undefined>(undefined);
+  /** The frame after a move, in which it stops counting as growing. */
+  const settled = useRef(0);
   useLayoutEffect(() => {
     const element = bubble.current;
     if (!element) return;
@@ -44,6 +46,7 @@ export function useBubbleGrow(change: unknown, from?: RefObject<HTMLElement | nu
     return () => {
       observer.disconnect();
       stop.current?.();
+      cancelAnimationFrame(settled.current);
     };
   }, []);
   useLayoutEffect(() => {
@@ -52,9 +55,12 @@ export function useBubbleGrow(change: unknown, from?: RefObject<HTMLElement | nu
     const start =
       held.current ?? drawn.current ?? from?.current?.getBoundingClientRect().height ?? null;
     stop.current?.();
+    cancelAnimationFrame(settled.current);
     const settle = () => {
       held.current = null;
-      delete element.dataset["growing"];
+      // A frame later, so the log follows the last step exactly too. That step is as large as the
+      // frame was long, and after a slow one the log would glide after an edge already in place.
+      settled.current = requestAnimationFrame(() => delete element.dataset["growing"]);
       element.style.height = "";
       element.style.overflow = "";
       drawn.current = element.getBoundingClientRect().height;
