@@ -146,6 +146,61 @@ it("sends a failure once per commit, waits while the chat works and stops when i
   expect(nextStep(on, broken, null)).toMatchObject({ kind: "off", switch: "fixChecks" });
 });
 
+it("does not tell a chat again about a commit the branch came back to, or spend a try on it", () => {
+  const at = "2026-09-18T11:00:00.000Z";
+  const told = record({
+    fixChecks: true,
+    sent: [
+      { headSha: sha("a"), check: "x", at },
+      { headSha: sha("b"), check: "x", at },
+    ],
+  });
+  const back = detail({ checks: [failing()], headSha: sha("a") });
+  expect(nextStep(told, back, chat(true))).toEqual({ kind: "wait" });
+  expect(nextStep(told, back, chat(false))).toEqual({ kind: "stop" });
+  expect(describeAutomation(told, back, chat(true)).fixing).toMatchObject({ state: "fixing" });
+});
+
+it("has not stopped while the chat still works on, or has yet to read, its last try", () => {
+  const at = "2026-09-18T11:00:00.000Z";
+  const spent = record({
+    fixChecks: true,
+    sent: ["a", "b", "c"].map((letter) => ({ headSha: sha(letter), check: "x", at })),
+  });
+  const pushed = detail({ checks: [failing()], headSha: sha("d") });
+  expect(nextStep(spent, pushed, chat(true))).toEqual({ kind: "wait" });
+  expect(nextStep(spent, pushed, chat(false))).toEqual({ kind: "stop" });
+  // The third message never left the queue: the one for the new commit takes its place.
+  expect(nextStep(spent, pushed, { ...chat(true), waiting: true })).toMatchObject({ kind: "send" });
+  const same = detail({ checks: [failing()], headSha: sha("c") });
+  expect(nextStep(spent, same, { ...chat(false), waiting: true })).toEqual({ kind: "wait" });
+});
+
+it("replaces a message still in the queue without counting it as a try", async () => {
+  const { state, sent, store, service } = automator({ checks: [failing()] }, [
+    agent({ status: "working" }),
+  ]);
+  store.save(record({ fixChecks: true }));
+  const queue = (id: string) =>
+    (state.agents = [
+      agent({
+        status: "working",
+        queue: [{ id, text: "x", attachments: [], queuedAt: "2026-09-18T11:00:00.000Z" }],
+      } as Partial<AgentInfo>),
+    ]);
+  await service.tick();
+  queue("first");
+  store.save({ ...store.get(repository, 7)!, queued: "first" });
+  state.detail = { ...state.detail, headSha: sha("b") };
+  await service.tick();
+  expect(sent.map((request) => request.operation.kind)).toEqual([
+    "queue-add",
+    "queue-remove",
+    "queue-add",
+  ]);
+  expect(store.get(repository, 7)?.sent.map((item) => item.headSha)).toEqual([sha("b")]);
+});
+
 it("merges with the repository's default method, and forgets a pull request that is over", () => {
   const on = record({ mergeWhenReady: true });
   expect(nextStep(on, detail({ checks: [passing] }), null)).toEqual({

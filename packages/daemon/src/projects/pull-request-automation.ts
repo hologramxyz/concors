@@ -54,6 +54,8 @@ export interface AutomationChat {
   readonly busy: boolean;
   /** Runs every tool without asking, so it is told that checks failed and not what they are called. */
   readonly fullAccess?: boolean;
+  /** The last message it was sent still waits in its queue: it has not been tried yet. */
+  readonly waiting?: boolean;
 }
 export type AutomationStep =
   | { readonly kind: "wait" }
@@ -151,11 +153,16 @@ export function nextStep(
     };
   const found = problem(detail, !chat.fullAccess);
   if (!found) return { kind: "wait" };
-  const last = record.sent.at(-1);
-  if (last?.headSha === detail.headSha)
-    // It was told about this commit. Still working: wait. Finished without a new commit: it stopped.
-    return chat.busy ? { kind: "wait" } : { kind: "stop" };
-  if (record.sent.length >= MAX_FIX_ATTEMPTS) return { kind: "stop" };
+  const working = chat.busy || !!chat.waiting;
+  // It was told about this commit, now or before the branch came back to it (a revert, a forced
+  // push): telling it again would spend a try on what it already had. Still working: wait.
+  // Finished without a new commit: it stopped.
+  if (record.sent.some((item) => item.headSha === detail.headSha))
+    return working ? { kind: "wait" } : { kind: "stop" };
+  // A message still in the queue is replaced by the one for this commit, so it is not a try. Out
+  // of tries, it has stopped only once it is no longer working on the last one.
+  if (record.sent.length - (chat.waiting ? 1 : 0) >= MAX_FIX_ATTEMPTS)
+    return working ? { kind: "wait" } : { kind: "stop" };
   return { kind: "send", ...found };
 }
 
@@ -166,6 +173,7 @@ export function describeAutomation(
   chat: AutomationChat | null,
 ): PullRequestAutomation {
   const last = record?.sent.at(-1);
+  const told = record?.sent.find((item) => item.headSha === detail.headSha);
   const found = problem(detail);
   const open = detail.state === "open";
   return {
@@ -175,8 +183,8 @@ export function describeAutomation(
       open && record?.fixChecks && last && found
         ? record.stopped
           ? { state: "stopped", check: found.check, startedAt: last.at }
-          : last.headSha === detail.headSha && chat?.busy
-            ? { state: "fixing", check: last.check, startedAt: last.at }
+          : told && chat?.busy
+            ? { state: "fixing", check: told.check, startedAt: told.at }
             : null
         : null,
     mergeWhenReady: open && !!record?.mergeWhenReady,
@@ -326,6 +334,7 @@ export class PullRequestAutomator {
           name: agent.name,
           busy: working(agent),
           fullAccess: fullAccess(agent),
+          waiting: !!record?.queued && !!agent.queue?.some((item) => item.id === record.queued),
         }
       : null;
   }
@@ -535,6 +544,7 @@ export class PullRequestAutomator {
       }
     } else if (step.kind === "send" && chat) {
       // A message about an earlier commit that is still waiting is out of date: this replaces it.
+      const replaced = !!chat.waiting;
       await this.#unqueue(record);
       const result = await this.#deps.send(
         {
@@ -560,7 +570,11 @@ export class PullRequestAutomator {
       else
         this.#store.save({
           ...fresh,
-          sent: [...fresh.sent, { headSha: detail.headSha, check: step.check, at: now }],
+          // The message taken back never reached the chat, so it does not count as a try.
+          sent: [
+            ...(replaced ? fresh.sent.slice(0, -1) : fresh.sent),
+            { headSha: detail.headSha, check: step.check, at: now },
+          ],
           queued,
         });
     }
