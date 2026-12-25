@@ -187,7 +187,10 @@ export class ChatGit {
     if (!state.upstream || state.upstream.ahead > 0)
       throw new Error("Push this branch before opening a pull request.");
     // As configured, before any `insteadOf` rewrite: the address that names the repository.
-    const url = await tryGit(top, ["config", "--get", `remote.${state.upstream.remote}.url`]);
+    // A remote may push somewhere other than where it fetches from; the branch is where it pushed.
+    const url =
+      (await tryGit(top, ["config", "--get", `remote.${state.upstream.remote}.pushurl`])) ||
+      (await tryGit(top, ["config", "--get", `remote.${state.upstream.remote}.url`]));
     const source = url ? parseGitHubRemote(url) : null;
     if (!source) throw new Error("This branch is not pushed to github.com.");
     const token = await this.#credentials.token();
