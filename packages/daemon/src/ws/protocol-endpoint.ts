@@ -30,7 +30,11 @@ import { AgentManager, type AgentProviderFactory } from "../agents/manager.ts";
 import { watchRequest } from "../agents/watch.ts";
 import { AgentPlugins } from "../agents/plugins.ts";
 import { ProjectManager } from "../projects/manager.ts";
-import { AutomationStore, PullRequestAutomator } from "../projects/pull-request-automation.ts";
+import {
+  AutomationStore,
+  branchChat,
+  PullRequestAutomator,
+} from "../projects/pull-request-automation.ts";
 import {
   gitHubPullRequests,
   WorkspacePullRequests,
@@ -326,6 +330,8 @@ export function registerProtocolEndpoint(
     ),
     {
       agents: () => options.workspace.agents(),
+      onBranch: async (agent, branch) =>
+        (await branchChat(agent.directory, branch, [agent])) !== null,
       send: (request, owner) => agents.request(request, owner),
       token: () => gitHubCredentials.token(),
       detail: pullRequestApi.detail,

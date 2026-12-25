@@ -164,7 +164,7 @@ it("merges with the repository's default method, and forgets a pull request that
   expect(nextStep(on, detail({ state: "merged" }), null)).toEqual({ kind: "forget" });
 });
 
-it("describes both switches as off until turned on, and who is fixing what", () => {
+it("describes nothing as fixing or merging until it is, and who is fixing what", () => {
   expect(describeAutomation(undefined, detail(), chat())).toEqual({
     chat: { sessionId: record().sessionId, name: "Tidy the copy" },
     fixChecks: false,
@@ -223,12 +223,13 @@ it("finds the chat in the work tree that has the branch checked out", async () =
 });
 
 function automator(initial: Partial<PullRequestDetail> = {}, agents: AgentInfo[] = [agent()]) {
-  const state = { detail: detail(initial), agents };
+  const state = { detail: detail(initial), agents, onBranch: true };
   const sent: AgentRequest[] = [];
   const merged: string[] = [];
   const store = new AutomationStore();
   const service = new PullRequestAutomator(store, {
     agents: () => state.agents,
+    onBranch: async () => state.onBranch,
     send: async (request) => {
       sent.push(request);
       return {
@@ -427,4 +428,29 @@ it("leaves fixing off once turned off, asks the next chat when the first is gone
   await service.advance("token", repository, { id: "PR_1", detail: state.detail, fork: true });
   expect(store.all()).toEqual([]);
   expect(sent).toEqual([]);
+});
+
+it("does not ask a chat whose work tree has moved to another branch", async () => {
+  const { clone, chat } = branchWithChat();
+  const { service, sent, store, state } = automator({ checks: [failing()] }, [chat]);
+  await service.enroll(repository, 7, "ship-it", clone);
+  state.onBranch = false;
+  await service.tick();
+  expect(sent).toEqual([]);
+  // Forgotten, so a chat that is on the branch later is asked.
+  expect(store.all()).toEqual([]);
+});
+
+it("stops waiting to merge a fork's pull request once this account cannot merge it", async () => {
+  const { service, store, state, merged, set } = automator();
+  await set({ mergeWhenReady: true });
+  expect(merged).toHaveLength(1);
+  state.detail = detail({ canMerge: false });
+  store.save(record({ sessionId: null, mergeWhenReady: true }));
+  await service.advance("token", repository, { id: "PR_1", detail: state.detail, fork: true });
+  expect(store.get(repository, 7)).toMatchObject({ mergeWhenReady: false });
+  // Access coming back does not merge what nobody asked for again.
+  state.detail = detail();
+  await service.advance("token", repository, { id: "PR_1", detail: state.detail, fork: true });
+  expect(merged).toHaveLength(1);
 });

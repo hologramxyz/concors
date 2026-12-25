@@ -256,6 +256,8 @@ export async function branchChat(
 }
 
 export interface AutomationDependencies {
+  /** Whether the chat's work tree still has `branch` checked out. Left out, it is taken to. */
+  readonly onBranch?: (agent: AgentInfo, branch: string) => Promise<boolean>;
   readonly agents: () => AgentInfo[];
   readonly send: (request: AgentRequest, owner: string) => Promise<AgentResult>;
   readonly token: () => Promise<string | null>;
@@ -434,6 +436,12 @@ export class PullRequestAutomator {
       .catch(() => undefined);
   }
 
+  async #onBranch(sessionId: string, branch: string): Promise<boolean> {
+    const agent = this.#deps.agents().find((item) => item.id === sessionId);
+    if (!agent) return false;
+    return (this.#deps.onBranch ?? (async () => true))(agent, branch);
+  }
+
   /**
    * Carries out the next step for one pull request, one at a time per pull request. True when it
    * merged, so the caller knows what it read before is out of date.
@@ -466,8 +474,18 @@ export class PullRequestAutomator {
     const { detail } = current;
     const record = this.#store.get(repository, detail.number);
     if (!record) return false;
-    const chat = this.#chat(record, null);
-    const step = nextStep(record, detail, chat);
+    let chat = this.#chat(record, null);
+    let step = nextStep(record, detail, chat);
+    // The work tree may have moved to another branch since the chat was found: a chat doing
+    // something else is not asked, and counts as gone so the next one on the branch is.
+    if (
+      step.kind === "send" &&
+      chat &&
+      !(await this.#onBranch(chat.sessionId, detail.headBranch))
+    ) {
+      chat = null;
+      step = nextStep(record, detail, null);
+    }
     const now = (this.#deps.clock?.() ?? new Date()).toISOString();
     // Read again after anything awaited: a switch may have been turned off in the meantime, and
     // saving what was read before would turn it back on.
@@ -488,7 +506,7 @@ export class PullRequestAutomator {
     if (step.kind === "forget" || (current.fork && !record.mergeWhenReady)) {
       await this.#unqueue(record);
       this.#store.remove(repository, detail.number);
-    } else if (current.fork && step.kind !== "merge") {
+    } else if (current.fork && step.kind !== "merge" && step.kind !== "off") {
       await this.#unqueue(record);
       this.#store.save({ ...record, fixChecks: false, sessionId: null, queued: null });
     } else if (step.kind === "off" && step.switch === "fixChecks") {
