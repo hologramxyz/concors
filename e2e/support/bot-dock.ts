@@ -55,7 +55,11 @@ export async function botSettings(page: Page) {
   await newBotDialog(page).getByLabel("Bot settings", { exact: true }).click();
 }
 
-export async function botChoice(page: Page, label: "Runs on" | "Access", choice: string) {
+export async function botChoice(
+  page: Page,
+  label: "Runs on" | "Access" | "Connection",
+  choice: string,
+) {
   await newBotDialog(page).getByRole("combobox", { name: label, exact: true }).click();
   await page.getByRole("option", { name: choice, exact: true }).click();
 }

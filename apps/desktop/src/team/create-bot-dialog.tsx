@@ -95,24 +95,34 @@ export function CreateBotDialog({
   const link = made?.provider === external ? made : null;
   const prompting = !!external && selfConnect && connectMode === "prompt";
   // Pasted connection fields sit below the fold on a phone: the action waits for them, and says so.
-  // Read from the fields themselves after every render, since choosing another provider or way to
+  // Read from the fields themselves whenever they change, since choosing another provider or way to
   // connect swaps them for empty ones. Only empty fields hold the action back; a value the browser
   // rejects is explained by it on submit.
-  const settings = useRef<HTMLDetailsElement>(null);
-  const [missing, setMissing] = useState<"webhook" | "session" | null>(null);
-  const readFields = () => {
-    const inputs = [
-      ...(settings.current?.querySelectorAll<HTMLInputElement>("input[required]") ?? []),
-    ];
+  const [settings, setSettings] = useState<HTMLDetailsElement | null>(null);
+  const [missing, setMissing] = useState<"webhook" | "session" | "limit" | null>(null);
+  const readFields = (el: HTMLElement) => {
+    const empty = [...el.querySelectorAll<HTMLInputElement>("input[required]")]
+      .filter((input) => input.validity.valueMissing)
+      .map((input) => input.name);
     setMissing(
-      inputs.some((input) => input.validity.valueMissing)
-        ? inputs.some((input) => input.name === "organization")
-          ? "session"
-          : "webhook"
-        : null,
+      !empty.length
+        ? null
+        : empty.includes("webhook")
+          ? "webhook"
+          : empty.every((name) => name === "maxAcu")
+            ? "limit"
+            : "session",
     );
   };
-  useEffect(readFields);
+  // The setup swaps its own fields (Devin's Connection), with no render here to read them after.
+  useEffect(() => {
+    if (!settings) return;
+    const read = () => readFields(settings);
+    const swapped = new MutationObserver(read);
+    swapped.observe(settings, { childList: true, subtree: true });
+    read();
+    return () => swapped.disconnect();
+  }, [settings]);
   const remember = () => {
     if (!personalBot) return;
     try {
@@ -304,9 +314,11 @@ export function CreateBotDialog({
                 hint:
                   missing === "session"
                     ? "Enter the organization ID and API key to connect."
-                    : external === "grok-bot"
-                      ? "Paste the webhook URL and key to connect."
-                      : "Paste the automation webhook and key to connect.",
+                    : missing === "limit"
+                      ? "Enter an ACU limit to connect."
+                      : external === "grok-bot"
+                        ? "Paste the webhook URL and key to connect."
+                        : "Paste the automation webhook and key to connect.",
                 waiting: true,
               }
             : undefined
@@ -320,7 +332,7 @@ export function CreateBotDialog({
       onClose={onClose}
       setup={
         <details
-          ref={settings}
+          ref={setSettings}
           open={expanded}
           onToggle={(event) => {
             const el = event.currentTarget;
@@ -330,7 +342,7 @@ export function CreateBotDialog({
             if (el.open) el.scrollIntoView({ block: "nearest" });
           }}
           onInvalidCapture={() => setExpanded(true)}
-          onInput={readFields}
+          onInput={(event) => readFields(event.currentTarget)}
           className={cn(
             "group/settings",
             // Without the templates above it, the settings start the column.

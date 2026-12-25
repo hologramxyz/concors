@@ -165,24 +165,31 @@ for (const mode of ["devin", "grok-bot", "devin-automation"] as const) {
       await expect(button("Connect bot")).toBeEnabled();
       // Going to another provider or connection and back brings the fields back empty: the action
       // waits again, and says what to enter.
+      // Read at once, not at the next reload: the swap itself holds the action back.
+      const held = async (hint: string) => {
+        await expect(button("Connect bot")).toBeDisabled({ timeout: 1000 });
+        await expect(dialog.getByText(hint, { exact: true })).toBeVisible({ timeout: 1000 });
+      };
+      const webhookHint = devin
+        ? "Paste the automation webhook and key to connect."
+        : "Paste the webhook URL and key to connect.";
+      const sessionHint = "Enter the organization ID and API key to connect.";
       if (devin) {
         await botChoice(page, "Connection", session ? "Existing automation" : "New session");
-        await expect(button("Connect bot")).toBeDisabled();
+        await held(session ? webhookHint : sessionHint);
         await botChoice(page, "Connection", session ? "New session" : "Existing automation");
       } else {
         await botChoice(page, "Runs on", "Devin");
         await botChoice(page, "Runs on", "Grok Bot");
       }
-      await expect(button("Connect bot")).toBeDisabled();
-      await expect(
-        dialog.getByText(
-          session
-            ? "Enter the organization ID and API key to connect."
-            : devin
-              ? "Paste the automation webhook and key to connect."
-              : "Paste the webhook URL and key to connect.",
-        ),
-      ).toBeVisible();
+      await held(session ? sessionHint : webhookHint);
+      await fill();
+      if (session) {
+        // The hint names the one field left empty.
+        await page.getByLabel("ACU limit").fill("");
+        await held("Enter an ACU limit to connect.");
+        await page.getByLabel("ACU limit").fill("5");
+      }
       await fill();
       // A connected bot needs no template: the list is gone and the action is ready.
       await expect(page.getByRole("group", { name: "Templates" })).toHaveCount(0);

@@ -128,6 +128,27 @@ for (const provider of ["devin", "grok-bot"] as const) {
       // The default path asks for no credential.
       await expect(dialog.getByLabel("Webhook key")).toHaveCount(0);
       await expect(dialog.getByLabel("Devin API key")).toHaveCount(0);
+      // Pasted fields filled, then "Copy a prompt" and back: they return empty, and the action
+      // waits for them at once.
+      const connect = dialog.getByRole("button", { name: "Connect bot", exact: true });
+      await how.getByRole("radio", { name: "Paste a webhook" }).click();
+      await dialog
+        .getByLabel(devin ? "Automation webhook" : "Routine webhook")
+        .fill("https://hooks.example/run/1");
+      await dialog.getByLabel("Webhook key").fill("test-fixture");
+      await expect(connect).toBeEnabled();
+      await how.getByRole("radio", { name: "Copy a prompt" }).click();
+      await how.getByRole("radio", { name: "Paste a webhook" }).click();
+      await expect(connect).toBeDisabled({ timeout: 1000 });
+      await expect(
+        dialog.getByText(
+          devin
+            ? "Paste the automation webhook and key to connect."
+            : "Paste the webhook URL and key to connect.",
+          { exact: true },
+        ),
+      ).toBeVisible({ timeout: 1000 });
+      await how.getByRole("radio", { name: "Copy a prompt" }).click();
       // A connected bot needs no template: the list is gone and the action is ready.
       await expect(page.getByRole("group", { name: "Templates" })).toHaveCount(0);
       await page.screenshot({ path: testInfo.outputPath(provider + "-prompt.png") });
