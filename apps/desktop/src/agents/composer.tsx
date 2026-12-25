@@ -758,11 +758,14 @@ export function AgentComposer({
     "paths",
   );
   // One value for the textarea, collapsed or expanded, and the native composer.
-  const prompt = looksActive
-    ? followUps === "steer" && canSteer("steer", 0)
-      ? "Steer the current turn…"
-      : "Add a follow-up to the queue…"
-    : (placeholder ?? "Reply…");
+  // Said where the person is about to type: sending waits, the draft does not.
+  const prompt = !reachable
+    ? "Reconnecting…"
+    : looksActive
+      ? followUps === "steer" && canSteer("steer", 0)
+        ? "Steer the current turn…"
+        : "Add a follow-up to the queue…"
+      : (placeholder ?? "Reply…");
   useNativeSurface(
     nativeField,
     {

@@ -1,0 +1,72 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test, expect, signedIn } from "../../../e2e/signed-in.ts";
+import { chooseProvider } from "../../../e2e/support/agents.ts";
+import { managedHost } from "../../../e2e/support/managed-host.ts";
+import { seedProject } from "../../../e2e/support/projects.ts";
+
+test("a phone chat and its draft stay on screen while the machine reconnects", async ({
+  page: desktop,
+  browser,
+}, info) => {
+  const directory = await mkdtemp(join(tmpdir(), "concors-phone-reconnect-"));
+  const phone = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+    colorScheme: "light",
+  });
+  try {
+    await signedIn(desktop);
+    await managedHost(desktop);
+    await desktop.goto("/");
+    await seedProject(desktop, "Phone reconnect", directory, {
+      url: "ws://127.0.0.1:7430/ws",
+      initialPane: "default",
+    });
+    await chooseProvider(desktop);
+    await desktop.getByRole("textbox", { name: "Message Codex" }).fill("question");
+    await desktop.getByRole("button", { name: "Send message", exact: true }).click();
+    await expect(desktop.locator("[data-pending-input]:visible")).toBeVisible();
+
+    await signedIn(phone);
+    // The machine answers slowly, so the reconnect lasts long enough to be looked at.
+    const host = await managedHost(phone, false, 1_500);
+    await phone.goto("http://localhost:8088/?view=workspaces");
+    const ui = phone.frameLocator('iframe[title="Concors project"]');
+    const timeline = ui.locator('[aria-label="Chat timeline"]:visible');
+    const composer = ui.locator("[data-agent-composer]:visible");
+    await expect(timeline).toContainText("question", { timeout: 30_000 });
+    await expect(ui.locator("[data-pending-input]:visible")).toContainText("Which color?");
+    await composer.fill("half a thought");
+
+    // Every repaint from here on must still show the sent message and the reply box.
+    await ui.locator("body").evaluate(() => {
+      const state = { blank: 0 };
+      (window as unknown as { __reconnect: typeof state }).__reconnect = state;
+      const look = () => {
+        const log = document.querySelector('[aria-label="Chat timeline"]');
+        const reply = document.querySelector("[data-agent-composer]");
+        if (!log?.textContent?.includes("question") || !reply) state.blank++;
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+    await host.dropSockets();
+    // Said in the reply box, which stays writable: only sending waits.
+    await expect(composer).toHaveAttribute("placeholder", "Reconnecting…");
+    await expect(composer).toBeEnabled();
+    await phone.screenshot({ path: info.outputPath("reconnecting.png") });
+    await expect(composer).not.toHaveAttribute("placeholder", "Reconnecting…", { timeout: 30_000 });
+    const seen = await ui
+      .locator("body")
+      .evaluate(() => (window as unknown as { __reconnect: { blank: number } }).__reconnect);
+    expect(seen.blank).toBe(0);
+    await expect(composer).toHaveValue("half a thought");
+    await expect(timeline).toContainText("question");
+  } finally {
+    await phone.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});

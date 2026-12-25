@@ -153,14 +153,33 @@ export function MobileApp() {
   );
 }
 function MobileWorkspace({ host }: { host: MobileState }) {
-  const connection = useMemo(
-    () => (host.connectionId ? embeddedConnection(host.connectionId) : null),
-    [host.connectionId],
-  );
+  // One replica per machine, made when the machine first connects and kept while it reconnects:
+  // a new one starts with no agents or messages, which blanked the chat until they loaded again.
+  const [held, setHeld] = useState<{
+    machineId: string | null;
+    speakThrough: (connectionId: string | null) => void;
+    connection: DaemonConnection;
+  } | null>(null);
+  if (held ? held.machineId !== host.machineId : !!host.connectionId) {
+    let current = host.connectionId;
+    setHeld(
+      host.connectionId
+        ? {
+            machineId: host.machineId,
+            speakThrough: (connectionId) => {
+              current = connectionId;
+            },
+            connection: embeddedConnection(() => current),
+          }
+        : null,
+    );
+  }
+  const connection = held?.machineId === host.machineId ? held.connection : null;
+  const speakThrough = connection ? held?.speakThrough : undefined;
   return (
     <TerminalConnectionContext value={connection}>
       <MobileFilesProvider direct={host.direct}>
-        <MobileWorkspaceContent host={host} connection={connection} />
+        <MobileWorkspaceContent host={host} connection={connection} speakThrough={speakThrough} />
       </MobileFilesProvider>
     </TerminalConnectionContext>
   );
@@ -168,9 +187,12 @@ function MobileWorkspace({ host }: { host: MobileState }) {
 function MobileWorkspaceContent({
   host,
   connection,
+  speakThrough,
 }: {
   host: MobileState;
   connection: DaemonConnection | null;
+  /** Names which of the native host's sockets the replica speaks through; it changes on a reconnect. */
+  speakThrough: ((connectionId: string | null) => void) | undefined;
 }) {
   const files = useFiles();
   // Docked, the sidebar stays beside the chat and is never opened over it. Collapsed, it leaves
@@ -404,9 +426,6 @@ function MobileWorkspaceContent({
     const offState = connection.subscribe(() => {
       if (current) refresh((value) => value + 1);
     });
-    void connection.connect().catch((cause: unknown) => {
-      if (current) setError(cause instanceof Error ? cause.message : "Could not open project");
-    });
     return () => {
       current = false;
       offWorkspace();
@@ -414,6 +433,20 @@ function MobileWorkspaceContent({
       connection.disconnect();
     };
   }, [connection, host.machineId]);
+  useEffect(() => {
+    if (!connection || !speakThrough || !host.connectionId) return;
+    let current = true;
+    speakThrough(host.connectionId);
+    void connection.connect().catch((cause: unknown) => {
+      if (current) setError(cause instanceof Error ? cause.message : "Could not open project");
+    });
+    return () => {
+      current = false;
+      speakThrough(null);
+      // The next socket picks up what is still waiting, as on desktop.
+      connection.disconnect({ reconnecting: true });
+    };
+  }, [connection, speakThrough, host.connectionId]);
   const targetKey = JSON.stringify(host.target);
   const handledTarget = useRef<string | null>(null);
   useEffect(() => {

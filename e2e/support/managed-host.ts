@@ -77,8 +77,10 @@ export async function managedHost(
             },
     });
   });
+  const sockets = new Set<{ close(): Promise<void> | void }>();
   await page.routeWebSocket("wss://second.example/ws", (client) => {
     const server = new WebSocket("ws://127.0.0.1:7430/ws");
+    sockets.add(client);
     const pending: (string | Buffer)[] = [];
     client.onMessage((message) => {
       if (processes) {
@@ -115,6 +117,11 @@ export async function managedHost(
   });
   return {
     tokenCount: () => tokens,
+    /** Drops every open socket to the machine, as a network change does. */
+    dropSockets: async () => {
+      for (const socket of sockets) await socket.close();
+      sockets.clear();
+    },
     setProcesses: (items: MachineProcess[]) => {
       processes = items;
     },
