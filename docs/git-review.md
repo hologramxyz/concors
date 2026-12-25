@@ -39,7 +39,9 @@ attachments), which only borrows the repository's objects. The repository's inde
 objects are left exactly as they were; a test compares them before and after. Trees made for one
 request are deleted when it ends. Trees for turn starts are kept until no chat has one.
 
-A new file larger than 5 MB is named as added but not read. Up to 2,000 files are listed, and a
+A new file larger than 5 MB, or one this user cannot read, is named as added but not read; a
+tracked file that cannot be read is compared as it was last staged. Committing everything is
+refused while such a file is there, and choosing other files still works. Up to 2,000 files are listed, and a
 patch longer than 512 KB is cut and marked.
 
 ## Commit, push and pull request

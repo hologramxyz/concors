@@ -376,14 +376,63 @@ describe("commit", () => {
     expect(done.state.uncommitted).toBe(1);
   });
 
-  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
-    "keeps Git's own count when the work tree cannot be read",
-    async () => {
-      write("a.ts", "a\n");
-      write("locked.ts", "locked\n");
-      chmodSync(join(repo, "locked.ts"), 0o000);
-      expect((await ask("changes", { scope: "uncommitted" })).status).toBe("error");
-      expect((await state()).uncommitted).toBe(2);
+  describe.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "with a file this user cannot read",
+    () => {
+      const lock = (path: string) => chmodSync(join(repo, path), 0o000);
+
+      it("reviews, counts and ships everything else", async () => {
+        const chat = randomUUID();
+        const bare = join(directory, "remote.git");
+        execFileSync("git", ["init", "--quiet", "--bare", "--initial-branch=main", bare]);
+        git(repo, "remote", "add", "origin", bare);
+        write("locked.txt", "locked\n");
+        lock("locked.txt");
+        lock("src/gone.ts");
+        turn(chat);
+        await service.turns.latest(chat, repo);
+        write("edit.txt", "edit\n");
+        write("README.md", "changed\n");
+
+        expect(await files("uncommitted")).toMatchObject([
+          { path: "edit.txt", change: "added", additions: 1 },
+          { path: "locked.txt", change: "added", binary: true },
+          { path: "README.md", change: "modified" },
+        ]);
+        expect((await files("last-turn", chat)).map((file) => file.path)).toEqual([
+          "edit.txt",
+          "README.md",
+        ]);
+        expect((await files("branch")).length).toBe(3);
+        expect((await state()).uncommitted).toBe(3);
+        expectStatus(await ask("diff", { scope: "uncommitted", path: "edit.txt" }), "diff");
+
+        const done = expectStatus(
+          await ask("commit", { message: "Edit", paths: ["edit.txt"] }),
+          "committed",
+        );
+        expect(git(repo, "show", "--name-only", "--format=", done.sha)).toBe("edit.txt");
+        expect(done.state.uncommitted).toBe(2);
+        expect(expectStatus(await ask("push", {}), "pushed").state.uncommitted).toBe(2);
+        expect(git(bare, "rev-parse", "main")).toBe(done.sha);
+      });
+
+      it("refuses to commit everything, leaving the repository as it was", async () => {
+        write("edit.txt", "edit\n");
+        write("locked.txt", "locked\n");
+        lock("locked.txt");
+        // The staging area and the branch; Git may keep an unused copy of a file it did read.
+        const kept = () =>
+          [
+            git(repo, "status", "--porcelain=v1"),
+            git(repo, "for-each-ref"),
+            readFileSync(join(repo, ".git", "index")).toString("base64"),
+          ].join("\n");
+        const before = kept();
+        const refused = expectStatus(await ask("commit", { message: "All" }), "error");
+        expect(refused.message).toContain("locked.txt");
+        expect(kept()).toBe(before);
+      });
     },
   );
 
