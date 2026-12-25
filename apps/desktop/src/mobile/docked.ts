@@ -18,6 +18,18 @@ export function dockedSidebarWidth(width: number, height: number): number | null
   return parseInt(resolveLayout().sidebar, 10);
 }
 
+/** A header's controls and the gap under them: the least a status bar must be for them to fit in it. */
+const HEADER_ROW = 68;
+
+/**
+ * Whether the header's controls sit in the status bar's strip, beside the clock. An unfolded phone
+ * held upright has a strip that tall with the clock in its corner; a phone's is shorter and has the
+ * camera in the middle, and a tablet's is shorter still.
+ */
+export function headerSharesStatusBar(width: number, safeTop: number): boolean {
+  return width >= MIN_WIDTH && safeTop >= HEADER_ROW;
+}
+
 /** How long after a turn or a fold the window may still be changing size. */
 const SETTLE_MS = 250;
 

@@ -76,6 +76,7 @@ import { Button } from "@/components/ui/button";
 import { embeddedConnection, getHostState, hostAction, subscribeHost } from "./bridge";
 import { rememberedChat, resolveMobileSelection, projectPanes } from "./selection";
 import {
+  headerSharesStatusBar,
   shownPanes,
   useDockedSidebarWidth,
   usePaneColumns,
@@ -121,6 +122,14 @@ export function MobileApp() {
       if (host?.safeArea) style.setProperty(`--mobile-safe-${edge}`, `${host.safeArea[edge]}px`);
       else style.removeProperty(`--mobile-safe-${edge}`);
     }
+    const corner = () =>
+      document.documentElement.toggleAttribute(
+        "data-status-corner",
+        headerSharesStatusBar(window.innerWidth, host?.safeArea?.top ?? 0),
+      );
+    corner();
+    window.addEventListener("resize", corner);
+    return () => window.removeEventListener("resize", corner);
   }, [host?.safeArea]);
   return host ? (
     <CompactLayoutContext value={true}>
