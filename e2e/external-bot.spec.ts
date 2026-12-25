@@ -385,4 +385,11 @@ test("a team Grok Bot is shared with picked teammates or the whole team and only
   await expect(settings.getByRole("button", { name: "Disconnect" })).toHaveCount(0);
   await expect(settings.getByRole("button", { name: "Create reply key" })).toHaveCount(0);
   await expect(settings.getByRole("button", { name: "Share with teammates" })).toHaveCount(0);
+  // Copy for a teammate names the owner's account and never asks for an owner-only step.
+  await expect(
+    page.getByText(/Each message goes to Riley’s Grok Bot routine/).first(),
+  ).toBeVisible();
+  await expect(page.getByText(/Riley hasn’t set up replies/).first()).toBeVisible();
+  await expect(settings.getByText(/Replies not set up/)).toBeVisible();
+  await expect(page.getByText(/Set up replies in Bot settings/)).toHaveCount(0);
 });

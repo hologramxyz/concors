@@ -28,9 +28,9 @@ const examples: Record<string, [string, string]> = {
     "What question are you trying to answer?",
   ],
 };
-function greeting(bot: Bot, status: TeamRoomView["external"]) {
+function greeting(bot: Bot, status: TeamRoomView["external"], lender?: string) {
   const hello = "Hi, I’m " + bot.name + ".";
-  if (bot.externalProvider) return [hello, introduction(bot.externalProvider, status)];
+  if (bot.externalProvider) return [hello, introduction(bot.externalProvider, status, lender)];
   return [
     hello,
     ...((Object.hasOwn(examples, bot.role) ? examples[bot.role] : undefined) ?? [
@@ -44,17 +44,20 @@ export function BotGreeting({
   bot,
   empty,
   status,
+  lender,
 }: {
   bot: Bot;
   empty: boolean;
   status?: TeamRoomView["external"];
+  /** The owner's name, when the reader is a teammate a connected bot is shared with. */
+  lender?: string;
 }) {
   const [show] = useState(() => empty || createdHere(bot.id));
   useEffect(() => {
     if (show) rememberGreeting(bot.id);
   }, [show, bot.id]);
   if (!show) return null;
-  const lines = greeting(bot, status);
+  const lines = greeting(bot, status, lender);
   return (
     <article
       aria-label={bot.name + " introduction"}

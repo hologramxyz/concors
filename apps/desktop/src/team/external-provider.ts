@@ -26,17 +26,29 @@ export function externalConfig(provider: ExternalProvider, form: FormData): Conf
   return { provider, webhook, key };
 }
 
-export function introduction(provider: ExternalProvider, status: TeamRoomView["external"]) {
+/** `lender` is the owner's name when a teammate reads this: the account and its settings are the owner's. */
+export function introduction(
+  provider: ExternalProvider,
+  status: TeamRoomView["external"],
+  lender?: string,
+) {
+  const whose = lender ? lender + "’s" : "your";
   if (provider === "devin" && !status?.replyState)
-    return "Start a private Devin session. Only the text you send here goes to Devin. Your Devin organization pays for this session.";
+    return (
+      "Start a private Devin session. Only the text you send here goes to Devin. " +
+      (lender ? whose : "Your") +
+      " Devin organization pays for this session."
+    );
   const target = provider === "devin" ? "Devin automation" : "Grok Bot routine";
   const hint =
     status?.replyState === "off"
-      ? "Set up replies in Bot settings to see answers here."
+      ? lender
+        ? lender + " hasn’t set up replies, so answers won’t show here."
+        : "Set up replies in Bot settings to see answers here."
       : status?.replyState
         ? "Each run can send one answer here."
         : "Check Grok Bot for results.";
-  return "Each message goes to your " + target + ". " + hint;
+  return "Each message goes to " + whose + " " + target + ". " + hint;
 }
 
 export const canSubmit = (status: TeamRoomView["external"]) =>

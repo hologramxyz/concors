@@ -1,6 +1,6 @@
 import { teamCommandSchema } from "@concors/api-client";
 import { expect, it } from "vitest";
-import { externalConfig } from "./external-provider";
+import { externalConfig, introduction } from "./external-provider";
 
 function devinForm(organization: string) {
   const form = new FormData();
@@ -25,3 +25,13 @@ it.each(["org_", "org-", "org:test", "org_test/foo", "org_abc?foo"])(
     expect(() => externalConfig("devin", devinForm(organization))).toThrow(/organization ID/);
   },
 );
+
+it("tells a teammate whose account pays and does not ask them to set up replies", () => {
+  expect(introduction("devin", undefined)).toContain("Your Devin organization pays");
+  expect(introduction("devin", undefined, "Maya")).toContain("Maya’s Devin organization pays");
+  const off = { state: "ready", replyState: "off", sessionUrl: null, detail: null } as const;
+  expect(introduction("grok-bot", off)).toContain("Set up replies in Bot settings");
+  const shared = introduction("grok-bot", off, "Maya");
+  expect(shared).toContain("Maya’s Grok Bot routine");
+  expect(shared).not.toContain("Set up replies");
+});

@@ -281,6 +281,11 @@ export function TeamConversation({
   });
   const thread = local ? { ...remote, data: local.data } : remote;
   const external = bot?.externalProvider;
+  // A teammate a connected bot is shared with reads about its owner's account, not their own.
+  const lender =
+    external && bot.owner !== user
+      ? (view.members.find((m) => m.id === bot.owner)?.name ?? "a teammate")
+      : undefined;
   const externalBlocked = !!external && !canSubmit(remote.data?.external);
   const conn = useContext(TerminalConnectionContext);
   const target = useContext(TeamBindingContext);
@@ -1661,6 +1666,7 @@ export function TeamConversation({
                       key={bot.id}
                       bot={bot}
                       status={remote.data?.external}
+                      {...(lender ? { lender } : {})}
                       empty={!allMessages.length && !sending && !thread.error}
                     />
                   )}
@@ -1763,7 +1769,13 @@ export function TeamConversation({
               />
             )}
             {local?.feedback}
-            {external && <ExternalStatus provider={external} status={remote.data?.external} />}
+            {external && (
+              <ExternalStatus
+                provider={external}
+                status={remote.data?.external}
+                shared={!!lender}
+              />
+            )}
             <TeamComposer
               local={local}
               attachment={attachment}

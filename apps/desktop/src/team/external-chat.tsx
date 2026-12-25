@@ -11,7 +11,7 @@ import { ShareBotDialog } from "./forms";
 import { useTeam } from "./state";
 
 type Status = TeamRoomView["external"];
-function label(status: NonNullable<Status>, provider: ExternalProvider) {
+function label(status: NonNullable<Status>, provider: ExternalProvider, shared: boolean) {
   switch (status.state) {
     case "sending":
       return "Sending…";
@@ -24,7 +24,8 @@ function label(status: NonNullable<Status>, provider: ExternalProvider) {
     case "working":
       return status.detail === "sync_delayed" ? "Sync delayed. Retrying…" : "Working…";
     case "ready":
-      if (status.replyState === "off") return "Set up replies in Bot settings";
+      if (status.replyState === "off")
+        return shared ? "Replies not set up" : "Set up replies in Bot settings";
       if (status.pendingReplies)
         return status.pendingReplies === 1
           ? "Waiting for a reply"
@@ -42,16 +43,19 @@ function label(status: NonNullable<Status>, provider: ExternalProvider) {
 export function ExternalStatus({
   provider,
   status,
+  shared = false,
 }: {
   provider: ExternalProvider;
   status: Status;
+  /** The reader is a teammate, not the owner, so owner-only steps are not offered. */
+  shared?: boolean;
 }) {
   const link = status?.sessionUrl;
   return (
     <div className="mb-ds-2 flex items-center gap-ds-2 text-xs text-fg-secondary">
       <span role="status" className="min-w-0 flex-1">
         {provider === "devin" ? "Devin" : "Grok Bot"} ·{" "}
-        {status ? label(status, provider) : "Connecting…"}
+        {status ? label(status, provider, shared) : "Connecting…"}
       </span>
       {link?.startsWith("https://app.devin.ai/") && (
         <Button variant="link" size="sm" onClick={() => void openExternal(link)}>
@@ -135,7 +139,7 @@ export function ExternalSettings({
               Share with teammates
             </Button>
           )}
-          <ExternalStatus provider={bot.externalProvider} status={status} />
+          <ExternalStatus provider={bot.externalProvider} status={status} shared={!owner} />
           {owner && status && status.state !== "disconnected" && (
             <>
               {status.replyState && (
