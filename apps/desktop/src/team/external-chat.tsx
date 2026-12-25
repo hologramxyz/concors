@@ -61,7 +61,7 @@ export function ExternalStatus({
         {status ? label(status, provider) : "Connecting…"}
       </span>
       {needsReplies && onSetUpReplies && (
-        <Button variant="outline" size="sm" onClick={onSetUpReplies}>
+        <Button variant="outline" size="sm" className="shrink-0" onClick={onSetUpReplies}>
           Set up replies
         </Button>
       )}

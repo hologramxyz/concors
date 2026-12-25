@@ -140,10 +140,20 @@ for (const provider of ["devin", "grok-bot"] as const) {
       // The chat says what is missing and offers the way to fix it.
       await expect(status).toHaveText(runner + " · Replies not set up");
       await shot("chat");
+      // On a phone the offer keeps its whole label beside the status.
       await page.setViewportSize({ width: 390, height: 844 });
-      await expect(button("Set up replies")).toBeVisible();
+      await button("Collapse sidebar").click();
+      const offer = button("Set up replies");
+      await expect
+        .poll(async () => {
+          const box = await offer.boundingBox();
+          return box ? box.x + box.width : Infinity;
+        })
+        .toBeLessThanOrEqual(390);
+      expect(await offer.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
       await shot("chat-phone");
       await page.setViewportSize({ width: 1360, height: 850 });
+      await button("Expand sidebar").click();
       await button("Set up replies").click();
       await expect(
         settings.getByText("It adds the connector itself, so you paste no key."),
