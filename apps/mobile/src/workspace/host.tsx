@@ -474,6 +474,8 @@ function SignedInWorkspace() {
           if (!config.demo && availability !== "connectable")
             throw new Error(`This machine is ${availability}.`);
         }
+        // Opening the machine already selected asks it again: the way back once access is restored.
+        if (action.machineId === machineId && connection.phase === "error") retry();
         selectMachine(action.machineId);
         return;
       case "retry":

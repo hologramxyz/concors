@@ -118,7 +118,7 @@ test("reopening the phone app reaches its machine without waiting for the accoun
       await expect(ui.getByRole("heading", { name: "Can't reach your machine" })).toBeVisible({
         timeout: 60_000,
       });
-      await expect(ui.getByRole("alert")).toHaveCount(0);
+      await expect(ui.locator(".mobile-notice")).toHaveCount(0);
       await expect(ui.getByText("Connecting to")).toHaveCount(0);
       await expect(ui.getByText("No projects yet")).toHaveCount(0);
       // The lists have failed to load by now, which is what used to leave a notice behind.
@@ -133,15 +133,16 @@ test("reopening the phone app reaches its machine without waiting for the accoun
       await expect(ui.locator('[aria-label="Chat timeline"]:visible')).toContainText("question", {
         timeout: 60_000,
       });
-      await expect(ui.getByRole("alert")).toHaveCount(0, { timeout: 20_000 });
+      await expect(ui.locator(".mobile-notice")).toHaveCount(0, { timeout: 20_000 });
       await phone.close();
 
       // Access taken away is not a lost network: it says so, with no spinner and no Retry.
       const refused = await context.newPage();
       await signedIn(refused);
       await managedHost(refused);
+      let allowed = false;
       await refused.route("**/machines/second-machine/token", (route) =>
-        route.request().method() === "OPTIONS"
+        allowed || route.request().method() === "OPTIONS"
           ? route.fallback()
           : route.fulfill({ status: 401, json: { error: "unauthorized" } }),
       );
@@ -151,9 +152,18 @@ test("reopening the phone app reaches its machine without waiting for the accoun
         timeout: 60_000,
       });
       await expect(stopped.getByText("Access revoked")).toHaveCount(1);
-      await expect(stopped.getByRole("alert")).toHaveCount(0);
+      await expect(stopped.getByRole("alert")).toHaveCount(1);
+      await expect(stopped.locator(".mobile-notice")).toHaveCount(0);
       await expect(stopped.getByText("Connecting to")).toHaveCount(0);
       await expect(stopped.getByRole("button", { name: /Retry/ })).toHaveCount(0);
+      // Access given back, opening the same machine from the list reaches it again.
+      allowed = true;
+      await stopped.getByRole("button", { name: "Manage machines" }).click();
+      await stopped.getByRole("button", { name: "Open", exact: true }).click();
+      await expect(stopped.locator('[aria-label="Chat timeline"]:visible')).toContainText(
+        "question",
+        { timeout: 60_000 },
+      );
       await refused.close();
       return;
     }

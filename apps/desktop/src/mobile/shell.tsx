@@ -1306,6 +1306,7 @@ function MobileWorkspaceContent({
                                   <EmptyState
                                     titleAs="h1"
                                     icon={<CircleAlert />}
+                                    role="alert"
                                     title="Can't reach your machine"
                                     description="Check your connection."
                                     action={
@@ -1326,6 +1327,7 @@ function MobileWorkspaceContent({
                                   <EmptyState
                                     titleAs="h1"
                                     icon={<CircleAlert />}
+                                    role="alert"
                                     title="Can't open this machine"
                                     description={host.message}
                                     action={
