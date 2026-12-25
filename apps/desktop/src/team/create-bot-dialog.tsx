@@ -94,6 +94,11 @@ export function CreateBotDialog({
   // A prompt written for one provider is no use to the other.
   const link = made?.provider === external ? made : null;
   const prompting = !!external && selfConnect && connectMode === "prompt";
+  // Pasted connection fields sit below the fold on a phone: the action waits for them, and says so.
+  // Remembered for the fields it was read from: another way to connect starts unfilled.
+  const fields = external + ":" + connectMode;
+  const [filledFields, setFilled] = useState("");
+  const filled = filledFields === fields;
   const remember = () => {
     if (!personalBot) return;
     try {
@@ -120,7 +125,10 @@ export function CreateBotDialog({
     if (inTeam) go("room", room.id);
     else goSolo("room", room.id);
   };
-  const [expanded, setExpanded] = useState(!!external || !personalBot);
+  // Where Devin or Grok Bot can be picked, "Runs on" starts in view: collapsed, the templates
+  // above read as the only way to make a bot. A person's own toggle wins from then on.
+  const [toggled, setExpanded] = useState<boolean | null>(null);
+  const expanded = toggled ?? (!!external || !personalBot || canConnect);
   const { busy, error, onSubmit } = useSubmit(async (form) => {
     if (!appearance || !canCreate) throw new Error("Check the bot settings and try again.");
     const profile = botProfile(form);
@@ -267,15 +275,27 @@ export function CreateBotDialog({
         prompting
           ? link
             ? {
-                label: busy ? "Copying…" : "Copy a new prompt",
-                hint:
-                  link.state === "expired"
-                    ? "The link expired."
-                    : "Waiting for @" + link.name + " to connect",
+                // A live link's prompt can be copied again above; this one starts a new link.
+                label: busy
+                  ? "Copying…"
+                  : link.state === "expired"
+                    ? "Copy a new prompt"
+                    : "Replace with a new prompt",
+                // The notice above already says an expired link expired.
+                hint: link.state === "expired" ? "" : "Waiting for @" + link.name + " to connect",
               }
             : { label: busy ? "Copying…" : "Copy prompt", hint: "Copy the prompt into your bot." }
-          : undefined
+          : external && !filled
+            ? {
+                hint:
+                  external === "grok-bot"
+                    ? "Paste the webhook URL and key to connect."
+                    : "Fill in the connection to connect.",
+                waiting: true,
+              }
+            : undefined
       }
+      connects={canConnect}
       busy={busy}
       error={error || linkError}
       canCreate={canCreate}
@@ -287,10 +307,25 @@ export function CreateBotDialog({
           open={expanded}
           onToggle={(event) => {
             const el = event.currentTarget;
+            // Starting open is not the person's doing: the dialog stays at its top.
+            if (el.open === expanded) return;
             setExpanded(el.open);
             if (el.open) el.scrollIntoView({ block: "nearest" });
           }}
           onInvalidCapture={() => setExpanded(true)}
+          onInput={(event) => {
+            const el = event.currentTarget;
+            // After the render: choosing another way to connect swaps the fields.
+            requestAnimationFrame(() =>
+              setFilled(
+                [...el.querySelectorAll<HTMLInputElement>("input[required]")].every(
+                  (input) => input.validity.valid,
+                )
+                  ? fields
+                  : "",
+              ),
+            );
+          }}
           className={cn(
             "group/settings",
             // Without the templates above it, the settings start the column.
@@ -365,7 +400,9 @@ export function CreateBotDialog({
                   provider={external}
                   replies={!!home.data?.externalReplies}
                   {...(selfConnect
-                    ? { connect: { mode: connectMode, onMode: setConnectMode, link } }
+                    ? {
+                        connect: { mode: connectMode, onMode: setConnectMode, link },
+                      }
                     : {})}
                 />
                 <p className={fieldHelp}>

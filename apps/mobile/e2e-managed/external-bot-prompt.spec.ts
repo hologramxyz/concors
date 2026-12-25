@@ -119,7 +119,7 @@ for (const scheme of ["light", "dark"] as const)
     await ui.getByRole("button", { name: /^Bots(: |$)/ }).click();
     await button("New bot").click();
     const dialog = ui.getByRole("dialog", { name: "New bot" });
-    await dialog.getByLabel("Bot settings", { exact: true }).click();
+    // "Runs on" starts open, so Devin can be picked without finding the row that hides it.
     await dialog.getByRole("combobox", { name: "Runs on" }).click();
     await ui.getByRole("option", { name: "Devin", exact: true }).click();
     await expect(dialog.getByRole("radio", { name: "Copy a prompt" })).toBeChecked();
@@ -133,6 +133,9 @@ for (const scheme of ["light", "dark"] as const)
     );
     expect(started).toEqual([{ provider: "devin", name: "devin", appearance: expect.any(Object) }]);
     await expect(dialog.getByLabel("Prompt", { exact: true })).toHaveValue(prompt);
+    await expect(
+      dialog.getByRole("button", { name: "Replace with a new prompt", exact: true }),
+    ).toBeVisible();
     await expect.poll(() => polled).toContain("GET");
     await page.screenshot({ path: testInfo.outputPath(`phone-${scheme}-waiting.png`) });
     state = "connected";

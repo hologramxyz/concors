@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { botChoice, botSettings, newBot, openBotChat } from "./support/bot-dock";
+import { botChoice, newBot, openBotChat } from "./support/bot-dock";
 import { expect, signedIn, test } from "./signed-in";
 
 for (const mode of ["devin", "grok-bot", "devin-automation"] as const) {
@@ -141,9 +141,15 @@ for (const mode of ["devin", "grok-bot", "devin-automation"] as const) {
       await page.goto("/");
       const button = (name: string) => page.getByRole("button", { name, exact: true });
       const dock = page.getByRole("complementary", { name: "Bot chats" });
-      await newBot(page);
-      await botSettings(page);
+      const dialog = await newBot(page);
+      // "Runs on" starts in view where a bot can be connected: no row to open first.
       await botChoice(page, "Runs on", devin ? "Devin" : "Grok Bot");
+      // The action waits for the pasted fields, which sit below the fold on a phone.
+      await expect(button("Connect bot")).toBeDisabled();
+      if (!devin) {
+        await expect(dialog.getByText("Paste the webhook URL and key to connect.")).toBeVisible();
+        await expect(dialog.getByText(/create a routine with a webhook trigger/)).toBeVisible();
+      }
       if (devin && !session) {
         await page.getByRole("combobox", { name: "Connection", exact: true }).click();
         await page.getByRole("option", { name: "Existing automation" }).click();
@@ -155,6 +161,7 @@ for (const mode of ["devin", "grok-bot", "devin-automation"] as const) {
         .fill(devin ? "test-fixture" : "Bearer test-fixture");
       // A connected bot needs no template: the list is gone and the action is ready.
       await expect(page.getByRole("group", { name: "Templates" })).toHaveCount(0);
+      await expect(button("Connect bot")).toBeEnabled();
       await page.screenshot({
         path: testInfo.outputPath(provider + "-setup.png"),
         animations: "disabled",
@@ -350,7 +357,6 @@ test("a team Grok Bot is shared with picked teammates or the whole team and only
   await page.goto("/");
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   const dialog = await newBot(page);
-  await botSettings(page);
   await botChoice(page, "Runs on", "Grok Bot");
   await botChoice(page, "Access", "Share with teammates");
   await expect(dialog.getByText(/Each person gets a private chat/)).toBeVisible();

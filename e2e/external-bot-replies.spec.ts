@@ -189,6 +189,8 @@ for (const provider of ["devin", "grok-bot"] as const) {
       await expect(settings.getByLabel("Prompt", { exact: true })).toHaveValue(prompt);
       expect(prompts).toBe(1);
       expect(keys).toBe(0);
+      // The icon copies this prompt again; the button says it starts a new link.
+      await expect(button("Replace with a new prompt")).toBeVisible();
       await shot("waiting");
       // At phone width the prompt and its copy button stay on screen.
       await page.setViewportSize({ width: 390, height: 844 });

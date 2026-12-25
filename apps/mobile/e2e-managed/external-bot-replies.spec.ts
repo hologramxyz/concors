@@ -27,6 +27,9 @@ for (const scheme of ["light", "dark"] as const)
         let prompts = 0,
           keys = 0;
         const messages: object[] = [];
+        // Holds the prompt request open, so the buttons can be read while it runs.
+        let release: () => void = () => undefined;
+        const held = new Promise<void>((done) => (release = done));
         await page.route("**/api/v1/team/**", async (route) => {
           const request = route.request();
           const at = new URL(request.url()).pathname;
@@ -57,7 +60,7 @@ for (const scheme of ["light", "dark"] as const)
             });
           if (at.endsWith("/bots/" + bot + "/reply-setups")) {
             expect(request.method()).toBe("POST");
-            prompts++;
+            if (!prompts++) await held;
             replySetupPending = true;
             return reply({ prompt });
           }
@@ -138,7 +141,14 @@ for (const scheme of ["light", "dark"] as const)
           await button("Use a prompt instead").click();
         }
         if (path === "prompt") {
+          // With the key backup open too, only the button that was tapped says it is working.
+          await button("Add the connector yourself").click();
           await settings.getByRole("button", { name: "Copy prompt", exact: true }).click();
+          await expect(button("Creating prompt…")).toBeDisabled();
+          await expect(button("Create reply key")).toBeDisabled();
+          await expect(button("Creating key…")).toHaveCount(0);
+          await shot("creating");
+          release();
           const steps = settings
             .getByRole("list", { name: "Reply setup progress" })
             .getByRole("listitem");
@@ -149,6 +159,8 @@ for (const scheme of ["light", "dark"] as const)
           ]);
           await expect(settings.getByLabel("Prompt", { exact: true })).toHaveValue(prompt);
           expect(prompts).toBe(1);
+          // The icon copies this prompt again; the button says it starts a new link.
+          await expect(button("Replace with a new prompt")).toBeVisible();
           await shot("waiting");
           // The link runs out unopened: the setup says so, and a new prompt starts over.
           replySetupPending = false;

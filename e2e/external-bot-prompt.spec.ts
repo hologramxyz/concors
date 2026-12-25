@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { botChoice, botSettings, newBot } from "./support/bot-dock";
+import { botChoice, newBot } from "./support/bot-dock";
 import { expect, signedIn, test } from "./signed-in";
 
 // The person copies one prompt into their bot and the bot connects itself. Pasting a
@@ -122,7 +122,6 @@ for (const provider of ["devin", "grok-bot"] as const) {
       });
       await page.goto("/");
       const dialog = await newBot(page);
-      await botSettings(page);
       await botChoice(page, "Runs on", devin ? "Devin" : "Grok Bot");
       const how = dialog.getByRole("radiogroup", { name: "How to connect" });
       await expect(how.getByRole("radio", { name: "Copy a prompt" })).toBeChecked();
@@ -149,6 +148,11 @@ for (const provider of ["devin", "grok-bot"] as const) {
         prompt,
       );
       await expect(dialog.getByLabel("Prompt", { exact: true })).toHaveValue(prompt);
+      // The icon copies this prompt again; the action says it starts a new link.
+      await expect(
+        dialog.getByRole("button", { name: "Replace with a new prompt", exact: true }),
+      ).toBeVisible();
+      await expect(dialog.getByText(/a new prompt replaces it/)).toBeVisible();
       state = "joined";
       await expect(steps.getByRole("listitem").nth(2)).toHaveAttribute("data-status", "working");
       await expect(steps.getByRole("listitem").nth(1)).toHaveText("Bot opened the link");
@@ -182,6 +186,8 @@ for (const provider of ["devin", "grok-bot"] as const) {
         state = "expired";
         const renew = dialog.getByRole("button", { name: "Copy a new prompt", exact: true });
         await expect(dialog.getByText("This link expired. Copy a new prompt.")).toBeVisible();
+        // Said once: the footer does not repeat the notice.
+        await expect(dialog.getByText("The link expired.", { exact: true })).toHaveCount(0);
         await renew.scrollIntoViewIfNeeded();
         await page.screenshot({ path: testInfo.outputPath(provider + "-expired-phone.png") });
         await page.setViewportSize({ width: 1360, height: 850 });
