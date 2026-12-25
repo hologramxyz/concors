@@ -101,7 +101,7 @@ for (const scheme of ["light", "dark"] as const)
     await dialog.getByLabel("Bot settings", { exact: true }).click();
     await dialog.getByRole("combobox", { name: "Runs on" }).click();
     await ui.getByRole("option", { name: "Devin", exact: true }).click();
-    await expect(dialog.getByRole("radio", { name: "Copy a prompt" })).toBeChecked();
+    await expect(dialog.getByRole("radio", { name: "Prompt", exact: true })).toBeChecked();
     // No template to pick: an avatar alone is enough.
     await expect(ui.getByRole("group", { name: "Templates" })).toHaveCount(0);
     await button("Use this avatar").click();
@@ -111,7 +111,7 @@ for (const scheme of ["light", "dark"] as const)
       "Waiting for the bot to open the link",
     );
     expect(started).toEqual([{ provider: "devin", name: "devin", appearance: expect.any(Object) }]);
-    await expect(dialog.getByLabel("Prompt", { exact: true })).toHaveValue(prompt);
+    await expect(dialog.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(prompt);
     await expect.poll(() => polled).toContain("GET");
     await page.screenshot({ path: testInfo.outputPath(`phone-${scheme}-waiting.png`) });
     state = "connected";
