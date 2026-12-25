@@ -180,14 +180,19 @@ export class WorkspacePullRequests {
               repository,
               detail,
               join(root, checkout.folder),
+              current.fork,
             ),
           }
         : detail;
     const current = await this.#api.detail(token, repository, operation.number);
     if (operation.kind === "detail") {
       // Looking at the page is also a moment to act, rather than waiting for the next round.
-      await this.automation?.advance(token, repository, current);
-      return { status: "detail", detail: await automated(current.detail) };
+      const merged = await this.automation?.advance(token, repository, current);
+      // It merged just now: what was read before still says open.
+      const shown = merged
+        ? await this.#api.detail(token, repository, operation.number).catch(() => current)
+        : current;
+      return { status: "detail", detail: await automated(shown.detail) };
     }
     if (operation.kind === "automate") {
       if (!this.automation) throw new Error("Update this machine to use these switches.");
