@@ -135,7 +135,8 @@ export function useGitReview(
     let stopped = false;
     let asking = false;
     let last: string | null = null;
-    wanted.current = new Set();
+    // A fresh start (a refresh, a turn ending) reads the open files again: an edit that keeps a
+    // file's line counts changes its patch without changing the list.
     const check = async () => {
       if (asking || document.hidden) return;
       asking = true;
@@ -170,7 +171,7 @@ export function useGitReview(
         setError(null);
         // Open files are read again only when the list says something moved.
         const now = signature(files);
-        if (last !== null && last !== now)
+        if (last === null || last !== now)
           for (const path of wanted.current)
             if (files.some((file) => file.path === path)) void readDiff(path, true);
         last = now;
