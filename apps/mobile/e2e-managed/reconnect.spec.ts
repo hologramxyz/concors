@@ -59,6 +59,9 @@ test("a phone chat and its draft stay on screen while the machine reconnects", a
       };
       look();
     });
+    // The reply box itself must come through, not one like it: a new one has no keyboard.
+    await composer.focus();
+    await composer.evaluate((node) => ((node as unknown as { kept: boolean }).kept = true));
     await host.dropSockets();
     // Said in the reply box, which stays writable: only sending waits.
     await expect(composer).toHaveAttribute("placeholder", "Reconnecting…");
@@ -76,6 +79,11 @@ test("a phone chat and its draft stay on screen while the machine reconnects", a
       );
     expect(seen).toEqual({ blank: 0, unexplained: 0 });
     await expect(composer).toHaveValue("half a thought");
+    expect(
+      await composer.evaluate(
+        (node) => (node as unknown as { kept?: boolean }).kept && node === document.activeElement,
+      ),
+    ).toBe(true);
     await expect(timeline).toContainText("question");
   } finally {
     await phone.close();

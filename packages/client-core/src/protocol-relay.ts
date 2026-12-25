@@ -52,6 +52,12 @@ export function createProtocolRelay(
 ) {
   let disposed = false;
   let started = false;
+  /**
+   * A daemon sends no layout until it is asked, and then only after the sessions it holds. The
+   * client takes the first layout after it asks as the end of that list, so one sent early would
+   * retire every session it has, and the chat on screen with them, until the list arrived.
+   */
+  let subscribed = false;
   let unsubscribeUsage: (() => void) | undefined;
   const subscriptions: (() => void)[] = [];
   const viewers = new Set<string>();
@@ -82,9 +88,9 @@ export function createProtocolRelay(
         started = true;
         emit({ type: "daemon.ready", ...connection.state.daemon });
         subscriptions.push(
-          connection.subscribeWorkspace((snapshot) =>
-            emit({ type: "workspace.snapshot", snapshot }),
-          ),
+          connection.subscribeWorkspace((snapshot) => {
+            if (subscribed) emit({ type: "workspace.snapshot", snapshot });
+          }),
           connection.onAgent(emit),
           connection.onSchedules((schedules) => {
             if (schedules) emit({ type: "schedule.list", schedules });
@@ -134,6 +140,7 @@ export function createProtocolRelay(
           }
           break;
         case "workspace.subscribe":
+          subscribed = true;
           if (connection.workspace) {
             // The renderer reconciles session IDs at the snapshot boundary, just like a
             // socket client. Replaying only the layout would retire every live session.

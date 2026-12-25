@@ -250,6 +250,25 @@ describe("offline UI protocol relay", () => {
     ]);
     relay.dispose();
   });
+  it("sends no layout before the renderer asks, so a reconnect cannot retire its sessions", async () => {
+    const { connection, relay, messages } = setup();
+    // Like the real connection, the mock hands the layout it holds to a new subscriber at once.
+    const layout: { push?: Parameters<RelayConnection["subscribeWorkspace"]>[0] } = {};
+    vi.mocked(connection.subscribeWorkspace).mockImplementation((listener) => {
+      layout.push = listener;
+      listener(connection.workspace!);
+      return () => undefined;
+    });
+    await relay.receive(hello);
+    expect(messages.map((message) => message.type)).not.toContain("workspace.snapshot");
+    await relay.receive({ type: "workspace.subscribe" });
+    expect(messages.at(-1)).toEqual({ type: "workspace.snapshot", snapshot: connection.workspace });
+    // Once asked, later layouts go through as they arrive.
+    const next = { ...connection.workspace!, revision: 2 };
+    layout.push?.(next);
+    expect(messages.at(-1)).toEqual({ type: "workspace.snapshot", snapshot: next });
+    relay.dispose();
+  });
   it("requires a valid handshake and refuses unknown messages", async () => {
     const { relay } = setup();
     await expect(relay.receive({ type: "workspace.subscribe" })).rejects.toThrow("handshake");
