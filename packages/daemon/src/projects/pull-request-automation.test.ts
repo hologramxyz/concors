@@ -201,6 +201,32 @@ it("replaces a message still in the queue without counting it as a try", async (
   expect(store.get(repository, 7)?.sent.map((item) => item.headSha)).toEqual([sha("b")]);
 });
 
+it("takes back a waiting message when the branch returns to a commit the chat already had", async () => {
+  const { state, sent, store, service } = automator({ checks: [failing()] }, [
+    agent({
+      status: "working",
+      queue: [{ id: "second", text: "x", attachments: [], queuedAt: "2026-09-18T11:00:00.000Z" }],
+    } as Partial<AgentInfo>),
+  ]);
+  const at = "2026-09-18T11:00:00.000Z";
+  store.save(
+    record({
+      fixChecks: true,
+      queued: "second",
+      sent: [
+        { headSha: state.detail.headSha, check: "x", at },
+        { headSha: sha("b"), check: "x", at },
+      ],
+    }),
+  );
+  await service.tick();
+  expect(sent.map((request) => request.operation.kind)).toEqual(["queue-remove"]);
+  expect(store.get(repository, 7)).toMatchObject({
+    queued: null,
+    sent: [{ headSha: state.detail.headSha }],
+  });
+});
+
 it("merges with the repository's default method, and forgets a pull request that is over", () => {
   const on = record({ mergeWhenReady: true });
   expect(nextStep(on, detail({ checks: [passing] }), null)).toEqual({

@@ -498,6 +498,15 @@ export class PullRequestAutomator {
       chat = null;
       step = nextStep(record, detail, null);
     }
+    // The branch went back to a commit the chat already had: a message still waiting is about a
+    // commit that is no longer the head, so it is taken back and was never a try.
+    if (step.kind === "wait" && chat?.waiting && record.sent.at(-1)?.headSha !== detail.headSha) {
+      await this.#unqueue(record);
+      const fresh = this.#store.get(repository, detail.number);
+      if (fresh?.queued === record.queued)
+        this.#store.save({ ...fresh, sent: fresh.sent.slice(0, -1), queued: null });
+      return false;
+    }
     const now = (this.#deps.clock?.() ?? new Date()).toISOString();
     // Read again after anything awaited: a switch may have been turned off in the meantime, and
     // saving what was read before would turn it back on.
