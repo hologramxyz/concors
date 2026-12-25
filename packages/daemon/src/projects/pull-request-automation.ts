@@ -486,6 +486,19 @@ export class PullRequestAutomator {
     let record = this.#store.get(repository, detail.number);
     if (!record) return false;
     let chat = this.#chat(record, null);
+    // The message has left the queue, so the chat has begun on it: the page counts from now, not
+    // from when it was queued.
+    if (record.queued && chat && !chat.waiting) {
+      const begun = (this.#deps.clock?.() ?? new Date()).toISOString();
+      record = {
+        ...record,
+        queued: null,
+        sent: record.sent.map((item, index, all) =>
+          index === all.length - 1 ? { ...item, at: begun } : item,
+        ),
+      };
+      this.#store.save(record);
+    }
     let step = nextStep(record, detail, chat);
     // The work tree may have moved to another branch since the chat was found: a chat doing
     // something else is not asked, and counts as gone so the next one on the branch is.

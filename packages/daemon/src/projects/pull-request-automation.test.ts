@@ -201,6 +201,24 @@ it("replaces a message still in the queue without counting it as a try", async (
   expect(store.get(repository, 7)?.sent.map((item) => item.headSha)).toEqual([sha("b")]);
 });
 
+it("counts a queued fix from when the chat begins on it, not from when it was queued", async () => {
+  const { state, store, service } = automator({ checks: [failing()] }, [
+    agent({ status: "working" }),
+  ]);
+  const at = "2020-01-01T00:00:00.000Z";
+  store.save(
+    record({
+      fixChecks: true,
+      queued: "gone",
+      sent: [{ headSha: state.detail.headSha, check: "x", at }],
+    }),
+  );
+  await service.tick();
+  const after = store.get(repository, 7)!;
+  expect(after.queued).toBeNull();
+  expect(Date.parse(after.sent[0]!.at)).toBeGreaterThan(Date.parse(at));
+});
+
 it("takes back a waiting message when the branch returns to a commit the chat already had", async () => {
   const { state, sent, store, service } = automator({ checks: [failing()] }, [
     agent({
