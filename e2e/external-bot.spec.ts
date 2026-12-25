@@ -154,11 +154,36 @@ for (const mode of ["devin", "grok-bot", "devin-automation"] as const) {
         await page.getByRole("combobox", { name: "Connection", exact: true }).click();
         await page.getByRole("option", { name: "Existing automation" }).click();
       }
-      if (session) await page.getByLabel("Organization ID").fill("org_sample");
-      else await page.getByLabel(devin ? "Automation webhook" : "Routine webhook").fill(webhook);
-      await page
-        .getByLabel(session ? "Devin API key" : "Webhook key")
-        .fill(devin ? "test-fixture" : "Bearer test-fixture");
+      const fill = async () => {
+        if (session) await page.getByLabel("Organization ID").fill("org_sample");
+        else await page.getByLabel(devin ? "Automation webhook" : "Routine webhook").fill(webhook);
+        await page
+          .getByLabel(session ? "Devin API key" : "Webhook key")
+          .fill(devin ? "test-fixture" : "Bearer test-fixture");
+      };
+      await fill();
+      await expect(button("Connect bot")).toBeEnabled();
+      // Going to another provider or connection and back brings the fields back empty: the action
+      // waits again, and says what to enter.
+      if (devin) {
+        await botChoice(page, "Connection", session ? "Existing automation" : "New session");
+        await expect(button("Connect bot")).toBeDisabled();
+        await botChoice(page, "Connection", session ? "New session" : "Existing automation");
+      } else {
+        await botChoice(page, "Runs on", "Devin");
+        await botChoice(page, "Runs on", "Grok Bot");
+      }
+      await expect(button("Connect bot")).toBeDisabled();
+      await expect(
+        dialog.getByText(
+          session
+            ? "Enter the organization ID and API key to connect."
+            : devin
+              ? "Paste the automation webhook and key to connect."
+              : "Paste the webhook URL and key to connect.",
+        ),
+      ).toBeVisible();
+      await fill();
       // A connected bot needs no template: the list is gone and the action is ready.
       await expect(page.getByRole("group", { name: "Templates" })).toHaveCount(0);
       await expect(button("Connect bot")).toBeEnabled();

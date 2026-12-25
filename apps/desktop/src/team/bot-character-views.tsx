@@ -1071,7 +1071,8 @@ export function NewBotStudio({
           </div>
           <div
             className={cn(
-              "flex shrink-0 items-center justify-between gap-ds-3",
+              // A long action label takes the row; its hint then sits above it, not squeezed beside.
+              "flex shrink-0 flex-wrap items-center justify-between gap-ds-3",
               stacked ? "px-ds-4 py-ds-3" : "px-ds-6 py-ds-5",
             )}
           >
@@ -1080,13 +1081,13 @@ export function NewBotStudio({
                 {error}
               </p>
             ) : (
-              <span aria-live="polite" className="text-xs text-fg-secondary">
+              <span aria-live="polite" className="min-w-[9rem] flex-1 text-xs text-fg-secondary">
                 {hint}
               </span>
             )}
             <Button
               type="submit"
-              className="sm:min-w-[128px]"
+              className="ml-auto sm:min-w-[128px]"
               size={stacked ? "lg" : "xl"}
               disabled={!ready}
             >
