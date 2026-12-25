@@ -124,13 +124,37 @@ test("reopening the phone app reaches its machine without waiting for the accoun
       // The lists have failed to load by now, which is what used to leave a notice behind.
       await phone.waitForTimeout(10_000);
       await expect(ui.getByRole("heading", { name: "Can't reach your machine" })).toBeVisible();
-      online = true;
+      // Still offline, Retry says it is trying instead of looking like a dead tap.
       await ui.getByRole("button", { name: "Retry" }).click();
+      await expect(ui.getByRole("button", { name: "Retrying…" })).toBeDisabled();
+      await expect(ui.getByRole("button", { name: "Retry", exact: true })).toBeEnabled();
+      online = true;
+      await ui.getByRole("button", { name: "Retry", exact: true }).click();
       await expect(ui.locator('[aria-label="Chat timeline"]:visible')).toContainText("question", {
         timeout: 60_000,
       });
       await expect(ui.getByRole("alert")).toHaveCount(0, { timeout: 20_000 });
       await phone.close();
+
+      // Access taken away is not a lost network: it says so, with no spinner and no Retry.
+      const refused = await context.newPage();
+      await signedIn(refused);
+      await managedHost(refused);
+      await refused.route("**/machines/second-machine/token", (route) =>
+        route.request().method() === "OPTIONS"
+          ? route.fallback()
+          : route.fulfill({ status: 401, json: { error: "unauthorized" } }),
+      );
+      await refused.goto("http://localhost:8088/?view=workspaces");
+      const stopped = refused.frameLocator('iframe[title="Concors project"]');
+      await expect(stopped.getByRole("heading", { name: "Can't open this machine" })).toBeVisible({
+        timeout: 60_000,
+      });
+      await expect(stopped.getByText("Access revoked")).toHaveCount(1);
+      await expect(stopped.getByRole("alert")).toHaveCount(0);
+      await expect(stopped.getByText("Connecting to")).toHaveCount(0);
+      await expect(stopped.getByRole("button", { name: /Retry/ })).toHaveCount(0);
+      await refused.close();
       return;
     }
     const timings: number[] = [];
