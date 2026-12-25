@@ -393,3 +393,82 @@ test("a team Grok Bot is shared with picked teammates or the whole team and only
   await expect(settings.getByText(/Replies not set up/)).toBeVisible();
   await expect(page.getByText(/Set up replies in Bot settings/)).toHaveCount(0);
 });
+
+test("team settings name a connected bot's provider and offer no model to replace", async ({
+  page,
+}, testInfo) => {
+  await signedIn(page, "Morgan", undefined, { teamPilot: true });
+  const team = randomUUID(),
+    actor = "e2e-user";
+  await page.addInitScript(({ key, id }) => localStorage.setItem(key, id), {
+    key: "concors:workspace:" + actor,
+    id: team,
+  });
+  const model = "openai/gpt-6.3-astra";
+  const bot = (name: string, rest: object) => ({
+    id: randomUUID(),
+    name,
+    owner: actor,
+    model: "",
+    canDm: true,
+    sharedWith: [],
+    ...rest,
+  });
+  await page.route("**/api/v1/team/**", async (route) => {
+    const req = route.request();
+    if (req.method() === "OPTIONS") return route.fallback();
+    if (new URL(req.url()).pathname.endsWith("/team/"))
+      return route.fulfill({
+        json: {
+          personalSpaceId: randomUUID(),
+          externalBots: true,
+          externalSharing: true,
+          teams: [{ id: team, name: "Northwind", owner: actor }],
+          invitations: [],
+          models: [model],
+          micros: 0,
+          held: 0,
+          spent: 0,
+          turnReserve: 250000,
+          ledger: [],
+        },
+      });
+    return route.fulfill({
+      json: {
+        members: [{ id: actor, name: "Morgan" }],
+        bots: [
+          bot("devin", { externalProvider: "devin" }),
+          bot("grok", { externalProvider: "grok-bot" }),
+          bot("chief", { model, role: "Release manager" }),
+        ],
+        rooms: [],
+        tasks: [],
+        pulls: [],
+        artifacts: [],
+      },
+    });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Account: Morgan", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Team settings" }).click();
+  const bots = page.getByRole("region", { name: "Bots", exact: true });
+  await expect(bots).toContainText("@devin");
+  // Its provider picks the model: an empty one is not a retired one.
+  await expect(bots.getByText("Replace model")).toHaveCount(0);
+  await expect(bots.getByRole("button", { name: /^Model for @(devin|grok)$/ })).toHaveCount(0);
+  await expect(bots.getByText("Devin", { exact: true })).toBeVisible();
+  await expect(bots.getByText("Grok Bot", { exact: true })).toBeVisible();
+  // A bot Concors runs still chooses its model here.
+  await expect(bots.getByRole("button", { name: "Model for @chief" })).toContainText(
+    "gpt-6.3-astra",
+  );
+  await bots.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath("team-bots.png"), animations: "disabled" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await bots.scrollIntoViewIfNeeded();
+  await expect(bots.getByText("Grok Bot", { exact: true })).toBeInViewport();
+  await page.screenshot({
+    path: testInfo.outputPath("team-bots-phone.png"),
+    animations: "disabled",
+  });
+});

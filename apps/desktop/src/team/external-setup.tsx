@@ -84,8 +84,8 @@ export function ExternalSetup({
           value={connect.mode}
           onValueChange={connect.onMode}
           options={[
-            { value: "prompt", label: "Copy a prompt" },
-            { value: "paste", label: "Paste a webhook" },
+            { value: "prompt", label: "Prompt" },
+            { value: "paste", label: "Webhook" },
           ]}
         />
       )}
