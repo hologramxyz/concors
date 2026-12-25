@@ -209,6 +209,25 @@ describe("offline UI protocol relay", () => {
     expect(connection.requestResource).toHaveBeenCalledWith(operation, id);
     expect(messages.at(-1)?.type).toBe("resource.result");
   });
+  it("says nothing for a request the machine never answered, so the connection survives it", async () => {
+    const { connection, relay, messages } = setup();
+    await relay.receive(hello);
+    vi.mocked(connection.requestResource).mockRejectedValueOnce(
+      new Error("Resource request timed out."),
+    );
+    const before = messages.length;
+    // A rejection here would reach the renderer as an error on the connection, which ends it.
+    await expect(
+      relay.receive({ type: "resource.request", requestId: id, operation: { kind: "processes" } }),
+    ).resolves.toBeUndefined();
+    expect(messages).toHaveLength(before);
+    await relay.receive({
+      type: "resource.request",
+      requestId: id,
+      operation: { kind: "processes" },
+    });
+    expect(messages.at(-1)?.type).toBe("resource.result");
+  });
   it("relays pull request listings with the original request ID", async () => {
     const { connection, relay, messages } = setup();
     await relay.receive(hello);

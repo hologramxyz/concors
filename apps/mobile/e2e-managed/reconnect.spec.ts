@@ -90,3 +90,50 @@ test("a phone chat and its draft stay on screen while the machine reconnects", a
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test("one lost reply does not cost the phone its machine", async ({ page: desktop, browser }) => {
+  const directory = await mkdtemp(join(tmpdir(), "concors-phone-lost-reply-"));
+  const phone = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+  });
+  try {
+    await signedIn(desktop);
+    await managedHost(desktop);
+    await desktop.goto("/");
+    await seedProject(desktop, "Phone lost reply", directory, {
+      url: "ws://127.0.0.1:7430/ws",
+      initialPane: "default",
+    });
+    await chooseProvider(desktop);
+    await desktop.getByRole("textbox", { name: "Message Codex" }).fill("question");
+    await desktop.getByRole("button", { name: "Send message", exact: true }).click();
+    await expect(desktop.locator("[data-pending-input]:visible")).toBeVisible();
+
+    await signedIn(phone);
+    const host = await managedHost(phone);
+    await phone.goto("http://localhost:8088/?view=workspaces");
+    const ui = phone.frameLocator('iframe[title="Concors project"]');
+    const composer = ui.locator("[data-agent-composer]:visible");
+    await expect(ui.locator("[data-pending-input]:visible")).toContainText("Which color?", {
+      timeout: 30_000,
+    });
+    await composer.fill("half a thought");
+    const send = ui.locator('form[data-expanded] button[type="submit"]:visible');
+    await expect(send).toBeEnabled();
+
+    // The socket stays up and keeps answering everything else, as after a patch of bad signal.
+    host.lose("resource.result");
+    await expect.poll(host.lostCount, { timeout: 30_000 }).toBeGreaterThan(0);
+    host.lose(undefined);
+    // Longer than the app waits for that reply before giving up on it.
+    await phone.waitForTimeout(12_000);
+    await expect(composer).not.toHaveAttribute("placeholder", "Reconnecting…");
+    await expect(send).toBeEnabled();
+    await expect(composer).toHaveValue("half a thought");
+  } finally {
+    await phone.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
