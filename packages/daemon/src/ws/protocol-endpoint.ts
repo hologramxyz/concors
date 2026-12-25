@@ -367,6 +367,7 @@ export function registerProtocolEndpoint(
   });
   app.addHook("onClose", async () => {
     const closingSchedules = schedules.close();
+    await chatGit.turns.close();
     await triggers.close();
     await scheduleTools.close();
     supervisor?.close();

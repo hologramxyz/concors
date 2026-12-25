@@ -18,11 +18,15 @@ interface Turn {
   readonly repositories: Record<string, Snapshot>;
 }
 
+/** Only a turn with a repository is written down; the rest have nothing to compare with. */
+const saved = (turn: Turn) => Object.keys(turn.repositories).length > 0;
+
 export class TurnSnapshots {
   readonly #directory: string;
   readonly #turns = new Map<string, Turn>();
   readonly #pending = new Map<string, Promise<void>>();
   readonly #snapshot: typeof snapshotWorkTree;
+  #closed = false;
 
   constructor(directory: string, snapshot: typeof snapshotWorkTree = snapshotWorkTree) {
     this.#directory = directory;
@@ -49,7 +53,7 @@ export class TurnSnapshots {
   /** Called with every state a chat reports; a turn start it has not seen is recorded. */
   observe(agent: AgentInfo): void {
     const at = agent.turnStartedAt;
-    if (!at || this.#turns.get(agent.id)?.at === at) return;
+    if (this.#closed || !at || this.#turns.get(agent.id)?.at === at) return;
     // Recorded before the snapshot exists, so the same turn is not taken twice.
     this.#turns.set(agent.id, { at, repositories: {} });
     const previous = this.#pending.get(agent.id) ?? Promise.resolve();
@@ -63,14 +67,25 @@ export class TurnSnapshots {
   }
 
   forget(sessionId: string): void {
-    if (this.#turns.delete(sessionId)) this.#save();
+    const turn = this.#turns.get(sessionId);
+    this.#turns.delete(sessionId);
+    if (turn && saved(turn)) this.#save();
+  }
+
+  /** Lets a snapshot in flight finish; nothing is recorded or written afterwards. */
+  async close(): Promise<void> {
+    this.#closed = true;
+    await Promise.all(this.#pending.values());
   }
 
   /** Forgets every chat not among `sessionIds`: the chats that exist, each time the list changes. */
   keep(sessionIds: ReadonlySet<string>): void {
     let changed = false;
-    for (const id of this.#turns.keys())
-      if (!sessionIds.has(id)) changed = this.#turns.delete(id) || changed;
+    for (const [id, turn] of this.#turns) {
+      if (sessionIds.has(id)) continue;
+      this.#turns.delete(id);
+      changed ||= saved(turn);
+    }
     if (changed) this.#save();
   }
 
@@ -97,18 +112,24 @@ export class TurnSnapshots {
         // One repository that cannot be read leaves only its own last turn unknown.
       }
     }
-    if (this.#turns.get(sessionId)?.at !== at) return;
+    if (this.#closed || this.#turns.get(sessionId)?.at !== at) return;
     this.#turns.set(sessionId, { at, repositories });
-    this.#save();
+    // A chat outside any repository has nothing worth keeping, and nothing is written for it.
+    if (tops.length) this.#save();
   }
 
   #save(): void {
+    if (this.#closed) return;
     try {
       mkdirSync(this.#directory, { recursive: true, mode: 0o700 });
       const file = join(this.#directory, "turns.json");
-      writeFileSync(file + ".tmp", JSON.stringify(Object.fromEntries(this.#turns)), {
-        mode: 0o600,
-      });
+      writeFileSync(
+        file + ".tmp",
+        JSON.stringify(Object.fromEntries([...this.#turns].filter(([, turn]) => saved(turn)))),
+        {
+          mode: 0o600,
+        },
+      );
       renameSync(file + ".tmp", file);
     } catch {
       // Without storage the turn is still known until the daemon restarts.

@@ -242,6 +242,26 @@ describe("reading changes", () => {
     ).toEqual({ status: "no-turn" });
   });
 
+  it("writes nothing for a chat outside a repository, or once the daemon is closing", async () => {
+    const review = gitReviewDirectory(store.attachmentsDirectory);
+    const plain = join(directory, "plain");
+    mkdirSync(plain);
+    const outside = randomUUID();
+    turn(outside, new Date().toISOString(), plain);
+    await service.turns.latest(outside, plain);
+    service.turns.keep(new Set());
+    expect(existsSync(review)).toBe(false);
+
+    // A daemon that is shutting down may have its folder removed under it.
+    const late = randomUUID();
+    turn(late);
+    const closing = service.turns.close();
+    turn(randomUUID());
+    await closing;
+    expect(existsSync(join(review, "turns.json"))).toBe(false);
+    expect(await service.turns.latest(late, repo)).toBeNull();
+  });
+
   it("works before the first commit", async () => {
     const fresh = join(directory, "fresh");
     init(fresh);
