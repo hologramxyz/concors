@@ -186,7 +186,15 @@ describe("mobile connection lifecycle", () => {
     await vi.advanceTimersByTimeAsync(20_000);
     controller.wake();
     expect(controller.getSnapshot().verifying).toBe(true);
+    // The dead socket is never published as sendable on its way out.
+    const sendable = vi.fn();
+    const stop = controller.subscribe(() => {
+      const { phase, verifying } = controller.getSnapshot();
+      if (phase === "ready" && !verifying) sendable();
+    });
     await vi.advanceTimersByTimeAsync(WAKE_PROBE_MS);
+    stop();
+    expect(sendable).not.toHaveBeenCalled();
     expect(create).toHaveBeenCalledTimes(2);
     expect(controller.getSnapshot()).toMatchObject({ phase: "reconnecting", verifying: false });
     sockets[1]!.ready();

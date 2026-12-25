@@ -115,14 +115,14 @@ export class ConnectionController {
       this.publish({ verifying: true });
       this.probe = setTimeout(() => {
         this.probe = undefined;
-        settle();
         if (
           generation !== this.generation ||
           !this.available ||
           this.disposed ||
           connection.lastMessageAt !== since
         )
-          return;
+          return settle();
+        // Nothing answered: go straight to reconnecting, never through a snapshot that looks ready.
         this.stopAttempt();
         this.failures = 0;
         void this.attempt();
