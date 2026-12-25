@@ -72,10 +72,19 @@ export class TurnSnapshots {
     if (turn && saved(turn)) this.#save();
   }
 
-  /** Lets a snapshot in flight finish; nothing is recorded or written afterwards. */
-  async close(): Promise<void> {
+  /**
+   * Nothing is recorded or written afterwards. A snapshot in flight is given a moment to finish,
+   * so its files are not written under a folder being removed; a slow one is not waited for, since
+   * shutting down (to upgrade, say) must not depend on a large repository.
+   */
+  async close(wait = 2000): Promise<void> {
     this.#closed = true;
-    await Promise.all(this.#pending.values());
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      Promise.all(this.#pending.values()),
+      new Promise((resolve) => (timer = setTimeout(resolve, wait))),
+    ]);
+    clearTimeout(timer);
   }
 
   /** Forgets every chat not among `sessionIds`: the chats that exist, each time the list changes. */

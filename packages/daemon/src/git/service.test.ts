@@ -19,6 +19,7 @@ import { parseTreeDiff } from "./review.ts";
 import { runGit } from "./run.ts";
 import { ChatGit, gitReviewDirectory } from "./service.ts";
 import { MAX_UNTRACKED_BYTES } from "./snapshot.ts";
+import { TurnSnapshots } from "./turns.ts";
 
 // Every test runs Git itself, against repositories made for it, with no machine configuration.
 let directory: string, repo: string, store: WorkspaceStore, projectId: string, service: ChatGit;
@@ -260,6 +261,17 @@ describe("reading changes", () => {
     await closing;
     expect(existsSync(join(review, "turns.json"))).toBe(false);
     expect(await service.turns.latest(late, repo)).toBeNull();
+
+    // A snapshot of a large repository does not hold up shutting down.
+    const slow = new TurnSnapshots(review, () => new Promise(() => undefined));
+    slow.observe({
+      id: randomUUID(),
+      directory: repo,
+      turnStartedAt: "2026-01-01T00:00:00.000Z",
+    } as AgentInfo);
+    const started = Date.now();
+    await slow.close(50);
+    expect(Date.now() - started).toBeLessThan(2000);
   });
 
   it("works before the first commit", async () => {
