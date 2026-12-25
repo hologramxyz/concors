@@ -2,6 +2,7 @@ import { ApiError } from "@concors/api-client";
 import type { DaemonConnection } from "@concors/daemon-client";
 import {
   HEARTBEAT_INTERVAL_MS,
+  HEARTBEAT_SILENCE_MS,
   type AgentInfo,
   type TerminalInfo,
   type WorkspaceSnapshot,
@@ -10,7 +11,7 @@ import {
  * How long a socket the app came back to has to answer before it is replaced. One that survived
  * the suspension answers at once; one iOS dropped without closing never does.
  */
-export const WAKE_PROBE_MS = 4_000;
+export const WAKE_PROBE_MS = 2_000;
 /** A user action is required; repeating the same access request must not loop indefinitely. */
 export class ConnectionAccessError extends Error {}
 export interface ConnectionSnapshot {
@@ -87,7 +88,9 @@ export class ConnectionController {
    * A socket can also die without closing while the app is suspended. It still looks ready, and
    * the heartbeat watchdog would take up to 45 s to give up on it, with the chat stuck meanwhile.
    * So one that has missed a heartbeat is asked something: anything back within a few seconds
-   * keeps it, and silence replaces it straight away.
+   * keeps it, and silence replaces it straight away. One silent for longer than the watchdog allows
+   * is not asked at all: the watchdog is about to drop it whatever it answers, and waiting for
+   * that, then for the backoff after it, only delays the reconnect the person is watching.
    */
   wake = (): void => {
     if (!this.available || this.disposed || this.blocked) return;
@@ -97,7 +100,14 @@ export class ConnectionController {
       // A healthy heartbeat says nothing about the layout while the phone was suspended.
       if (this.probe) return;
       connection.refreshWorkspace();
-      if (Date.now() - since <= HEARTBEAT_INTERVAL_MS) return;
+      const silence = Date.now() - since;
+      if (silence <= HEARTBEAT_INTERVAL_MS) return;
+      if (silence > HEARTBEAT_SILENCE_MS) {
+        this.stopAttempt();
+        this.failures = 0;
+        void this.attempt();
+        return;
+      }
       const generation = this.generation;
       void connection.requestTerminal({ kind: "list" }, newRequestId()).catch(() => {
         /* Only whether anything arrives matters. */

@@ -4,6 +4,7 @@ import {
   describeDaemonEndpoint,
   type WebSocketLike,
 } from "@concors/daemon-client";
+import { HEARTBEAT_SILENCE_MS } from "@concors/protocol";
 import { ConnectionAccessError, ConnectionController, WAKE_PROBE_MS } from "./connection.ts";
 
 const machineId = "11111111-1111-4111-8111-111111111111";
@@ -183,6 +184,22 @@ describe("mobile connection lifecycle", () => {
     controller.wake();
     await vi.advanceTimersByTimeAsync(WAKE_PROBE_MS);
     expect(create).toHaveBeenCalledTimes(2);
+    sockets[1]!.ready();
+    expect(controller.getSnapshot().phase).toBe("ready");
+    controller.dispose();
+  });
+  it("replaces a socket silent past the heartbeat limit as soon as the app is back", async () => {
+    vi.useFakeTimers();
+    const { controller, sockets, create } = setup();
+    controller.setAvailable(true);
+    await Promise.resolve();
+    sockets[0]!.ready();
+    await vi.advanceTimersByTimeAsync(HEARTBEAT_SILENCE_MS + 1);
+    controller.wake();
+    await Promise.resolve();
+    // No probe to wait out and no backoff: the new socket is already being opened.
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(controller.getSnapshot()).toMatchObject({ phase: "reconnecting", workspace: snapshot });
     sockets[1]!.ready();
     expect(controller.getSnapshot().phase).toBe("ready");
     controller.dispose();
