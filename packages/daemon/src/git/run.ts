@@ -44,8 +44,12 @@ export function runGit(
 ): Promise<{ stdout: string; truncated: boolean }> {
   const limit = options.maxBuffer ?? 1024 * 1024;
   return new Promise((resolve, reject) => {
+    // Its own session where there is one: without a terminal neither Git nor SSH can ask anything,
+    // and a hook's children can be stopped together with Git.
+    const grouped = process.platform !== "win32";
     const child = spawn("git", ["-C", directory, ...args], {
       windowsHide: true,
+      detached: grouped,
       stdio: ["pipe", "pipe", "pipe"],
       env: {
         ...gitEnvironment(),
@@ -53,7 +57,6 @@ export function runGit(
         GIT_ASKPASS: "",
         SSH_ASKPASS: "",
         GCM_INTERACTIVE: "never",
-        GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND ?? "ssh -o BatchMode=yes",
         // Messages are matched below, so they must not be translated.
         LC_ALL: "C",
         ...options.env,
@@ -66,7 +69,15 @@ export function runGit(
     let timedOut = false;
     const timer = setTimeout(() => {
       timedOut = true;
-      child.kill("SIGKILL");
+      try {
+        if (grouped && child.pid) process.kill(-child.pid, "SIGKILL");
+        else child.kill("SIGKILL");
+      } catch {
+        child.kill("SIGKILL");
+      }
+      // A hook that outlives Git may still hold these open; the request must end regardless.
+      child.stdout.destroy();
+      child.stderr.destroy();
     }, options.timeout ?? 10_000);
     child.stdout.on("data", (chunk: Buffer) => {
       if (size + chunk.length > limit) {
