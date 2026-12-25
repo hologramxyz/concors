@@ -239,6 +239,9 @@ export class WorkspacePullRequests {
           ? detail
           : ({ ...detail, state: action === "merged" ? "merged" : "closed" } as const),
       );
+    // Merged or closed by hand: the switches end with it, and so does a message still queued.
+    if (after.state !== "open")
+      await this.automation?.advance(token, repository, { ...current, detail: after });
     return { status: "updated", action, detail: await automated(after) };
   }
 

@@ -448,6 +448,8 @@ export class PullRequestAutomator {
         );
       }
     } else if (step.kind === "send" && chat) {
+      // A message about an earlier commit that is still waiting is out of date: this replaces it.
+      await this.#unqueue(record);
       const result = await this.#deps.send(
         {
           type: "agent.request",
