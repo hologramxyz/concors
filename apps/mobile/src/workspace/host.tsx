@@ -362,11 +362,15 @@ function SignedInWorkspace() {
           machineId,
           connectionId,
           phase: connection.phase,
-          message: machines.isError
-            ? "Could not load machines. Retry when connected."
-            : organizations.isError
-              ? "Could not load organizations. Retry when connected."
-              : connection.message,
+          // What stopped the machine comes first: it is what the screen is about.
+          message:
+            connection.phase === "error" && connection.message
+              ? connection.message
+              : machines.isError
+                ? "Could not load machines. Retry when connected."
+                : organizations.isError
+                  ? "Could not load organizations. Retry when connected."
+                  : connection.message,
           capabilities: {
             ...(capabilities.data ?? NO_MOBILE_CAPABILITIES),
             remoteAccess: !!auth.me || auth.direct,

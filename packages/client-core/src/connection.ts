@@ -14,6 +14,9 @@ import {
 export const WAKE_PROBE_MS = 2_000;
 /** A user action is required; repeating the same access request must not loop indefinitely. */
 export class ConnectionAccessError extends Error {}
+/** What a failed connection says while it retries by itself; any other error has stopped. */
+export const CONNECTION_RETRYING =
+  "Could not connect. Retrying automatically; your sessions stay on the machine.";
 export interface ConnectionSnapshot {
   phase: "idle" | "connecting" | "ready" | "reconnecting" | "paused" | "error";
   transport: DaemonConnection | null;
@@ -177,10 +180,7 @@ export class ConnectionController {
     this.publish({
       phase: "error",
       transport: null,
-      message:
-        cause instanceof ConnectionAccessError
-          ? cause.message
-          : "Could not connect. Retrying automatically; your sessions stay on the machine.",
+      message: cause instanceof ConnectionAccessError ? cause.message : CONNECTION_RETRYING,
     });
     if (cause instanceof ConnectionAccessError) return;
     const delay = authentication || fresh ? 0 : Math.min(1000 * 2 ** this.failures++, 30_000);

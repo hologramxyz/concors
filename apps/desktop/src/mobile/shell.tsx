@@ -15,7 +15,7 @@ import { PullRequestsPage } from "@/pull-requests/page";
 import { allPullRequests, type PullRequestsView } from "@/pull-requests/view";
 import { ColorThemeProvider } from "@/theme/color-theme-provider";
 import { useSupervisorAttention } from "@/team/supervisor-attention";
-import { machineAvailability } from "@concors/client-core";
+import { CONNECTION_RETRYING, machineAvailability } from "@concors/client-core";
 import {
   useCallback,
   useEffect,
@@ -304,7 +304,9 @@ function MobileWorkspaceContent({
         ? null
         : { kind: "teams" as const }
       : route;
-  const offline = unreachable && !workspace && !!host.machineId && !page;
+  // An error that has stopped retrying, such as revoked access, keeps its own words.
+  const refused = host.phase === "error" && host.message !== CONNECTION_RETRYING;
+  const offline = unreachable && !refused && !workspace && !!host.machineId && !page;
   const selected =
     resume ??
     (workspace
