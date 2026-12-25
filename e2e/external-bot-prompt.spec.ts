@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { botChoice, botSettings, chooseTemplate, newBot } from "./support/bot-dock";
+import { botChoice, botSettings, newBot } from "./support/bot-dock";
 import { expect, signedIn, test } from "./signed-in";
 
 // The person copies one prompt into their bot and the bot connects itself. Pasting a
@@ -18,7 +18,7 @@ for (const provider of ["devin", "grok-bot"] as const) {
         bot = randomUUID(),
         setup = randomUUID(),
         actor = "e2e-user";
-      const name = devin ? "reviewer" : "writer";
+      const name = devin ? "devin" : "grok";
       const prompt = [
         `Connect yourself to Concors as the bot "${name}".`,
         `Fetch https://fixture.test/api/v1/team/bot-setups/${"a".repeat(43)} and follow the steps it returns.`,
@@ -129,8 +129,12 @@ for (const provider of ["devin", "grok-bot"] as const) {
       // The default path asks for no credential.
       await expect(dialog.getByLabel("Webhook key")).toHaveCount(0);
       await expect(dialog.getByLabel("Devin API key")).toHaveCount(0);
-      await chooseTemplate(page, devin ? "Reviewer" : "Writer");
+      // A connected bot needs no template: the list is gone and the action is ready.
+      await expect(page.getByRole("group", { name: "Templates" })).toHaveCount(0);
       await page.screenshot({ path: testInfo.outputPath(provider + "-prompt.png") });
+      // Copying with Bot settings collapsed opens it again, where the prompt and progress are.
+      await dialog.getByLabel("Bot settings").click();
+      await expect(how).toBeHidden();
       await dialog.getByRole("button", { name: "Copy prompt", exact: true }).click();
       const steps = dialog.getByRole("list", { name: "Connection progress" });
       await expect(steps.getByRole("listitem").first()).toHaveAttribute("data-status", "done");

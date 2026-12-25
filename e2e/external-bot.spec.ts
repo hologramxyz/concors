@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { botChoice, botSettings, chooseTemplate, newBot, openBotChat } from "./support/bot-dock";
+import { botChoice, botSettings, newBot, openBotChat } from "./support/bot-dock";
 import { expect, signedIn, test } from "./signed-in";
 
 for (const mode of ["devin", "grok-bot", "devin-automation"] as const) {
@@ -15,7 +15,7 @@ for (const mode of ["devin", "grok-bot", "devin-automation"] as const) {
         bot = randomUUID(),
         actor = "e2e-user";
       const devin = provider === "devin";
-      const name = devin ? "reviewer" : "writer";
+      const name = devin ? "devin" : "grok";
       const webhook = devin
         ? "https://api.devin.ai/automations/demo"
         : "https://api.grok.com/routines/test";
@@ -153,7 +153,8 @@ for (const mode of ["devin", "grok-bot", "devin-automation"] as const) {
       await page
         .getByLabel(session ? "Devin API key" : "Webhook key")
         .fill(devin ? "test-fixture" : "Bearer test-fixture");
-      await chooseTemplate(page, devin ? "Reviewer" : "Writer");
+      // A connected bot needs no template: the list is gone and the action is ready.
+      await expect(page.getByRole("group", { name: "Templates" })).toHaveCount(0);
       await page.screenshot({
         path: testInfo.outputPath(provider + "-setup.png"),
         animations: "disabled",
@@ -327,7 +328,7 @@ test("a team Grok Bot is shared with picked teammates or the whole team and only
           ? [
               {
                 id: bot,
-                name: "writer",
+                name: "grok",
                 owner,
                 model: "",
                 canDm: true,
@@ -338,7 +339,7 @@ test("a team Grok Bot is shared with picked teammates or the whole team and only
             ]
           : [],
         rooms: connected
-          ? [{ id: room, name: "writer", kind: "dm", people: [actor], bots: [bot] }]
+          ? [{ id: room, name: "grok", kind: "dm", people: [actor], bots: [bot] }]
           : [],
         tasks: [],
         pulls: [],
@@ -356,9 +357,8 @@ test("a team Grok Bot is shared with picked teammates or the whole team and only
   await dialog.getByRole("checkbox", { name: "Riley" }).check();
   await page.getByLabel("Routine webhook").fill("https://api.grok.com/routines/test");
   await page.getByLabel("Webhook key").fill("test-fixture");
-  await chooseTemplate(page, "Writer");
   await button("Connect bot").click();
-  await expect(page.getByPlaceholder("Message @writer")).toBeVisible();
+  await expect(page.getByPlaceholder("Message @grok")).toBeVisible();
   const connect = commands.find((c) => c.kind === "connect_bot");
   expect(connect?.people).toEqual([mate]);
   expect(connect?.path).toContain(team);
@@ -369,7 +369,7 @@ test("a team Grok Bot is shared with picked teammates or the whole team and only
   await expect(settings.getByRole("button", { name: "Disconnect" })).toBeVisible();
   // The whole team is a standing choice, so it also covers people who join later.
   await settings.getByRole("button", { name: "Share with teammates" }).click();
-  const share = page.getByRole("dialog").filter({ hasText: "Who can message @writer" });
+  const share = page.getByRole("dialog").filter({ hasText: "Who can message @grok" });
   await share.getByRole("checkbox", { name: "Everyone in Northwind" }).check();
   await share.getByRole("button", { name: "Save" }).click();
   await expect(share).toHaveCount(0);
@@ -378,7 +378,7 @@ test("a team Grok Bot is shared with picked teammates or the whole team and only
 
   owner = mate;
   await page.reload();
-  const dock = await openBotChat(page, "writer");
+  const dock = await openBotChat(page, "grok");
   await dock.getByRole("button", { name: "Expand", exact: true }).click();
   await button("Bot settings").click();
   await expect(settings.getByText(/Shared by Riley/)).toBeVisible();
