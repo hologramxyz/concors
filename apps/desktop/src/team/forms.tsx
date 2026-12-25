@@ -770,8 +770,9 @@ export function ShareBotDialog({
           <DialogHeader>
             <DialogTitle className="truncate">Who can message @{bot.name}</DialogTitle>
             <DialogDescription>
-              Anyone in a channel with it can mention it there. These people can also message it
-              directly.
+              {bot.externalProvider
+                ? "These people can message it, each in a private chat. Their messages use your provider account."
+                : "Anyone in a channel with it can mention it there. These people can also message it directly."}
             </DialogDescription>
           </DialogHeader>
           <Picker people={people} selected={bot.sharedWith} />

@@ -10,6 +10,8 @@ export const teamHome = z.object({
   chatShares: z.boolean().optional(),
   externalBots: z.boolean().optional(),
   externalReplies: z.boolean().optional(),
+  // Connected bots can live in a team and be shared with teammates.
+  externalSharing: z.boolean().optional(),
   // Older servers omit this field. Null means the first personal bot can create a space.
   personalSpaceId: id.nullish(),
   privateBotWorkspaces: z.boolean().optional(),

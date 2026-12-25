@@ -262,3 +262,118 @@ for (const mode of ["devin", "grok-bot", "devin-automation"] as const) {
     },
   );
 }
+
+test("a team Grok Bot is shared with picked teammates and only its owner configures it", async ({
+  page,
+}) => {
+  test.setTimeout(60000);
+  await signedIn(page, "Morgan", undefined, { teamPilot: true });
+  const team = randomUUID(),
+    room = randomUUID(),
+    bot = randomUUID(),
+    actor = "e2e-user",
+    mate = "e2e-mate";
+  await page.addInitScript(({ key, id }) => localStorage.setItem(key, id), {
+    key: "concors:workspace:" + actor,
+    id: team,
+  });
+  // The second visit shows the same bot to the teammate it was shared with.
+  let owner = actor;
+  const commands: { kind: string; people?: string[]; path: string }[] = [];
+  await page.route("**/api/v1/team/**", async (route) => {
+    const req = route.request();
+    if (req.method() === "OPTIONS") return route.fallback();
+    const path = new URL(req.url()).pathname;
+    if (path.endsWith("/team/"))
+      return route.fulfill({
+        json: {
+          personalSpaceId: randomUUID(),
+          externalBots: true,
+          externalReplies: true,
+          externalSharing: true,
+          privateBotWorkspaces: true,
+          teams: [{ id: team, name: "Northwind", owner: actor }],
+          invitations: [],
+          models: [],
+          micros: 0,
+          held: 0,
+          spent: 0,
+          turnReserve: 250000,
+          ledger: [],
+        },
+      });
+    if (path.endsWith("/commands")) {
+      const op = req.postDataJSON() as { kind: string; people?: string[] };
+      commands.push({ ...op, path });
+      return route.fulfill({ json: { id: op.kind === "room" ? room : bot } });
+    }
+    if (path.endsWith("/rooms/" + room))
+      return route.fulfill({
+        json: {
+          messages: [],
+          actions: [],
+          turns: [],
+          external: { state: "ready", replyState: "off", sessionUrl: null, detail: null },
+        },
+      });
+    const connected = commands.some((c) => c.kind === "connect_bot") && path.includes(team);
+    return route.fulfill({
+      json: {
+        members: [
+          { id: actor, name: "Morgan" },
+          { id: mate, name: "Riley" },
+        ],
+        bots: connected
+          ? [
+              {
+                id: bot,
+                name: "writer",
+                owner,
+                model: "",
+                canDm: true,
+                sharedWith: owner === actor ? [mate] : [],
+                externalProvider: "grok-bot",
+              },
+            ]
+          : [],
+        rooms: connected
+          ? [{ id: room, name: "writer", kind: "dm", people: [actor], bots: [bot] }]
+          : [],
+        tasks: [],
+        pulls: [],
+        artifacts: [],
+      },
+    });
+  });
+  await page.goto("/");
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const dialog = await newBot(page);
+  await botSettings(page);
+  await botChoice(page, "Runs on", "Grok Bot");
+  await botChoice(page, "Access", "Share with teammates");
+  await expect(dialog.getByText(/Each person gets a private chat/)).toBeVisible();
+  await dialog.getByRole("checkbox", { name: "Riley" }).check();
+  await page.getByLabel("Routine webhook").fill("https://api.grok.com/routines/test");
+  await page.getByLabel("Webhook key").fill("test-fixture");
+  await chooseTemplate(page, "Writer");
+  await button("Connect bot").click();
+  await expect(page.getByPlaceholder("Message @writer")).toBeVisible();
+  const connect = commands.find((c) => c.kind === "connect_bot");
+  expect(connect?.people).toEqual([mate]);
+  expect(connect?.path).toContain(team);
+  await button("Bot settings").click();
+  const settings = page.getByRole("dialog");
+  await expect(settings.getByText(/You and 1 teammate can message this bot/)).toBeVisible();
+  await expect(settings.getByRole("button", { name: "Share with teammates" })).toBeVisible();
+  await expect(settings.getByRole("button", { name: "Disconnect" })).toBeVisible();
+
+  owner = mate;
+  await page.reload();
+  const dock = await openBotChat(page, "writer");
+  await dock.getByRole("button", { name: "Expand", exact: true }).click();
+  await button("Bot settings").click();
+  await expect(settings.getByText(/Shared by Riley/)).toBeVisible();
+  await expect(settings.getByRole("button", { name: "Disconnect" })).toHaveCount(0);
+  await expect(settings.getByRole("button", { name: "Create reply key" })).toHaveCount(0);
+  await expect(settings.getByRole("button", { name: "Share with teammates" })).toHaveCount(0);
+});
