@@ -122,6 +122,8 @@ export function embeddedConnection(connectionId: () => string | null) {
     client: { kind: "mobile", name: "concors-mobile-ui", version: "0.1.0" },
     // Native WebView startup can delay both JS runtimes beyond a network socket handshake.
     handshakeTimeoutMs: 30_000,
+    // The native host watches the real socket and names a new one when it replaces it.
+    watchesSilence: false,
     webSocketFactory: () => {
       const id = connectionId();
       if (!id) throw new Error("Machine is disconnected");
