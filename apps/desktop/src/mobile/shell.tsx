@@ -269,11 +269,10 @@ function MobileWorkspaceContent({
   const sidebar = useRef<HTMLElement>(null);
   const pullRequestsScroll = useRef<HTMLDivElement>(null);
   const workspace = replica?.machineId === host.machineId ? replica.workspace : null;
-  const ready =
-    host.phase === "ready" &&
-    !host.verifying &&
-    connection?.state.status === "ready" &&
-    !!workspace;
+  // A socket still being checked after a return to the app stays ready here: only the chat holds
+  // Send for it, through MachineReachableContext. Treating it as a disconnect would close open
+  // editors, and their unsaved changes, every time the app comes back.
+  const ready = host.phase === "ready" && connection?.state.status === "ready" && !!workspace;
   const canEdit = !!ready && !pending;
   // As on desktop, a reconnect that settles within two seconds never flashes a notice.
   const [reconnectNotice, setReconnectNotice] = useState(false);
