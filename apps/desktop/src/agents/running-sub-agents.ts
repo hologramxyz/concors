@@ -118,7 +118,7 @@ export function rowsShownPinned(
     rows.flatMap((row) => {
       if (row.presentation?.type !== "sub_agent") return [];
       const children = row.presentation.children ?? [];
-      const tracked = children.length > 0 && children.every((child) => working.has(child.id));
+      const tracked = children.some((child) => working.has(child.id));
       return calls.has(row.id) || tracked ? [row.id] : [];
     }),
   );

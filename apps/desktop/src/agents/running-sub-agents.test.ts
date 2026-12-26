@@ -228,6 +228,23 @@ it("keeps a working sub-agent's row out of the timeline, and returns it when it 
     },
   });
   expect(shown([spawn, wait], working)).toEqual(["spawn", "wait"]);
+  // A wait on two, then on the one still working: the first wait would show that one again.
+  const both = row("both", {
+    presentation: {
+      type: "sub_agent",
+      children: [
+        { id: "one", status: "completed", message: "Done" },
+        { id: "two", status: "running", message: null },
+      ],
+    },
+  });
+  const last = row("last", {
+    presentation: {
+      type: "sub_agent",
+      children: [{ id: "two", status: "running", message: null }],
+    },
+  });
+  expect(shown([both, last], working)).toEqual(["both", "last"]);
   // Other rows, and sub-agents of an earlier turn, stay where they are.
   expect(shown([row("old", { turnId: "earlier" }), row("b")], working)).toEqual(["b"]);
 });
