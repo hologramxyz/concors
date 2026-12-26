@@ -13,6 +13,8 @@ const TRAVEL = 12;
 const COAST_MS = 1500;
 /** The strip's slide resizes the pane, which moves its scroll; that is not the person. */
 const SLIDE_MS = 400;
+/** The strip's row and its gap: a chat with less than this to scroll would stop scrolling without it. */
+const STRIP_ROOM = 64;
 
 export interface Reading {
   away: boolean;
@@ -56,12 +58,22 @@ export function useTabsAwayWhileReading(
       const before = tops.get(target);
       tops.set(target, target.scrollTop);
       const now = performance.now();
+      // The top always shows the strip, however the chat got there.
+      if (state.away && target.scrollTop <= 0) {
+        state = { away: false, travel: 0 };
+        html.removeAttribute("data-tabs-away");
+        quietUntil = now + SLIDE_MS;
+        return;
+      }
       // Only an unfolded phone held upright has the strip as a row to put away.
       if (!html.hasAttribute("data-status-corner")) return;
       if (before === undefined || now > handUntil || now < quietUntil) return;
       // Only a chat or a page scrolling down its length; a row scrolling sideways says nothing.
       if (target.scrollHeight <= target.clientHeight) return;
-      const next = readingAfter(state, target.scrollTop - before, target.scrollTop);
+      let next = readingAfter(state, target.scrollTop - before, target.scrollTop);
+      // Putting the strip away must leave the chat able to scroll back, or nothing returns it.
+      if (next.away && target.scrollHeight - target.clientHeight < STRIP_ROOM)
+        next = { away: false, travel: 0 };
       if (next.away !== state.away) {
         html.toggleAttribute("data-tabs-away", next.away);
         quietUntil = now + SLIDE_MS;
