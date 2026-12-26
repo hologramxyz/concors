@@ -96,11 +96,13 @@ export interface NamedFileOptions {
   edited: readonly string[];
   /** Finds a name that is not where it was written, best match first, as opening its link does. */
   locate(root: string, path: string, ms: number): Promise<string[]>;
+  /** Asked after the search, before anything is written: false once the reply's chat is gone. */
+  wanted?(): boolean;
 }
 
 export async function keepNamedFiles(
   markdown: string,
-  { directory, destination, count, edited, locate }: NamedFileOptions,
+  { directory, destination, count, edited, locate, wanted }: NamedFileOptions,
 ): Promise<{ source: string; attachment: AgentUpload }[]> {
   const names = namedFiles(markdown);
   const root = names.length && count > 0 ? real(directory) : null;
@@ -115,11 +117,16 @@ export async function keepNamedFiles(
   };
   // Files that are where the reply says are read at once, before anything is awaited: a queued
   // follow-up may already be rewriting them. The exact path wins, as it does when a link opens.
+  const limit = Math.min(count, MAX_MESSAGE_IMAGES);
+  let taken = 0;
   const found = names.map((name) => {
     const literal = resolve(root, name);
     const file = real(literal);
     const allowed = file && (inside(root, file) || written.includes(literal));
-    return { name, searched: !!file, copy: read(name, allowed ? file : null) };
+    // No more than can be kept, so files past the limit do not use up the size allowance.
+    const copy = allowed && taken < limit ? read(name, file) : null;
+    if (copy) taken++;
+    return { name, searched: !!file, copy };
   });
   const deadline = Date.now() + LOCATE_MS;
   for (const entry of found) {
@@ -138,6 +145,7 @@ export async function keepNamedFiles(
     entry.copy = read(entry.name, file);
   }
   const files: { source: string; attachment: AgentUpload }[] = [];
+  if (wanted && !wanted()) return files;
   for (const { name, copy } of found) {
     if (!copy) continue;
     const attachment = saveKeptFile(
@@ -148,7 +156,7 @@ export async function keepNamedFiles(
     );
     if (!attachment) continue;
     files.push({ source: namedFileSource(name), attachment });
-    if (files.length >= Math.min(count, MAX_MESSAGE_IMAGES)) break;
+    if (files.length >= limit) break;
   }
   return files;
 }

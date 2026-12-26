@@ -2726,6 +2726,8 @@ export class AgentManager {
           )
           .map(({ path }) => path),
         locate: (root, path, ms) => locateProjectFile(root, path, { ms }),
+        // A chat deleted during the search has had its attachments removed: write no more.
+        wanted: () => !this.#closed && !!this.#store.agentItem(id, itemId),
       });
       if (!files.length || this.#closed) return;
       const item = this.#store.agentItem(id, itemId);

@@ -1,6 +1,8 @@
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -148,4 +150,32 @@ it("reads files that are where the reply says before searching for the rest", as
     },
   });
   expect(copies.map(kept)).toEqual(["b", "first"]);
+});
+
+it("writes nothing once the chat is gone", async () => {
+  file(join(root, "a.md"), "a");
+  const copies = await keepNamedFiles("See a.md.", {
+    directory: root,
+    destination,
+    count: 8,
+    edited: [],
+    locate: async () => [],
+    wanted: () => false,
+  });
+  expect(copies).toEqual([]);
+  expect(existsSync(destination) ? readdirSync(destination) : []).toEqual([]);
+});
+
+it("keeps the first files named when there are more than the count limit", async () => {
+  file(join(root, "a.md"), "a");
+  file(join(root, "big.md"), "x".repeat(1024));
+  file(join(root, "deep/late.md"), "late");
+  const copies = await keepNamedFiles("See late.md, a.md and big.md.", {
+    directory: root,
+    destination,
+    count: 2,
+    edited: [],
+    locate: (from, path, ms) => locateProjectFile(from, path, { ms }),
+  });
+  expect(copies.map(kept)).toEqual(["late", "a"]);
 });
