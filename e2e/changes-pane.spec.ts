@@ -37,7 +37,20 @@ test("changes beside a chat are read, commented on, committed and pushed", async
     await page.getByRole("button", { name: "Send message", exact: true }).click();
     await expect(page.getByRole("log")).toContainText("Hello from");
 
-    await page.getByRole("button", { name: "Changes", exact: true }).click();
+    // Before the pane is opened, the header names the branch and the button says how much changed.
+    await expect(page.locator("[data-chat-branch]")).toHaveText("checkout-copy");
+    const toggle = page.getByRole("button", { name: "Changes", exact: true });
+    await expect(toggle.locator("[data-change-size]")).toHaveText("+2−1");
+    await expect(toggle).toHaveAttribute("aria-description", "2 files changed, 2 added, 1 removed");
+    if (process.env.CONCORS_SCREENS) {
+      for (const scheme of ["light", "dark"] as const) {
+        await page.emulateMedia({ colorScheme: scheme });
+        await page.screenshot({ path: `screens/chat-header-${scheme}.png` });
+      }
+      await page.emulateMedia({ colorScheme: "light" });
+    }
+
+    await toggle.click();
     const panel = page.getByRole("complementary", { name: "Changes" });
     await expect(panel.getByRole("radio", { name: /Uncommitted 2/ })).toBeChecked();
     await expect(panel.getByRole("group", { name: "Changes to money.ts" })).toContainText(
@@ -102,6 +115,10 @@ test("changes beside a chat are read, commented on, committed and pushed", async
     await expect(page.getByRole("button", { name: "Push", exact: true })).toBeVisible();
     expect(git(directory, "log", "-1", "--format=%s")).toBe("Raise the price");
     expect(git(directory, "status", "--porcelain")).toBe("");
+    // The size is the branch's whole change, so committing it leaves it in view.
+    await expect(toggle.locator("[data-change-size]")).toHaveText("+2−1");
+    await toggle.hover();
+    await expect(page.getByRole("tooltip")).toContainText("2 files changed, 2 added, 1 removed");
     await expect(panel.getByRole("radio", { name: "Branch" })).toBeChecked();
     await expect(panel.getByRole("group", { name: "Changes to tax.ts" })).toBeVisible();
 

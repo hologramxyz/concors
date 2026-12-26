@@ -802,6 +802,7 @@
   {
     "name": "GitBranch",
     "sizes": [
+      "12",
       "14",
       "16",
       "20",
@@ -811,7 +812,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 9
+    "uses": 10
   },
   {
     "name": "GitFork",
