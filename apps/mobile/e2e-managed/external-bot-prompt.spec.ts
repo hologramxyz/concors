@@ -138,9 +138,10 @@ for (const scheme of ["light", "dark"] as const)
     const box = dialog.getByLabel("Prompt", { exact: true });
     await expect(box).toContainText(prompt.split("\n")[0] ?? "");
     expect(await box.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-    await expect(
-      dialog.getByRole("button", { name: "Get a new prompt", exact: true }),
-    ).toBeInViewport({ ratio: 1 });
+    const renew = dialog.getByRole("button", { name: "Get a new prompt", exact: true });
+    await expect(renew).toBeInViewport({ ratio: 1 });
+    // It is part of the help line: no taller than a line of it, so the text is not split in two.
+    expect((await renew.boundingBox())?.height).toBeLessThan(24);
     await expect.poll(() => polled).toContain("GET");
     await page.screenshot({ path: testInfo.outputPath(`phone-${scheme}-after-copy.png`) });
     state = "connected";

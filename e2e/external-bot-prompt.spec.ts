@@ -223,9 +223,13 @@ for (const provider of ["devin", "grok-bot"] as const) {
       await copy.click();
       await expect(box).toHaveText(prompt);
       await expect(dialog.getByText(/Copying did not work here/)).toBeVisible();
+      const progress = dialog.getByRole("list", { name: "Connection progress" });
+      await expect(progress).toContainText("Prompt ready");
+      await expect(progress).not.toContainText("Prompt copied");
       await page.evaluate(() => ((window as unknown as { refuse: boolean }).refuse = false));
       await copy.click();
       await expect(box).not.toHaveText(prompt);
+      await expect(progress).toContainText("Prompt copied");
       state = "joined";
       await expect(steps.getByRole("listitem").nth(2)).toHaveAttribute("data-status", "working");
       await expect(steps.getByRole("listitem").nth(1)).toHaveText("Bot opened the link");

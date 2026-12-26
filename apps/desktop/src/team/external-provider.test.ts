@@ -58,6 +58,8 @@ it("walks the prompt path one step at a time and stops when the bot gives up", (
     "Webhook received",
     "Connected",
   ]);
+  // A prompt the clipboard refused is on screen to select, not copied.
+  expect(setupSteps("waiting", false)[0]).toEqual({ label: "Prompt ready", status: "done" });
 });
 
 it("counts replies as ready only once a test reply arrives", () => {

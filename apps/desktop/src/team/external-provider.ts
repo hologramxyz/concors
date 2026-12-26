@@ -97,7 +97,7 @@ const steps = [
 ];
 
 /** What each step of the prompt path shows for a link's state. */
-export function setupSteps(state: BotSetup["state"]) {
+export function setupSteps(state: BotSetup["state"], copied = true) {
   const reached = { waiting: 1, expired: 1, joined: 2, manual: 2, connected: 4 }[state];
   return steps.map((labels, index) => {
     const status =
@@ -106,7 +106,8 @@ export function setupSteps(state: BotSetup["state"]) {
         : index === reached && state !== "expired" && state !== "manual"
           ? ("working" as const)
           : ("pending" as const);
-    return { label: labels[status], status };
+    // A refused clipboard leaves the prompt on screen to select: ready, not copied.
+    return { label: index || copied ? labels[status] : "Prompt ready", status };
   });
 }
 

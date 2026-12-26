@@ -37,7 +37,8 @@ function PromptCard({
 }) {
   const bot = runners[provider].label;
   const [again, setAgain] = useState(false);
-  const [failed, setFailed] = useState(false);
+  // How the last copy of a link went here; before one, how its first copy went.
+  const [tried, setTried] = useState<{ id: string; ok: boolean }>();
   useEffect(() => {
     if (!again) return;
     const timeout = setTimeout(() => setAgain(false), 1600);
@@ -45,7 +46,8 @@ function PromptCard({
   }, [again]);
   const live = link && link.state !== "expired" ? link : null;
   const preview = promptPreview(live?.prompt ?? "");
-  const manual = !!live && (failed || !live.copied);
+  const copied = !!live && (tried?.id === live.id ? tried.ok : live.copied);
+  const manual = !!live && !copied;
   return (
     <div className={fieldStack} ref={link ? reveal : undefined}>
       {link?.state === "expired" && <Notice>This link expired. Copy a new prompt.</Notice>}
@@ -84,8 +86,8 @@ function PromptCard({
           className="w-full"
           onClick={() =>
             void copyText(live.prompt).then(
-              () => (setFailed(false), setAgain(true)),
-              () => setFailed(true),
+              () => (setTried({ id: live.id, ok: true }), setAgain(true)),
+              () => setTried({ id: live.id, ok: false }),
             )
           }
         >
@@ -101,17 +103,18 @@ function PromptCard({
           <p className={fieldHelp}>
             {manual ? "Copying did not work here. Select the prompt and paste it" : "Paste it"} into{" "}
             {bot}. The link works once and expires in 24 hours.
-            {/* In the help line, not under the steps: there it fell below the dialog's fold. */}{" "}
+            {/* In the help line, not under the steps: there it fell below the dialog's fold. On a
+                phone it keeps the line's height and takes taps from the area around it. */}{" "}
             <Button
               type="submit"
               variant="link"
-              className="h-auto p-0 align-baseline text-xs"
+              className="mobile-hit-area h-auto min-h-0! p-0 align-baseline text-xs"
               disabled={!copy.ready}
             >
               {copy.busy ? "Copying…" : "Get a new prompt"}
             </Button>
           </p>
-          <StepList label="Connection progress" steps={setupSteps(live.state)} />
+          <StepList label="Connection progress" steps={setupSteps(live.state, copied)} />
           {live.detail && <Notice tone="warning">{live.detail}</Notice>}
         </>
       ) : (
