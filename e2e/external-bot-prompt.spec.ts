@@ -123,8 +123,14 @@ for (const provider of ["devin", "grok-bot"] as const) {
       await page.goto("/");
       const dialog = await newBot(page);
       await botType(page, devin ? "Devin" : "Grok Bot");
-      const how = dialog.getByRole("radiogroup", { name: "How to connect" });
-      await expect(how.getByRole("radio", { name: "Copy a prompt" })).toBeChecked();
+      // Copying a prompt is the one way offered; a webhook is a link under it, not a second choice.
+      const paste = dialog.getByRole("button", { name: "Paste a webhook instead", exact: true });
+      const byPrompt = dialog.getByRole("button", { name: "Copy a prompt instead", exact: true });
+      await expect(paste).toBeVisible();
+      await expect(dialog.getByRole("radiogroup", { name: "How to connect" })).toHaveCount(0);
+      // Nothing is folded away, and outside a team there is nobody to share with.
+      await expect(dialog.getByLabel("Bot settings", { exact: true })).toHaveCount(0);
+      await expect(dialog.getByText("Only me")).toHaveCount(0);
       // The default path asks for no credential.
       await expect(dialog.getByLabel("Webhook key")).toHaveCount(0);
       await expect(dialog.getByLabel("Devin API key")).toHaveCount(0);
@@ -140,14 +146,14 @@ for (const provider of ["devin", "grok-bot"] as const) {
         await expect(dialog.getByLabel("Webhook key")).toHaveValue("test-fixture");
         await expect(connect).toBeEnabled({ timeout: 1000 });
       };
-      await how.getByRole("radio", { name: "Paste a webhook" }).click();
+      await paste.click();
       // The fields to fill in are brought into view, not left below the fold.
       await expect(dialog.getByLabel("Webhook key")).toBeInViewport({ ratio: 1 });
       await webhook.fill("https://hooks.example/run/1");
       await dialog.getByLabel("Webhook key").fill("test-fixture");
       await kept();
-      await how.getByRole("radio", { name: "Copy a prompt" }).click();
-      await how.getByRole("radio", { name: "Paste a webhook" }).click();
+      await byPrompt.click();
+      await paste.click();
       await kept();
       await bots.getByRole("button", { name: devin ? "Grok Bot" : "Devin", exact: true }).click();
       await expect(other).toHaveValue("");
@@ -163,7 +169,7 @@ for (const provider of ["devin", "grok-bot"] as const) {
       await dialog.getByRole("button", { name: "Close" }).click();
       await newBot(page);
       await botType(page, devin ? "Devin" : "Grok Bot");
-      await how.getByRole("radio", { name: "Paste a webhook" }).click();
+      await paste.click();
       await expect(webhook).toHaveValue("");
       await expect(dialog.getByLabel("Webhook key")).toHaveValue("");
       await expect(connect).toBeDisabled({ timeout: 1000 });
@@ -175,13 +181,10 @@ for (const provider of ["devin", "grok-bot"] as const) {
           { exact: true },
         ),
       ).toBeVisible({ timeout: 1000 });
-      await how.getByRole("radio", { name: "Copy a prompt" }).click();
+      await byPrompt.click();
       // A connected bot needs no template: the list is gone and the action is ready.
       await expect(page.getByRole("group", { name: "Templates" })).toHaveCount(0);
       await page.screenshot({ path: testInfo.outputPath(provider + "-prompt.png") });
-      // Copying with Bot settings collapsed opens it again, where the prompt and progress are.
-      await dialog.getByLabel("Bot settings").click();
-      await expect(how).toBeHidden();
       await dialog.getByRole("button", { name: "Copy prompt", exact: true }).click();
       const steps = dialog.getByRole("list", { name: "Connection progress" });
       await expect(steps.getByRole("listitem").first()).toHaveAttribute("data-status", "done");
@@ -254,7 +257,7 @@ for (const provider of ["devin", "grok-bot"] as const) {
       } else {
         state = "manual";
         await expect(dialog.getByText(/could not connect itself/)).toBeVisible();
-        await expect(how.getByRole("radio", { name: "Paste a webhook" })).toBeChecked();
+        await expect(byPrompt).toBeVisible();
         await dialog.getByLabel("Routine webhook").fill("https://api.grok.com/routines/test");
         await dialog.getByLabel("Webhook key").fill("Bearer test-fixture");
         await page.screenshot({ path: testInfo.outputPath(provider + "-backup.png") });

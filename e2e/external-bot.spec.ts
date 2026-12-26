@@ -163,13 +163,8 @@ for (const mode of ["devin", "grok-bot", "devin-automation"] as const) {
       const avatars = dialog.getByRole("radiogroup", { name: "Customize avatar" });
       await expect(avatars).toHaveCount(0);
       await expect(dialog.locator(`[data-provider-mark="${provider}"]`)).toBeVisible();
-      // Collapsed, the row still says the connection is inside.
-      const row = dialog.getByLabel("Bot settings", { exact: true });
-      await expect(row).toContainText("Connection");
-      await botSettings(page);
-      await expect(row).toBeVisible();
-      await expect(row).toContainText("Connection");
-      await botSettings(page);
+      // Connecting folds nothing away: there is no settings row to open.
+      await expect(dialog.getByLabel("Bot settings", { exact: true })).toHaveCount(0);
       await botType(page, "Template");
       await expect(runsOn).toBeVisible();
       await expect(dialog.getByRole("group", { name: "Templates" })).toBeVisible();

@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { Select, SelectOption } from "@/components/ui/select";
-import { SegmentedControl } from "@/components/ui/segmented-control";
+import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { StepList } from "./step-list";
 import {
@@ -64,23 +64,6 @@ export function ExternalSetup({
   const bot = runners[provider].label;
   return (
     <div key={provider} className={fieldStack}>
-      {connect && (
-        <SegmentedControl
-          aria-label="How to connect"
-          className="w-full"
-          value={connect.mode}
-          onValueChange={(next) => {
-            connect.onMode(next);
-            // The fields to fill in open below the fold of a short dialog: bring them to the person.
-            if (next === "paste")
-              requestAnimationFrame(() => fields.current?.scrollIntoView({ block: "nearest" }));
-          }}
-          options={[
-            { value: "prompt", label: "Copy a prompt" },
-            { value: "paste", label: "Paste a webhook" },
-          ]}
-        />
-      )}
       {prompt && connect.link && <PromptProgress provider={provider} link={connect.link} />}
       {prompt && !connect.link && (
         <p className={fieldHelp}>
@@ -178,6 +161,22 @@ export function ExternalSetup({
               : "Set the routine to read the message field. Check Grok Bot for results and approvals."}{" "}
           Only messages to this bot are sent. Concors encrypts the key on the server.
         </p>
+      )}
+      {connect && (
+        // Copying a prompt is the way in; pasting a webhook is the backup, one press away.
+        <Button
+          type="button"
+          variant="link"
+          className="justify-self-start"
+          onClick={() => {
+            connect.onMode(prompt ? "paste" : "prompt");
+            // The fields to fill in open below the fold of a short dialog: bring them to the person.
+            if (prompt)
+              requestAnimationFrame(() => fields.current?.scrollIntoView({ block: "nearest" }));
+          }}
+        >
+          {prompt ? "Paste a webhook instead" : "Copy a prompt instead"}
+        </Button>
       )}
     </div>
   );
