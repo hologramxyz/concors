@@ -984,6 +984,16 @@
     "uses": 1
   },
   {
+    "name": "LayoutTemplate",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
     "name": "Link",
     "sizes": [
       "14",
