@@ -7,9 +7,11 @@ import { openExternal } from "@/tauri";
 import { ExternalReplies } from "./external-replies";
 import { BotSettingsPanel } from "./bot-settings-panel";
 import type { ExternalProvider } from "./external-provider";
+import { ShareBotDialog } from "./forms";
+import { useTeam } from "./state";
 
 type Status = TeamRoomView["external"];
-function label(status: NonNullable<Status>, provider: ExternalProvider) {
+function label(status: NonNullable<Status>, provider: ExternalProvider, shared: boolean) {
   switch (status.state) {
     case "sending":
       return "Sending…";
@@ -22,7 +24,8 @@ function label(status: NonNullable<Status>, provider: ExternalProvider) {
     case "working":
       return status.detail === "sync_delayed" ? "Sync delayed. Retrying…" : "Working…";
     case "ready":
-      if (status.replyState === "off") return "Set up replies in Bot settings";
+      if (status.replyState === "off")
+        return shared ? "Replies not set up" : "Set up replies in Bot settings";
       if (status.pendingReplies)
         return status.pendingReplies === 1
           ? "Waiting for a reply"
@@ -40,16 +43,19 @@ function label(status: NonNullable<Status>, provider: ExternalProvider) {
 export function ExternalStatus({
   provider,
   status,
+  shared = false,
 }: {
   provider: ExternalProvider;
   status: Status;
+  /** The reader is a teammate, not the owner, so owner-only steps are not offered. */
+  shared?: boolean;
 }) {
   const link = status?.sessionUrl;
   return (
     <div className="mb-ds-2 flex items-center gap-ds-2 text-xs text-fg-secondary">
       <span role="status" className="min-w-0 flex-1">
         {provider === "devin" ? "Devin" : "Grok Bot"} ·{" "}
-        {status ? label(status, provider) : "Connecting…"}
+        {status ? label(status, provider, shared) : "Connecting…"}
       </span>
       {link?.startsWith("https://app.devin.ai/") && (
         <Button variant="link" size="sm" onClick={() => void openExternal(link)}>
@@ -74,7 +80,14 @@ export function ExternalSettings({
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [sharing, setSharing] = useState(false);
+  const { user, activeTeam, data } = useTeam();
   if (!bot.externalProvider) return null;
+  const owner = bot.owner === user;
+  // Sharing needs teammates, so Personal has none to offer.
+  const canShare = owner && activeTeam?.id === teamId;
+  const lender = data.data?.members.find((m) => m.id === bot.owner)?.name ?? "a teammate";
+  const shared = bot.sharedWith.length;
   const disconnect = async () => {
     setBusy(true);
     try {
@@ -104,11 +117,30 @@ export function ExternalSettings({
               : "Grok Bot routine"}
           </h3>
           <p className="text-fg-secondary">
-            Only you can message this bot. It uses your provider account and costs no Concors
-            credits.
+            {!owner
+              ? "Shared by " +
+                lender +
+                ". This chat is private to you. Your messages use their provider account and cost no Concors credits."
+              : bot.sharedWithTeam
+                ? "Everyone in the team can message this bot, each in a private chat. It uses your provider account and costs no Concors credits."
+                : shared
+                  ? "You and " +
+                    shared +
+                    (shared === 1 ? " teammate" : " teammates") +
+                    " can message this bot, each in a private chat. It uses your provider account and costs no Concors credits."
+                  : "Only you can message this bot. It uses your provider account and costs no Concors credits."}
           </p>
-          <ExternalStatus provider={bot.externalProvider} status={status} />
-          {status && status.state !== "disconnected" && (
+          {canShare && (
+            <Button
+              variant="outline"
+              className="justify-self-start"
+              onClick={() => setSharing(true)}
+            >
+              Share with teammates
+            </Button>
+          )}
+          <ExternalStatus provider={bot.externalProvider} status={status} shared={!owner} />
+          {owner && status && status.state !== "disconnected" && (
             <>
               {status.replyState && (
                 <ExternalReplies
@@ -147,6 +179,7 @@ export function ExternalSettings({
           )}
         </div>
       </BotSettingsPanel>
+      {sharing && <ShareBotDialog bot={bot} onClose={() => setSharing(false)} />}
     </Dialog>
   );
 }

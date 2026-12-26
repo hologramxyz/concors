@@ -77,7 +77,7 @@ export function ExternalSetup({
           : replies
             ? "Each message triggers a separate run billed by your provider. After connecting, open Bot settings to set up replies via MCP."
             : "Set the routine to read the message field. Check Grok Bot for results and approvals."}{" "}
-        Only your messages are sent. Concors encrypts the key on the server.
+        Only messages to this bot are sent. Concors encrypts the key on the server.
       </p>
     </div>
   );
