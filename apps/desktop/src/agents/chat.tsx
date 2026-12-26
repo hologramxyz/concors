@@ -646,12 +646,20 @@ export function Chat({
   useLayoutEffect(() => {
     const list = promptsRef.current;
     if (!asked || !list) return;
-    // The question opens over a moment, so the list follows it down as it grows.
+    // The question opens over a moment, so the list follows it down as it grows, until the reader
+    // touches the list: what they open or scroll to then stays where they put it.
     const follow = () => (list.scrollTop = list.scrollHeight);
     follow();
     const grown = new ResizeObserver(follow);
     for (const row of list.children) grown.observe(row);
-    return () => grown.disconnect();
+    const stop = new AbortController();
+    const theirs = () => grown.disconnect();
+    for (const touch of ["pointerdown", "wheel", "keydown"] as const)
+      list.addEventListener(touch, theirs, { signal: stop.signal, passive: true });
+    return () => {
+      grown.disconnect();
+      stop.abort();
+    };
   }, [asked]);
   const root = useRef<HTMLDivElement>(null);
   const { scroll, onScroll, atBottom, latest, jumpToMessage, manualPaging } = useConversationScroll(
