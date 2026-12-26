@@ -638,6 +638,15 @@ export function Chat({
   // The turn whose tasks the reader shut. The dock moves above a question and back, which mounts
   // it again, and the tasks stay as they were left.
   const [tasksShut, setTasksShut] = useState<string | null>(null);
+  // Where the queued messages show while a question is up: above it, so it stays on the composer.
+  const [queueHost, setQueueHost] = useState<HTMLElement | null>(null);
+  const promptsRef = useRef<HTMLDivElement>(null);
+  // On a short phone screen the list above the composer scrolls: a new question is its last row.
+  const asked = agent?.pending.length ?? 0;
+  useLayoutEffect(() => {
+    const list = promptsRef.current;
+    if (asked && list) list.scrollTop = list.scrollHeight;
+  }, [asked]);
   const root = useRef<HTMLDivElement>(null);
   const { scroll, onScroll, atBottom, latest, jumpToMessage, manualPaging } = useConversationScroll(
     conversation,
@@ -844,10 +853,16 @@ export function Chat({
   const statusDock = (
     <Reveal show={docked}>
       <div data-chat-dock-space className={compact ? "pb-3" : "pb-2"}>
-        <div data-chat-dock className="overflow-hidden rounded-ds-md bg-surface-raised">
+        <div
+          data-chat-dock
+          // The phone keeps its tasks pill and status line as they are, on no surface of their own.
+          className={compact ? undefined : "overflow-hidden rounded-ds-md bg-surface-raised"}
+        >
           <Reveal show={!compact && pinnedAgents.length > 0}>{pinnedSubAgents}</Reveal>
           {active && !landing && (
-            <div className={`py-ds-1 ${!compact && pinnedAgents.length ? "border-t" : ""}`}>
+            <div
+              className={compact ? undefined : `py-ds-1 ${pinnedAgents.length ? "border-t" : ""}`}
+            >
               <TurnStatusDock
                 key={agent.turnId}
                 plan={activeTurnPlan(conversation.turnStatus, agent.turnId)}
@@ -912,9 +927,11 @@ export function Chat({
           <AgentLimitPrompt agent={agent} canEdit={reachable} />
         </div>
       )}
-      {/* A question sits on the composer, below any notice, with what the turn is doing above it. */}
-      {!compact && needsYou && statusDock}
-      {!compact && feedback}
+      {/* A question sits on the composer, below any notice, with what the turn is doing and what
+          is queued above it. */}
+      {needsYou && statusDock}
+      {needsYou && <div ref={setQueueHost} className="empty:hidden" />}
+      {feedback}
     </>
   );
   const composer = agent && (
@@ -937,6 +954,7 @@ export function Chat({
             : undefined
       }
       history={sent}
+      queueHost={needsYou ? queueHost : null}
     />
   );
   const forkReady = connected && !busy && !!agent && canFork(agent);
@@ -1164,7 +1182,6 @@ export function Chat({
                           onRetry={() => void conversation.load("newer")}
                         />
                       )}
-                      {compact && <div className="empty:hidden">{feedback}</div>}
                     </div>
                   </ArrivalsContext>
                 </ChatBotContext>
@@ -1196,8 +1213,14 @@ export function Chat({
           {compact ? (
             <div data-chat-footer className="shrink-0 px-3 pb-3">
               <div className="mx-auto flex min-h-0 w-full max-w-chat flex-col">
-                <div className="min-h-0 overflow-y-auto empty:hidden">{prompts}</div>
-                {statusDock}
+                {/* A long list scrolls here, so the composer and the chat's header keep their room. */}
+                <div
+                  ref={promptsRef}
+                  className="max-h-[35dvh] min-h-0 overflow-y-auto empty:hidden"
+                >
+                  {prompts}
+                </div>
+                {!needsYou && statusDock}
                 {composer}
               </div>
             </div>

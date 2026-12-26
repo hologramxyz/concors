@@ -128,6 +128,7 @@ export function AgentComposer({
   onSend,
   placeholder,
   history = [],
+  queueHost = null,
 }: {
   agent: AgentInfo;
   connected: boolean;
@@ -147,6 +148,8 @@ export function AgentComposer({
   onSend?: () => void;
   /** Replaces the idle prompt, as the start screen does under its own heading. */
   placeholder?: string | undefined;
+  /** Draws the queued messages there instead of on the composer, while a question is on it. */
+  queueHost?: HTMLElement | null;
   /** The prompts sent in this chat, oldest first, which Up and Down bring back. */
   history?: readonly string[];
 }) {
@@ -1234,92 +1237,97 @@ export function AgentComposer({
       </button>
     </ControlTooltip>
   );
+  const queued = (
+    <>
+      {durableQueue && !!agent.queue?.length && (
+        <div
+          data-composer-queue
+          className={
+            compact
+              ? "space-y-2"
+              : "max-h-28 overflow-y-auto rounded-ds-md bg-surface-raised px-ds-3 py-ds-1"
+          }
+        >
+          <div
+            className={`flex items-center justify-between text-xs text-muted-foreground ${compact ? "" : "py-ds-1"}`}
+          >
+            <span>{agent.queuePaused ? "Queue paused" : "Follow-ups run on this machine"}</span>
+            <button
+              type="button"
+              disabled={!connected}
+              onClick={() =>
+                void queueAction({
+                  kind: "queue-pause",
+                  sessionId: agent.id,
+                  paused: !agent.queuePaused,
+                })
+              }
+            >
+              {agent.queuePaused ? "Resume queue" : "Pause queue"}
+            </button>
+          </div>
+          {/* The phone shows its rows one at a time, under the status line, in a list of their own. */}
+          {compact ? <div className="mobile-queue-list">{durableRows}</div> : durableRows}
+        </div>
+      )}
+      {!durableQueue && !!queue.length && (
+        <div data-composer-queue className={compact ? "mobile-queue-list" : "space-y-2"}>
+          {queue.map((entry, i) => (
+            <div
+              key={i}
+              className="mobile-queue-row flex items-center gap-2 rounded-lg border bg-muted/50 px-3 py-2 text-xs"
+            >
+              <span className="text-muted-foreground">Queued</span>
+              <span className="min-w-0 flex-1 truncate">
+                {entry.message || entry.attachments.map((a) => a.name).join(", ")}
+              </span>
+              {compact && <QueuePosition index={i} count={queue.length} />}
+              {!active && !busy && !uncertain && (
+                <button
+                  type="button"
+                  className="mobile-tap-target text-primary"
+                  onClick={() => void submit(entry, true)}
+                >
+                  Send now
+                </button>
+              )}
+              {steerShown &&
+                !busy &&
+                !uncertain &&
+                canSteer(entry.message, entry.attachments.length) && (
+                  <SidebarTooltip
+                    place="above"
+                    content="Send it into the current turn now instead of after it"
+                  >
+                    <button
+                      type="button"
+                      className="mobile-tap-target text-primary"
+                      disabled={!connected}
+                      onClick={() => void submit(entry, true, true)}
+                    >
+                      Steer
+                    </button>
+                  </SidebarTooltip>
+                )}
+              <button
+                type="button"
+                aria-label="Remove queued message"
+                className="mobile-tap-target flex items-center justify-center"
+                disabled={busy || uncertain}
+                onClick={() => setQueue((q) => q.filter((_, index) => index !== i))}
+              >
+                <X className="size-ds-icon-xs" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </>
+  );
   return (
     <ComposerSurfaceContext value={owner}>
       <div className="space-y-2">
-        {durableQueue && !!agent.queue?.length && (
-          <div
-            data-composer-queue
-            className={
-              compact
-                ? "space-y-2"
-                : "max-h-28 overflow-y-auto rounded-ds-md bg-surface-raised px-ds-3 py-ds-1"
-            }
-          >
-            <div
-              className={`flex items-center justify-between text-xs text-muted-foreground ${compact ? "" : "py-ds-1"}`}
-            >
-              <span>{agent.queuePaused ? "Queue paused" : "Follow-ups run on this machine"}</span>
-              <button
-                type="button"
-                disabled={!connected}
-                onClick={() =>
-                  void queueAction({
-                    kind: "queue-pause",
-                    sessionId: agent.id,
-                    paused: !agent.queuePaused,
-                  })
-                }
-              >
-                {agent.queuePaused ? "Resume queue" : "Pause queue"}
-              </button>
-            </div>
-            {/* The phone shows its rows one at a time, under the status line, in a list of their own. */}
-            {compact ? <div className="mobile-queue-list">{durableRows}</div> : durableRows}
-          </div>
-        )}
-        {!durableQueue && !!queue.length && (
-          <div data-composer-queue className={compact ? "mobile-queue-list" : "space-y-2"}>
-            {queue.map((entry, i) => (
-              <div
-                key={i}
-                className="mobile-queue-row flex items-center gap-2 rounded-lg border bg-muted/50 px-3 py-2 text-xs"
-              >
-                <span className="text-muted-foreground">Queued</span>
-                <span className="min-w-0 flex-1 truncate">
-                  {entry.message || entry.attachments.map((a) => a.name).join(", ")}
-                </span>
-                {compact && <QueuePosition index={i} count={queue.length} />}
-                {!active && !busy && !uncertain && (
-                  <button
-                    type="button"
-                    className="mobile-tap-target text-primary"
-                    onClick={() => void submit(entry, true)}
-                  >
-                    Send now
-                  </button>
-                )}
-                {steerShown &&
-                  !busy &&
-                  !uncertain &&
-                  canSteer(entry.message, entry.attachments.length) && (
-                    <SidebarTooltip
-                      place="above"
-                      content="Send it into the current turn now instead of after it"
-                    >
-                      <button
-                        type="button"
-                        className="mobile-tap-target text-primary"
-                        disabled={!connected}
-                        onClick={() => void submit(entry, true, true)}
-                      >
-                        Steer
-                      </button>
-                    </SidebarTooltip>
-                  )}
-                <button
-                  type="button"
-                  aria-label="Remove queued message"
-                  className="mobile-tap-target flex items-center justify-center"
-                  disabled={busy || uncertain}
-                  onClick={() => setQueue((q) => q.filter((_, index) => index !== i))}
-                >
-                  <X className="size-ds-icon-xs" />
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
+        {queueHost ? createPortal(queued, queueHost) : queued}
         {!dictation.active && !compact && active && canSteer(draft, attachments.length) && (
           <p data-follow-up-hint className="px-2 text-xs text-muted-foreground">
             {followUps === "steer"

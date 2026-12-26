@@ -30,8 +30,12 @@ export function PlanProgress({
       onOpenChange={onOpenChange}
       aria-label={compact || docked ? "Agent tasks" : "Agent plan"}
       data-panel
-      // Docked, the tasks sit on the dock's surface instead of a card of their own.
-      className={`group/plan ${docked ? "" : `rounded-xl border bg-muted/50 ${compact ? "mb-2" : "my-4"}`}`}
+      // Docked on a desktop, the tasks sit on the dock's surface instead of a card of their own.
+      className={`group/plan ${
+        docked && !compact
+          ? ""
+          : `rounded-xl border bg-muted/50 ${docked ? "" : compact ? "mb-2" : "my-4"}`
+      }`}
     >
       <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm">
         <ListTodo className="size-ds-icon-sm shrink-0" />

@@ -84,6 +84,21 @@ test("a question keeps the turn's status above it", async ({ page }) => {
     expect(status.y + status.height).toBeLessThanOrEqual(question.y);
     expect(question.y + question.height).toBeLessThanOrEqual(input.y);
     await shots(page, "needs-you");
+
+    // A message queued meanwhile joins the status above the question, not between it and the composer.
+    await composer.fill("queued follow-up");
+    await composer.press("ControlOrMeta+Enter");
+    const queued = page.locator("[data-composer-queue]");
+    await expect(queued).toContainText("queued follow-up");
+    const [row, still, form] = await Promise.all([
+      box(queued),
+      box(asked),
+      box(page.locator(".agent-composer-form")),
+    ]);
+    expect(row.y + row.height).toBeLessThanOrEqual(still.y);
+    expect(still.y + still.height).toBeLessThanOrEqual(form.y);
+    expect(form.y - (still.y + still.height)).toBeLessThanOrEqual(16);
+    await shots(page, "needs-you-queued");
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
