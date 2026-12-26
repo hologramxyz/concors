@@ -126,6 +126,11 @@ export function MachinesView({
     const timer = setTimeout(() => setRetrying(false), 1_500);
     return () => clearTimeout(timer);
   }, [retrying]);
+  // Asking again clears the error until the answer arrives. The notice stays through that, saying
+  // it is retrying, so the old list below it is not taken for the new one.
+  const [unloaded, setUnloaded] = useState<string | null>(null);
+  const listError = state.error ?? (state.loading || retrying ? unloaded : null);
+  if (listError !== unloaded) setUnloaded(listError);
   /** The own-server dialog: the machine it connects once added, and its command when known. */
   const [opening, setOpening] = useState<string | null>(null);
   const [connecting, setConnecting] = useState<{
@@ -256,7 +261,7 @@ export function MachinesView({
           )
         }
       />
-      {(state.error ?? actionError) && (
+      {(listError ?? actionError) && (
         <Notice
           tone="danger"
           className="mb-4 items-center"
@@ -282,7 +287,7 @@ export function MachinesView({
             )
           }
         >
-          {actionError ?? state.error}
+          {actionError ?? listError}
         </Notice>
       )}
 
@@ -338,7 +343,7 @@ export function MachinesView({
             }
           >
             {state.machines === null ? (
-              !state.error && (
+              !listError && (
                 <p role="status" className="text-sm text-muted-foreground">
                   Loading machines…
                 </p>

@@ -13,7 +13,7 @@ test("the phone says what is true of its machine after a reconnect and after a r
   page: desktop,
   browser,
 }, info) => {
-  test.setTimeout(240_000);
+  test.setTimeout(300_000);
   const directory = await mkdtemp(join(tmpdir(), "concors-phone-machine-status-"));
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
@@ -99,25 +99,40 @@ test("the phone says what is true of its machine after a reconnect and after a r
     await expect(section.getByRole("alert")).toHaveCount(0);
     await expect(section.getByText("Purchasing, subscriptions and billing")).toHaveCount(0);
 
-    // A machine list that did not load is asked for again from its own notice, and says so.
+    // A machine list that did not load says so, without naming the API's address, and is asked for
+    // again from its own notice. The notice stays, saying it is retrying, until the answer is in.
     let listed = false;
-    await refused.phone.route("**/api/v1/**", (route) => {
-      const list = new URL(route.request().url()).pathname.endsWith("/machines");
-      return list && !listed ? route.abort("internetdisconnected") : route.fallback();
+    let slow = 0;
+    await refused.phone.route("**/api/v1/**", async (route) => {
+      if (!new URL(route.request().url()).pathname.endsWith("/machines")) return route.fallback();
+      if (slow) await new Promise((done) => setTimeout(done, slow));
+      return listed ? route.fallback() : route.abort("internetdisconnected");
     });
     await section.getByRole("button", { name: "Refresh" }).click();
-    const retry = section.getByRole("button", { name: "Retry", exact: true });
+    const notice = section.getByRole("alert");
+    const retry = notice.getByRole("button", { name: "Retry", exact: true });
+    const retrying = notice.getByRole("button", { name: "Retrying…" });
     await expect(retry).toBeVisible({ timeout: 30_000 });
-    await expect(section.getByRole("button", { name: "Dismiss" })).toHaveCount(0);
+    await expect(notice).toContainText("Could not load machines.");
+    await expect(notice).not.toContainText("control-plane");
+    await expect(notice.getByRole("button", { name: "Dismiss" })).toHaveCount(0);
     await hold(refused.phone, 0);
+
+    // A retry that fails: the notice never leaves.
+    slow = 3_000;
     await retry.click();
-    await expect(section.getByRole("button", { name: "Retrying…" })).toBeDisabled();
+    for (const started = Date.now(); Date.now() - started < 2_500;) {
+      await expect(retrying).toBeDisabled({ timeout: 1_000 });
+      await refused.phone.waitForTimeout(100);
+    }
     await expect(retry).toBeVisible({ timeout: 30_000 });
+
+    // A retry that works: it says so for as long as the list takes, then the notice goes.
     listed = true;
     await retry.click();
-    await expect(section.getByRole("button", { name: /Retry/ })).toHaveCount(0, {
-      timeout: 30_000,
-    });
+    await refused.phone.waitForTimeout(2_000);
+    await expect(retrying).toBeDisabled({ timeout: 1_000 });
+    await expect(notice).toHaveCount(0, { timeout: 30_000 });
     await hold(refused.phone, 0);
     await refused.phone.close();
   } finally {
