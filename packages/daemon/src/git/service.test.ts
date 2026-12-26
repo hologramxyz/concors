@@ -376,6 +376,58 @@ describe("commit", () => {
     expect(done.state.uncommitted).toBe(1);
   });
 
+  it("keeps an edit that is staged but no longer in the files, committing everything else", async () => {
+    write("README.md", "staged only\n");
+    write("gone.txt", "staged, then removed\n");
+    git(repo, "add", "README.md", "gone.txt");
+    write("README.md", "one\ntwo\nthree\n");
+    rmSync(join(repo, "gone.txt"));
+    write("edit.txt", "edit\n");
+    expect((await files("uncommitted")).map((file) => file.path)).toEqual(["edit.txt"]);
+
+    const done = expectStatus(await ask("commit", { message: "All" }), "committed");
+    expect(git(repo, "show", "--name-only", "--format=", done.sha)).toBe("edit.txt");
+    expect(git(repo, "show", ":README.md")).toBe("staged only");
+    expect(git(repo, "show", ":gone.txt")).toBe("staged, then removed");
+    expect(git(repo, "status", "--porcelain=v1")).toBe("MM README.md\nAD gone.txt");
+
+    const nothing = expectStatus(await ask("commit", { message: "Again" }), "error");
+    expect(nothing.message).toBe("There is nothing to commit.");
+    expect(git(repo, "show", ":README.md")).toBe("staged only");
+    expect(git(repo, "rev-parse", "HEAD")).toBe(done.sha);
+  });
+  it("commits everything after a removal and a rename made with Git", async () => {
+    write("old.txt", "old\n");
+    git(repo, "add", "old.txt");
+    git(repo, "commit", "--quiet", "-m", "Old");
+    git(repo, "mv", "old.txt", "new.txt");
+    git(repo, "rm", "--quiet", "README.md");
+    const done = expectStatus(await ask("commit", { message: "All" }), "committed");
+    expect(git(repo, "show", "--name-status", "--format=", done.sha)).toBe(
+      "D\tREADME.md\nR100\told.txt\tnew.txt",
+    );
+    expect(git(repo, "status", "--porcelain=v1")).toBe("");
+  });
+
+  it("commits the files of a folder that replaced a staged new file", async () => {
+    write("thing", "a file\n");
+    git(repo, "add", "thing");
+    rmSync(join(repo, "thing"));
+    write("thing/inside.txt", "inside\n");
+    const done = expectStatus(await ask("commit", { message: "All" }), "committed");
+    expect(git(repo, "show", "--name-only", "--format=", done.sha)).toBe("thing/inside.txt");
+    expect(git(repo, "status", "--porcelain=v1")).toBe("");
+  });
+
+  it("commits a staged file as it is on disk now", async () => {
+    write("README.md", "staged\n");
+    git(repo, "add", "README.md");
+    write("README.md", "on disk\n");
+    const done = expectStatus(await ask("commit", { message: "All" }), "committed");
+    expect(git(repo, "show", `${done.sha}:README.md`)).toBe("on disk");
+    expect(git(repo, "status", "--porcelain=v1")).toBe("");
+  });
+
   describe.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
     "with a file this user cannot read",
     () => {
