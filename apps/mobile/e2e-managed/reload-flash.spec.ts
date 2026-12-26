@@ -199,3 +199,70 @@ test("a phone says its only machine is starting up, or that none of several is o
     await several.close();
   }
 });
+
+test("a link to a machine that is off says so, offers one that is on, and opens it once it is back", async ({
+  page: desktop,
+  browser,
+}) => {
+  const directory = await mkdtemp(join(tmpdir(), "concors-phone-linked-"));
+  const shots = process.env["CONCORS_OFFLINE_SHOTS"];
+  const banner = "This machine is offline.";
+  try {
+    await signedIn(desktop);
+    await managedHost(desktop);
+    await desktop.goto("/");
+    await seedProject(desktop, "Phone linked", directory, {
+      url: "ws://127.0.0.1:7430/ws",
+      initialPane: "default",
+    });
+    await desktop.close();
+    for (const colorScheme of ["light", "dark"] as const) {
+      // Another machine is online: the link is not followed to it, and it is one tap away.
+      const several = await browser.newContext({ ...phoneContext, colorScheme });
+      try {
+        const phone = await several.newPage();
+        await signedIn(phone);
+        await managedHost(phone, true);
+        await phone.goto("http://localhost:8088/session?machineId=offline");
+        const ui = phone.frameLocator('iframe[title="Concors project"]');
+        const notice = ui.getByRole("heading", { name: "Offline machine is offline", exact: true });
+        await expect(notice).toBeVisible({ timeout: 60_000 });
+        await expect(ui.getByRole("heading", { name: "Open a project" })).toHaveCount(0);
+        await expect(ui.getByText(banner)).toHaveCount(0);
+        await expect(ui.getByRole("button", { name: "Check again" })).toBeVisible();
+        if (shots) await phone.screenshot({ path: join(shots, `linked-${colorScheme}.png`) });
+        await ui.getByRole("button", { name: "Open Second machine" }).click();
+        await expect(ui.getByRole("button", { name: "Phone linked" }).first()).toBeVisible({
+          timeout: 60_000,
+        });
+        await expect(notice).toHaveCount(0);
+        await expect(ui.getByText(banner)).toHaveCount(0);
+      } finally {
+        await several.close();
+      }
+      // The linked machine comes back by itself: it opens, with no offline banner left over it.
+      const only = await browser.newContext({ ...phoneContext, colorScheme });
+      try {
+        const phone = await only.newPage();
+        await signedIn(phone);
+        const machine = await managedHost(phone);
+        machine.setAvailability("offline");
+        await phone.goto("http://localhost:8088/session?machineId=second-machine");
+        const ui = phone.frameLocator('iframe[title="Concors project"]');
+        const notice = ui.getByRole("heading", { name: "Second machine is offline", exact: true });
+        await expect(notice).toBeVisible({ timeout: 60_000 });
+        await expect(ui.getByText(banner)).toHaveCount(0);
+        machine.setAvailability("connectable");
+        await expect(ui.getByRole("button", { name: "Phone linked" }).first()).toBeVisible({
+          timeout: 60_000,
+        });
+        await expect(notice).toHaveCount(0);
+        await expect(ui.getByText(banner)).toHaveCount(0);
+      } finally {
+        await only.close();
+      }
+    }
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
