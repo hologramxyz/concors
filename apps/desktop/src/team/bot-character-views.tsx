@@ -906,6 +906,7 @@ export function NewBotStudio({
   external,
   action,
   connects,
+  kind,
   setup,
   error,
   busy,
@@ -923,8 +924,10 @@ export function NewBotStudio({
   /** Replaces the submit label and its hint, for a connection that is not one click. */
   /** `waiting` holds the action back until the person has done what the hint asks. */
   action?: { label?: string; hint: string; waiting?: boolean } | undefined;
-  /** Devin or Grok Bot can be picked in the setup, where no template is needed. */
+  /** Devin or Grok Bot can be picked instead of a template. */
   connects?: boolean;
+  /** The choice between a template bot and a connected one, shown above the templates. */
+  kind?: ReactNode;
   setup: ReactNode;
   error: string;
   busy: boolean;
@@ -956,7 +959,7 @@ export function NewBotStudio({
         ? "Choose an avatar to continue."
         : !picked
           ? connects
-            ? "Choose a template, or Devin or Grok Bot in Runs on."
+            ? "Choose a template, or Devin or Grok Bot."
             : "Choose a template or Custom."
           : !canCreate
             ? "Finish the access settings."
@@ -1015,6 +1018,7 @@ export function NewBotStudio({
                 !stacked && "max-h-[min(524px,calc(100dvh-180px))] overflow-y-auto",
               )}
             >
+              {kind}
               <h3 className="mb-ds-3 text-base font-medium">
                 {external ? "Connect your bot" : "Choose a template"}
               </h3>

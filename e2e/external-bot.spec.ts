@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { botChoice, newBot, openBotChat } from "./support/bot-dock";
+import { botChoice, botSettings, botType, newBot, openBotChat } from "./support/bot-dock";
 import { expect, signedIn, test } from "./signed-in";
 
 for (const mode of ["devin", "grok-bot", "devin-automation"] as const) {
@@ -142,8 +142,20 @@ for (const mode of ["devin", "grok-bot", "devin-automation"] as const) {
       const button = (name: string) => page.getByRole("button", { name, exact: true });
       const dock = page.getByRole("complementary", { name: "Bot chats" });
       const dialog = await newBot(page);
-      // "Runs on" starts in view where a bot can be connected: no row to open first.
-      await botChoice(page, "Runs on", devin ? "Devin" : "Grok Bot");
+      // A template bot chooses where it runs; Devin and Grok Bot run on their own service.
+      await botSettings(page);
+      const runsOn = dialog.getByRole("combobox", { name: "Runs on", exact: true });
+      await runsOn.click();
+      await expect(page.getByRole("option", { name: "Your computer" })).toBeVisible();
+      await expect(page.getByRole("option", { name: /Devin|Grok Bot/ })).toHaveCount(0);
+      await page.keyboard.press("Escape");
+      await botType(page, devin ? "Devin" : "Grok Bot");
+      await expect(runsOn).toHaveCount(0);
+      await expect(dialog.getByRole("group", { name: "Templates" })).toHaveCount(0);
+      await botType(page, "Template");
+      await expect(runsOn).toBeVisible();
+      await expect(dialog.getByRole("group", { name: "Templates" })).toBeVisible();
+      await botType(page, devin ? "Devin" : "Grok Bot");
       // The action waits for the pasted fields, which sit below the fold on a phone.
       await expect(button("Connect bot")).toBeDisabled();
       if (!devin) {
@@ -179,8 +191,8 @@ for (const mode of ["devin", "grok-bot", "devin-automation"] as const) {
         await held(session ? webhookHint : sessionHint);
         await botChoice(page, "Connection", session ? "New session" : "Existing automation");
       } else {
-        await botChoice(page, "Runs on", "Devin");
-        await botChoice(page, "Runs on", "Grok Bot");
+        await botType(page, "Devin");
+        await botType(page, "Grok Bot");
       }
       await held(session ? sessionHint : webhookHint);
       await fill();
@@ -401,7 +413,7 @@ test("a team Grok Bot is shared with picked teammates or the whole team and only
   await page.goto("/");
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   const dialog = await newBot(page);
-  await botChoice(page, "Runs on", "Grok Bot");
+  await botType(page, "Grok Bot");
   await botChoice(page, "Access", "Share with teammates");
   await expect(dialog.getByText(/Each person gets a private chat/)).toBeVisible();
   await dialog.getByRole("checkbox", { name: "Riley" }).check();

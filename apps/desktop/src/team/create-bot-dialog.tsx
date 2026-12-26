@@ -1,6 +1,6 @@
 import { rememberGreeting } from "./greeting-memory";
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, Lock, Users } from "lucide-react";
+import { ChevronDown, LayoutTemplate, Lock, Users } from "lucide-react";
 import { cn } from "cn";
 import { api } from "@/auth/api";
 import { apiCache } from "@/data/api-resource";
@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/choice";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Field, fieldHelp, fieldStack } from "@/components/ui/form-field";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Select, SelectOption } from "@/components/ui/select";
 import { MachineScope } from "@/machines/fleet";
 import { useFleet } from "@/machines/fleet-context";
@@ -76,6 +77,19 @@ export function CreateBotDialog({
   const [everyone, setEveryone] = useState(false);
   const peers = data.data?.members.filter((m) => m.id !== user) ?? [];
   const external = runner === "devin" || runner === "grok-bot" ? runner : null;
+  // Devin and Grok Bot run on their own service, so they are not places a template bot runs:
+  // they are picked as the kind of bot, and "Runs on" lists only where a template bot can run.
+  const hosts = options.filter((id) => id === "cloud" || id === "local");
+  // Going back to a template returns to where it last ran.
+  const [host, setHost] = useState<Runner | undefined>(external ? undefined : runner);
+  if (!external && host !== runner) setHost(runner);
+  const choose = (id: Runner) => {
+    setPending(null);
+    const connects = (id === "devin" || id === "grok-bot") && teamConnect;
+    if (shared && id !== "cloud" && !connects) setPending(id);
+    else if (!shared && id === "cloud" && !privateCloud) setPending("share");
+    else setRunner(id);
+  };
   const canCreate =
     !pending &&
     (shared
@@ -149,10 +163,10 @@ export function CreateBotDialog({
     if (inTeam) go("room", room.id);
     else goSolo("room", room.id);
   };
-  // Where Devin or Grok Bot can be picked, "Runs on" starts in view: collapsed, the templates
-  // above read as the only way to make a bot. A person's own toggle wins from then on.
+  // A connected bot's fields are its whole setup, so they start in view. A person's own toggle
+  // wins from then on.
   const [toggled, setExpanded] = useState<boolean | null>(null);
-  const expanded = toggled ?? (!!external || !personalBot || canConnect);
+  const expanded = toggled ?? (!!external || !personalBot);
   const { busy, error, onSubmit } = useSubmit(async (form) => {
     if (!appearance || !canCreate) throw new Error("Check the bot settings and try again.");
     const profile = botProfile(form);
@@ -324,6 +338,30 @@ export function CreateBotDialog({
             : undefined
       }
       connects={canConnect}
+      kind={
+        canConnect && (
+          <SegmentedControl
+            aria-label="Bot type"
+            className="mb-ds-4 grid w-full"
+            disabled={busy}
+            value={external ?? "template"}
+            onValueChange={(value) => {
+              choose(value === "template" ? (host ?? hosts[0] ?? "cloud") : value);
+            }}
+            options={[
+              {
+                value: "template" as const,
+                label: "Template",
+                icon: <LayoutTemplate aria-hidden="true" />,
+              },
+              ...(["devin", "grok-bot"] as const).map((id) => {
+                const Icon = runners[id].icon;
+                return { value: id, label: runners[id].label, icon: <Icon aria-hidden="true" /> };
+              }),
+            ]}
+          />
+        )
+      }
       busy={busy}
       error={error || linkError}
       canCreate={canCreate}
@@ -355,36 +393,35 @@ export function CreateBotDialog({
           >
             <AccessIcon className="size-ds-icon-sm shrink-0" />
             <span className="truncate">{access}</span>
-            <RunnerIcon className="ml-auto size-ds-icon-sm shrink-0" />
-            <span className="min-w-0 text-right">
-              {runners[runner].label}
-              {runner === "local" || runner === "cloud" ? (
-                <small className="block text-xs group-open/settings:hidden">
-                  {runner === "cloud"
-                    ? "Uses Concors credits"
-                    : "Uses your subscription or API key"}
-                </small>
-              ) : null}
-              {runner === "local" && !runtime.ready && !expanded && (
-                <small role="status" className="block text-xs">
-                  {runtime.status || "Choose an agent in Bot settings."}
-                </small>
+            {!external && (
+              <>
+                <RunnerIcon className="ml-auto size-ds-icon-sm shrink-0" />
+                <span className="min-w-0 text-right">
+                  {runners[runner].label}
+                  {runner === "local" || runner === "cloud" ? (
+                    <small className="block text-xs group-open/settings:hidden">
+                      {runner === "cloud"
+                        ? "Uses Concors credits"
+                        : "Uses your subscription or API key"}
+                    </small>
+                  ) : null}
+                  {runner === "local" && !runtime.ready && !expanded && (
+                    <small role="status" className="block text-xs">
+                      {runtime.status || "Choose an agent in Bot settings."}
+                    </small>
+                  )}
+                </span>
+              </>
+            )}
+            <ChevronDown
+              className={cn(
+                "size-ds-icon-sm shrink-0 group-open/settings:rotate-180",
+                external && "ml-auto",
               )}
-            </span>
-            <ChevronDown className="size-ds-icon-sm shrink-0 group-open/settings:rotate-180" />
+            />
           </summary>
           <fieldset disabled={busy} className={cn(fieldStack, "p-px pb-ds-3")}>
-            <BotRuntimeChoice
-              runner={runner}
-              options={options}
-              onChange={(id) => {
-                setPending(null);
-                const connects = (id === "devin" || id === "grok-bot") && teamConnect;
-                if (shared && id !== "cloud" && !connects) setPending(id);
-                else if (!shared && id === "cloud" && !privateCloud) setPending("share");
-                else setRunner(id);
-              }}
-            />
+            {!external && <BotRuntimeChoice runner={runner} options={hosts} onChange={choose} />}
             {pending && (
               <div role="status" className="grid gap-ds-2 rounded-ds-md bg-fill-control p-ds-3">
                 <p className={fieldHelp}>
