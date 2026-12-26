@@ -75,12 +75,14 @@ import { WorkspaceSearch } from "@/search/workspace-search";
 import { MobileAccountMenu } from "@/components/account-menu";
 import { Button } from "@/components/ui/button";
 import { embeddedConnection, getHostState, hostAction, subscribeHost } from "./bridge";
-import { rememberedChat, resolveMobileSelection, projectPanes } from "./selection";
+import { rememberedChat, resolveMobileSelection, projectPanes, projectTarget } from "./selection";
 import {
   headerSharesStatusBar,
   shownPanes,
   useDockedSidebarWidth,
   usePaneColumns,
+  useTabsShareHeader,
+  useUnfoldedPhone,
   type PaneRow,
 } from "./docked";
 import { useSidebarGesture } from "./sidebar-gesture";
@@ -348,6 +350,9 @@ function MobileWorkspaceContent({
   const { project, tab, pane } = selected ?? { project: null, tab: null, pane: null };
   // Unfolded, the project's panes sit side by side instead of one at a time behind their tabs.
   const columns = usePaneColumns(dockedWidth);
+  // An unfolded phone picks its project in the docked sidebar: the header keeps only the tabs.
+  const unfolded = useUnfoldedPhone();
+  const tabsInHeader = useTabsShareHeader(unfolded, docked ? dockedWidth : 0);
   const paneEntries = project ? projectPanes(project) : [];
   const [row, setRow] = useState<PaneRow>({ shown: [] });
   const shownIds = shownPanes(
@@ -625,11 +630,14 @@ function MobileWorkspaceContent({
     )?.focus({ preventScroll: true });
   }, [panesElement, sideBySide, selectedPaneId]);
   const selectProject = (projectId: string) => {
-    const target =
+    const target = projectTarget(
+      projectId,
+      project && tab && pane ? { projectId: project.id, tabId: tab.id, paneId: pane.id } : null,
       memories.current.get(`${host.machineId}:${projectId}`) ??
-      host.lastWorkspaceTargets?.[projectId];
+        host.lastWorkspaceTargets?.[projectId],
+    );
     select(
-      target && workspace && resolveMobileSelection(workspace, target)?.project.id === projectId
+      workspace && resolveMobileSelection(workspace, target)?.project.id === projectId
         ? target
         : { projectId },
     );
@@ -1013,6 +1021,7 @@ function MobileWorkspaceContent({
                                 workspace={workspace}
                                 canEdit={canEdit}
                                 collapsed={false}
+                                workspaceTap={unfolded ? "open" : "toggle"}
                                 selection={
                                   page || !project
                                     ? null
@@ -1097,7 +1106,10 @@ function MobileWorkspaceContent({
                           inert={sidebarOpen || files.sidebar.open}
                           aria-hidden={sidebarOpen || files.sidebar.open || undefined}
                         >
-                          <header className="mobile-header">
+                          <header
+                            className="mobile-header"
+                            data-tabs-in-row={tabsInHeader && !page && project ? "" : undefined}
+                          >
                             <div className="mobile-header-row">
                               <NativeHeaderButton
                                 icon="menu"
@@ -1134,6 +1146,8 @@ function MobileWorkspaceContent({
                                     "Pull requests"
                                   )}
                                 </h1>
+                              ) : project && workspace && unfolded ? (
+                                <span className="mobile-header-space" />
                               ) : project && workspace ? (
                                 <WorkspaceSwitcher
                                   workspace={workspace}

@@ -38,6 +38,11 @@
 :root:has(.mobile-header .mobile-tab-strip):has(.mobile-pane form[data-expanded="true"]) {
   --mobile-strip-height: 0px;
 }
+/* On an unfolded phone, the tabs sit in the header's one row and the chat gets the strip's
+   height (docked.ts: tabsShareHeader). */
+:root:has(.mobile-header[data-tabs-in-row]) {
+  --mobile-strip-height: 0px;
+}
 :root[data-corner-style="square"] {
   --corner-radius: 0px;
 }
@@ -731,6 +736,41 @@ body {
     translate 260ms cubic-bezier(0.2, 0.8, 0.2, 1),
     visibility 0s 260ms;
 }
+/* One row: the sidebar button, the tabs, then the project's buttons. The row's own box is gone,
+   so the header leaves the clock's corner free itself. */
+.mobile-header[data-tabs-in-row] {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  padding-right: calc(max(12px, var(--mobile-safe-right)) + var(--mobile-status-corner));
+  padding-bottom: 12px;
+}
+.mobile-header[data-tabs-in-row] .mobile-header-row {
+  display: contents;
+}
+.mobile-header[data-tabs-in-row] .mobile-header-row > :not(:first-child) {
+  order: 2;
+}
+.mobile-header[data-tabs-in-row] .mobile-header-space {
+  display: none;
+}
+/* The keyboard takes no row from a header that has only one. */
+.mobile-header[data-tabs-in-row] .mobile-tab-strip {
+  order: 1;
+  flex: 1;
+}
+:root:has(.mobile-pane form[data-expanded="true"])
+  .mobile-header[data-tabs-in-row]
+  .mobile-tab-strip {
+  opacity: 1;
+  translate: none;
+  visibility: visible;
+  pointer-events: auto;
+}
+/* With the tabs on a row of their own, the space where a phone has its project button. */
+.mobile-header-space {
+  flex: 1;
+}
 .mobile-tab-strip .tab-strip {
   touch-action: pan-x;
 }
@@ -1131,8 +1171,13 @@ body {
   flex-direction: row;
   padding-top: 0;
 }
+/* The divider starts under the header, whose buttons and tabs span the panes: the border keeps
+   its 1px and the line is painted under it, from the header down. */
 .mobile-pane[data-pane-columns] > .mobile-pane-column + .mobile-pane-column {
-  border-left: 1px solid var(--ds-border-default);
+  --mobile-divider-top: calc(var(--mobile-header-height) + var(--mobile-strip-height));
+  border-left: 1px solid transparent;
+  background: linear-gradient(var(--ds-border-default), var(--ds-border-default)) border-box
+    no-repeat left var(--mobile-divider-top) / 1px calc(100% - var(--mobile-divider-top));
 }
 .mobile-pane[data-pane-columns] > .mobile-pane-column:not([data-pane-profile="chat"]) {
   padding-top: calc(var(--mobile-header-height) + var(--mobile-strip-height));

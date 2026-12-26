@@ -38,6 +38,19 @@ function paneLabel(
 }
 
 /**
+ * Where choosing a project goes: back to the tab it was last left on. The project on screen is
+ * only saved as it is left, so behind a page (Tasks, Pull requests) its place is what is on screen
+ * now, not what was saved the last time it was left.
+ */
+export function projectTarget(
+  projectId: string,
+  onScreen: MobileTarget | null,
+  remembered: MobileTarget | undefined,
+): MobileTarget {
+  return onScreen?.projectId === projectId ? onScreen : (remembered ?? { projectId });
+}
+
+/**
  * Mobile calls each leaf a tab, but keeps the original IDs and desktop split tree. A tab with one
  * pane is labelled as desktop's tab strip labels it. Each pane of a split tab is labelled as desktop
  * titles that pane, so four chats in one tab read as their four conversations rather than "Main 1"
