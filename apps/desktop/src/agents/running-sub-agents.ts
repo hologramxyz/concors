@@ -103,6 +103,28 @@ export function runningSubAgents(rows: readonly AgentItem[], chat: ChatTurn): Ru
 }
 
 /**
+ * The timeline rows the strip above the composer already speaks for: a sub-agent that is working
+ * shows once, in the strip, and its row comes back into the timeline when it ends, to say how. A
+ * call with several sub-agents stays out until the last of them ends, and so does an earlier call
+ * about a child that a later call now tracks (Codex's spawn, then wait).
+ */
+export function rowsShownPinned(
+  rows: readonly AgentItem[],
+  running: readonly RunningSubAgent[],
+): Set<string> {
+  const calls = new Set(running.map((agent) => agent.item.id));
+  const working = new Set(running.map((agent) => agent.key));
+  return new Set(
+    rows.flatMap((row) => {
+      if (row.presentation?.type !== "sub_agent") return [];
+      const children = row.presentation.children ?? [];
+      const tracked = children.length > 0 && children.every((child) => working.has(child.id));
+      return calls.has(row.id) || tracked ? [row.id] : [];
+    }),
+  );
+}
+
+/**
  * The kinds each CLI gives a sub-agent when nothing more specific was asked for: Claude Code's
  * "general-purpose", OpenCode's "general", Codex's "default". Nearly every sub-agent is one, so
  * naming it on every row tells the reader nothing; the task beside it does.

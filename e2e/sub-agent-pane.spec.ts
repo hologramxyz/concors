@@ -25,9 +25,11 @@ test("a sub-agent's conversation opens beside its chat, read-only, and follows i
     await composer.fill("rich hold");
     await page.getByRole("button", { name: "Send message", exact: true }).click();
 
-    const row = page.getByLabel("Sub-agent activity");
+    // While it works it shows once, above the composer, and not as a second row in the timeline.
+    const row = page.getByRole("region", { name: "Sub-agents" }).getByRole("button");
     await expect(row).toContainText("Check the test coverage");
-    await row.getByRole("button", { name: "Open agent details", exact: true }).click();
+    await expect(page.getByLabel("Sub-agent activity")).toHaveCount(0);
+    await row.click();
 
     const panel = page.getByRole("complementary", { name: "Sub-agent details" });
     await expect(panel).toBeVisible();
@@ -90,7 +92,7 @@ test("a sub-agent's conversation opens beside its chat, read-only, and follows i
     // Closing the panel is all Escape did: the turn behind it is still running. Stopping one takes
     // a moment to show, so give it the chance to.
     await page.waitForTimeout(1000);
-    await expect(row).toHaveAttribute("aria-busy", "true");
+    await expect(row).toHaveAttribute("data-sub-agent-state", "running");
     await expect(page.getByRole("textbox", { name: "Message Codex" })).toHaveAttribute(
       "placeholder",
       /Steer/,
@@ -123,11 +125,13 @@ test("a sub-agent sent to the background stays live after its turn ends, until i
 
     // The turn that started it is over, yet the sub-agent is still working.
     await expect(page.getByRole("button", { name: "Copy message", exact: true })).toBeVisible();
+    // It shows once, above the composer; its row joins the timeline when it ends.
     const row = page.getByLabel("Sub-agent activity");
-    await expect(row).toHaveAttribute("aria-busy", "true");
-    await expect(row).toHaveAttribute("data-tool-status", "running");
+    const pinned = page.getByRole("region", { name: "Sub-agents" });
+    await expect(pinned).toBeVisible();
+    await expect(row).toHaveCount(0);
     // Its steps keep arriving after the turn ended.
-    await expect(row.locator("[data-sub-agent-current]")).toContainText("pnpm test --coverage");
+    await expect(pinned).toContainText("pnpm test --coverage");
     // The chat is done and free to take a message; the sidebar still says something runs for it.
     const agents = page.getByRole("list", { name: "Background sub-agents tabs", exact: true });
     const marker = agents.locator("[data-background-agents]");
@@ -135,10 +139,7 @@ test("a sub-agent sent to the background stays live after its turn ends, until i
     await expect(marker).toHaveAttribute("data-row-state", "working");
     await expect(agents.getByRole("img", { name: "Agent status: Ready" })).toBeVisible();
 
-    // While it works it is pinned above the composer, whether or not its own card is on screen,
-    // and it opens from there.
-    const pinned = page.getByRole("region", { name: "Sub-agents" });
-    await expect(pinned).toBeVisible();
+    // It stays pinned there however far the timeline scrolls, and it opens from there.
     await composer.fill("long-reply");
     await page.getByRole("button", { name: "Send message", exact: true }).click();
     await expect(page.getByRole("log")).toContainText("All ten steps pass.");

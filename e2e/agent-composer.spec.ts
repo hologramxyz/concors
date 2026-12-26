@@ -168,12 +168,14 @@ test("agent controls, uploads, tool details, plans, sub-agents, dictation and qu
       "14px",
     );
     await expect(page.getByLabel("Agent plan")).toContainText("Implement the change");
-    const subAgent = page.getByLabel("Sub-agent activity");
-    // While it works, the row names its task and that it is running a command, not which.
+    const subAgent = page.getByRole("region", { name: "Sub-agents" }).getByRole("button");
+    // While it works, its one row names its task and that it is running a command, not which.
     await expect(subAgent).toContainText("Check the test coverage");
-    await expect(subAgent.locator("[data-sub-agent-current]")).toHaveText("Running a command");
-    await subAgent.getByRole("button", { expanded: false }).click();
-    const steps = subAgent.getByRole("list", { name: "Steps" });
+    await expect(subAgent).toContainText("Running a command");
+    await expect(page.getByLabel("Sub-agent activity")).toHaveCount(0);
+    await subAgent.click();
+    const details = page.getByRole("complementary", { name: "Sub-agent details" });
+    const steps = details.getByRole("list", { name: "Steps" });
     await expect(steps.getByRole("listitem")).toHaveCount(2);
     // The command itself is in its opened list of steps.
     await expect(steps).toContainText("pnpm test --coverage");
@@ -181,7 +183,9 @@ test("agent controls, uploads, tool details, plans, sub-agents, dictation and qu
       "data-step-status",
       "completed",
     );
-    await expect(subAgent).toContainText("Inspecting tests");
+    await expect(details).toContainText("Inspecting tests");
+    await subAgent.click();
+    await expect(details).toHaveCount(0);
     await expect(page.getByLabel("Context window")).toContainText("25%");
     await expect(page.getByLabel("Permission mode")).toBeEnabled();
     await page.getByRole("button", { name: "Thinking effort", exact: true }).click();

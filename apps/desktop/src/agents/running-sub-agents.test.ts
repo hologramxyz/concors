@@ -3,6 +3,7 @@ import { SUB_AGENT_STEPS, type AgentItem } from "@concors/protocol";
 import {
   knownSubAgentRows,
   pinnedSubAgents,
+  rowsShownPinned,
   runningSubAgents,
   stepCount,
   subAgentLabel,
@@ -199,4 +200,34 @@ it("keeps the latest batch's finished sub-agents pinned, quietly, until a newer 
   expect(pinned([done("a", "turn")], { ...working, turnId: "next" })).toEqual(["child-a:done"]);
   // Only the working ones count as running.
   expect(runningSubAgents([done("a", "turn")], idle)).toEqual([]);
+});
+
+it("keeps a working sub-agent's row out of the timeline, and returns it when it ends", () => {
+  const shown = (rows: AgentItem[], chat: Parameters<typeof runningSubAgents>[1]) => [
+    ...rowsShownPinned(rows, runningSubAgents(rows, chat)),
+  ];
+  expect(shown([row("a"), row("b")], working)).toEqual(["a", "b"]);
+  expect(shown([row("a", { status: "completed" }), row("b")], idle)).toEqual([]);
+  // One of a call's two still works: the call stays in the strip until both have ended.
+  const pair = row("a", {
+    presentation: {
+      type: "sub_agent",
+      children: [
+        { id: "one", status: "completed", message: "Done" },
+        { id: "two", status: "running", message: null },
+      ],
+    },
+  });
+  expect(shown([pair], working)).toEqual(["a"]);
+  // Codex's spawn and its later wait name the same child: neither is a second row.
+  const spawn = row("spawn", { status: "completed" });
+  const wait = row("wait", {
+    presentation: {
+      type: "sub_agent",
+      children: [{ id: "child-spawn", status: "running", message: null }],
+    },
+  });
+  expect(shown([spawn, wait], working)).toEqual(["spawn", "wait"]);
+  // Other rows, and sub-agents of an earlier turn, stay where they are.
+  expect(shown([row("old", { turnId: "earlier" }), row("b")], working)).toEqual(["b"]);
 });

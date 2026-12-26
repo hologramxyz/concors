@@ -70,7 +70,7 @@ import { hasConversation } from "./provider-switch";
 import { timelineView, type TimelineEntry } from "./thinking";
 import { keep, sameList, sameMap, sameSet } from "./stable-rows";
 import { PinnedSubAgents } from "./pinned-sub-agents";
-import { knownSubAgentRows, runningSubAgents } from "./running-sub-agents";
+import { knownSubAgentRows, rowsShownPinned, runningSubAgents } from "./running-sub-agents";
 import { SubAgentViewContext, type SubAgentTarget } from "./sub-agent-context";
 import { SubAgentPanel } from "./sub-agent-view";
 import { EdgeFade } from "@/components/ui/edge-fade";
@@ -687,6 +687,9 @@ export function Chat({
     [conversation.items, conversation.subAgents],
   );
   const pinnedAgents = agent ? runningSubAgents(subAgentRows, agent) : [];
+  // A sub-agent in the strip is not also a row in the timeline: one place says it is working.
+  const pinnedKey = [...rowsShownPinned(subAgentRows, pinnedAgents)].join("\n");
+  const pinnedRows = useMemo(() => new Set(pinnedKey ? pinnedKey.split("\n") : []), [pinnedKey]);
   const latestPlan = conversation.items.findLast((item) => item.kind === "plan");
   const proposal = conversation.items.findLast(
     (item) => item.kind === "plan" && item.text.trim() && !item.presentation?.steps?.length,
@@ -926,7 +929,7 @@ export function Chat({
   // Stable while its inputs are, so a turn whose rows did not change skips rendering.
   const renderRow = useCallback(
     (item: TimelineEntry) => {
-      if (footers.hidden.has(item.id)) return null;
+      if (footers.hidden.has(item.id) || pinnedRows.has(item.id)) return null;
       const spot = spots?.get(item.id);
       const message = item.kind === "user" || item.kind === "assistant";
       const row = (
@@ -971,7 +974,18 @@ export function Chat({
         row
       );
     },
-    [footers, spots, active, agent, forkShown, forkReady, replies, latestReply, forkFrom],
+    [
+      footers,
+      pinnedRows,
+      spots,
+      active,
+      agent,
+      forkShown,
+      forkReady,
+      replies,
+      latestReply,
+      forkFrom,
+    ],
   );
   const timeline = (
     <>
