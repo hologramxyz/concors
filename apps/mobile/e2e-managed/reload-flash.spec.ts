@@ -1,0 +1,103 @@
+// A reload of the phone app must go straight from loading to the open chat. "Open a project" is
+// what someone with no project sees, so showing it while a project is on its way reads as the
+// project being gone.
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { FrameLocator } from "@playwright/test";
+import { test, expect, signedIn } from "../../../e2e/signed-in.ts";
+import { chooseProvider } from "../../../e2e/support/agents.ts";
+import { managedHost } from "../../../e2e/support/managed-host.ts";
+import { seedProject } from "../../../e2e/support/projects.ts";
+
+const runs = Number(process.env["CONCORS_RELOADS"] ?? 5);
+const video = process.env["CONCORS_RELOAD_VIDEO"];
+const phoneContext = {
+  viewport: { width: 390, height: 844 },
+  isMobile: true,
+  hasTouch: true,
+  colorScheme: "light" as const,
+  ...(video ? { recordVideo: { dir: video, size: { width: 390, height: 844 } } } : {}),
+};
+
+/** Reads the screen's headings as fast as it can until `done`, so a brief one is not missed. */
+async function headingsUntil(ui: FrameLocator, done: () => Promise<boolean>) {
+  const seen = new Set<string>();
+  const deadline = Date.now() + 60_000;
+  while (Date.now() < deadline) {
+    const titles = await ui
+      .locator("h1:visible")
+      .allTextContents()
+      .catch(() => []);
+    for (const title of titles) seen.add(title);
+    if (await done().catch(() => false)) return seen;
+  }
+  throw new Error(`The screen did not settle; saw ${[...seen].join(", ")}`);
+}
+
+test("a reload never shows Open a project while the project is being restored", async ({
+  page: desktop,
+  browser,
+}) => {
+  test.setTimeout(600_000);
+  const directory = await mkdtemp(join(tmpdir(), "concors-phone-reload-"));
+  const context = await browser.newContext(phoneContext);
+  try {
+    await signedIn(desktop);
+    await managedHost(desktop);
+    await desktop.goto("/");
+    await seedProject(desktop, "Phone reload", directory, {
+      url: "ws://127.0.0.1:7430/ws",
+      initialPane: "default",
+    });
+    await chooseProvider(desktop);
+    await desktop.getByRole("textbox", { name: "Message Codex" }).fill("question");
+    await desktop.getByRole("button", { name: "Send message", exact: true }).click();
+    await expect(desktop.locator("[data-pending-input]:visible")).toBeVisible();
+
+    const phone = await context.newPage();
+    await signedIn(phone);
+    await managedHost(phone);
+    await phone.goto("http://localhost:8088/?view=workspaces");
+    const ui = phone.frameLocator('iframe[title="Concors project"]');
+    const chat = ui.locator('[aria-label="Chat timeline"]:visible');
+    await expect(chat).toContainText("question", { timeout: 60_000 });
+    let flashed = 0;
+    for (let run = 0; run < runs; run++) {
+      await phone.reload();
+      const seen = await headingsUntil(ui, async () => (await chat.count()) > 0);
+      await expect(chat).toContainText("question", { timeout: 60_000 });
+      if (seen.has("Open a project")) flashed++;
+    }
+    console.warn(`OPEN_A_PROJECT_FLASHES ${flashed}/${runs}`);
+    expect(flashed).toBe(0);
+  } finally {
+    await context.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("a phone with no project still shows Open a project after a reload", async ({
+  // The page fixture clears the projects earlier specs left on the machine.
+  page: desktop,
+  browser,
+}) => {
+  const context = await browser.newContext(phoneContext);
+  try {
+    await desktop.close();
+    const phone = await context.newPage();
+    await signedIn(phone);
+    await managedHost(phone);
+    await phone.goto("http://localhost:8088/?view=workspaces");
+    const ui = phone.frameLocator('iframe[title="Concors project"]');
+    const empty = ui.getByRole("heading", { name: "Open a project", exact: true });
+    await expect(empty).toBeVisible({ timeout: 60_000 });
+    await expect(ui.getByRole("button", { name: "Open folder" })).toBeVisible({ timeout: 60_000 });
+    await phone.reload();
+    await expect(ui.getByRole("button", { name: "Open folder" })).toBeVisible({ timeout: 60_000 });
+    await expect(empty).toBeVisible();
+    await expect(ui.locator('[aria-label="Chat timeline"]')).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
+});
