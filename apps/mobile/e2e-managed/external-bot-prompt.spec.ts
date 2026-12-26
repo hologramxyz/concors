@@ -142,6 +142,13 @@ for (const scheme of ["light", "dark"] as const)
     await expect(renew).toBeInViewport({ ratio: 1 });
     // It is part of the help line: no taller than a line of it, so the text is not split in two.
     expect((await renew.boundingBox())?.height).toBeLessThan(24);
+    // A tap that lands a little under the words still reaches it.
+    expect(
+      await renew.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(box.x + box.width / 2, box.bottom + 8));
+      }),
+    ).toBe(true);
     await expect.poll(() => polled).toContain("GET");
     await page.screenshot({ path: testInfo.outputPath(`phone-${scheme}-after-copy.png`) });
     state = "connected";

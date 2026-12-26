@@ -108,7 +108,7 @@ function PromptCard({
             <Button
               type="submit"
               variant="link"
-              className="mobile-hit-area h-auto min-h-0! p-0 align-baseline text-xs"
+              className="mobile-hit-area h-auto min-h-0! overflow-visible p-0 align-baseline text-xs"
               disabled={!copy.ready}
             >
               {copy.busy ? "Copying…" : "Get a new prompt"}
