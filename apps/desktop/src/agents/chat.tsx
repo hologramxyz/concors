@@ -1217,12 +1217,13 @@ export function Chat({
                             />
                           )}
                           {bot ? <div data-bubble-chat="">{timeline}</div> : timeline}
-                          {conversation.hasNewer && (
+                          {(conversation.hasNewer ||
+                            (conversation.behind !== null && conversation.loading === "newer")) && (
                             <div
                               className="h-5 text-center text-xs text-muted-foreground"
                               role="status"
                             >
-                              {manualPaging ? (
+                              {manualPaging && conversation.hasNewer ? (
                                 <button
                                   className="hover:underline"
                                   onClick={() => void conversation.load("newer")}

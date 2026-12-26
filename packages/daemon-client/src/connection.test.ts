@@ -1064,6 +1064,66 @@ describe("workspace replica lifecycle", () => {
     connection.disconnect();
   });
 
+  it("asks for a page of a chat once more before reporting it, and never says it may have been sent", async () => {
+    vi.useFakeTimers();
+    try {
+      const { connection, socket, ready } = startConnection();
+      connection.subscribeWorkspace(() => undefined);
+      socket.serverOpen();
+      socket.serverSend(READY);
+      await ready;
+      socket.serverSend({ type: "workspace.snapshot", snapshot });
+      const sessionId = "00000000-0000-4000-8000-000000000004";
+      const asked = (requestId: string) =>
+        socket.sent.filter((raw) => JSON.parse(raw).requestId === requestId).length;
+
+      const lost = "00000000-0000-4000-8000-000000000032";
+      const page = connection.requestAgent({ kind: "read", sessionId, after: 5 }, lost);
+      await vi.advanceTimersByTimeAsync(14_000);
+      expect(asked(lost)).toBe(1);
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(asked(lost)).toBe(2);
+      const answer = {
+        type: "agent.result" as const,
+        requestId: lost,
+        outcome: { status: "error" as const, message: "Answered the second time" },
+      };
+      socket.serverSend(answer);
+      await expect(page).resolves.toEqual(answer);
+
+      const never = "00000000-0000-4000-8000-000000000033";
+      const failed = expect(
+        connection.requestAgent({ kind: "read", sessionId, after: 5 }, never),
+      ).rejects.toThrow(/^The machine didn’t answer\.$/);
+      await vi.advanceTimersByTimeAsync(36_000);
+      await failed;
+      expect(asked(never)).toBe(2);
+
+      // The latest page can wait for the chat's agent to start, so it is not asked again early.
+      const latest = "00000000-0000-4000-8000-000000000034";
+      const slow = expect(
+        connection.requestAgent({ kind: "read", sessionId }, latest),
+      ).rejects.toThrow("The machine didn’t answer");
+      await vi.advanceTimersByTimeAsync(34_000);
+      expect(asked(latest)).toBe(1);
+      await vi.advanceTimersByTimeAsync(12_000);
+      await slow;
+      expect(asked(latest)).toBe(2);
+
+      // A message is never sent twice on a socket that is still up.
+      const send = "00000000-0000-4000-8000-000000000035";
+      const unsure = expect(
+        connection.requestAgent({ kind: "send", sessionId, text: "Hello" }, send),
+      ).rejects.toThrow("this may not have gone through");
+      await vi.advanceTimersByTimeAsync(36_000);
+      await unsure;
+      expect(asked(send)).toBe(1);
+      connection.disconnect();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("abandons a silent socket sooner while a request waits for its answer", async () => {
     vi.useFakeTimers();
     try {
