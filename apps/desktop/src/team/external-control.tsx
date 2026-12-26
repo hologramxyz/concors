@@ -90,8 +90,9 @@ export function ExternalControl({
     <section className={frame}>
       {heading}
       <p className="text-fg-secondary">
-        Devin can read, message and start chats in your projects while Concors is open on the
-        machine. It can’t answer approvals, change settings or delete chats.
+        {on ? "Devin can" : "When on, Devin can"} read, message and start chats in your projects
+        while Concors is open on the machine. It can’t answer approvals, change settings or delete
+        chats.
       </p>
       {issued && (
         <>
