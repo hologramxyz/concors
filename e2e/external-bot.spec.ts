@@ -152,6 +152,13 @@ for (const mode of ["devin", "grok-bot", "devin-automation"] as const) {
       await botType(page, devin ? "Devin" : "Grok Bot");
       await expect(runsOn).toHaveCount(0);
       await expect(dialog.getByRole("group", { name: "Templates" })).toHaveCount(0);
+      // Collapsed, the row still says the connection is inside.
+      const row = dialog.getByLabel("Bot settings", { exact: true });
+      await expect(row).toContainText("Connection");
+      await botSettings(page);
+      await expect(row).toBeVisible();
+      await expect(row).toContainText("Connection");
+      await botSettings(page);
       await botType(page, "Template");
       await expect(runsOn).toBeVisible();
       await expect(dialog.getByRole("group", { name: "Templates" })).toBeVisible();
