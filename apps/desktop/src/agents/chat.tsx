@@ -626,8 +626,8 @@ export function Chat({
     pending && !conversation.hasNewer && !conversation.items.some((item) => item.id === pendingId)
       ? pending.draft
       : null;
-  // In a bot's conversation, new messages at the foot fade and rise in (team/arrivals.ts). A reset
-  // window (a jump through history) opens afresh.
+  // Which messages are new at the foot (team/arrivals.ts): a reply among them is written out, and in
+  // a bot's conversation they fade and rise in. A reset window (a jump through history) opens afresh.
   const arrivals = useArrivals(sessionId + ":" + conversation.reset, conversation.ready);
   arrivals.follow(!conversation.hasNewer);
   if (bot && outgoing && pendingId) arrivals.shown(pendingId);
@@ -1073,7 +1073,7 @@ export function Chat({
                 onScroll={onScroll}
               >
                 <ChatBotContext value={bot ?? null}>
-                  <ArrivalsContext value={bot ? arrivals : null}>
+                  <ArrivalsContext value={arrivals}>
                     <div className="mx-auto max-w-chat space-y-5">
                       {canResume && agent && (
                         <ProviderSwitchNotice agent={agent} disabled={!connected || busy} />
