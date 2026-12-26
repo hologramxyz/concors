@@ -71,6 +71,8 @@ export function DevinTaskCard({
             {time}
           </span>
         </button>
+        {/* A chat's row ends in its dismiss button. The same width here keeps the columns in line. */}
+        <span aria-hidden className="size-(--ds-size-control-sm) shrink-0" />
       </article>
     );
   return (
