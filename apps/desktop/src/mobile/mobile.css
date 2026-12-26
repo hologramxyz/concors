@@ -38,7 +38,7 @@
 :root:has(.mobile-header .mobile-tab-strip):has(.mobile-pane form[data-expanded="true"]) {
   --mobile-strip-height: 0px;
 }
-/* Where the sidebar can dock, the tabs sit in the header's one row and the chat gets the strip's
+/* On an unfolded phone, the tabs sit in the header's one row and the chat gets the strip's
    height (docked.ts: tabsShareHeader). */
 :root:has(.mobile-header[data-tabs-in-row]) {
   --mobile-strip-height: 0px;

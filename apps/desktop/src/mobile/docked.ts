@@ -34,15 +34,16 @@ export function headerSharesStatusBar(width: number, safeTop: number): boolean {
 const SETTLE_MS = 250;
 
 /**
- * The window's docked sidebar width. The keyboard shortens the window without the screen having
+ * The window's size once settled. The keyboard shortens the window without the screen having
  * changed, so typing must not fold the panes away: once the window has settled at a width, the
  * height is the tallest seen there. A turn or a fold changes the width and passes through sizes it
  * does not keep, so until it settles the window is taken as it is.
  */
-export function useDockedSidebarWidth() {
-  const [width, setWidth] = useState(() =>
-    dockedSidebarWidth(window.innerWidth, window.innerHeight),
-  );
+function useSettledWindow() {
+  const [size, setSize] = useState(() => ({
+    width: window.innerWidth,
+    height: window.innerHeight,
+  }));
   useEffect(() => {
     const seen = { width: window.innerWidth, height: window.innerHeight };
     let settling: number | undefined;
@@ -53,7 +54,9 @@ export function useDockedSidebarWidth() {
         seen.width = window.innerWidth;
         seen.height = window.innerHeight;
       } else seen.height = Math.max(seen.height, window.innerHeight);
-      setWidth(dockedSidebarWidth(seen.width, seen.height));
+      setSize((size) =>
+        size.width === seen.width && size.height === seen.height ? size : { ...seen },
+      );
     };
     window.addEventListener("resize", resize);
     return () => {
@@ -61,7 +64,31 @@ export function useDockedSidebarWidth() {
       window.clearTimeout(settling);
     };
   }, []);
-  return width;
+  return size;
+}
+
+/** The window's docked sidebar width, which the keyboard never changes. */
+export function useDockedSidebarWidth() {
+  const { width, height } = useSettledWindow();
+  return dockedSidebarWidth(width, height);
+}
+
+/** An unfolded phone's shorter side is under this; the smallest tablet's is over it. */
+const TABLET_SIDE = 700;
+
+/**
+ * Whether the screen is an unfolded phone: the sidebar docks, on a screen smaller than a tablet's.
+ * Its header has no room to name the project beside the tabs, so the project is picked in the
+ * docked sidebar and the header keeps only its tabs. A tablet keeps its project button.
+ */
+export function unfoldedPhone(width: number, height: number): boolean {
+  return dockedSidebarWidth(width, height) !== null && Math.min(width, height) < TABLET_SIDE;
+}
+
+/** Whether the window is an unfolded phone, which the keyboard never changes. */
+export function useUnfoldedPhone() {
+  const { width, height } = useSettledWindow();
+  return unfoldedPhone(width, height);
 }
 
 /** Under this much beside the sidebar, the tabs beside the header's buttons would show barely one. */
@@ -69,13 +96,12 @@ const MIN_TABS_ROW = 600;
 
 /**
  * Whether the tabs sit in the header's one row, between the sidebar button and the project's
- * buttons. Where the sidebar can dock, it is where the project is picked, so the header has no
- * project button and the tabs take its place. An unfolded phone upright with the sidebar open
- * leaves too little beside it: there the tabs keep a row of their own. `sidebar` is the width the
- * sidebar takes beside the chat now (none while it is collapsed).
+ * buttons, on an unfolded phone. Upright with the sidebar open leaves too little beside it: there
+ * the tabs keep a row of their own. `sidebar` is the width the sidebar takes beside the chat now
+ * (none while it is collapsed).
  */
-export function tabsShareHeader(width: number, dockable: boolean, sidebar: number): boolean {
-  return dockable && width - sidebar >= MIN_TABS_ROW;
+export function tabsShareHeader(width: number, unfolded: boolean, sidebar: number): boolean {
+  return unfolded && width - sidebar >= MIN_TABS_ROW;
 }
 
 /** The window's width, which the keyboard never changes: it only shortens the window. */
@@ -90,8 +116,8 @@ function useWindowWidth() {
 }
 
 /** Whether the window's tabs share the header's row. */
-export function useTabsShareHeader(dockable: boolean, sidebar: number) {
-  return tabsShareHeader(useWindowWidth(), dockable, sidebar);
+export function useTabsShareHeader(unfolded: boolean, sidebar: number) {
+  return tabsShareHeader(useWindowWidth(), unfolded, sidebar);
 }
 
 /** A column narrower than a phone has no room for a chat. */

@@ -29,9 +29,12 @@ test("iPad keeps the chat and its sheets at a readable width", async ({ page }) 
   expect(Math.abs((pane?.width ?? 0) - (1180 - 256) / 2)).toBeLessThanOrEqual(1);
   expect(Math.abs(composer.x + composer.width / 2 - (256 + 462 / 2))).toBeLessThanOrEqual(1);
 
-  // The project is picked in the sidebar here, so the header has no project button.
-  await expect(ui.locator(".mobile-header .mobile-picker")).toHaveCount(0);
-  await ui.getByRole("button", { name: "Search project", exact: true }).click();
+  // A tablet keeps its project button and its row of tabs under it.
+  const picker = await ui.locator(".mobile-header .mobile-picker").boundingBox();
+  const strip = await ui.locator(".mobile-header .mobile-tab-strip").boundingBox();
+  if (!picker || !strip) throw new Error("Missing header");
+  expect(strip.y).toBeGreaterThanOrEqual(picker.y + picker.height);
+  await ui.locator(".mobile-header .mobile-picker").click();
   const sheet = ui.locator("[data-mobile-drawer]");
   await expect(sheet).toBeVisible();
   await expect
@@ -202,7 +205,7 @@ test("an unfolded iPhone Duo held upright puts the header's controls beside the 
   await page.screenshot({ path: test.info().outputPath("duo-upright-header.png") });
 });
 
-// The sidebar is where the project is picked wherever it docks, so the header keeps only the
+// An unfolded phone picks its project in the docked sidebar, so the header keeps only the
 // project's tabs, in one row with its buttons.
 for (const [name, pose, collapse] of [
   ["on its side", duo.unfoldedLandscape, false],

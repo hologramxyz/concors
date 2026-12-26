@@ -82,6 +82,7 @@ import {
   useDockedSidebarWidth,
   usePaneColumns,
   useTabsShareHeader,
+  useUnfoldedPhone,
   type PaneRow,
 } from "./docked";
 import { useSidebarGesture } from "./sidebar-gesture";
@@ -349,8 +350,9 @@ function MobileWorkspaceContent({
   const { project, tab, pane } = selected ?? { project: null, tab: null, pane: null };
   // Unfolded, the project's panes sit side by side instead of one at a time behind their tabs.
   const columns = usePaneColumns(dockedWidth);
-  // Where the sidebar can dock it is where the project is picked: the header keeps only the tabs.
-  const tabsInHeader = useTabsShareHeader(dockedWidth !== null, docked ? dockedWidth : 0);
+  // An unfolded phone picks its project in the docked sidebar: the header keeps only the tabs.
+  const unfolded = useUnfoldedPhone();
+  const tabsInHeader = useTabsShareHeader(unfolded, docked ? dockedWidth : 0);
   const paneEntries = project ? projectPanes(project) : [];
   const [row, setRow] = useState<PaneRow>({ shown: [] });
   const shownIds = shownPanes(
@@ -1016,6 +1018,7 @@ function MobileWorkspaceContent({
                                 workspace={workspace}
                                 canEdit={canEdit}
                                 collapsed={false}
+                                workspaceTap={unfolded ? "open" : "toggle"}
                                 selection={
                                   page || !project
                                     ? null
@@ -1140,7 +1143,7 @@ function MobileWorkspaceContent({
                                     "Pull requests"
                                   )}
                                 </h1>
-                              ) : project && workspace && dockedWidth !== null ? (
+                              ) : project && workspace && unfolded ? (
                                 <span className="mobile-header-space" />
                               ) : project && workspace ? (
                                 <WorkspaceSwitcher
