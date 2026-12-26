@@ -73,10 +73,11 @@ it("reminds once about a request still unanswered and unseen, even from the wind
   expect(reports).toHaveLength(1);
 });
 
-it("drops the reminder once the request is seen, answered or the connection is lost", async () => {
+it("drops the reminder once the request is seen, answered, deleted or the connection is lost", async () => {
   for (const settle of [
     (phone: PhoneAttention) => phone.observe(agent("ask", "needs_input", true), true),
     (phone: PhoneAttention) => phone.observe(agent(null), true),
+    (phone: PhoneAttention) => phone.retain(new Set(["other"])),
     (phone: PhoneAttention) => phone.suspend(),
     (phone: PhoneAttention) => phone.dispose(),
   ]) {

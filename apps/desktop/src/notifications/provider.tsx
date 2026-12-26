@@ -200,6 +200,7 @@ export function NotificationProvider({
       if (event.type === "agent.item") return;
       const agents = event.type === "agent.list" ? event.agents : [event.agent];
       const names = paneNames(connection.workspace);
+      if (event.type === "agent.list") phone?.retain(new Set(agents.map((agent) => agent.id)));
       for (const agent of agents) {
         phone?.observe(agent, live);
         engine.observe(

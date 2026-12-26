@@ -59,6 +59,14 @@ export class PhoneAttention {
       }, this.#sink.remindMs ?? REMIND_MS),
     );
   }
+  /** Drops chats missing from a full list: a deleted chat is announced no other way. */
+  retain(ids: ReadonlySet<string>): void {
+    for (const id of [...this.#known.keys()]) {
+      if (ids.has(id)) continue;
+      this.#forget(id);
+      this.#known.delete(id);
+    }
+  }
   /** Stops reminders while disconnected: what the chats are doing is no longer known. */
   suspend(): void {
     for (const id of [...this.#reminders.keys()]) this.#forget(id);

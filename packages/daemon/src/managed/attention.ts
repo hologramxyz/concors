@@ -111,6 +111,8 @@ export function createAttentionReporter(options: AttentionReporterOptions) {
   const statuses = new Map<string, AgentInfo["status"]>();
   const latest = new Map<string, AgentInfo>();
   const reminders = new Map<string, ReturnType<typeof setTimeout>>();
+  /** The request (attention ID) each chat's reminder was last set for. */
+  const awaited = new Map<string, string>();
   let socket: WebSocket | null = null;
   let stopped = true;
   let reconnect: ReturnType<typeof setTimeout> | undefined;
@@ -164,17 +166,35 @@ export function createAttentionReporter(options: AttentionReporterOptions) {
     latest.set(agent.id, agent);
     if (!needsReminder(agent)) forget(agent.id);
     const kind = attentionKind(previous, agent.status);
-    if (!kind) return;
-    send(agent, kind);
-    if (kind !== "needs_input") return;
+    if (kind) send(agent, kind);
+    remind(agent);
+  }
+
+  /** One reminder per request: a later request in the same chat starts its own wait. */
+  function remind(agent: AgentInfo) {
+    const asked = agent.attention?.id ?? "";
+    if (!needsReminder(agent) || awaited.get(agent.id) === asked) return;
+    awaited.set(agent.id, asked);
     forget(agent.id);
     const timer = setTimeout(() => {
       reminders.delete(agent.id);
       const current = latest.get(agent.id);
-      if (!stopped && current && needsReminder(current)) send(current, "needs_input", true);
+      if (!stopped && current && needsReminder(current) && (current.attention?.id ?? "") === asked)
+        send(current, "needs_input", true);
     }, remindMs);
     timer.unref();
     reminders.set(agent.id, timer);
+  }
+
+  /** A deleted chat is only ever missing from the next list; nothing waits for it any more. */
+  function retain(ids: Set<string>) {
+    for (const id of [...latest.keys()]) {
+      if (ids.has(id)) continue;
+      forget(id);
+      latest.delete(id);
+      statuses.delete(id);
+      awaited.delete(id);
+    }
   }
 
   function schedule() {
@@ -218,6 +238,15 @@ export function createAttentionReporter(options: AttentionReporterOptions) {
         next.send(JSON.stringify({ type: "workspace.subscribe" }));
         return;
       }
+      if (/^\s*\{\s*"type"\s*:\s*"agent\.list"/.test(text.slice(0, 64))) {
+        try {
+          const { agents } = JSON.parse(text) as { agents: { id: string }[] };
+          retain(new Set(agents.map((agent) => agent.id)));
+        } catch {
+          // Unreadable: reminders stay as they were.
+        }
+        return;
+      }
       // Streamed replies arrive as agent.item; only state changes are read.
       if (!/^\s*\{\s*"type"\s*:\s*"agent\.state"/.test(text.slice(0, 64))) {
         if (fresh && /^\s*\{\s*"type"\s*:\s*"workspace\.snapshot"/.test(text.slice(0, 64)))
@@ -229,6 +258,8 @@ export function createAttentionReporter(options: AttentionReporterOptions) {
         if (fresh) {
           statuses.set(agent.id, agent.status);
           latest.set(agent.id, agent);
+          // What was already waiting before connecting is not reminded about.
+          if (needsReminder(agent)) awaited.set(agent.id, agent.attention?.id ?? "");
         } else observe(agent);
       } catch {
         // A message this version cannot read is skipped, not fatal.

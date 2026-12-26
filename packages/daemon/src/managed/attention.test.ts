@@ -167,6 +167,7 @@ describe("createAttentionReporter", () => {
       senders,
       reporter,
       client,
+      closeTab: () => command({ kind: "tab.close", projectId, tabId, expectedVersion: 1 }),
       failOnce: () => (failNext = 1),
       fetchImpl,
     };
@@ -246,6 +247,22 @@ describe("createAttentionReporter", () => {
       { kind: "seen", sessionId: agent.id, attentionId: agent.attention!.id },
       randomUUID(),
     );
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(f.reports).toHaveLength(1);
+  });
+
+  it("does not remind about a deleted chat", async () => {
+    const f = await setup(300);
+    f.reporter.start();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await f.prompt("question", "needs_input");
+    await expect.poll(() => f.reports.length).toBe(1);
+    await f.closeTab();
+    const deleted = await f.client.requestAgent(
+      { kind: "delete", sessionId: f.sessionId },
+      randomUUID(),
+    );
+    expect(deleted.outcome.status).toBe("ok");
     await new Promise((resolve) => setTimeout(resolve, 600));
     expect(f.reports).toHaveLength(1);
   });
