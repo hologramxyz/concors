@@ -71,12 +71,12 @@ export class ChatGit {
   }
 
   /**
-   * Gives a commit or push that has begun a moment to finish, and starts no other. The daemon
-   * exits once it has closed, and one cut off between its steps would leave files staged, or a
-   * new branch, with nothing committed. Not for longer: a host being replaced by an updated one
-   * is given ten seconds to stop, and Git goes on with a slow hook by itself.
+   * Lets a commit or push that has begun finish, and starts no other. The daemon exits once it
+   * has closed, which would cut one off between its steps and close the pipe a hook writes to,
+   * leaving files staged, or a new branch, with nothing committed. Not for ever: an updated host
+   * waits for this one to stop (`stopSessionHost`), and gives up after a little longer than this.
    */
-  async close(wait = 5000): Promise<void> {
+  async close(wait = 30_000): Promise<void> {
     this.#closed = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     await Promise.all([

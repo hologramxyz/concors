@@ -655,7 +655,7 @@ describe("commit", () => {
     expect(git(repo, "status", "--porcelain=v1")).toBe("?? began");
   });
 
-  it("does not hold up closing for a slow hook, which Git finishes by itself", async () => {
+  it("stops waiting for a commit after a while, which Git finishes by itself", async () => {
     write("a.ts", "a\n");
     write(".git/hooks/pre-commit", "#!/bin/sh\ntouch began\nsleep 2\n");
     chmodSync(join(repo, ".git/hooks/pre-commit"), 0o755);
