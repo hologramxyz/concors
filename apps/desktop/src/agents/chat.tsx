@@ -801,7 +801,8 @@ export function Chat({
     </div>
   ));
   // A chat that could not start without its CLI is explained by the install prompt instead.
-  const problem = error ?? (installPrompt ? null : agent?.error);
+  // A plan limit is told by the provider's own reply and the switch notice, not a third time here.
+  const problem = error ?? (installPrompt || agent?.limit ? null : agent?.error);
   const feedback = (
     <>
       <RevealList>{pendingInputs}</RevealList>
@@ -854,8 +855,10 @@ export function Chat({
       )}
       {/* They hide only while the machine is not ready, not while a workspace change saves:
           their buttons ask the machine about accounts and touch nothing a save could race. */}
+      {/* A limit notice below already offers the accounts to move to, so the request to connect
+          one waits for it: two notices asking for different things fill a phone between them. */}
       {agent && (
-        <div className="pb-2 empty:hidden">
+        <div className="pb-2 empty:hidden has-[+div:not(:empty)]:hidden">
           <AgentAccountPrompt
             agent={agent}
             canEdit={reachable}
