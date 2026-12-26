@@ -438,7 +438,12 @@ export function CreateBotDialog({
             }
             {...(selfConnect
               ? {
-                  connect: { mode: connectMode, onMode: setConnectMode, link },
+                  connect: {
+                    mode: connectMode,
+                    onMode: setConnectMode,
+                    link,
+                    copy: { busy, ready: canCreate && !busy },
+                  },
                 }
               : {})}
           />
@@ -496,19 +501,8 @@ export function CreateBotDialog({
       external={external ? (external === "devin" ? "devin" : "grok") : undefined}
       action={
         prompting
-          ? link
-            ? {
-                // A live link's prompt can be copied again above; this one starts a new link.
-                label: busy
-                  ? "Copying…"
-                  : link.state === "expired"
-                    ? "Copy a new prompt"
-                    : "Replace with a new prompt",
-                // The notice above already says an expired link expired.
-                hint: link.state === "expired" ? "" : "Waiting for @" + link.name + " to connect",
-              }
-            : // The help above the link already says what to do with it.
-              { label: busy ? "Copying…" : "Copy prompt", hint: "" }
+          ? // The prompt's own button, under the prompt, is the action: the footer has nothing to add.
+            { inline: true, hint: "" }
           : external && missing
             ? {
                 hint:

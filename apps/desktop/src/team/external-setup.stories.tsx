@@ -102,8 +102,10 @@ export const CopyPrompt: StoryObj = {
     // A step the bot has not finished is not worded as finished.
     await expect(steps[1]).toHaveTextContent("Waiting for the bot to open the link");
     await expect(steps[6]).toHaveAttribute("data-status", "working");
-    // The expired link's prompt is gone, so only the two live ones can be copied.
-    await expect(page.getAllByRole("button", { name: "Copy Prompt" })).toHaveLength(2);
+    // The expired link's prompt is gone, so only the two live ones can be copied again.
+    await expect(page.getAllByRole("button", { name: "Copy prompt" })).toHaveLength(2);
+    await expect(page.getAllByLabelText("Prompt")).toHaveLength(2);
+    await expect(page.getByRole("button", { name: "Copy a new prompt" })).toBeVisible();
     await expect(page.getByText("This link expired. Copy a new prompt.")).toBeVisible();
     await expect(page.getByText(/could not connect itself/)).toBeVisible();
     await expect(page.getByLabelText("Webhook key")).toBeVisible();
