@@ -60,6 +60,28 @@ export function projectPanes(
     }));
   });
 }
+export type ProjectPane = ReturnType<typeof projectPanes>[number];
+
+/**
+ * A project's chats as desktop groups them: one entry per desktop tab, holding the panes that sit
+ * side by side in it. The strip outlines a tab with more than one, and the Projects sheet names and
+ * brackets it, so the phone shows which chats share a tab without ever changing the tab.
+ */
+export function projectTabs(
+  project: WorkspaceProject,
+  agents: Agents = [],
+  terminals: Terminals = [],
+) {
+  const groups: { tab: ProjectPane["tab"]; name: string; panes: ProjectPane[] }[] = [];
+  for (const entry of projectPanes(project, agents, terminals)) {
+    const last = groups.at(-1);
+    if (last?.tab.id === entry.tab.id) last.panes.push(entry);
+    else
+      groups.push({ tab: entry.tab, name: tabTitle(entry.tab, agents, terminals), panes: [entry] });
+  }
+  return groups;
+}
+
 /** A stored chat can move between projects. Never open a replacement in a reused pane. */
 export function rememberedChat(workspace: WorkspaceSnapshot, target?: MobileTarget | null) {
   if (!target?.sessionId && !target?.paneId) return null;

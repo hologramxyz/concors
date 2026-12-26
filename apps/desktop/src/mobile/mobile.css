@@ -330,6 +330,48 @@ body {
   height: 15px;
   color: var(--primary);
 }
+/* The Projects sheet: a project's chats under its row, indented to its name. Chats that share a
+   desktop tab sit under that tab's name beside one line, the list's form of the strip's outline. */
+.mobile-projects-item {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.mobile-pane-choice > .mobile-project-fold {
+  width: 15px;
+  height: 15px;
+  color: var(--muted-foreground);
+}
+.mobile-project-chats {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: 30px;
+}
+.mobile-project-tab-name {
+  padding: 6px 10px 2px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.mobile-project-tab-chats {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-left: 14px;
+  padding-left: 4px;
+  border-left: 1px solid var(--ds-border-hover);
+}
+/* The sidebar's form of the same line, beside a split tab's chats. */
+.mobile-sidebar-sessions {
+  margin-left: 21px;
+  padding-left: 4px;
+  width: auto;
+  border-left: 1px solid var(--ds-border-hover);
+}
+.mobile-pane-choice.mobile-project-chat {
+  font-size: 14px;
+}
 .mobile-row-actions {
   color: var(--muted-foreground);
 }
@@ -747,6 +789,21 @@ body {
   inset: 4.5px 0;
   border-radius: var(--mobile-round-radius);
   background: var(--raised-fill);
+  pointer-events: none;
+}
+/* Chats that share a desktop tab: one thin line around them, at the selected fill's height and
+   corners, so the fill of a selected one sits just inside it. */
+.mobile-tab-strip-group {
+  position: relative;
+  height: 44px;
+  margin-inline: 2px;
+}
+.mobile-tab-strip-group::after {
+  content: "";
+  position: absolute;
+  inset: 4.5px 0;
+  border: 1px solid var(--ds-border-hover);
+  border-radius: var(--mobile-round-radius);
   pointer-events: none;
 }
 .mobile-tab-strip-item {
