@@ -30,7 +30,16 @@ import { AgentManager, type AgentProviderFactory } from "../agents/manager.ts";
 import { watchRequest } from "../agents/watch.ts";
 import { AgentPlugins } from "../agents/plugins.ts";
 import { ProjectManager } from "../projects/manager.ts";
-import { WorkspacePullRequests, type GitHubSource } from "../projects/pull-requests.ts";
+import {
+  AutomationStore,
+  branchChat,
+  PullRequestAutomator,
+} from "../projects/pull-request-automation.ts";
+import {
+  gitHubPullRequests,
+  WorkspacePullRequests,
+  type GitHubSource,
+} from "../projects/pull-requests.ts";
 import { GitHubCredentials } from "../github/credentials.ts";
 import { randomUUID } from "node:crypto";
 import { TerminalManager } from "../terminal/manager.ts";
@@ -171,14 +180,15 @@ export function registerProtocolEndpoint(
   });
   const files = new ProjectFiles(options.workspace);
   const resources = new MachineResources(options.workspace);
+  const gitHubCredentials = new GitHubCredentials(options.gitHub?.token);
   const pullRequests = options.gitHub
     ? new WorkspacePullRequests(
         options.workspace,
-        new GitHubCredentials(options.gitHub.token),
+        gitHubCredentials,
         options.gitHub.fetch,
         options.gitHub.pullRequest,
       )
-    : new WorkspacePullRequests(options.workspace);
+    : new WorkspacePullRequests(options.workspace, gitHubCredentials);
   const projects = new ProjectManager(options.workspace, () => {
     for (const target of subscribers) {
       send(target, { type: "workspace.snapshot", snapshot: options.workspace.snapshot() });
@@ -311,6 +321,25 @@ export function registerProtocolEndpoint(
     },
   );
   agents.triggerLabel = (id) => triggers.label(id);
+  const pullRequestApi = options.gitHub?.pullRequest ?? gitHubPullRequests;
+  const automation = new PullRequestAutomator(
+    new AutomationStore(
+      basename(attachments) === "attachments"
+        ? join(dirname(attachments), "pull-request-automation.sqlite")
+        : ":memory:",
+    ),
+    {
+      agents: () => options.workspace.agents(),
+      onBranch: async (agent, branch) =>
+        (await branchChat(agent.directory, branch, [agent])) !== null,
+      send: (request, owner) => agents.request(request, owner),
+      token: () => gitHubCredentials.token(),
+      detail: pullRequestApi.detail,
+      merge: pullRequestApi.merge,
+      changed: (repository) => pullRequests.forget(`${repository.owner}/${repository.name}`),
+    },
+  );
+  pullRequests.automation = automation;
   registerTriggerHttp(app, triggers);
   const workspaceChanged = () => {
     for (const target of subscribers)
@@ -354,10 +383,12 @@ export function registerProtocolEndpoint(
     if (supervisor) await supervisorTools.start(supervisor);
     await nextSteps.start();
     schedules.start();
+    automation.start();
   });
   app.addHook("onClose", async () => {
     const closingSchedules = schedules.close();
     await triggers.close();
+    await automation.close();
     await scheduleTools.close();
     supervisor?.close();
     await supervisorTools.close();

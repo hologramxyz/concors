@@ -114,6 +114,7 @@ export function PullRequestsPage({
   view,
   scrollContainer,
   onNavigate,
+  onOpenChat,
 }: {
   workspace: WorkspaceSnapshot | null;
   connected: boolean;
@@ -123,6 +124,8 @@ export function PullRequestsPage({
   view: PullRequestsView;
   scrollContainer: RefObject<HTMLElement | null>;
   onNavigate: (view: PullRequestsView) => void;
+  /** Shows a chat on this machine: the one working on a pull request's branch. */
+  onOpenChat?: ((sessionId: string) => void) | undefined;
 }) {
   const compact = useContext(CompactLayoutContext);
   const connection = useContext(TerminalConnectionContext);
@@ -209,6 +212,12 @@ export function PullRequestsPage({
                   onNavigate({ ...view, pullRequest: null });
                 }}
                 onChanged={changed}
+                // A chat on another machine is named, not opened: this window shows one machine.
+                onOpenChat={
+                  target.machine && fleet && target.machine !== fleet.focused
+                    ? undefined
+                    : onOpenChat
+                }
               />
             </MachineScope>
           </div>
