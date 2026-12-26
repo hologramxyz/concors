@@ -30,11 +30,12 @@ fi
 # `tauri dev` reads the runtime from beside the debug binary. It is rebuilt on every start, because
 # the app would otherwise run this branch's interface against another branch's runtime.
 pnpm "$package"
-runtime=apps/desktop/src-tauri/target/debug/daemon
+runtime="${CARGO_TARGET_DIR:-apps/desktop/src-tauri/target}/debug/daemon"
 rm -rf "$runtime"
 mkdir -p "$runtime"
 tar -xzf "packages/daemon/dist/release/concors-daemon-$archive.tar.gz" -C "$runtime" --strip-components 1
 
-export CONCORS_DATA_DIR="${CONCORS_DATA_DIR:-$HOME/.concors-preview}"
+# Never the folder a shell already exports for everyday development: that one holds real chats.
+export CONCORS_DATA_DIR="$HOME/.concors-preview"
 exec pnpm --filter @concors/desktop exec tauri dev --config \
   '{"productName":"Concors Preview","identifier":"dev.concors.desktop.preview","app":{"windows":[{"title":"Concors Preview","width":1280,"height":800,"minWidth":960,"minHeight":600,"resizable":true,"center":true,"dragDropEnabled":false}]}}'
