@@ -4,6 +4,8 @@ import {
   Children,
   createContext,
   isValidElement,
+  useEffect,
+  useRef,
   useState,
   lazy,
   Suspense,
@@ -13,9 +15,16 @@ import {
 import Markdown, { defaultUrlTransform, type Components, type ExtraProps } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Check, Copy, GitPullRequest, ImageOff, WrapText } from "lucide-react";
-import type { AgentItem } from "@concors/protocol";
+import {
+  MAX_ATTACHMENT_READ_BYTES,
+  MAX_MESSAGE_IMAGES,
+  namedFileSource,
+  type AgentItem,
+  type UnkeptReason,
+} from "@concors/protocol";
+import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { downloadProjectFile } from "@/files/download";
-import { locateFileTarget } from "@/files/locate";
+import { fileTargetMissing, locateFileTarget } from "@/files/locate";
 import { isHtmlPath, projectPage } from "@/files/html-page";
 import { canOpenPages, openPage } from "@/tauri/open-page";
 import { copyText } from "@/lib/clipboard";
@@ -173,6 +182,20 @@ function MarkdownLink({ children: content, href, node: _node, ...props }: LinkPr
   const fileTarget = useContext(FileLinkTargetContext);
   const connection = useContext(TerminalConnectionContext);
   const { item, sourcePath } = useContext(MarkdownScope);
+  const [gone, setGone] = useState(false);
+  // Asked for from the link's menu while the file is still there; the link returns afterwards.
+  const [copyOpen, setCopyOpen] = useState(false);
+  const [note, setNote] = useState(false);
+  // Closing the copy puts the link back as a new element, so focus is returned to it by hand.
+  const link = useRef<HTMLAnchorElement>(null);
+  const refocus = useRef(false);
+  useEffect(() => {
+    if (copyOpen || !refocus.current) return;
+    refocus.current = false;
+    // After the dialog has finished handing focus back to where it came from.
+    const frame = requestAnimationFrame(() => link.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [copyOpen]);
   const preview = href && connection ? localPreviewLink(href) : null;
   const previewUrl =
     preview && connection?.endpoint.kind === "remote"
@@ -220,19 +243,68 @@ function MarkdownLink({ children: content, href, node: _node, ...props }: LinkPr
       </LinkMenu>
     );
   }
-  const open = href && openFile ? openFile(href, sourcePath) : null;
+  const openLive = href && openFile ? openFile(href, sourcePath) : null;
+  // The copy kept when the reply completed stands in once the file itself is gone, or where the
+  // chat could never open it (written outside the project).
+  const keptIndex =
+    href && item?.kind === "assistant"
+      ? (item.attachments?.findIndex(({ source }) => source === namedFileSource(href)) ?? -1)
+      : -1;
+  const kept = item?.attachments?.[keptIndex];
+  if (item && kept && (gone || copyOpen || !openLive))
+    return (
+      <AttachmentPreview
+        item={item}
+        attachment={kept}
+        index={keptIndex}
+        label={content}
+        autoOpen={gone || copyOpen}
+        {...(copyOpen &&
+          !gone && {
+            onDone: () => {
+              refocus.current = true;
+              setCopyOpen(false);
+            },
+          })}
+      />
+    );
+  // Named in the reply but stopped by a limit: once the file is gone, the link says why.
+  const unkept =
+    href && item?.kind === "assistant" && !kept
+      ? item.unkept?.find(({ source }) => source === namedFileSource(href))?.reason
+      : undefined;
+  const liveTarget = openLive && fileTarget && href ? fileTarget(href, sourcePath) : null;
+  const open =
+    openLive && (kept || unkept) && connection && liveTarget
+      ? () =>
+          void fileTargetMissing(connection, liveTarget).then((missing) =>
+            !missing ? openLive() : kept ? setGone(true) : setNote(true),
+          )
+      : openLive;
   // A file named in plain text that the chat cannot open stays as the agent wrote it.
   if (!open && "data-file-mention" in props) return <>{content}</>;
   // A file the chat cannot open (outside the project, or no project at all) reads as plain text:
   // following it would only land on a broken page inside the app.
   if (!href || (!open && isFileLink(href)))
-    return (
-      <span
-        className="underline decoration-dotted underline-offset-2"
-        title={href ? `Outside this project: ${href}` : undefined}
-      >
-        {content}
-      </span>
+    return href ? (
+      // A press shows the reason, since a phone has no hover for the title to appear on.
+      <Popover>
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            className="inline cursor-help text-left underline decoration-dotted underline-offset-2 focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
+            title={`Outside this project: ${href}`}
+          >
+            {content}
+          </button>
+        </PopoverTrigger>
+        <PopoverContent data-link-note className="break-words">
+          Outside this project, so it cannot open here.
+          <span className="mt-ds-1 block text-fg-secondary">{href}</span>
+        </PopoverContent>
+      </Popover>
+    ) : (
+      <span className="underline decoration-dotted underline-offset-2">{content}</span>
     );
   const pullRequest = open ? null : pullRequestLink(href);
   if (pullRequest) {
@@ -262,7 +334,7 @@ function MarkdownLink({ children: content, href, node: _node, ...props }: LinkPr
       </LinkMenu>
     );
   }
-  const target = open && fileTarget ? fileTarget(href, sourcePath) : null;
+  const target = liveTarget;
   const download =
     target && connection && canSaveFiles
       ? async (onProgress: (fraction: number) => void) =>
@@ -287,31 +359,49 @@ function MarkdownLink({ children: content, href, node: _node, ...props }: LinkPr
           )
       : undefined;
   return (
-    <LinkMenu
-      open={open ?? (() => void openExternal(href).catch(() => undefined))}
-      openLabel={open ? "Open file" : "Open in browser"}
-      copy={target?.path ?? href}
-      copyLabel={open ? "Copy path" : "Copy link"}
-      download={download}
-      browse={browse}
-    >
-      <a
-        {...props}
-        href={href}
-        target="_blank"
-        rel="noopener noreferrer"
-        onClick={(event) => {
-          if (!open) return;
-          event.preventDefault();
-          open();
-        }}
+    // Outside the menu, whose trigger must be the link itself.
+    <Popover open={note} onOpenChange={(next) => !next && setNote(false)}>
+      <LinkMenu
+        open={open ?? (() => void openExternal(href).catch(() => undefined))}
+        openLabel={open ? "Open file" : "Open in browser"}
+        copy={target?.path ?? href}
+        copyLabel={open ? "Copy path" : "Copy link"}
+        download={download}
+        browse={browse}
+        openKept={kept ? () => setCopyOpen(true) : undefined}
       >
-        {content}
-      </a>
-    </LinkMenu>
+        <PopoverAnchor asChild>
+          <a
+            {...props}
+            ref={link}
+            href={href}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={(event) => {
+              if (!open) return;
+              event.preventDefault();
+              open();
+            }}
+          >
+            {content}
+          </a>
+        </PopoverAnchor>
+      </LinkMenu>
+      {unkept && (
+        <PopoverContent data-link-note role="status">
+          {UNKEPT[unkept]}
+        </PopoverContent>
+      )}
+    </Popover>
   );
 }
 type LinkProps = ComponentProps<"a"> & { node?: unknown };
+
+/** Why a file that is gone has no copy to open instead. The numbers are the daemon's limits. */
+const UNKEPT: Record<UnkeptReason, string> = {
+  size: `This file is gone. No copy was kept: a reply keeps ${Math.round(MAX_ATTACHMENT_READ_BYTES / 1024 / 1024)} MB of files.`,
+  count: `This file is gone. No copy was kept: a reply keeps ${MAX_MESSAGE_IMAGES} files.`,
+};
 
 // Fixed components that read their message from MarkdownScope. Components built per render would
 // be new element types each time, remounting every image and closing its viewer whenever the chat

@@ -15,6 +15,8 @@ import { defaultSettings, parseModels, turnControls } from "./controls.ts";
 import { initialSettings, rememberable, supportedSettings } from "./remembered-settings.ts";
 import { claimUploads, messageInputs, readUpload } from "./attachments.ts";
 import { copyDeliverable, keepDeliverables } from "./deliverables.ts";
+import { keepNamedFiles } from "./named-files.ts";
+import { locateProjectFile } from "../files/locate.ts";
 import { generatedImage, readMessageImages, type MessageImage } from "./images.ts";
 import type { AgentAttachment, AgentUpload } from "@concors/protocol";
 import { AGENT_USAGE_TTL_MS, unsupportedPlanUsage, type AgentPlanUsage } from "@concors/protocol";
@@ -29,6 +31,7 @@ import { z } from "zod";
 import {
   AgentAttachmentSchema,
   AgentFileSchema,
+  MAX_MESSAGE_ATTACHMENTS,
   MAX_MESSAGE_IMAGES,
   AgentControlsSchema,
   type AgentControls,
@@ -168,6 +171,8 @@ export class AgentManager {
   /** Agents replaying a whole history, whose items clients load as a page rather than one by one. */
   readonly #forkReplies = new Map<string, AgentItem[]>();
   readonly #quiet = new Map<string, { changed: boolean }>();
+  /** Replies whose named files are being copied, so a repeated completion does not copy twice. */
+  readonly #keeping = new Set<string>();
   /** New chats started from remembered settings, checked once their provider reports its options. */
   readonly #remembered = new Map<string, AgentSettings>();
   /**
@@ -2729,13 +2734,82 @@ export class AgentManager {
             generated === undefined ? undefined : generated ? [generated] : [],
           )
         : undefined;
+    // A replayed reply is saved whole again: what was recorded when it first completed stays.
+    const unkept =
+      mapped.kind === "assistant" && completed
+        ? this.#store.agentItem(id, mapped.id)?.unkept
+        : undefined;
     this.item(id, turnId, {
       ...mapped,
       ...(mapped.kind === "assistant"
         ? { title: agentProviderName(this.#store.agent(id).provider) }
         : {}),
       ...(attachments ? { attachments } : {}),
+      ...(unkept ? { unkept } : {}),
     });
+    // Never on a replay: a copy taken then would hold today's contents, not the reply's.
+    if (mapped.kind === "assistant" && completed && !this.#quiet.has(id))
+      void this.keepNamedFiles(id, turnId, mapped.id, mapped.text);
+  }
+  /**
+   * Copies the files a completed reply names, so their links outlive the originals. Finding a
+   * name can take a search of the agent's folder, so the reply is shown first and the copies join
+   * it when they are ready.
+   */
+  private async keepNamedFiles(
+    id: string,
+    turnId: string,
+    itemId: string,
+    text: string,
+  ): Promise<void> {
+    const key = `${id}\0${itemId}`;
+    if (this.#keeping.has(key)) return;
+    this.#keeping.add(key);
+    try {
+      const before = this.#store.agentItem(id, itemId)?.attachments ?? [];
+      if (before.some(({ source }) => source?.startsWith("file:"))) return;
+      const unkept: NonNullable<AgentItem["unkept"]> = [];
+      const files = await keepNamedFiles(text, {
+        directory: this.#store.agent(id).directory,
+        destination: join(this.#store.attachmentsDirectory, id),
+        count: MAX_MESSAGE_ATTACHMENTS - before.length,
+        edited: this.#store
+          .agentTurnItems(id, turnId)
+          .flatMap(({ presentation }) =>
+            presentation?.fileOperation === "edit" ? (presentation.files ?? []) : [],
+          )
+          .map(({ path }) => path),
+        locate: (root, path, ms) => locateProjectFile(root, path, { ms }),
+        // A chat deleted during the search has had its attachments removed: write no more.
+        wanted: () => !this.#closed && !!this.#store.agentItem(id, itemId),
+        skipped: (source, reason) => {
+          if (!unkept.some((entry) => entry.source === source)) unkept.push({ source, reason });
+        },
+      });
+      if ((!files.length && !unkept.length) || this.#closed) return;
+      const item = this.#store.agentItem(id, itemId);
+      if (!item) return;
+      const kept = item.attachments ?? [];
+      if (files.length)
+        this.#store.saveAgentItemAttachments(id, itemId, [
+          ...kept.map((_, index) => this.#store.agentAttachment(id, itemId, index)),
+          ...files.map(({ attachment }) => attachment),
+        ]);
+      this.item(id, item.turnId, {
+        ...item,
+        ...(files.length && {
+          attachments: [
+            ...kept,
+            ...files.map(({ source, attachment: { name, mime } }) => ({ name, mime, source })),
+          ],
+        }),
+        ...(unkept.length && { unkept }),
+      });
+    } catch {
+      // The chat was deleted meanwhile, or storage is unavailable: the reply stands without copies.
+    } finally {
+      this.#keeping.delete(key);
+    }
   }
   /**
    * Copies files an agent shares once its message completes. A replayed message keeps the

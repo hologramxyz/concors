@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactElement } from "react";
 import { ContextMenu } from "radix-ui";
-import { Copy, Download, ExternalLink, Globe, Link } from "lucide-react";
+import { Copy, Download, ExternalLink, History, Globe, Link } from "lucide-react";
 import { copyText } from "@/lib/clipboard";
 
 /**
@@ -17,6 +17,7 @@ export function LinkMenu({
   copyLabel,
   download,
   browse,
+  openKept,
   disabled = false,
 }: {
   children: ReactElement;
@@ -30,6 +31,8 @@ export function LinkMenu({
   download?: ((onProgress: (fraction: number) => void) => Promise<void>) | undefined;
   /** Opens the linked web page in the person's browser; only for pages, where that can work. */
   browse?: (() => Promise<void>) | undefined;
+  /** Opens the copy kept when the reply was written, which the file may no longer match. */
+  openKept?: (() => void) | undefined;
 }) {
   const [selection, setSelection] = useState("");
   const [status, setStatus] = useState<
@@ -68,6 +71,12 @@ export function LinkMenu({
               <ExternalLink />
               {openLabel}
             </ContextMenu.Item>
+            {openKept && (
+              <ContextMenu.Item className={item} onSelect={openKept}>
+                <History />
+                Open copy from this reply
+              </ContextMenu.Item>
+            )}
             {download && (
               <ContextMenu.Item
                 className={item}

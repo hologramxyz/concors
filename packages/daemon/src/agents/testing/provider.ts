@@ -894,7 +894,7 @@ export class TestAgentProvider implements AgentProvider {
           item: {
             id: `file-mentions-${this.turnId}`,
             type: "agentMessage",
-            text: "Files are in notes:\n\n- notes/plan.md\n- `src/main.ts`\n- todo.md\n\nBuilt on Node.js; the shot is /tmp/concors-shot.png.",
+            text: "Files are in notes:\n\n- notes/plan.md\n- `src/main.ts`\n- todo.md\n- notes/shot.png\n- notes/big.log\n\nBuilt on Node.js; the shot is /tmp/concors-shot.png.",
           },
         });
       }
