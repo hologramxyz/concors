@@ -7,7 +7,7 @@ import { cn } from "cn";
 import { useTeam, useTeamDraft } from "./state";
 import { shortAge } from "@/lib/format-date";
 import { useMinuteClock } from "@/workspace/sidebar-rows";
-import { TeamBotCharacterMark } from "./bot-character-views";
+import { BotTrio } from "./avatars";
 import { usePreview, type PreviewSource } from "./bot-previews";
 
 export interface BotEntry {
@@ -159,7 +159,7 @@ export function BotDirectory({
             <EmptyState
               raised
               className="py-ds-8"
-              icon={<TeamBotCharacterMark name="bot" size={40} animate />}
+              graphic={<BotTrio />}
               title="No bots yet"
               description="Create a bot, or connect Devin or Grok Bot."
               action={

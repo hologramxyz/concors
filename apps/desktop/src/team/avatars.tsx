@@ -11,7 +11,19 @@ const LazyTeamBotCharacterMark = lazy(() =>
 const LazyTeamBotCustomizeDialog = lazy(() =>
   characterViews().then((m) => ({ default: m.TeamBotCustomizeDialog })),
 );
+const LazyBotTrio = lazy(() => characterViews().then((m) => ({ default: m.BotTrio })));
 const LazyNewBotStudio = lazy(() => characterViews().then((m) => ({ default: m.NewBotStudio })));
+
+/** Lazy-loaded: the picture an empty Bots panel shows. Its room is held until the characters load. */
+export function BotTrio() {
+  return (
+    <span className="flex items-end" style={{ height: 96 }}>
+      <Suspense fallback={null}>
+        <LazyBotTrio />
+      </Suspense>
+    </span>
+  );
+}
 
 /** Lazy-loaded: choose a character and a template, then configure access. */
 export function NewBotDialog(props: ComponentProps<typeof LazyNewBotStudio>) {

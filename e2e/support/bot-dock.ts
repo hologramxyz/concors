@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
 function dockButton(page: Page, name: string) {
   return page
@@ -62,11 +62,19 @@ export async function botType(page: Page, type: "Template" | "Devin" | "Grok Bot
     .getByRole("radiogroup", { name: "Bot type" })
     .getByRole("radio", { name: type === "Template" ? "Create a new bot" : "Connect your bot" })
     .click();
-  if (type !== "Template")
+  if (type !== "Template") {
     await dialog
       .getByRole("group", { name: "Your bot" })
       .getByRole("button", { name: type, exact: true })
       .click();
+    // Pressing "Connect your bot" again keeps the bot picked, and its row says it is the one.
+    await dialog.getByRole("radio", { name: "Connect your bot" }).click();
+    await expect(
+      dialog
+        .getByRole("group", { name: "Your bot" })
+        .getByRole("button", { name: type, exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
+  }
 }
 
 export async function botChoice(

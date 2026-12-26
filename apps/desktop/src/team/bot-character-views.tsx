@@ -763,6 +763,23 @@ const LOOKS = (
 /** What New bot opens on: the first tile, in its own colour. */
 const FIRST_LOOK = LOOKS[0] ?? null;
 
+/** Three of the bots a person can make, the middle one in front: what an empty Bots panel shows. */
+export function BotTrio() {
+  return (
+    <span className="flex items-end gap-ds-2">
+      {([1, 0, 4] as const).map((look, at) => (
+        <TeamBotCharacterMark
+          key={look}
+          name={"bot-" + look}
+          appearance={LOOKS[look]}
+          size={at === 1 ? 96 : 56}
+          animate={at === 1}
+        />
+      ))}
+    </span>
+  );
+}
+
 function glyph(look: CharacterAppearance, size = 32) {
   return (
     <BodyGlyph
@@ -997,7 +1014,9 @@ export function NewBotStudio({
   /** The choice between a template bot and a connected one, shown above the templates. */
   kind?: ReactNode;
   /** The bots that can be connected, listed where the templates are. */
-  providers?: { value: string; label: string; icon: LucideIcon; summary: string }[] | undefined;
+  providers?:
+    | { value: string; label: string; icon: LucideIcon; summary: string; selected: boolean }[]
+    | undefined;
   onProvider?: ((value: string) => void) | undefined;
   setup: ReactNode;
   error: string;
@@ -1099,14 +1118,14 @@ export function NewBotStudio({
                 className="grid gap-1.5 p-px"
               >
                 {external
-                  ? providers?.map(({ value, label, icon: Icon, summary }) => (
+                  ? providers?.map(({ value, label, icon: Icon, summary, selected }) => (
                       <ChoiceRow
                         key={value}
                         name={label}
                         icon={Icon}
                         summary={summary}
                         summaryId={summaryId}
-                        selected={external === value}
+                        selected={selected}
                         disabled={busy}
                         onSelect={() => onProvider?.(value)}
                       />

@@ -349,6 +349,8 @@ export function CreateBotDialog({
               // A shared bot can only become a template on Concors Cloud: going there keeps the
               // teammates picked, where the last place it ran would ask to drop them.
               const back = shared && hosts.includes("cloud") ? "cloud" : (host ?? hosts[0]);
+              // Pressing the side already chosen keeps the bot picked and what was typed for it.
+              if ((value === "connect") === !!external) return;
               choose(value === "create" ? (back ?? "cloud") : "devin");
             }}
             options={[
@@ -371,6 +373,7 @@ export function CreateBotDialog({
         label: runners[id].label,
         icon: runners[id].icon,
         summary: runners[id].description,
+        selected: external === id,
       }))}
       onProvider={(id) => choose(id as Runner)}
       busy={busy}
@@ -412,7 +415,8 @@ export function CreateBotDialog({
                   Connection
                   {selfConnect && (
                     <small className="block text-xs group-open/settings:hidden">
-                      {connectMode === "prompt" ? "Copy a prompt" : "Paste a webhook"}
+                      {/* Named as a way, not a command: "Copy prompt" is the button below. */}
+                      {connectMode === "prompt" ? "By prompt" : "By webhook"}
                     </small>
                   )}
                 </span>
