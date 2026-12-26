@@ -165,7 +165,8 @@ export function ExternalSetup({
         <Button
           type="button"
           variant="link"
-          className="justify-self-start"
+          // No side padding: the link starts where the text and fields above it do.
+          className="justify-self-start px-0"
           onClick={() => {
             connect.onMode(prompt ? "paste" : "prompt");
             // The fields to fill in open below the fold of a short dialog: bring them to the person.

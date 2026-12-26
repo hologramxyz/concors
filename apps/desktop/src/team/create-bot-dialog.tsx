@@ -307,92 +307,11 @@ export function CreateBotDialog({
     ...(data.data?.bots.map((b) => b.name) ?? []),
     ...runtime.bots.map((a) => a.personalBot.name),
   ];
-  const fields = (
-    <fieldset disabled={busy} className={cn(fieldStack, "p-px pb-ds-3")}>
-      {!external && <BotRuntimeChoice runner={runner} options={hosts} onChange={choose} />}
-      {pending && (
-        <div role="status" className="grid gap-ds-2 rounded-ds-md bg-fill-control p-ds-3">
-          <p className={fieldHelp}>
-            {pending === "share"
-              ? "Sharing requires Concors Cloud. Each teammate uses their own bot credits."
-              : "Only you can use this option. Switching will remove teammate access."}
-          </p>
-          <div className="flex justify-end gap-ds-2">
-            <Button type="button" variant="ghost" onClick={() => setPending(null)}>
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              onClick={() => {
-                setRunner(pending === "share" ? "cloud" : pending);
-                setShared(pending === "share");
-                setPeople([]);
-                setPending(null);
-              }}
-            >
-              {pending === "share" ? "Use Concors Cloud" : "Switch to private"}
-            </Button>
-          </div>
-        </div>
-      )}
-      {external ? (
-        <>
-          <ExternalSetup
-            key={external}
-            provider={external}
-            replies={!!home.data?.externalReplies}
-            draft={drafts[external]}
-            onDraft={(field, value) =>
-              setDrafts((all) => ({
-                ...all,
-                [external]: { ...all[external], [field]: value },
-              }))
-            }
-            {...(selfConnect
-              ? {
-                  connect: { mode: connectMode, onMode: setConnectMode, link },
-                }
-              : {})}
-          />
-        </>
-      ) : runner === "local" ? (
-        <MachineScope source={runtime.source}>
-          {runtime.machines && (runtime.machines.length > 1 || !runtime.source) && (
-            <Field label="Machine">
-              <Select
-                aria-label="Machine"
-                value={runtime.machine ?? ""}
-                onValueChange={runtime.pick}
-              >
-                {!runtime.source && (
-                  <SelectOption value={runtime.machine ?? ""} disabled>
-                    Disconnected
-                  </SelectOption>
-                )}
-                {runtime.machines.map(({ host, canEdit, indexed }) => (
-                  <SelectOption
-                    key={host.machineId}
-                    value={host.machineId}
-                    disabled={!canEdit && !indexed}
-                  >
-                    {host.label}
-                  </SelectOption>
-                ))}
-              </Select>
-            </Field>
-          )}
-          <AgentBotSetup runtime={runtime} />
-        </MachineScope>
-      ) : model ? (
-        <p className={fieldHelp}>Runs even when your computer is off. Uses Concors credits.</p>
-      ) : (
-        <EmptyState
-          compact
-          role="status"
-          title="No models available on this server"
-          inset="flush"
-        />
-      )}
+  // The webhook fields fill the form, so with them open Access goes above them: a person in a
+  // team sees it without scrolling. With only the prompt showing it sits last, under the link.
+  const webhookOpen = !!external && !prompting;
+  const accessFields = (
+    <>
       {(canShare || (!!external && teamConnect)) && personalBot && (
         <Field label="Access">
           <Select
@@ -470,6 +389,96 @@ export function CreateBotDialog({
             ))}
         </div>
       )}
+    </>
+  );
+  const fields = (
+    <fieldset disabled={busy} className={cn(fieldStack, "p-px pb-ds-3")}>
+      {!external && <BotRuntimeChoice runner={runner} options={hosts} onChange={choose} />}
+      {pending && (
+        <div role="status" className="grid gap-ds-2 rounded-ds-md bg-fill-control p-ds-3">
+          <p className={fieldHelp}>
+            {pending === "share"
+              ? "Sharing requires Concors Cloud. Each teammate uses their own bot credits."
+              : "Only you can use this option. Switching will remove teammate access."}
+          </p>
+          <div className="flex justify-end gap-ds-2">
+            <Button type="button" variant="ghost" onClick={() => setPending(null)}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              onClick={() => {
+                setRunner(pending === "share" ? "cloud" : pending);
+                setShared(pending === "share");
+                setPeople([]);
+                setPending(null);
+              }}
+            >
+              {pending === "share" ? "Use Concors Cloud" : "Switch to private"}
+            </Button>
+          </div>
+        </div>
+      )}
+      {external ? (
+        <>
+          {webhookOpen && accessFields}
+          <ExternalSetup
+            key={external}
+            provider={external}
+            replies={!!home.data?.externalReplies}
+            draft={drafts[external]}
+            onDraft={(field, value) =>
+              setDrafts((all) => ({
+                ...all,
+                [external]: { ...all[external], [field]: value },
+              }))
+            }
+            {...(selfConnect
+              ? {
+                  connect: { mode: connectMode, onMode: setConnectMode, link },
+                }
+              : {})}
+          />
+        </>
+      ) : runner === "local" ? (
+        <MachineScope source={runtime.source}>
+          {runtime.machines && (runtime.machines.length > 1 || !runtime.source) && (
+            <Field label="Machine">
+              <Select
+                aria-label="Machine"
+                value={runtime.machine ?? ""}
+                onValueChange={runtime.pick}
+              >
+                {!runtime.source && (
+                  <SelectOption value={runtime.machine ?? ""} disabled>
+                    Disconnected
+                  </SelectOption>
+                )}
+                {runtime.machines.map(({ host, canEdit, indexed }) => (
+                  <SelectOption
+                    key={host.machineId}
+                    value={host.machineId}
+                    disabled={!canEdit && !indexed}
+                  >
+                    {host.label}
+                  </SelectOption>
+                ))}
+              </Select>
+            </Field>
+          )}
+          <AgentBotSetup runtime={runtime} />
+        </MachineScope>
+      ) : model ? (
+        <p className={fieldHelp}>Runs even when your computer is off. Uses Concors credits.</p>
+      ) : (
+        <EmptyState
+          compact
+          role="status"
+          title="No models available on this server"
+          inset="flush"
+        />
+      )}
+      {!webhookOpen && accessFields}
     </fieldset>
   );
   return (
