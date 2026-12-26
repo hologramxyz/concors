@@ -176,6 +176,9 @@ export function watchControl(userId: string, machine: string, c: Connection) {
     let claim: ControlClaim;
     try {
       claim = await api.claimControlAction(id);
+      // Access may have been cut off between the claim and now. The server says so here, before
+      // anything runs.
+      await api.beginControlAction(id);
     } catch {
       return;
     }

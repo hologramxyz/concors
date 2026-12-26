@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ControlClaim } from "@concors/api-client";
-import { runControl, scopeChanged } from "./devin-control";
+import { api } from "@/auth/api";
+import { runControl, scopeChanged, watchControl } from "./devin-control";
 
 vi.mock("@/auth/api", () => ({ api: {} }));
 
@@ -49,7 +50,13 @@ function machine() {
   };
   const run = (operation: ControlClaim["operation"], projects = [shared]) =>
     runControl({ id: chat, operation, projects, bot }, "user", c as never);
-  return { run, requestAgent, executeWorkspace, agents: c.agents as { tabName?: string }[] };
+  return {
+    c: c as never,
+    run,
+    requestAgent,
+    executeWorkspace,
+    agents: c.agents as { tabName?: string }[],
+  };
 }
 
 describe("Devin chat control on this machine", () => {
@@ -111,6 +118,33 @@ describe("Devin chat control on this machine", () => {
       botStart: { botId: bot.id, teamId: bot.teamId, userId: "user" },
     });
     expect(requestAgent.mock.calls[1]![0]).toMatchObject({ kind: "queue-add", text: "go" });
+  });
+});
+
+describe("watchControl", () => {
+  it("runs nothing when access was cut off after the claim", async () => {
+    const { c, requestAgent, executeWorkspace } = machine();
+    const settle = vi.fn(async () => undefined);
+    Object.assign(api, {
+      controlActions: vi.fn(async () => ({ active: true, actions: [{ id: "a" }] })),
+      claimControlAction: vi.fn(async () => ({
+        id: "a",
+        bot,
+        projects: [shared],
+        operation: { kind: "send", projectId: shared, sessionId: chat, text: "Go" },
+      })),
+      beginControlAction: vi.fn(async () => {
+        throw new Error("Request unavailable");
+      }),
+      settleControlAction: settle,
+    });
+    const stop = watchControl("u", "local", c);
+    await vi.waitFor(() => expect(api.beginControlAction).toHaveBeenCalledWith("a"));
+    await new Promise((done) => setTimeout(done, 20));
+    stop();
+    expect(requestAgent).not.toHaveBeenCalled();
+    expect(executeWorkspace).not.toHaveBeenCalled();
+    expect(settle).not.toHaveBeenCalled();
   });
 });
 

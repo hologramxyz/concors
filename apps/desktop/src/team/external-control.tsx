@@ -4,6 +4,7 @@ import { api } from "@/auth/api";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/choice";
 import { EmptyState } from "@/components/ui/empty-state";
+import { canSetChatControl } from "@/tauri";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { CopyField } from "./copy-field";
 import { scopeChanged, type ControlScope as Scope } from "./devin-control";
@@ -43,6 +44,18 @@ export function ExternalControl({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const on = !!scope || !!issued;
+  const frame =
+    "grid min-w-0 gap-ds-3 border-border-default pb-ds-4 " +
+    (first ? "border-y pt-ds-4" : "border-b");
+  if (!canSetChatControl)
+    return (
+      <section className={frame}>
+        <h4 className="font-medium">Chat control</h4>
+        <p className="text-fg-secondary">
+          {on ? "On. " : "Off. "}Use the desktop app to change it.
+        </p>
+      </section>
+    );
   const chosen = picked.filter((id) => projects.some((p) => p.id === id));
   const changed = !!binding && scopeChanged(scope, binding.daemonId, chosen);
   async function act(work: () => Promise<void>, failure: string) {
@@ -76,12 +89,7 @@ export function ExternalControl({
       setPicked([]);
     }, "Couldn’t confirm chat control is off. Reopen settings and try again.");
   return (
-    <section
-      className={
-        "grid min-w-0 gap-ds-3 border-border-default pb-ds-4 " +
-        (first ? "border-y pt-ds-4" : "border-b")
-      }
-    >
+    <section className={frame}>
       <h4 className="font-medium">Chat control</h4>
       <p className="text-fg-secondary">
         {on ? "On. " : "Off. "}

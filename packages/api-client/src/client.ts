@@ -902,6 +902,13 @@ export class ApiClient {
       })
     ).data;
   }
+  /** Said just before acting. Refused once the key was replaced or turned off since the claim. */
+  async beginControlAction(id: string) {
+    await this.#request("POST", "/api/v1/team/control-actions/" + encodeURIComponent(id), {
+      body: { state: "running" },
+      schema: z.object({ id: z.string() }),
+    });
+  }
   async settleControlAction(id: string, state: "done" | "failed", result: string) {
     await this.#request("POST", "/api/v1/team/control-actions/" + encodeURIComponent(id), {
       body: { state, result: result.slice(0, 20_000) },
