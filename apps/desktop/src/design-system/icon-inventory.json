@@ -976,12 +976,13 @@
   {
     "name": "LayoutGrid",
     "sizes": [
-      "14"
+      "14",
+      "inherits"
     ],
     "colors": [
       "inherits"
     ],
-    "uses": 1
+    "uses": 2
   },
   {
     "name": "Link",

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { botChoice, newBot } from "./support/bot-dock";
+import { botType, newBot } from "./support/bot-dock";
 import { expect, signedIn, test } from "./signed-in";
 
 // The person copies one prompt into their bot and the bot connects itself. Pasting a
@@ -122,7 +122,7 @@ for (const provider of ["devin", "grok-bot"] as const) {
       });
       await page.goto("/");
       const dialog = await newBot(page);
-      await botChoice(page, "Runs on", devin ? "Devin" : "Grok Bot");
+      await botType(page, devin ? "Devin" : "Grok Bot");
       const how = dialog.getByRole("radiogroup", { name: "How to connect" });
       await expect(how.getByRole("radio", { name: "Copy a prompt" })).toBeChecked();
       // The default path asks for no credential.
