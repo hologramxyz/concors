@@ -76,14 +76,21 @@ it("keeps a bare name found deeper in the agent's folder, as opening its link wo
   expect(kept(copy!)).toBe("<p>demo</p>");
 });
 
-it("keeps a file outside the agent's folder only when the agent's edit tool wrote it this turn", async () => {
-  const report = join(outside, "report.html");
-  file(report, "report");
-  expect(await keep(`Saved ${report}.`)).toEqual([]);
-  const [copy] = await keep(`Saved ${report}.`, [report]);
-  expect(copy?.source).toBe(`file:${report}`);
-  expect(kept(copy!)).toBe("report");
-});
+// The chat does not link a Windows path written with backslashes, so there is no link to keep a
+// copy for; these two name files by absolute path and run where such a path is a mention.
+const absolute = it.skipIf(process.platform === "win32");
+
+absolute(
+  "keeps a file outside the agent's folder only when the agent's edit tool wrote it this turn",
+  async () => {
+    const report = join(outside, "report.html");
+    file(report, "report");
+    expect(await keep(`Saved ${report}.`)).toEqual([]);
+    const [copy] = await keep(`Saved ${report}.`, [report]);
+    expect(copy?.source).toBe(`file:${report}`);
+    expect(kept(copy!)).toBe("report");
+  },
+);
 
 it("does not follow a link out of the agent's folder", async () => {
   file(join(outside, "private.md"), "private");
@@ -128,7 +135,7 @@ it("keeps the file at the exact path over a same-named edit elsewhere", async ()
   expect(kept(copy!)).toBe("root");
 });
 
-it("keeps a file in the agent's folder named by its absolute path", async () => {
+absolute("keeps a file in the agent's folder named by its absolute path", async () => {
   file(join(root, "out/report.md"), "report");
   const [copy] = await keep(`Wrote ${join(root, "out/report.md")}.`);
   expect(copy?.source).toBe(`file:${join(root, "out/report.md")}`);
