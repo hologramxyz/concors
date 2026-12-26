@@ -169,6 +169,15 @@ test("an unfolded iPhone Duo on its side shows the project's panes side by side"
     );
   const sides = await faded();
   expect([...sides].sort()).toEqual(["0.72", "1"]);
+  // Only the selected side's composer has a filled button, whatever that button does.
+  const faces = await columns.evaluateAll((panes) =>
+    panes.map(
+      (pane) =>
+        getComputedStyle(pane.querySelector(".mobile-composer-primary button") ?? pane)
+          .backgroundColor,
+    ),
+  );
+  expect(faces[0]).not.toBe(faces[1]);
   await columns.nth(sides.indexOf("0.72")).click({ position: { x: 40, y: 300 } });
   await expect.poll(faded).toEqual([...sides].reverse());
   await columns.nth(sides.indexOf("1")).click({ position: { x: 40, y: 300 } });

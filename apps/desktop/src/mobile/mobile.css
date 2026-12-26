@@ -1188,7 +1188,7 @@ body {
 .mobile-pane .mobile-composer[data-aside] {
   opacity: var(--ds-opacity-edge-6);
 }
-.mobile-pane .mobile-composer[data-aside] .mobile-composer-primary .bg-primary {
+.mobile-pane .mobile-composer[data-aside] .mobile-composer-primary .bg-primary:not(:disabled) {
   background: var(--ds-fill-active);
   color: var(--ds-text-primary);
 }

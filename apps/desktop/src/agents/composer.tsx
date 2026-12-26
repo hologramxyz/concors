@@ -1195,7 +1195,13 @@ export function AgentComposer({
         aria-label="Interrupt agent"
         disabled={!connected || !agent.turnId || agent.turnId.startsWith("pending:")}
         onClick={onInterrupt}
-        className="rounded-lg border p-2"
+        // A phone's composer has one button whose work changes, so Stop is filled like Send
+        // there, as the native composer draws it.
+        className={
+          compact
+            ? "rounded-lg bg-primary p-2 text-primary-foreground disabled:bg-surface-disabled disabled:text-fg-disabled"
+            : "rounded-lg border p-2"
+        }
       >
         <Square className="size-ds-icon-sm" />
       </button>
