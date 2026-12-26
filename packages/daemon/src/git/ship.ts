@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { lstat, rm } from "node:fs/promises";
+import { lstat, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { GitFailure, runGit, tryGit } from "./run.ts";
@@ -65,14 +65,21 @@ async function present(
   top: string,
   paths: readonly string[],
   specs: readonly string[],
-  env: Record<string, string> = {},
 ): Promise<string[]> {
-  const listed = await runGit(top, ["ls-files", "--cached", "-z", "--", ...specs], {
-    env,
-    maxBuffer: 16 * 1024 * 1024,
-    timeout: 30_000,
-  });
-  const indexed = listed.stdout.split("\0").filter(Boolean);
+  const indexed: string[] = [];
+  // In batches: a command line has a length limit, and Windows has the shortest.
+  for (let from = 0; from < specs.length;) {
+    let to = from;
+    for (let length = 0; to < specs.length && (to === from || length < 16_000); to++)
+      length += (specs[to]?.length ?? 0) + 1;
+    const listed = await runGit(
+      top,
+      ["ls-files", "--cached", "-z", "--", ...specs.slice(from, to)],
+      { maxBuffer: 16 * 1024 * 1024, timeout: 30_000 },
+    );
+    indexed.push(...listed.stdout.split("\0").filter(Boolean));
+    from = to;
+  }
   const kept: string[] = [];
   for (const [position, path] of paths.entries()) {
     const spec = specs[position];
@@ -94,13 +101,13 @@ async function present(
  * erase that edit. Staging goes to a copy of the index, so the real one is only read.
  */
 async function stagedOnly(top: string, index: string): Promise<string[]> {
-  const names = async (env: Record<string, string> = {}, paths: readonly string[] = []) =>
+  const names = async (env: Record<string, string> = {}) =>
     (
-      await runGit(
-        top,
-        ["diff", "--cached", "--name-only", "--no-renames", "-z", "--", ...paths.map(pathspec)],
-        { env, maxBuffer: 16 * 1024 * 1024, timeout: 30_000 },
-      )
+      await runGit(top, ["diff", "--cached", "--name-only", "--no-renames", "-z"], {
+        env,
+        maxBuffer: 16 * 1024 * 1024,
+        timeout: 30_000,
+      })
     ).stdout
       .split("\0")
       .filter(Boolean);
@@ -110,10 +117,10 @@ async function stagedOnly(top: string, index: string): Promise<string[]> {
   const env = { GIT_INDEX_FILE: scratch };
   try {
     await copyIndex(index, scratch);
-    // A staged removal has nothing left to add, and a folder may now stand where a file was.
-    const adding = await present(top, staged, staged.map(pathspec), env);
-    if (adding.length) await runGit(top, ["add", "--all", "--", ...adding], { env, timeout: SLOW });
-    const changed = await names(env, staged);
+    // What committing everything would stage: no file is named, so none can be refused.
+    await runGit(top, ["add", "--all", "--", ":/"], { env, timeout: SLOW });
+    const changed = await names(env);
+    // A folder may now stand where a staged file was.
     return staged.filter(
       (path) => !changed.some((file) => file === path || file.startsWith(path + "/")),
     );
@@ -159,6 +166,8 @@ export async function commit(
       });
     },
   );
+  const listed = join(tmpdir(), `concors-paths-${randomUUID()}`);
+  const scratch = join(tmpdir(), `concors-index-${randomUUID()}`);
   let switched = false;
   try {
     if (branch) {
@@ -175,12 +184,26 @@ export async function commit(
       : all.length
         ? all
         : [":/"];
-    if (staging.length) await runGit(top, ["add", "--all", "--", ...staging], { timeout: SLOW });
-    const only = specs.length ? specs : all;
-    await runGit(top, ["commit", "--file=-", ...(only.length ? ["--", ...only] : [])], {
-      input: message,
-      timeout: SLOW,
-    });
+    // Read from a file: thousands of names do not fit on a command line.
+    const from = async (list: readonly string[]) => {
+      await writeFile(listed, list.join("\0"));
+      return [`--pathspec-from-file=${listed}`, "--pathspec-file-nul"];
+    };
+    if (staging.length)
+      await runGit(top, ["add", "--all", ...(await from(staging))], { timeout: SLOW });
+    if (kept.length) {
+      // From a copy of the index without those edits. Naming files instead would have Git read
+      // them from disk again, bringing back a file that was taken out of the index on purpose.
+      await copyIndex(index, scratch);
+      const env = { GIT_INDEX_FILE: scratch };
+      await runGit(top, ["reset", "--quiet", ...(await from(kept.map(pathspec)))], { env });
+      await runGit(top, ["commit", "--file=-"], { env, input: message, timeout: SLOW });
+    } else {
+      await runGit(top, ["commit", "--file=-", ...(specs.length ? await from(specs) : [])], {
+        input: message,
+        timeout: SLOW,
+      });
+    }
   } catch (error) {
     if (hadIndex) await copyIndex(saved, index).catch(() => undefined);
     else await rm(index, { force: true });
@@ -197,6 +220,9 @@ export async function commit(
     throw new Error(commitError(error), { cause: error });
   } finally {
     await rm(saved, { force: true });
+    await rm(listed, { force: true });
+    await rm(scratch, { force: true });
+    await rm(`${scratch}.lock`, { force: true });
   }
   return (await runGit(top, ["rev-parse", "HEAD"])).stdout.trim();
 }
