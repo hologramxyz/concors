@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Plus } from "lucide-react";
-import { machineAvailability, type MobileState } from "@concors/client-core";
+import { connectionRefusal, machineAvailability, type MobileState } from "@concors/client-core";
 import { Button } from "@/components/ui/button";
 import { DaemonDetails, type DaemonConnectionInfo } from "@/machines/daemon-details";
 import { Section } from "@/views/settings-primitives";
@@ -72,6 +72,7 @@ export function MachinesSettings({
             purchases={false}
             {...(host.machineId ? { selectedMachineId: host.machineId } : {})}
             connection={connection}
+            refused={connectionRefusal(host)}
             canOpen={(machine) =>
               machineAvailability(machine) === "connectable" && host.capabilities.remoteAccess
             }

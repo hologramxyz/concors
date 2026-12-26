@@ -15,7 +15,7 @@ import { PullRequestsPage } from "@/pull-requests/page";
 import { allPullRequests, type PullRequestsView } from "@/pull-requests/view";
 import { ColorThemeProvider } from "@/theme/color-theme-provider";
 import { useSupervisorAttention } from "@/team/supervisor-attention";
-import { CONNECTION_RETRYING, machineAvailability } from "@concors/client-core";
+import { connectionRefusal, machineAvailability } from "@concors/client-core";
 import {
   useCallback,
   useEffect,
@@ -352,7 +352,7 @@ function MobileWorkspaceContent({
         : { kind: "teams" as const }
       : route;
   // An error that has stopped retrying, such as revoked access, keeps its own words.
-  const refused = host.phase === "error" && host.message !== CONNECTION_RETRYING;
+  const refused = !!connectionRefusal(host);
   const blank = !workspace && !!host.machineId && !page;
   const offline = unreachable && !refused && blank;
   // Nothing will change by itself, so no spinner and no Retry: only what stopped it.
