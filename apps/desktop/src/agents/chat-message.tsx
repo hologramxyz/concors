@@ -27,7 +27,7 @@ export const ChatMessage = memo(function ChatMessage({
     <article
       className={
         kind === "user"
-          ? "mobile-user-bubble ml-auto w-fit max-w-[90%] rounded-2xl bg-raised-fill px-4 py-2"
+          ? "mobile-user-bubble ml-auto w-fit max-w-[90%] rounded-2xl bg-raised-fill px-4 py-3"
           : "py-1"
       }
     >

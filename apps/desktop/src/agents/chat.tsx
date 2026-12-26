@@ -1012,7 +1012,7 @@ export function Chat({
           aria-busy="true"
           className={cn(
             !bot &&
-              "mobile-user-bubble ml-auto w-fit max-w-[90%] rounded-2xl bg-raised-fill px-4 py-2 opacity-70",
+              "mobile-user-bubble ml-auto w-fit max-w-[90%] rounded-2xl bg-raised-fill px-4 py-3 opacity-70",
           )}
         >
           {bot ? (
