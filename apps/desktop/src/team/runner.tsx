@@ -14,9 +14,12 @@ import { watchControl } from "./devin-control";
 export function TeamActionRunner({
   machine,
   workspace,
+  background = false,
 }: {
   machine: string;
   workspace: WorkspaceSnapshot | null;
+  /** A machine connected beside the one the person has open. */
+  background?: boolean;
 }) {
   const { data, user, team, solo, soloData, home } = useTeam();
   const connection = useContext(TerminalConnectionContext);
@@ -36,8 +39,9 @@ export function TeamActionRunner({
   }, [user, teamId, personalId, connection]);
   const control = !!home.data?.devinControl;
   useEffect(() => {
-    if (user && machine && connection && control) return watchControl(user, machine, connection);
-  }, [user, machine, connection, control]);
+    if (user && machine && connection && control)
+      return watchControl(user, machine, connection, !background);
+  }, [user, machine, connection, control, background]);
   usePendingActions(data, machine, workspace);
   usePendingActions(soloData, machine, workspace);
   return null;

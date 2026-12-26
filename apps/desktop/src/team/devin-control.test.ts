@@ -160,6 +160,8 @@ describe("takes", () => {
   it("leaves a request for a project on another machine to the app open there", () => {
     const here = [{ id: shared }];
     expect(takes({ kind: "workspaces" }, here)).toBe(true);
+    expect(takes({ kind: "workspaces" }, here, false)).toBe(false);
+    expect(takes({ kind: "read", projectId: shared, sessionId: chat }, here, false)).toBe(true);
     expect(takes({ kind: "read", projectId: shared, sessionId: chat }, here)).toBe(true);
     expect(takes({ kind: "read", projectId: other, sessionId: chat }, here)).toBe(false);
   });

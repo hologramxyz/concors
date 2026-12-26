@@ -35,7 +35,7 @@ export function ExternalControl({
     key: Awaited<ReturnType<typeof api.issueBotControlKey>>;
     version: number;
   }>();
-  const [confirm, setConfirm] = useState(false);
+  const [confirm, setConfirm] = useState<"off" | "key">();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const on = state !== "off";
@@ -60,7 +60,7 @@ export function ExternalControl({
     setError("");
     try {
       await work();
-      setConfirm(false);
+      setConfirm(undefined);
       await refresh().catch(() => undefined);
     } catch (error) {
       setError(
@@ -120,12 +120,20 @@ export function ExternalControl({
       )}
       {confirm ? (
         <>
-          <p>Devin loses access at once. Chats it already started keep running.</p>
+          <p>
+            {confirm === "key"
+              ? "The current key stops working at once. Add the new one in Devin."
+              : "Devin loses access at once. Chats it already started keep running."}
+          </p>
           <div className="flex gap-ds-2">
-            <Button disabled={busy} variant="destructive" onClick={() => void turn(false)}>
-              Confirm turn off
+            <Button
+              disabled={busy}
+              variant="destructive"
+              onClick={() => void (confirm === "key" ? createKey() : turn(false))}
+            >
+              {confirm === "key" ? "Replace key" : "Confirm turn off"}
             </Button>
-            <Button disabled={busy} variant="outline" onClick={() => setConfirm(false)}>
+            <Button disabled={busy} variant="outline" onClick={() => setConfirm(undefined)}>
               Cancel
             </Button>
           </div>
@@ -137,8 +145,13 @@ export function ExternalControl({
               {busy ? "Creating key…" : "Create key"}
             </Button>
           )}
+          {on && !replies && (state === "on" || issued) && (
+            <Button disabled={busy} variant="outline" onClick={() => setConfirm("key")}>
+              New key
+            </Button>
+          )}
           {on ? (
-            <Button disabled={busy} variant="outline" onClick={() => setConfirm(true)}>
+            <Button disabled={busy} variant="outline" onClick={() => setConfirm("off")}>
               Turn off
             </Button>
           ) : (

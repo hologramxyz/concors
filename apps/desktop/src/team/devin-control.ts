@@ -153,9 +153,16 @@ export async function runControl(claim: ControlClaim, userId: string, c: Connect
   });
 }
 
-/** Whether this machine is the one to take a request: it has the project named, or none is. */
-export const takes = (operation: ControlOperation, projects: readonly { id: string }[]) =>
-  !("projectId" in operation) || projects.some((p) => p.id === operation.projectId);
+/**
+ * Whether this machine is the one to take a request: it has the project named. A request that
+ * names none, the project list, is for the machine the person has open, not one connected in the
+ * background.
+ */
+export const takes = (
+  operation: ControlOperation,
+  projects: readonly { id: string }[],
+  selected = true,
+) => ("projectId" in operation ? projects.some((p) => p.id === operation.projectId) : selected);
 
 // Shorter than the server waits for an answer, so the first request after access starts is
 // still picked up.
@@ -167,7 +174,7 @@ const ACTIVE_MS = 2_000;
  * Devin bots has chat access on. A request for a project on another machine is left for the app
  * open there. Each request is claimed before it runs, so two open apps never both run it.
  */
-export function watchControl(userId: string, machine: string, c: Connection) {
+export function watchControl(userId: string, machine: string, c: Connection, selected = true) {
   const seen = new Set<string>();
   // One at a time: two starts in a project would both build on the same project version.
   let queue = Promise.resolve();
@@ -198,7 +205,7 @@ export function watchControl(userId: string, machine: string, c: Connection) {
         const pending = await api.controlActions(machine, daemonId);
         active = pending.active;
         for (const { id, operation } of pending.actions) {
-          if (seen.has(id) || !takes(operation, c.workspace?.projects ?? [])) continue;
+          if (seen.has(id) || !takes(operation, c.workspace?.projects ?? [], selected)) continue;
           seen.add(id);
           queue = queue.then(() => run(id));
         }
