@@ -1,6 +1,7 @@
 import { ApiError } from "@concors/api-client";
 import type { DaemonConnection } from "@concors/daemon-client";
 import {
+  HEARTBEAT_CAPABILITY,
   HEARTBEAT_INTERVAL_MS,
   HEARTBEAT_SILENCE_MS,
   type AgentInfo,
@@ -94,8 +95,8 @@ export class ConnectionController {
    * A socket can also die without closing while the app is suspended. It still looks ready, and
    * the heartbeat watchdog would take up to 45 s to give up on it, with the chat stuck meanwhile.
    * So one that has missed a heartbeat is asked something: anything back within a few seconds
-   * keeps it, and silence replaces it straight away. One silent for longer than the watchdog allows
-   * is not asked at all: the watchdog is about to drop it whatever it answers, and waiting for
+   * keeps it, and silence replaces it straight away. One with heartbeats that has been silent for
+   * longer than the watchdog allows is not asked at all: the watchdog is about to drop it whatever it answers, and waiting for
    * that, then for the backoff after it, only delays the reconnect the person is watching.
    */
   wake = (): void => {
@@ -108,7 +109,12 @@ export class ConnectionController {
       connection.refreshWorkspace();
       const silence = Date.now() - since;
       if (silence <= HEARTBEAT_INTERVAL_MS) return;
-      if (silence > HEARTBEAT_SILENCE_MS) {
+      // Only a machine that sends heartbeats is proven dead by that silence: one that sends none
+      // can be idle that long on a healthy socket, so it is asked like any other quiet one.
+      const heartbeats =
+        connection.state.status === "ready" &&
+        connection.state.daemon.capabilities?.includes(HEARTBEAT_CAPABILITY);
+      if (heartbeats && silence > HEARTBEAT_SILENCE_MS) {
         this.stopAttempt();
         this.failures = 0;
         void this.attempt();
