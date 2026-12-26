@@ -88,7 +88,8 @@ Every form uses one field layout, `Field` with `fieldStack` and `fieldColumns`
 
 Every empty page, panel and list is `EmptyState`, full or compact. The full one is an icon in a tile, a title on one line, at most one short
 sentence, one primary button (filled) and at most one more beside it (ghost), both 40 tall (`xl`). Below, the title comes first, then
-the sentence.
+the sentence. A panel that opens on a picture (the Bots panel with no bot yet) passes `graphic` in the
+tile's place.
 
 A full one is in the middle of its content panel, measured from the panel's own edges, with its icon at
 the same height on every page of the same size. It places itself (`empty-position.ts`), so a page adds no

@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { EdgeFade } from "@/components/ui/edge-fade";
 import { HIDE_NATIVE_SCROLLBAR } from "@/agents/overlay-scrollbar";
+import { canConnectBot } from "./bot-connect";
 import { BotDirectory, NewBot, BotDot, type BotEntry } from "./bot-directory";
 import { agentPreview, useLoadPreviews } from "./bot-previews";
 import { cn } from "cn";
@@ -1239,9 +1240,9 @@ function Dock(props: Props & { page: string }) {
     dismiss();
     setCreating(true);
   };
-  const create = (canCreatePersonal || canCreateTeam) && (
-    <NewBot busy={busy} onCreate={createBot} />
-  );
+  const canCreate = canCreatePersonal || canCreateTeam;
+  // With no bot yet, the panel's middle offers the first one, so its header does not as well.
+  const create = canCreate && !!entries.length && <NewBot busy={busy} onCreate={createBot} />;
   const creator = creating && (
     <ConversationDialog
       mode="bot"
@@ -1258,6 +1259,12 @@ function Dock(props: Props & { page: string }) {
       error={error}
       openChat={(entry) => void openChat(entry)}
       scopeOf={scopeOf}
+      onCreate={canCreate ? createBot : undefined}
+      connects={canConnectBot(state.home.data, {
+        personal: canCreatePersonal,
+        activeTeam: !!activeTeam,
+        team: !!state.team,
+      })}
     />
   );
   const launcher = (

@@ -7,6 +7,17 @@ import {
 type Config = Extract<TeamCommand, { kind: "connect_bot" }>["connection"];
 export type ExternalProvider = Config["provider"];
 
+/** The provider a stored bot appearance names, if it names one. */
+export function providerMark(
+  appearance: Record<string, unknown> | null | undefined,
+): ExternalProvider | null {
+  const mark = appearance?.["mark"];
+  return mark === "devin" || mark === "grok-bot" ? mark : null;
+}
+
+/** What a connected bot is saved with as its appearance. */
+export const markAppearance = (provider: ExternalProvider) => ({ mark: provider });
+
 // Keep keys in the form until submission. They never join the saved profile or a chat draft.
 export function externalConfig(provider: ExternalProvider, form: FormData): Config {
   const read = (field: string) => String(form.get(field) ?? "").trim();

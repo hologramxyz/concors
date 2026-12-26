@@ -56,9 +56,16 @@ for (const mode of ["devin", "grok-bot", "devin-automation"] as const) {
           });
         }
         if (path.endsWith("/commands")) {
-          const op = req.postDataJSON() as { kind: string; name?: string; connection?: object };
+          const op = req.postDataJSON() as {
+            kind: string;
+            name?: string;
+            connection?: object;
+            appearance?: object;
+          };
           if (op.kind === "connect_bot") {
             expect(op.name).toBe(name);
+            // A connected bot wears its provider's mark, not a chosen avatar.
+            expect(op.appearance).toEqual({ mark: provider });
             expect(op.connection).toEqual(
               session
                 ? { provider, organization: "org_sample", key: "test-fixture", maxAcu: 5 }
@@ -152,16 +159,16 @@ for (const mode of ["devin", "grok-bot", "devin-automation"] as const) {
       await botType(page, devin ? "Devin" : "Grok Bot");
       await expect(runsOn).toHaveCount(0);
       await expect(dialog.getByRole("group", { name: "Templates" })).toHaveCount(0);
-      // Collapsed, the row still says the connection is inside.
-      const row = dialog.getByLabel("Bot settings", { exact: true });
-      await expect(row).toContainText("Connection");
-      await botSettings(page);
-      await expect(row).toBeVisible();
-      await expect(row).toContainText("Connection");
-      await botSettings(page);
+      // It has no avatar to choose: the provider's mark stands where the avatars were.
+      const avatars = dialog.getByRole("radiogroup", { name: "Customize avatar" });
+      await expect(avatars).toHaveCount(0);
+      await expect(dialog.locator(`[data-provider-mark="${provider}"]`)).toBeVisible();
+      // Connecting folds nothing away: there is no settings row to open.
+      await expect(dialog.getByLabel("Bot settings", { exact: true })).toHaveCount(0);
       await botType(page, "Template");
       await expect(runsOn).toBeVisible();
       await expect(dialog.getByRole("group", { name: "Templates" })).toBeVisible();
+      await expect(avatars).toBeVisible();
       await botType(page, devin ? "Devin" : "Grok Bot");
       // The action waits for the pasted fields, which sit below the fold on a phone.
       await expect(button("Connect bot")).toBeDisabled();
@@ -182,9 +189,9 @@ for (const mode of ["devin", "grok-bot", "devin-automation"] as const) {
       };
       await fill();
       await expect(button("Connect bot")).toBeEnabled();
-      // Going to another provider or connection and back brings the fields back empty: the action
-      // waits again, and says what to enter.
-      // Read at once, not at the next reload: the swap itself holds the action back.
+      // Another connection opens on its own empty fields, so the action waits and says what to
+      // enter. Coming back from it, or from the other bot, finds what was typed still there.
+      // Read at once, not at the next reload: the swap itself holds or frees the action.
       const held = async (hint: string) => {
         await expect(button("Connect bot")).toBeDisabled({ timeout: 1000 });
         await expect(dialog.getByText(hint, { exact: true })).toBeVisible({ timeout: 1000 });
@@ -201,8 +208,12 @@ for (const mode of ["devin", "grok-bot", "devin-automation"] as const) {
         await botType(page, "Devin");
         await botType(page, "Grok Bot");
       }
-      await held(session ? sessionHint : webhookHint);
-      await fill();
+      await expect(button("Connect bot")).toBeEnabled({ timeout: 1000 });
+      await expect(
+        page.getByLabel(
+          session ? "Organization ID" : devin ? "Automation webhook" : "Routine webhook",
+        ),
+      ).toHaveValue(session ? "org_sample" : webhook);
       // Every partly filled form holds the action back with its own form's hint.
       const fields = session
         ? ["Organization ID", "Devin API key", "ACU limit"]
