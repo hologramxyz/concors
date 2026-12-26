@@ -1214,6 +1214,8 @@ function PagedQuestions({
           long question scrolls in the room the card can spare, two lines at the least, so its
           rows and its bottom row are never squeezed out. */}
       <div
+        // Each question starts at its first line, wherever the one before was scrolled to.
+        key={`title-${page}`}
         data-question-title=""
         className="flex max-h-[max(calc(100cqh-28rem),3rem)] min-w-0 shrink-0 items-start gap-ds-2 overflow-y-auto"
       >
