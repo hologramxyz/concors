@@ -850,7 +850,7 @@
       "text-fg-secondary",
       "text-status-info-mark"
     ],
-    "uses": 12
+    "uses": 13
   },
   {
     "name": "GitPullRequestClosed",
