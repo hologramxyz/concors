@@ -307,9 +307,8 @@ export function CreateBotDialog({
     ...(data.data?.bots.map((b) => b.name) ?? []),
     ...runtime.bots.map((a) => a.personalBot.name),
   ];
-  // The webhook fields fill the form, so with them open Access goes above them: a person in a
-  // team sees it without scrolling. With only the prompt showing it sits last, under the link.
-  const webhookOpen = !!external && !prompting;
+  // For a connected bot Access goes above the prompt or the webhook fields, not under them: the
+  // fields fill the form, and a person in a team should see it without scrolling, in one place.
   const accessFields = (
     <>
       {(canShare || (!!external && teamConnect)) && personalBot && (
@@ -421,7 +420,7 @@ export function CreateBotDialog({
       )}
       {external ? (
         <>
-          {webhookOpen && accessFields}
+          {accessFields}
           <ExternalSetup
             key={external}
             provider={external}
@@ -478,7 +477,7 @@ export function CreateBotDialog({
           inset="flush"
         />
       )}
-      {!webhookOpen && accessFields}
+      {!external && accessFields}
     </fieldset>
   );
   return (
