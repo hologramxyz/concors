@@ -12,22 +12,23 @@ const instructions =
 export type ControlState = "on" | "off" | "setup";
 
 /**
- * Chat access for a connected Devin bot: one switch. On, the bot can work its owner's chats in
- * every project, through the owner's open app. A bot with a reply connector uses that, so there is
- * nothing to set up. A bot without one needs a key added in Devin, shown once here.
+ * Chat access for a connected Devin bot: one switch, on unless its owner turned it off. On, the
+ * bot can work its owner's chats in every project, through the owner's open app. A bot with a
+ * reply connector uses that key, so there is nothing more to set up. A bot without one needs a key
+ * added in Devin, shown once here. "setup" is on and still waiting for either key.
  */
 export function ExternalControl({
   teamId,
   botId,
   state,
-  first,
+  replies,
   refresh,
 }: {
   teamId: string;
   botId: string;
   state: ControlState;
-  /** No section above it, so it draws its own top rule. */
-  first: boolean;
+  /** The bot has a reply connector, whose key carries chat access. */
+  replies: boolean;
   refresh: () => Promise<unknown>;
 }) {
   const [issued, setIssued] = useState<{
@@ -37,10 +38,10 @@ export function ExternalControl({
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const on = state === "on" || !!issued;
+  const on = state !== "off";
   const frame =
     "grid min-w-0 gap-ds-3 border-border-default pb-ds-4 " +
-    (first ? "border-y pt-ds-4" : "border-b");
+    (replies ? "border-b" : "border-y pt-ds-4");
   const heading = (
     <div className="flex items-center gap-ds-2">
       <h4 className="font-medium">Chat access</h4>
@@ -94,7 +95,14 @@ export function ExternalControl({
         while Concors is open on the machine. It can’t answer approvals, change settings or delete
         chats.
       </p>
-      {issued && (
+      {state === "setup" && !issued && (
+        <p className="text-fg-secondary">
+          {replies
+            ? "It starts when you create the reply key above."
+            : "Devin needs a key to reach Concors. Create one to start."}
+        </p>
+      )}
+      {issued && on && (
         <>
           <p className="text-fg-secondary">
             Add a remote MCP server to this Devin bot with the URL and header below. The header is
@@ -124,17 +132,18 @@ export function ExternalControl({
         </>
       ) : (
         <div className="flex flex-wrap gap-ds-2">
+          {state === "setup" && !replies && !issued && (
+            <Button disabled={busy} onClick={() => void createKey()}>
+              {busy ? "Creating key…" : "Create key"}
+            </Button>
+          )}
           {on ? (
             <Button disabled={busy} variant="outline" onClick={() => setConfirm(true)}>
               Turn off
             </Button>
           ) : (
-            <Button
-              disabled={busy}
-              variant="outline"
-              onClick={() => void (state === "setup" ? createKey() : turn(true))}
-            >
-              {busy ? "Working…" : state === "setup" ? "Turn on and create key" : "Turn on"}
+            <Button disabled={busy} variant="outline" onClick={() => void turn(true)}>
+              {busy ? "Working…" : "Turn on"}
             </Button>
           )}
         </div>

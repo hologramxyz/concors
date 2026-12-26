@@ -157,7 +157,9 @@ export async function runControl(claim: ControlClaim, userId: string, c: Connect
 export const takes = (operation: ControlOperation, projects: readonly { id: string }[]) =>
   !("projectId" in operation) || projects.some((p) => p.id === operation.projectId);
 
-const QUIET_MS = 60_000;
+// Shorter than the server waits for an answer, so the first request after access starts is
+// still picked up.
+const QUIET_MS = 10_000;
 const ACTIVE_MS = 2_000;
 
 /**

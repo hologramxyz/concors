@@ -120,6 +120,9 @@ export function ExternalSettings({
                   botId={bot.id}
                   provider={bot.externalProvider}
                   state={status.replyState}
+                  chatAccess={
+                    control && bot.externalProvider === "devin" && status.control !== "off"
+                  }
                   refresh={refresh}
                 />
               )}
@@ -129,7 +132,7 @@ export function ExternalSettings({
                   teamId={teamId}
                   botId={bot.id}
                   state={status.control}
-                  first={!status.replyState}
+                  replies={!!status.replyState}
                   refresh={refresh}
                 />
               )}

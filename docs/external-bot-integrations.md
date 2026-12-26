@@ -36,7 +36,7 @@ your projects, list and read their chats, queue a message in one, and start a ne
 starts is a normal chat in that project with the bot as its owner.
 
 - A bot with a reply connector uses that connector, so there is nothing to add. A bot connected
-  with an API key has no connector: **Turn on and create key**, then add the MCP URL and
+  with an API key has no connector, so Chat access is On and waiting for a key: **Create key**, then add the MCP URL and
   Authorization header to that Devin bot as a remote MCP server.
 - Bots connected before chat access existed start Off. Their owner turns it on.
 - Requests run through your own Concors app, so nothing runs on a machine while the app is closed
