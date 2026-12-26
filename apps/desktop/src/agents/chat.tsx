@@ -72,6 +72,8 @@ import { keep, sameList, sameMap, sameSet } from "./stable-rows";
 import { PinnedSubAgents } from "./pinned-sub-agents";
 import { knownSubAgentRows, runningSubAgents } from "./running-sub-agents";
 import { SubAgentViewContext, type SubAgentTarget } from "./sub-agent-context";
+import { ChangesPanel } from "@/changes/changes-panel";
+import { setChangesOpen, useChangesOpen } from "@/changes/open";
 import { SubAgentPanel } from "./sub-agent-view";
 import { EdgeFade } from "@/components/ui/edge-fade";
 import { JumpToLatest } from "@/components/ui/jump-to-latest";
@@ -635,6 +637,7 @@ export function Chat({
   const [installPrompt, setInstallPrompt] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [subAgent, setSubAgent] = useState<SubAgentTarget | null>(null);
+  const changesOpen = useChangesOpen(sessionId);
   const root = useRef<HTMLDivElement>(null);
   const { scroll, onScroll, atBottom, latest, jumpToMessage, manualPaging } = useConversationScroll(
     conversation,
@@ -1213,6 +1216,13 @@ export function Chat({
           )}
         </div>
         <SidePanelPresence>
+          {changesOpen && agent && !subAgent && (
+            <ChangesPanel
+              key={`changes:${sessionId}`}
+              agent={agent}
+              onClose={() => setChangesOpen(sessionId, false)}
+            />
+          )}
           {subAgent && (
             <SubAgentPanel
               key={`${subAgent.item.id}:${subAgent.childId}`}

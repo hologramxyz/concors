@@ -3,6 +3,7 @@ import { Plus } from "lucide-react";
 import type { MobileTarget } from "@concors/client-core";
 import type { WorkspaceOperation, WorkspaceProject, WorkspaceTab } from "@concors/protocol";
 import { useAgents } from "@/agents/context";
+import { ChangesToggle } from "@/changes/changes-toggle";
 import { TabStrip } from "@/workspace/tab-strip";
 import { TabButton } from "@/workspace/tab-button";
 import { projectPanes, type PaneNode } from "./selection";
@@ -193,6 +194,9 @@ export function MobileTabStrip({
             );
           })}
         </TabStrip>
+        {pane?.profile === "chat" && pane.sessionId && (
+          <ChangesToggle sessionId={pane.sessionId} className="mobile-tab-strip-new" />
+        )}
         <button
           type="button"
           data-new-tab-trigger

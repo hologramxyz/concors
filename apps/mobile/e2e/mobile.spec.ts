@@ -118,6 +118,37 @@ test("offline renderer supplies secure request IDs without the browser UUID help
   await expect(ui.getByRole("textbox", { name: "Message Codex" })).toBeEnabled();
   await paneCount(ui, 3);
 });
+for (const [device, width, height] of [
+  ["phone", 390, 844],
+  ["iPad portrait", 820, 1180],
+  ["iPad landscape", 1180, 820],
+  ["iPad mini portrait", 744, 1133],
+  ["iPad mini landscape", 1133, 744],
+] as const)
+  test(`Changes opens below the floating header on ${device}, and both take their own taps`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    const ui = await enter(page);
+    await ui.getByRole("button", { name: "Changes", exact: true }).click();
+    const panel = ui.getByRole("complementary", { name: "Changes" });
+    await expect(panel).toBeVisible();
+    for (const control of [
+      panel.getByRole("heading", { name: "Changes", exact: true }),
+      panel.getByRole("button", { name: "Close changes", exact: true }),
+      ui.getByRole("button", { name: "New tab", exact: true }),
+      ui.getByRole("button", { name: "Project files", exact: true }),
+    ])
+      expect(
+        await control.evaluate((element) => {
+          const box = element.getBoundingClientRect();
+          const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+          return element.contains(hit);
+        }),
+      ).toBe(true);
+    await panel.getByRole("button", { name: "Close changes", exact: true }).click();
+    await expect(panel).toBeHidden();
+  });
 async function enter(page: Page) {
   await page.goto("/?view=workspaces");
   await page.getByRole("button", { name: "Explore demo" }).click();

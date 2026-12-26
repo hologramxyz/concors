@@ -2122,3 +2122,12 @@ body {
   position: absolute;
   inset: min(0px, calc(50% - 22px));
 }
+
+/* The header and tab strip float over the page, with New tab and the Bots launcher in them:
+   Changes starts below them, as every pane but the chat does, and leaves them pressable. */
+.mobile-shell .changes-panel {
+  padding-top: calc(var(--mobile-header-height) + var(--mobile-strip-height));
+}
+.mobile-main:has(.mobile-notice) .changes-panel {
+  padding-top: 0;
+}
