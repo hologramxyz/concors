@@ -45,6 +45,26 @@ it("accepts a native bridge reply delayed by cold WebView startup", async () => 
   connection.disconnect();
 });
 
+it("leaves silence to the native host, which hears the machine's heartbeats", async () => {
+  const { connection, nativeWindow, result } = await setup();
+  nativeWindow.concorsMobileReceive?.({
+    type: "protocol",
+    connectionId: "native-session",
+    message: {
+      type: "daemon.ready",
+      protocolVersion: "v1",
+      daemonVersion: "0.2.0",
+      status: "ready",
+      capabilities: ["heartbeat"],
+    },
+  });
+  expect(await result).toBe("ready");
+  // No heartbeat crosses the bridge. Giving up here would strand the replica on a good socket.
+  await vi.advanceTimersByTimeAsync(120_000);
+  expect(connection.state.status).toBe("ready");
+  connection.disconnect();
+});
+
 it("keeps one replica through a native reconnect, speaking through the new socket", async () => {
   vi.useFakeTimers();
   vi.resetModules();

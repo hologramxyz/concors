@@ -61,6 +61,7 @@ import { MobileWorkspaceTree } from "./workspace-tree";
 import { ChatMenuProvider } from "./chat-menu";
 import { ChatPane } from "@/agents/chat";
 import { AgentDraftScopeContext } from "@/agents/draft";
+import { MachineReachableContext } from "@/agents/context";
 import { TerminalPane } from "@/terminal/terminal-pane";
 import { ProjectSetupDialog } from "@/workspace/project-setup-dialog";
 import { NewWorkspaceMenu } from "@/workspace/new-workspace-menu";
@@ -178,9 +179,11 @@ function MobileWorkspace({ host }: { host: MobileState }) {
   const speakThrough = connection ? held?.speakThrough : undefined;
   return (
     <TerminalConnectionContext value={connection}>
-      <MobileFilesProvider direct={host.direct}>
-        <MobileWorkspaceContent host={host} connection={connection} speakThrough={speakThrough} />
-      </MobileFilesProvider>
+      <MachineReachableContext value={!host.verifying}>
+        <MobileFilesProvider direct={host.direct}>
+          <MobileWorkspaceContent host={host} connection={connection} speakThrough={speakThrough} />
+        </MobileFilesProvider>
+      </MachineReachableContext>
     </TerminalConnectionContext>
   );
 }
@@ -266,6 +269,9 @@ function MobileWorkspaceContent({
   const sidebar = useRef<HTMLElement>(null);
   const pullRequestsScroll = useRef<HTMLDivElement>(null);
   const workspace = replica?.machineId === host.machineId ? replica.workspace : null;
+  // A socket still being checked after a return to the app stays ready here: only the chat holds
+  // Send for it, through MachineReachableContext. Treating it as a disconnect would close open
+  // editors, and their unsaved changes, every time the app comes back.
   const ready = host.phase === "ready" && connection?.state.status === "ready" && !!workspace;
   const canEdit = !!ready && !pending;
   // As on desktop, a reconnect that settles within two seconds never flashes a notice.

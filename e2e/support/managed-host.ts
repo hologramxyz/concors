@@ -9,6 +9,8 @@ export async function managedHost(
 ) {
   let tokens = 0;
   let processes: MachineProcess[] | undefined;
+  let losing: string | undefined;
+  let lost = 0;
   await page.route("**/api/v1/machines**", async (route) => {
     const request = route.request();
     const headers = {
@@ -110,6 +112,7 @@ export async function managedHost(
       const parsed = JSON.parse(message) as { type?: string };
       if (parsed.type === "workspace.snapshot" && workspaceSnapshotDelayMs)
         setTimeout(() => client.send(message), workspaceSnapshotDelayMs);
+      else if (parsed.type === losing) lost++;
       else client.send(message);
     });
     server.addEventListener("close", () => client.close());
@@ -122,6 +125,11 @@ export async function managedHost(
       for (const socket of sockets) await socket.close();
       sockets.clear();
     },
+    /** Loses the machine's replies of one kind on the way to the app, on a socket that stays up. */
+    lose: (type: string | undefined) => {
+      losing = type;
+    },
+    lostCount: () => lost,
     setProcesses: (items: MachineProcess[]) => {
       processes = items;
     },

@@ -51,7 +51,31 @@ export function createProtocolRelay(
   beforeSend?: (message: ClientMessage) => Promise<DaemonMessage | null>,
 ) {
   let disposed = false;
+  /**
+   * Passes on the machine's answer to one request. One that never comes is not said here: the
+   * renderer counts down the same wait for it and reports that request alone. Anything said from
+   * here would be an error on the connection, which ends it, over a socket that still works.
+   */
+  const answer = async <Result extends DaemonMessage>(
+    request: Promise<Result>,
+    before?: (result: Result) => void,
+  ) => {
+    let result: Result;
+    try {
+      result = await request;
+    } catch {
+      return;
+    }
+    before?.(result);
+    emit(result);
+  };
   let started = false;
+  /**
+   * A daemon sends no layout until it is asked, and then only after the sessions it holds. The
+   * client takes the first layout after it asks as the end of that list, so one sent early would
+   * retire every session it has, and the chat on screen with them, until the list arrived.
+   */
+  let subscribed = false;
   let unsubscribeUsage: (() => void) | undefined;
   const subscriptions: (() => void)[] = [];
   const viewers = new Set<string>();
@@ -82,9 +106,9 @@ export function createProtocolRelay(
         started = true;
         emit({ type: "daemon.ready", ...connection.state.daemon });
         subscriptions.push(
-          connection.subscribeWorkspace((snapshot) =>
-            emit({ type: "workspace.snapshot", snapshot }),
-          ),
+          connection.subscribeWorkspace((snapshot) => {
+            if (subscribed) emit({ type: "workspace.snapshot", snapshot });
+          }),
           connection.onAgent(emit),
           connection.onSchedules((schedules) => {
             if (schedules) emit({ type: "schedule.list", schedules });
@@ -134,6 +158,7 @@ export function createProtocolRelay(
           }
           break;
         case "workspace.subscribe":
+          subscribed = true;
           if (connection.workspace) {
             // The renderer reconciles session IDs at the snapshot boundary, just like a
             // socket client. Replaying only the layout would retire every live session.
@@ -144,45 +169,45 @@ export function createProtocolRelay(
           }
           break;
         case "workspace.command":
-          emit(await connection.executeWorkspace(message));
+          await answer(connection.executeWorkspace(message));
           break;
         case "agent.request":
-          emit(
-            await connection.requestAgent(message.operation, message.requestId, message.sharing),
+          await answer(
+            connection.requestAgent(message.operation, message.requestId, message.sharing),
           );
           break;
         case "project.request":
-          emit(await connection.requestProject(message.operation, message.requestId));
+          await answer(connection.requestProject(message.operation, message.requestId));
           break;
         case "supervisor.request":
-          emit(await connection.requestSupervisor(message.operation, message.requestId));
+          await answer(connection.requestSupervisor(message.operation, message.requestId));
           break;
         case "schedule.request":
-          emit(await connection.requestSchedule(message.operation, message.requestId));
+          await answer(connection.requestSchedule(message.operation, message.requestId));
           break;
         case "trigger.request":
-          emit(await connection.requestTrigger(message.operation, message.requestId));
+          await answer(connection.requestTrigger(message.operation, message.requestId));
           break;
         case "theme.request":
-          emit(await connection.requestThemes(message.requestId));
+          await answer(connection.requestThemes(message.requestId));
           break;
         case "resource.request":
-          emit(await connection.requestResource(message.operation, message.requestId));
+          await answer(connection.requestResource(message.operation, message.requestId));
           break;
         case "pull-request.request":
-          emit(await connection.requestPullRequests(message.operation, message.requestId));
+          await answer(connection.requestPullRequests(message.operation, message.requestId));
           break;
         case "provider.request":
-          emit(await connection.requestProvider(message.operation, message.requestId));
+          await answer(connection.requestProvider(message.operation, message.requestId));
           break;
         case "file.request":
-          emit(await connection.requestFile(message.operation, message.requestId));
+          await answer(connection.requestFile(message.operation, message.requestId));
           break;
         case "upload.request": {
           const { operation } = message;
           if (operation.kind === "begin") uploads.add(operation.uploadId);
           else uploads.delete(operation.uploadId);
-          emit(await connection.requestUpload(operation, message.requestId));
+          await answer(connection.requestUpload(operation, message.requestId));
           break;
         }
         case "upload.chunk":
@@ -195,10 +220,10 @@ export function createProtocolRelay(
           const { operation } = message;
           if (operation.kind === "start") dictations.add(operation.dictationId);
           if (operation.kind === "cancel") dictations.delete(operation.dictationId);
-          const result = await connection.requestDictation(operation, message.requestId);
-          if (operation.kind === "start" && result.outcome.status === "error")
-            dictations.delete(operation.dictationId);
-          emit(result);
+          await answer(connection.requestDictation(operation, message.requestId), (result) => {
+            if (operation.kind === "start" && result.outcome.status === "error")
+              dictations.delete(operation.dictationId);
+          });
           break;
         }
         case "dictation.audio":
@@ -210,9 +235,9 @@ export function createProtocolRelay(
           const operation = message.operation;
           if (operation.kind === "attach") viewers.add(operation.sessionId);
           if (operation.kind === "detach") viewers.delete(operation.sessionId);
-          const result = await connection.requestTerminal(operation, message.requestId);
-          if (disposed && operation.kind === "attach") detach(operation.sessionId);
-          emit(result);
+          await answer(connection.requestTerminal(operation, message.requestId), () => {
+            if (disposed && operation.kind === "attach") detach(operation.sessionId);
+          });
           break;
         }
         case "terminal.input":
