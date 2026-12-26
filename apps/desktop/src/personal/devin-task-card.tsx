@@ -5,20 +5,23 @@ import { shortAge } from "@/lib/format-date";
 import { openExternal } from "@/tauri";
 import { BotAvatar } from "@/team/avatars";
 import { taskCardClass } from "@/team/task-card-class";
+import type { Properties } from "./task-view";
 import { devinSummary, type DevinTask } from "./devin-tasks";
 
 export function DevinTaskCard({
   task,
+  properties,
   list,
   now,
 }: {
   task: DevinTask;
+  properties: Properties;
   list: boolean;
   now: number;
 }) {
   const name = task.owner?.name ?? "Devin";
-  const summary = devinSummary(task);
-  const owner = (
+  const summary = properties.Summary ? devinSummary(task) : "";
+  const owner = properties.Agent && (
     <span data-task-owner="" className="flex min-w-0 items-center gap-ds-2" title={name}>
       <span className="flex shrink-0">
         <BotAvatar name={name} appearance={task.owner?.appearance} size={16} />
@@ -26,7 +29,9 @@ export function DevinTaskCard({
       <span className="truncate">{name}</span>
     </span>
   );
-  const time = <time dateTime={task.updatedAt}>{shortAge(task.updatedAt, now)}</time>;
+  const time = properties.Age && (
+    <time dateTime={task.updatedAt}>{shortAge(task.updatedAt, now)}</time>
+  );
   const focus =
     "min-w-0 text-left outline-none after:absolute after:inset-0 focus-visible:after:ring-1 focus-visible:after:ring-focus focus-visible:after:ring-inset";
   const open = () => void openExternal(task.url).catch(() => undefined);

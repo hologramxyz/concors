@@ -51,6 +51,16 @@
     "uses": 2
   },
   {
+    "name": "ArrowDownWideNarrow",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
     "name": "ArrowLeft",
     "sizes": [
       "12",
@@ -96,7 +106,17 @@
     "colors": [
       "inherits"
     ],
-    "uses": 9
+    "uses": 10
+  },
+  {
+    "name": "ArrowUpNarrowWide",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
   },
   {
     "name": "ArrowUpRight",
@@ -198,7 +218,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 11
+    "uses": 12
   },
   {
     "name": "Box",
@@ -310,7 +330,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 2
+    "uses": 3
   },
   {
     "name": "ChevronRight",
@@ -324,7 +344,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 30
+    "uses": 31
   },
   {
     "name": "ChevronsDownUp",
@@ -407,12 +427,14 @@
   {
     "name": "CircleDashed",
     "sizes": [
-      "14"
+      "14",
+      "inherits"
     ],
     "colors": [
+      "inherits",
       "text-fg-secondary"
     ],
-    "uses": 1
+    "uses": 2
   },
   {
     "name": "CircleDot",
@@ -654,10 +676,9 @@
     ],
     "colors": [
       "inherits",
-      "text-fg-secondary",
-      "text-status-info-mark"
+      "text-fg-secondary"
     ],
-    "uses": 10
+    "uses": 9
   },
   {
     "name": "EyeOff",
@@ -736,7 +757,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 14
+    "uses": 16
   },
   {
     "name": "FolderInput",
@@ -812,19 +833,21 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 10
+    "uses": 11
   },
   {
     "name": "GitFork",
     "sizes": [
       "12",
+      "14",
       "16",
       "inherits"
     ],
     "colors": [
-      "inherits"
+      "inherits",
+      "text-fg-secondary"
     ],
-    "uses": 9
+    "uses": 10
   },
   {
     "name": "GitMerge",
@@ -988,12 +1011,13 @@
   {
     "name": "LayoutGrid",
     "sizes": [
-      "14"
+      "14",
+      "inherits"
     ],
     "colors": [
       "inherits"
     ],
-    "uses": 1
+    "uses": 2
   },
   {
     "name": "Link",
@@ -1020,13 +1044,15 @@
   {
     "name": "List",
     "sizes": [
+      "14",
       "16",
       "inherits"
     ],
     "colors": [
-      "inherits"
+      "inherits",
+      "text-fg-secondary"
     ],
-    "uses": 3
+    "uses": 4
   },
   {
     "name": "ListFilter",
@@ -1036,7 +1062,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 2
+    "uses": 4
   },
   {
     "name": "ListOrdered",
@@ -1097,13 +1123,14 @@
     "sizes": [
       "12",
       "14",
+      "16",
       "inherits"
     ],
     "colors": [
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 12
+    "uses": 13
   },
   {
     "name": "LogIn",
@@ -1194,6 +1221,7 @@
     "sizes": [
       "12",
       "14",
+      "16",
       "32",
       "inherits"
     ],
@@ -1201,7 +1229,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 17
+    "uses": 16
   },
   {
     "name": "MessageSquarePlus",
@@ -1247,12 +1275,14 @@
   {
     "name": "Monitor",
     "sizes": [
+      "14",
       "inherits"
     ],
     "colors": [
-      "inherits"
+      "inherits",
+      "text-fg-secondary"
     ],
-    "uses": 4
+    "uses": 7
   },
   {
     "name": "Moon",
@@ -1626,7 +1656,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 4
+    "uses": 5
   },
   {
     "name": "Smartphone",
@@ -1703,7 +1733,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 7
+    "uses": 6
   },
   {
     "name": "SquareTerminal",
@@ -1908,7 +1938,7 @@
       "text-fg-secondary",
       "text-status-danger-mark"
     ],
-    "uses": 42
+    "uses": 43
   },
   {
     "name": "Zap",

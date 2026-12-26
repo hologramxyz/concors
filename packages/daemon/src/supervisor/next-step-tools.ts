@@ -78,7 +78,7 @@ export class NextStepTools {
           // A session credential alone cannot distinguish a delayed call from an earlier turn.
           const token = randomBytes(16).toString("hex");
           this.turns.set(agent.id, { token, status: "starting" });
-          return `Before your final answer, call propose_next_steps once with a task object. Give it a short plain-text title, a oneLiner stating exactly what the user should decide or do next (or the outcome if finished), and a summary in one or two short paragraphs (under 80 words). Lead with the outcome or blocker, then state any uncertainty and the decision needed. Avoid bullet lists, headings, raw URLs and repeated instructions. Keep details in the chat. Optionally list up to three relevant files or screenshots already attached this turn in attachmentNames. When useful, include up to three distinct nextSteps with suggested replies and a recommendedStepId. Omit nextSteps if no action is needed. Use turnToken "${token}". Do not repeat the token in chat. Keep your normal final answer.`;
+          return `Before your final answer, call propose_next_steps once with a task object. Give it a short plain-text title, a oneLiner stating exactly what the user should decide or do next (or the outcome if finished), and a summary in one or two short paragraphs (under 80 words). Lead with the outcome or blocker, then state any uncertainty and the decision needed. Avoid bullet lists, headings, raw URLs and repeated instructions. Keep details in the chat. Optionally list up to three relevant files or screenshots already attached this turn in attachmentNames. Only include nextSteps when you need a specific decision from the user to continue. Offer up to three distinct actions with a recommendedStepId. Each label must name the action and its target. Clicking it sends the exact reply to you immediately, so make the reply concise and match its scope to the label. Omit nextSteps for completed work, status reports and optional follow-ups. Never invent a task to fill this list. Use turnToken "${token}". Do not repeat the token in chat. Keep your normal final answer.`;
         },
       },
     };
@@ -161,7 +161,7 @@ export class NextStepTools {
         "propose_next_steps",
         {
           description:
-            "Record the task brief and optional follow-up choices for the user. Does not send messages or perform any actions.",
+            "Record the task brief and any concrete choices needed from the user. Does not send messages or perform any actions.",
           inputSchema,
         },
         (args) => {

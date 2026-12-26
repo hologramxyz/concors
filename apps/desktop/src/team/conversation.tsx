@@ -113,7 +113,6 @@ import { ShareCard } from "./share-controls";
 import type { ShareChoice } from "./share-types";
 import { SharedChatPanel } from "./shared-chat-panel";
 import { ChannelDiscovery } from "./channel-discovery";
-import { ShareDestination } from "./share-destination";
 
 /** Two messages in a row from the same author, the same day, within five minutes: one group. */
 function sameGroup(previous: TeamMessage | undefined, m: TeamMessage | undefined) {
@@ -1901,22 +1900,6 @@ export function TeamConversation({
                 >
                   Thread
                 </SidePanelTitle>
-                {sharing?.start && !activeParent.deletedAt && (
-                  <ShareDestination
-                    key={activeParent.id}
-                    sharing={sharing}
-                    source={{
-                      kind: "thread",
-                      roomId: id,
-                      threadId: activeParent.id,
-                      channel: name,
-                      context: [activeParent, ...activeReplies]
-                        .filter((m) => !m.deletedAt && m.text)
-                        .map((m) => (authorOf(view, m)?.name ?? "Former member") + ": " + m.text)
-                        .join("\n"),
-                    }}
-                  />
-                )}
                 <SidePanelClose label="Close thread" onClick={() => setActiveThreadId(null)} />
               </>
             }

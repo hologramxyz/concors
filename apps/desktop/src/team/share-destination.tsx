@@ -1,44 +1,36 @@
 import { EmptyState } from "@/components/ui/empty-state";
 import { useState } from "react";
-import { GitFork, MessageSquare } from "lucide-react";
+import { Folder, GitFork, Lock, Monitor, X } from "lucide-react";
 import { agentProviderName } from "@concors/protocol";
 import type { ChatShare, ChatTurn } from "@concors/api-client";
 import { Button } from "@/components/ui/button";
-import { Field, fieldStack } from "@/components/ui/form-field";
+import { cn } from "cn";
+import { ProviderIcon } from "@/agents/provider-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectOption } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
 import { pickerClass } from "./share-controls";
 import { useShareAction } from "./use-share-action";
 import type { Sharing } from "./share-types";
 
-type Source =
-  | { kind: "fork"; share: ChatShare; turns: readonly ChatTurn[]; through?: number }
-  | { kind: "thread"; roomId: string; threadId: string; channel: string; context: string };
-
-function DestinationPicker({
-  sharing,
-  source,
-  close,
-}: {
+interface ForkProps {
   sharing: Sharing;
-  source: Source;
-  close: () => void;
-}) {
-  // A later heartbeat can append replies while the picker is open. Submit the
-  // exact prefix the reader chose, which the provider revalidates before creating a draft.
-  const [prefix] = useState(() =>
-    source.kind === "fork" ? source.turns.slice(0, source.through) : [],
-  );
+  source: { kind: "fork"; share: ChatShare; turns: readonly ChatTurn[]; through?: number };
+}
+
+const optionClass = "flex min-w-0 items-center gap-ds-2 [&>svg]:shrink-0";
+const selectorClass =
+  "min-w-0 max-w-full gap-ds-1 border-transparent bg-transparent text-xs hover:bg-fill-hover";
+
+function DestinationPicker({ sharing, source, close }: ForkProps & { close: () => void }) {
+  const { share, through } = source;
+  // Freeze the selection so incoming replies cannot change the draft while the picker is open.
+  const [turns] = useState(() => source.turns.slice(0, through));
   const [machineId, setMachine] = useState(sharing.destinations[0]?.id);
   const [projectId, setProject] = useState<string>();
   const [provider, setProvider] = useState<string>();
-  const [context, setContext] = useState(source.kind === "thread" ? source.context : "");
-  const [message, setMessage] = useState("");
   const { busy, error, run } = useShareAction();
   const machine = sharing.destinations.find((m) => m.id === machineId);
-  const share = source.kind === "fork" ? source.share : null;
-  const repo = share?.repository;
+  const repo = share.repository;
   const projects =
     machine?.projects.filter((p) => !repo || p.repository?.toLowerCase() === repo.toLowerCase()) ??
     [];
@@ -47,72 +39,42 @@ function DestinationPicker({
     (projectId === undefined
       ? repo
         ? projects[0]
-        : share
-          ? projects.find((p) => p.id === share.projectId && machineId === share.machineId)
-          : projects[0]
+        : projects.find((p) => p.id === share.projectId && machineId === share.machineId)
       : undefined);
   const agent =
     provider === undefined
-      ? (machine?.agents.find((p) => p === share?.provider) ?? machine?.agents[0])
+      ? (machine?.agents.find((p) => p === share.provider) ?? machine?.agents[0])
       : machine?.agents.find((p) => p === provider);
   const submit = async () => {
-    if (!project || !machine || !agent) return;
-    const destination = { machineId: machine.id, projectId: project.id, agent };
-    if (source.kind === "fork") {
-      if (!sharing.fork) return;
-      await sharing.fork(source.share, destination, prefix);
-    } else {
-      if (!sharing.start || !message.trim()) return;
-      await sharing.start(
-        source.roomId,
-        source.threadId,
-        destination,
-        context.trim(),
-        message.trim(),
-      );
-    }
+    if (!project || !machine || !agent || !sharing.fork) return;
+    await sharing.fork(share, { machineId: machine.id, projectId: project.id, agent }, turns);
     close();
   };
+  const ready = !!project && !!agent && !!machine && !!sharing.fork;
   return (
-    <div className={fieldStack}>
-      <div>
-        <h3 className="font-medium">{share ? "Fork into a private chat" : "Create shared chat"}</h3>
-        <p className="mt-ds-1 text-xs text-fg-secondary">
-          {source.kind === "thread"
-            ? "The first message opens as a draft for you to review before sending. Everyone in #" +
-              source.channel +
-              " can watch the whole chat, including future messages and tool activity. It runs on your account."
-            : source.through !== undefined
-              ? "Messages through this reply will open in a private draft. Nothing runs until you send a message."
-              : "Your new chat opens with the visible messages as a removable reference. Nothing runs until you send a message."}
-        </p>
+    <div className="flex min-w-0 flex-col gap-ds-3">
+      <div className="flex items-center gap-ds-2">
+        <Lock className="size-ds-icon-md shrink-0 text-fg-secondary" />
+        <h3 className="min-w-0 flex-1 truncate ds-page-title">Private fork</h3>
+        <Button variant="ghost" size="icon-sm" aria-label="Cancel" disabled={busy} onClick={close}>
+          <X />
+        </Button>
+      </div>
+      <div className="flex items-center gap-ds-2 text-ui">
+        <GitFork className="size-ds-icon-sm shrink-0 text-fg-secondary" />
+        <span className="truncate" title={share.title}>
+          {share.title}
+        </span>
       </div>
       {!sharing.destinations.length ? (
         <EmptyState compact role="status" inset="flush" title="Connect a machine to continue" />
       ) : (
         <>
-          <Field label="Machine">
+          <div className="flex min-w-0 items-center gap-ds-2">
             <Select
-              disabled={busy}
-              value={machine?.id ?? ""}
-              onValueChange={(value) => {
-                setMachine(value);
-                // An explicit provider must stay selected, even when the new machine cannot run it.
-                setProject(undefined);
-              }}
-            >
-              {sharing.destinations.map((m) => (
-                <SelectOption key={m.id} value={m.id}>
-                  {m.name}
-                </SelectOption>
-              ))}
-            </Select>
-          </Field>
-          <Field
-            label="Project"
-            help={repo && <span className="selectable wrap-anywhere">{repo}</span>}
-          >
-            <Select
+              aria-label="Project"
+              className="max-w-full min-w-0 flex-1"
+              title={project?.name}
               disabled={busy || !projects.length}
               value={project?.id ?? ""}
               onValueChange={setProject}
@@ -124,11 +86,40 @@ function DestinationPicker({
               )}
               {projects.map((p) => (
                 <SelectOption key={p.id} value={p.id}>
-                  {p.name}
+                  <span className={optionClass}>
+                    <Folder className="size-ds-icon-sm text-fg-secondary" />
+                    <span className="truncate">{p.name}</span>
+                  </span>
                 </SelectOption>
               ))}
             </Select>
-          </Field>
+            <Select
+              aria-label="Agent"
+              className="max-w-[50%] min-w-0"
+              disabled={busy || !machine?.agents.length}
+              value={agent ?? ""}
+              onValueChange={setProvider}
+            >
+              {!agent && (
+                <SelectOption value="" disabled>
+                  {machine?.agents.length ? "Choose an agent" : "Agent unavailable"}
+                </SelectOption>
+              )}
+              {machine?.agents.map((a) => (
+                <SelectOption key={a} value={a}>
+                  <span className={optionClass}>
+                    <ProviderIcon provider={a} size={14} />
+                    <span className="truncate">{agentProviderName(a)}</span>
+                  </span>
+                </SelectOption>
+              ))}
+            </Select>
+          </div>
+          {repo && (
+            <div className="selectable -mt-ds-2 text-xs wrap-anywhere text-fg-secondary">
+              {repo}
+            </div>
+          )}
           {machine && repo && !projects.length && sharing.clone && (
             <Button
               variant="secondary"
@@ -141,100 +132,90 @@ function DestinationPicker({
               Clone repository
             </Button>
           )}
-          <Field label="Agent">
+        </>
+      )}
+      <p className="text-xs text-fg-secondary">
+        {through !== undefined
+          ? "Messages through this reply will open in a private draft. Nothing runs until you send a message."
+          : "Only you can see this copy. The original chat stays unchanged."}
+      </p>
+      {error}
+      <div className="flex items-center justify-between gap-ds-2">
+        {sharing.destinations.length === 1 && machine ? (
+          <span
+            className="flex min-w-0 items-center gap-ds-2 text-xs text-fg-secondary"
+            title={machine.name}
+          >
+            <Monitor className="size-ds-icon-sm shrink-0" />
+            <span className="truncate">{machine.name}</span>
+          </span>
+        ) : (
+          sharing.destinations.length > 0 && (
             <Select
-              disabled={busy || !machine?.agents.length}
-              value={agent ?? ""}
-              onValueChange={setProvider}
+              aria-label="Machine"
+              className={selectorClass}
+              title={machine?.name}
+              disabled={busy}
+              value={machine?.id ?? ""}
+              onValueChange={(value) => {
+                setMachine(value);
+                // Never substitute a different agent for an explicit choice.
+                setProject(undefined);
+              }}
             >
-              {!agent && (
+              {!machine && (
                 <SelectOption value="" disabled>
-                  {machine?.agents.length ? "Choose an agent" : "Agent unavailable"}
+                  Choose machine
                 </SelectOption>
               )}
-              {machine?.agents.map((a) => (
-                <SelectOption key={a} value={a}>
-                  {agentProviderName(a)}
+              {sharing.destinations.map((m) => (
+                <SelectOption key={m.id} value={m.id}>
+                  <span className={optionClass}>
+                    <Monitor className="size-ds-icon-sm text-fg-secondary" />
+                    <span className="truncate">{m.name}</span>
+                  </span>
                 </SelectOption>
               ))}
             </Select>
-          </Field>
-          {source.kind === "thread" && (
-            <>
-              <Field
-                label="Thread context"
-                optional
-                help="Edit or remove the messages included with your request."
-              >
-                <Textarea
-                  className="selectable max-h-36"
-                  value={context}
-                  onChange={(e) => setContext(e.currentTarget.value)}
-                  disabled={busy}
-                />
-              </Field>
-              <Field label="First message">
-                <Textarea
-                  className="max-h-36"
-                  placeholder="What should the agent do?"
-                  value={message}
-                  maxLength={4000}
-                  onChange={(e) => setMessage(e.currentTarget.value)}
-                  disabled={busy}
-                />
-              </Field>
-            </>
-          )}
-        </>
-      )}
-      {error}
-      <div className="flex justify-end gap-ds-2">
-        <Button variant="ghost" size="sm" disabled={busy} onClick={close}>
-          Cancel
-        </Button>
+          )
+        )}
         <Button
-          size="sm"
-          disabled={busy || !agent || !project || (source.kind === "thread" && !message.trim())}
+          className="ml-auto"
+          disabled={busy || !ready}
+          aria-busy={busy}
           onClick={() => void run(submit)}
         >
-          {share ? "Fork" : "Create shared chat"}
+          {busy ? "Creating…" : "Fork"}
         </Button>
       </div>
     </div>
   );
 }
 
-export function ShareDestination({ sharing, source }: { sharing: Sharing; source: Source }) {
+export function ShareDestination(props: ForkProps) {
   const [open, setOpen] = useState(false);
-  const inline = source.kind === "fork" && source.through !== undefined;
+  const inline = props.source.through !== undefined;
   const label = inline ? "Fork from here" : "Fork";
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        {source.kind === "thread" ? (
-          <Button size="sm" variant="ghost">
-            <MessageSquare />
-            Create shared chat
-          </Button>
-        ) : (
-          <Button
-            size="icon"
-            variant="ghost"
-            className={inline ? "size-7 text-fg-secondary" : undefined}
-            aria-label={label}
-            title={inline ? label : "Fork into a private chat"}
-            disabled={!source.turns.length}
-          >
-            <GitFork className="size-ds-icon-xs" />
-          </Button>
-        )}
+        <Button
+          size="icon"
+          variant="ghost"
+          className={inline ? "size-7 text-fg-secondary" : undefined}
+          aria-label={label}
+          title={inline ? label : "Fork into a private chat"}
+          disabled={!props.source.turns.length}
+        >
+          <GitFork className="size-ds-icon-xs" />
+        </Button>
       </PopoverTrigger>
       <PopoverContent
-        aria-label={source.kind === "thread" ? "Create shared chat" : "Fork chat"}
+        aria-label="Fork chat"
         align="end"
-        className={pickerClass}
+        className={cn(pickerClass, "w-[calc(var(--ds-layout-reading)/2)] p-ds-4")}
       >
-        <DestinationPicker sharing={sharing} source={source} close={() => setOpen(false)} />
+        <DestinationPicker {...props} close={() => setOpen(false)} />
       </PopoverContent>
     </Popover>
   );

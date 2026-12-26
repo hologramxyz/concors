@@ -1,69 +1,47 @@
 import { useId } from "react";
 import type { SupervisorBrief } from "@concors/protocol";
-import { cn } from "cn";
-import { letteredOptionRow, OptionLetter } from "@/components/ui/lettered-option";
-import { optionCard } from "@/components/ui/option-card";
+import { ArrowUp } from "lucide-react";
+import { Button } from "@/components/ui/button";
 
 export function TaskNextSteps({
   steps,
   recommended,
-  selected,
-  onSelect,
-  onOther,
-  canEdit,
+  disabled,
+  onSend,
 }: {
   steps: NonNullable<SupervisorBrief["nextSteps"]>;
   recommended: string | undefined;
-  selected: string | undefined;
-  onSelect: (id: string) => void;
-  onOther: () => void;
-  canEdit: boolean;
+  disabled: boolean;
+  onSend: (reply: string) => void;
 }) {
-  const name = useId();
+  const prefix = useId();
   return (
-    <div className="grid gap-ds-2">
-      <div role="radiogroup" aria-label="Next steps" className="grid gap-ds-2">
-        {steps.map(({ id, label, reply }, index) => (
-          <label
-            key={id}
-            className={cn(
-              letteredOptionRow,
-              optionCard(id === selected),
-              "has-[:focus-visible]:border-focus",
-            )}
+    <div
+      role="group"
+      aria-label="Next steps"
+      className="grid gap-ds-3 border-t border-border-default pt-ds-3"
+    >
+      {steps.map(({ id, label, reply }) => (
+        <div key={id} className="grid min-w-0 justify-items-start gap-ds-1">
+          <p
+            id={prefix + id}
+            className="selectable text-ui wrap-anywhere whitespace-pre-wrap text-fg-secondary"
           >
-            <input
-              type="radio"
-              className="sr-only"
-              name={name}
-              checked={id === selected}
-              disabled={!canEdit}
-              onChange={() => onSelect(id)}
-            />
-            <OptionLetter index={index} selected={id === selected} />
-            <span className="min-w-0 flex-1">
-              <span className="block text-ui font-medium wrap-anywhere text-fg-primary">
-                {label}
-                {id === recommended && (
-                  <span className="ml-ds-2 text-xs font-normal text-fg-secondary">Recommended</span>
-                )}
-              </span>
-              <span className="block text-xs wrap-anywhere whitespace-pre-wrap text-fg-secondary">
-                {reply}
-              </span>
-            </span>
-          </label>
-        ))}
-      </div>
-      <button
-        type="button"
-        className={cn(letteredOptionRow, optionCard(false))}
-        disabled={!canEdit}
-        onClick={onOther}
-      >
-        <OptionLetter index={steps.length} selected={false} />
-        <span className="text-ui font-medium text-fg-primary">Something else</span>
-      </button>
+            {reply}
+          </p>
+          <Button
+            type="button"
+            aria-describedby={prefix + id}
+            variant={steps.length === 1 || id === recommended ? "default" : "outline"}
+            disabled={disabled}
+            title="Send this reply to the agent"
+            onClick={() => onSend(reply)}
+          >
+            <ArrowUp />
+            <span className="truncate">{label}</span>
+          </Button>
+        </div>
+      ))}
     </div>
   );
 }

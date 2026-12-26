@@ -43,15 +43,6 @@ export interface Sharing {
   fork?:
     | ((share: ChatShare, destination: Destination, turns: readonly ChatTurn[]) => Promise<void>)
     | undefined;
-  start?:
-    | ((
-        roomId: string,
-        threadId: string,
-        destination: Destination,
-        context: string,
-        message: string,
-      ) => Promise<void>)
-    | undefined;
   saveArtifact?:
     | ((
         share: ChatShare,

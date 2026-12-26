@@ -190,7 +190,8 @@ test("a personal bot runs independently of coding projects while team bots stay 
   await button("Send message").click();
   await expect(page.getByRole("log")).toContainText("Hello from Codex");
   await button("Tasks").click();
-  const done = page.getByRole("region", { name: "Done", exact: true });
+  const done = page.getByRole("region", { name: "Closed", exact: true });
+  await done.getByRole("button", { name: /^Closed/ }).click();
   await expect(done).toContainText("Website");
   const dock = await openBotList(page);
   await expect(
