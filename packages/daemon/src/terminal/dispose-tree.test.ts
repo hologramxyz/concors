@@ -1,0 +1,69 @@
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import { afterEach, expect, it } from "vitest";
+import { resolveTerminalCommand } from "./profiles.ts";
+import { TerminalRuntime } from "./runtime.ts";
+
+const directories: string[] = [];
+afterEach(async () => {
+  for (const directory of directories.splice(0))
+    await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+});
+
+function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// An agent CLI on Windows is a `.cmd` shim, so the terminal runs cmd.exe, which runs the program.
+// Stopping the daemon while cmd.exe was still launching it used to leave the program running in
+// the project folder. The delays cover the launch from before the program exists to after.
+it.skipIf(process.platform !== "win32")(
+  "leaves nothing running when a terminal is disposed while its .cmd shim is starting a program",
+  async () => {
+    for (const delay of [0, 20, 40, 60, 80, 100, 150, 200, 300, 500]) {
+      const directory = mkdtempSync(join(tmpdir(), "concors-dispose-tree-"));
+      directories.push(directory);
+      const script = join(directory, "agent.cjs");
+      const pidFile = join(directory, "agent.pid");
+      writeFileSync(
+        script,
+        `require("node:fs").writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));
+setInterval(() => {}, 1000);`,
+      );
+      const shim = join(directory, "agent.cmd");
+      writeFileSync(shim, `@echo off\r\n"${process.execPath}" "${script}" %*\r\n`);
+      const runtime = new TerminalRuntime(
+        {
+          id: randomUUID(),
+          projectId: randomUUID(),
+          profile: "shell",
+          directory,
+          status: "starting",
+          exitCode: null,
+          error: null,
+          startedAt: new Date().toISOString(),
+          cols: 80,
+          rows: 24,
+        },
+        resolveTerminalCommand(shim, []),
+        () => undefined,
+      );
+      await sleep(delay);
+      runtime.dispose();
+      // Long enough for a program that outlived the terminal to have started and said so.
+      await sleep(1500);
+      const pid = existsSync(pidFile) ? Number(readFileSync(pidFile, "utf8")) : 0;
+      expect(pid > 0 && alive(pid), `program still running, disposed after ${delay}ms`).toBe(false);
+    }
+  },
+  40000,
+);

@@ -6,6 +6,8 @@ import headless from "@xterm/headless";
 import serialize from "@xterm/addon-serialize";
 import type { TerminalEvent, TerminalInfo } from "@concors/protocol";
 import { TerminalOutputCoalescer } from "./output-coalescer.ts";
+import { execFile, execFileSync } from "node:child_process";
+import { treeKillCommand } from "../host/kill-tree.ts";
 
 export interface TerminalViewer {
   id: string;
@@ -276,8 +278,26 @@ export class TerminalRuntime {
     return this.#stopping;
   }
 
+  /**
+   * The command that ends everything the terminal started, on Windows only. Closing the
+   * pseudoconsole there ends the shell, but a program the shell is only just launching (an agent
+   * CLI behind its `.cmd` shim) can come up afterwards with a console of its own and run on with
+   * nothing left to stop it. So the tree is ended first, while the shell still leads to it.
+   */
+  #treeKill(): { command: string; args: string[] } | undefined {
+    // No pid yet means no process yet, and the kill that follows keeps one from starting.
+    return treeKillCommand(this.#pty.pid || undefined, process.platform);
+  }
+
   async #escalate(): Promise<void> {
     this.#stopped = true;
+    const tree = this.#treeKill();
+    if (tree)
+      await new Promise<void>((resolve) => {
+        execFile(tree.command, tree.args, { windowsHide: true, timeout: 5000 }, () => resolve());
+      });
+    // Disposed while the tree was being ended: the pseudoconsole is already closed.
+    if (this.#disposed) return;
     this.#pty.kill();
     if (await this.#exitsWithin(STOP_GRACE_MS)) return;
     // Windows has no signals: its kill already ends the process outright.
@@ -305,6 +325,19 @@ export class TerminalRuntime {
     this.#disposed = true;
     this.#coalescer.dispose();
     if (this.info.status === "running") {
+      const tree = this.#treeKill();
+      // Waited for: the daemon may exit as soon as this returns, and the shell must still be there
+      // to be followed to what it started.
+      if (tree)
+        try {
+          execFileSync(tree.command, tree.args, {
+            windowsHide: true,
+            stdio: "ignore",
+            timeout: 5000,
+          });
+        } catch {
+          // Already gone, or no taskkill: closing the pseudoconsole below is what is left.
+        }
       this.#pty.kill();
       this.info = {
         ...this.info,
