@@ -11,7 +11,7 @@ export async function managedHost(
   let processes: MachineProcess[] | undefined;
   let losing: string | undefined;
   let lost = 0;
-  let offline = false;
+  let availability: "connectable" | "offline" | "provisioning" = "connectable";
   await page.route("**/api/v1/machines**", async (route) => {
     const request = route.request();
     const headers = {
@@ -31,7 +31,7 @@ export async function managedHost(
       size: "small",
       serviceName: null,
       orderId: null,
-      status: "running",
+      status: availability === "provisioning" ? "provisioning" : "running",
       ovhState: null,
       lastError: null,
       ipv4: null,
@@ -45,8 +45,10 @@ export async function managedHost(
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       deletedAt: null,
-      hostname: "second.example",
-      agentSeenAt: new Date(offline ? Date.now() - 120_000 : Date.now()).toISOString(),
+      hostname: availability === "provisioning" ? null : "second.example",
+      agentSeenAt: new Date(
+        availability === "offline" ? Date.now() - 120_000 : Date.now(),
+      ).toISOString(),
       agentVersion: "0.2.0",
     };
     await route.fulfill({
@@ -65,7 +67,7 @@ export async function managedHost(
                         ...machine,
                         id: "provisioning",
                         name: "Provisioning machine",
-                        status: "provisioning",
+                        status: "provisioning" as const,
                         hostname: null,
                       },
                       {
@@ -131,9 +133,9 @@ export async function managedHost(
       losing = type;
     },
     lostCount: () => lost,
-    /** Lists the machine as offline (its heartbeat has stopped) or as running again. */
-    setOffline: (value: boolean) => {
-      offline = value;
+    /** Lists the machine as offline (its heartbeat has stopped), still being set up, or running. */
+    setAvailability: (value: "connectable" | "offline" | "provisioning") => {
+      availability = value;
     },
     setProcesses: (items: MachineProcess[]) => {
       processes = items;

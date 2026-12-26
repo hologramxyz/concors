@@ -518,19 +518,19 @@ function MobileWorkspaceContent({
       : null;
   const firstMachineId = firstMachine?.id;
   // Machines are listed and none can be opened. That is not an empty phone either: its projects
-  // are on a machine that is off, so say which, not "Open a project".
+  // are on a machine that is off, so say which, not "Open a project". The list is read again every
+  // few seconds, and a machine that is back is opened by the effect below without a tap.
   const onlyMachine = host.machines.length === 1 ? host.machines[0] : undefined;
+  const starting = !!onlyMachine && machineAvailability(onlyMachine) === "provisioning";
   const unavailable =
     !host.direct &&
     !host.machineId &&
     host.capabilities.remoteAccess &&
     host.machines.length > 0 &&
-    !firstMachine &&
+    !host.machines.some((machine) => machineAvailability(machine) === "connectable") &&
     !workspace
       ? onlyMachine
-        ? `${onlyMachine.name} is ${
-            machineAvailability(onlyMachine) === "provisioning" ? "starting up" : "offline"
-          }`
+        ? `${onlyMachine.name} is ${starting ? "starting up" : "offline"}`
         : "No machine is online"
       : null;
   useEffect(() => {
@@ -1378,13 +1378,16 @@ function MobileWorkspaceContent({
                                     }
                                   />
                                 ) : unavailable ? (
-                                  // The machine list is only read again when asked, so the way
-                                  // forward is to ask: a machine that is back is opened at once.
                                   <EmptyState
                                     titleAs="h1"
                                     icon={<CircleAlert />}
                                     role="alert"
                                     title={unavailable}
+                                    description={
+                                      starting
+                                        ? "It opens here once it is ready."
+                                        : `Turn ${onlyMachine ? "it" : "one"} on and check its connection. It opens here once it is back.`
+                                    }
                                     action={
                                       <Button
                                         size="xl"
@@ -1395,6 +1398,15 @@ function MobileWorkspaceContent({
                                         }}
                                       >
                                         {retrying ? "Checking…" : "Check again"}
+                                      </Button>
+                                    }
+                                    secondary={
+                                      <Button
+                                        size="xl"
+                                        variant="ghost"
+                                        onClick={() => openSettings("machines")}
+                                      >
+                                        Manage machines
                                       </Button>
                                     }
                                   />
