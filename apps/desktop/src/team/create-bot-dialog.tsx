@@ -1,6 +1,6 @@
 import { rememberGreeting } from "./greeting-memory";
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, LayoutGrid, Lock, Users } from "lucide-react";
+import { ChevronDown, LayoutGrid, Link, Lock, Users } from "lucide-react";
 import { cn } from "cn";
 import { api } from "@/auth/api";
 import { apiCache } from "@/data/api-resource";
@@ -396,7 +396,20 @@ export function CreateBotDialog({
           >
             <AccessIcon className="size-ds-icon-sm shrink-0" />
             <span className="truncate">{access}</span>
-            {!external && (
+            {external ? (
+              // Collapsed, the row still says what is inside: how the bot connects.
+              <>
+                <Link className="ml-auto size-ds-icon-sm shrink-0" />
+                <span className="min-w-0 text-right">
+                  Connection
+                  {selfConnect && (
+                    <small className="block text-xs group-open/settings:hidden">
+                      {connectMode === "prompt" ? "Copy a prompt" : "Paste a webhook"}
+                    </small>
+                  )}
+                </span>
+              </>
+            ) : (
               <>
                 <RunnerIcon className="ml-auto size-ds-icon-sm shrink-0" />
                 <span className="min-w-0 text-right">
@@ -416,12 +429,7 @@ export function CreateBotDialog({
                 </span>
               </>
             )}
-            <ChevronDown
-              className={cn(
-                "size-ds-icon-sm shrink-0 group-open/settings:rotate-180",
-                external && "ml-auto",
-              )}
-            />
+            <ChevronDown className="size-ds-icon-sm shrink-0 group-open/settings:rotate-180" />
           </summary>
           <fieldset disabled={busy} className={cn(fieldStack, "p-px pb-ds-3")}>
             {!external && <BotRuntimeChoice runner={runner} options={hosts} onChange={choose} />}
