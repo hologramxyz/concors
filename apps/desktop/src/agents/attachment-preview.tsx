@@ -505,7 +505,7 @@ export function AttachmentPreview({
               src={`data:${value.mime};base64,${value.data}`}
               alt={attachment.name}
             />
-          ) : text !== null && isMarkdownName(attachment.name) ? (
+          ) : text !== null && item.kind === "assistant" && isMarkdownName(attachment.name) ? (
             // Read, as the file's own tab shows it. Its links stay text: they pointed at files
             // beside the original, and the copy has none beside it.
             <div data-kept-markdown>
