@@ -48,6 +48,12 @@ describe("mobile host boundary", () => {
     ])
       expect(MobileApiCallSchema.safeParse(call(command)).success).toBe(false);
   });
+  it("lets a phone create one bot's reply key, addressed only by team and bot", () => {
+    const call = { method: "issueBotReplyKey", args: [crypto.randomUUID(), crypto.randomUUID()] };
+    expect(MobileApiCallSchema.parse(call)).toEqual(call);
+    for (const args of [[call.args[0]], [call.args[0], "bad"], [...call.args, { url: "x" }]])
+      expect(MobileApiCallSchema.safeParse({ ...call, args }).success).toBe(false);
+  });
   it("forwards a team bot's originating daemon without sending workspace details", () => {
     const binding = { machine: "local", daemonId: crypto.randomUUID() };
     const message = { id: crypto.randomUUID(), text: "@agent review this", binding };
