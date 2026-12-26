@@ -1225,14 +1225,12 @@ export function Chat({
           )}
           {fresh && welcome}
           {compact ? (
-            // The footer stops below the phone's floating header: what is above the composer
-            // scrolls in the room that leaves, and the status and the composer stay whole. When
-            // even those are taller than the room, they scroll too, so nothing in the footer is
-            // cut off below the screen.
-            <div
-              data-chat-footer
-              className="flex max-h-[calc(100cqh-var(--mobile-header-height,0px)-var(--mobile-strip-height,0px))] min-h-0 shrink-0 flex-col px-3 pb-3"
-            >
+            // The footer gives way before the chat's header does: the phone keeps the room under
+            // its floating header for the timeline (mobile.css), what is above the composer scrolls
+            // in the room that leaves, and the status and the composer stay whole. When even those
+            // are taller than the room, they scroll too, so nothing in the footer is cut off below
+            // the screen.
+            <div data-chat-footer className="flex min-h-0 shrink flex-col px-3 pb-3">
               <div className="mx-auto flex min-h-0 w-full max-w-chat flex-col overflow-y-auto [&>:not([data-chat-prompts])]:shrink-0">
                 {/* A long list keeps to a third of the screen, so the chat stays in view. A question
                     may take all the room there is: it has to be answered. */}

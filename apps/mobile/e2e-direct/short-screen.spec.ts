@@ -12,7 +12,11 @@ import { mobileDesktopSocket } from "../../../e2e/support/mobile-direct-ports.cj
 // nothing reaches under the floating header, and whatever has to be pressed can be.
 
 /** A new chat on the real daemon, in a project of its own. */
-async function chat(page: Page, run: (ui: FrameLocator) => Promise<void>) {
+async function chat(
+  page: Page,
+  run: (ui: FrameLocator) => Promise<void>,
+  safeArea?: { top: number; bottom: number; left: number; right: number },
+) {
   const directory = await mkdtemp(join(tmpdir(), "concors-mobile-short-"));
   const desktop = new DaemonConnection({
     endpoint: describeDaemonEndpoint(mobileDesktopSocket),
@@ -44,6 +48,14 @@ async function chat(page: Page, run: (ui: FrameLocator) => Promise<void>) {
       name: "Short",
       profile: "chat",
     });
+    if (safeArea)
+      await page.addInitScript((safeArea) => {
+        window.addEventListener("message", (event) => {
+          const message = event.data?.concorsMobile;
+          if (window.parent !== window && message?.type === "state")
+            message.state.safeArea = safeArea;
+        });
+      }, safeArea);
     await page.goto("/?view=workspaces");
     await page.getByRole("button", { name: "Connect to desktop", exact: true }).click();
     const ui = page.frameLocator('iframe[title="Concors project"]');
@@ -78,6 +90,15 @@ test("a long question can be answered on a short phone screen", async ({ page })
       await page.screenshot({ path: test.info().outputPath(`question-${height}.png`) });
       const submit = card.getByRole("button", { name: "Submit answer", exact: true });
       await expect(submit).toBeInViewport({ ratio: 1 });
+      // The footer leaves the row under the header to the button that browses messages, so that
+      // button is never over the question's own. A keyboard in landscape has no room to spare.
+      if (height > 320) {
+        const [browse, footer] = await Promise.all([
+          place(ui.getByRole("button", { name: "Browse your messages", exact: true })),
+          place(ui.locator("[data-chat-footer]")),
+        ]);
+        expect(footer.y).toBeGreaterThanOrEqual(browse.y + browse.height);
+      }
       // The choices keep room of their own to scroll in, and the last one can be reached.
       const rows = await place(card.locator("[data-question-rows]"));
       expect(rows.height).toBeGreaterThanOrEqual(44);
@@ -123,4 +144,31 @@ test("two dozen sub-agents and a queued message stay below the header on a short
     await expect(queue).toBeInViewport({ ratio: 1 });
     await page.screenshot({ path: test.info().outputPath("long-draft.png") });
   });
+});
+
+test("a long question stays below the header on an unfolded phone held sideways", async ({
+  page,
+}) => {
+  // An iPhone Duo's window and safe areas, in points: the home indicator takes the bottom 34.
+  await page.setViewportSize({ width: 951, height: 669 });
+  await chat(
+    page,
+    async (ui) => {
+      const input = ui.getByRole("textbox", { name: "Message Codex" });
+      await input.fill("primitive-long-question");
+      await ui.getByRole("button", { name: "Send message", exact: true }).click();
+      const card = ui.locator("[data-paged-questions]");
+      await expect(card).toBeVisible();
+      await expect(card.getByRole("button", { name: "Submit answer", exact: true })).toBeInViewport(
+        { ratio: 1 },
+      );
+      await page.screenshot({ path: test.info().outputPath("duo-sideways.png") });
+      const [browse, footer] = await Promise.all([
+        place(ui.getByRole("button", { name: "Browse your messages", exact: true })),
+        place(ui.locator("[data-chat-footer]")),
+      ]);
+      expect(footer.y).toBeGreaterThanOrEqual(browse.y + browse.height);
+    },
+    { top: 0, bottom: 34, left: 0, right: 84 },
+  );
 });
