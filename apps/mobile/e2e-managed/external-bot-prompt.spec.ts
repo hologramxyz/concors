@@ -1,0 +1,149 @@
+import { expect, test } from "@playwright/test";
+import { signedIn } from "../../../e2e/signed-in.ts";
+import { managedHost } from "../../../e2e/support/managed-host.ts";
+
+// The phone app reaches the control plane only through its allowlisted bridge, so the copied
+// prompt has to work there too: the desktop web build at phone width does not prove it.
+for (const scheme of ["light", "dark"] as const)
+  test(`a copied prompt connects Devin from the phone app (${scheme})`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.emulateMedia({ colorScheme: scheme });
+    await signedIn(page, undefined, undefined, { teamPilot: true });
+    await managedHost(page, true);
+    const space = crypto.randomUUID(),
+      bot = crypto.randomUUID(),
+      room = crypto.randomUUID(),
+      setup = crypto.randomUUID(),
+      owner = "e2e-user";
+    const prompt = `Connect yourself to Concors as the bot "devin".\nFetch https://fixture.test/api/v1/team/bot-setups/${"a".repeat(43)} and follow the steps it returns.`;
+    let state = "waiting";
+    const started: unknown[] = [];
+    const polled: string[] = [];
+    const messages: object[] = [];
+    await page.route("**/api/v1/team/**", async (route) => {
+      const request = route.request();
+      const path = new URL(request.url()).pathname;
+      const headers = {
+        "access-control-allow-origin": request.headers()["origin"] ?? "http://localhost:8088",
+        "access-control-allow-credentials": "true",
+        "access-control-allow-methods": "GET, POST, DELETE, OPTIONS",
+        "access-control-allow-headers": "authorization, content-type",
+      };
+      const reply = (json: unknown) => route.fulfill({ headers, json });
+      if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
+      if (path.endsWith("/team/"))
+        return reply({
+          personalSpaceId: space,
+          externalBots: true,
+          externalReplies: true,
+          externalSetup: true,
+          teams: [],
+          invitations: [],
+          models: [],
+          held: 0,
+          spent: 0,
+          turnReserve: 250000,
+          micros: 0,
+          ledger: [],
+        });
+      if (path.endsWith("/bot-setups")) {
+        started.push(request.postDataJSON());
+        return reply({ id: setup, prompt });
+      }
+      if (path.endsWith("/bot-setups/" + setup)) {
+        polled.push(request.method());
+        return reply({
+          id: setup,
+          state,
+          detail: null,
+          botId: state === "connected" ? bot : null,
+        });
+      }
+      if (path.endsWith("/commands")) return reply({ id: room });
+      if (path.endsWith("/rooms/" + room) && request.method() === "POST") {
+        const body = request.postDataJSON() as { id: string; text: string; external?: string };
+        // The server's rule: a message to a connected bot has to name its provider.
+        if (body.external !== "devin")
+          return route.fulfill({
+            headers,
+            status: 403,
+            json: {
+              message: "Use a current Concors client to send a private message to an external bot",
+            },
+          });
+        messages.push({
+          id: body.id,
+          userId: owner,
+          botId: null,
+          text: body.text,
+          createdAt: new Date().toISOString(),
+        });
+        return reply({ id: body.id });
+      }
+      if (path.endsWith("/rooms/" + room))
+        return reply({
+          messages,
+          actions: [],
+          turns: [],
+          external: { state: "ready", replyState: "off", sessionUrl: null, detail: null },
+        });
+      const connected = state === "connected";
+      return reply({
+        members: [{ id: owner, name: "E2E User" }],
+        bots: connected
+          ? [
+              {
+                id: bot,
+                name: "devin",
+                owner,
+                model: "",
+                canDm: true,
+                sharedWith: [],
+                externalProvider: "devin",
+              },
+            ]
+          : [],
+        rooms: connected
+          ? [{ id: room, name: "devin", kind: "dm", people: [owner], bots: [bot] }]
+          : [],
+        tasks: [],
+        artifacts: [],
+        pulls: [],
+      });
+    });
+    await page.goto("http://localhost:8088/?view=workspaces");
+    const ui = page.frameLocator('iframe[title="Concors project"]');
+    const button = (name: string) => ui.getByRole("button", { name, exact: true });
+    await ui.getByRole("button", { name: /^Bots(: |$)/ }).click();
+    await button("New bot").click();
+    const dialog = ui.getByRole("dialog", { name: "New bot" });
+    await dialog.getByLabel("Bot settings", { exact: true }).click();
+    await dialog.getByRole("combobox", { name: "Runs on" }).click();
+    await ui.getByRole("option", { name: "Devin", exact: true }).click();
+    await expect(dialog.getByRole("radio", { name: "Prompt", exact: true })).toBeChecked();
+    // No template to pick: an avatar alone is enough.
+    await expect(ui.getByRole("group", { name: "Templates" })).toHaveCount(0);
+    await button("Use this avatar").click();
+    await dialog.getByRole("button", { name: "Copy prompt", exact: true }).click();
+    const steps = dialog.getByRole("list", { name: "Connection progress" });
+    await expect(steps.getByRole("listitem").nth(1)).toHaveText(
+      "Waiting for the bot to open the link",
+    );
+    expect(started).toEqual([{ provider: "devin", name: "devin", appearance: expect.any(Object) }]);
+    await expect(dialog.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(prompt);
+    await expect.poll(() => polled).toContain("GET");
+    await page.screenshot({ path: testInfo.outputPath(`phone-${scheme}-waiting.png`) });
+    state = "connected";
+    await expect(ui.getByPlaceholder("Message @devin")).toBeVisible({ timeout: 20_000 });
+    await page.screenshot({ path: testInfo.outputPath(`phone-${scheme}-connected.png`) });
+    // A message from the phone reaches the connected bot.
+    const input = ui.getByPlaceholder("Message @devin");
+    await input.fill("Are you there?");
+    await input.press("Enter");
+    await expect.poll(() => messages.length).toBe(1);
+    await expect(ui.getByText("Are you there?")).toBeVisible();
+    await expect(ui.getByText("Use a current Concors client")).toHaveCount(0);
+    await page.screenshot({ path: testInfo.outputPath(`phone-${scheme}-sent.png`) });
+  });

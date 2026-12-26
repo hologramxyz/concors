@@ -1,6 +1,6 @@
 import { teamCommandSchema } from "@concors/api-client";
 import { expect, it } from "vitest";
-import { externalConfig } from "./external-provider";
+import { externalConfig, introduction, setupSteps } from "./external-provider";
 
 function devinForm(organization: string) {
   const form = new FormData();
@@ -25,3 +25,37 @@ it.each(["org_", "org-", "org:test", "org_test/foo", "org_abc?foo"])(
     expect(() => externalConfig("devin", devinForm(organization))).toThrow(/organization ID/);
   },
 );
+
+it("tells a teammate whose account pays and does not ask them to set up replies", () => {
+  expect(introduction("devin", undefined)).toContain("Your Devin organization pays");
+  expect(introduction("devin", undefined, "Maya")).toContain("Maya’s Devin organization pays");
+  const off = { state: "ready", replyState: "off", sessionUrl: null, detail: null } as const;
+  expect(introduction("grok-bot", off)).toContain("Set up replies in Bot settings");
+  const shared = introduction("grok-bot", off, "Maya");
+  expect(shared).toContain("Maya’s Grok Bot routine");
+  expect(shared).not.toContain("Set up replies");
+});
+
+it("walks the prompt path one step at a time and stops when the bot gives up", () => {
+  const marks = (state: Parameters<typeof setupSteps>[0]) =>
+    setupSteps(state).map((step) => step.status);
+  expect(marks("waiting")).toEqual(["done", "working", "pending", "pending"]);
+  expect(marks("joined")).toEqual(["done", "done", "working", "pending"]);
+  expect(marks("connected")).toEqual(["done", "done", "done", "done"]);
+  // Nothing is under way once the link is dead or the bot handed the job back.
+  expect(marks("expired")).toEqual(["done", "pending", "pending", "pending"]);
+  expect(marks("manual")).toEqual(["done", "done", "pending", "pending"]);
+  // Only a finished step is worded as finished.
+  expect(setupSteps("waiting").map((step) => step.label)).toEqual([
+    "Prompt copied",
+    "Waiting for the bot to open the link",
+    "Bot sends its webhook",
+    "Bot connects",
+  ]);
+  expect(setupSteps("connected").map((step) => step.label)).toEqual([
+    "Prompt copied",
+    "Bot opened the link",
+    "Webhook received",
+    "Connected",
+  ]);
+});

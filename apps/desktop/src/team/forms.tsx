@@ -26,6 +26,7 @@ import { CreateBotDialog } from "./create-bot-dialog";
 import type { BotMachine } from "./use-bot-runtime";
 import { botProfile } from "./bot-profile";
 import { ModelPicker } from "./model-picker";
+import { runners, type Runner } from "./bot-runners";
 import { ModelLogo } from "./model-logo";
 import { useSubmit } from "./use-submit";
 import { shortModelName, useTeam } from "./state";
@@ -420,6 +421,11 @@ function RoomDialog({ mode, roomId, onClose }: ConversationProps & { mode: "chan
 
 const box = "divide-y";
 
+function RunnerIcon({ runner }: { runner: Runner }) {
+  const Icon = runners[runner].icon;
+  return <Icon aria-hidden="true" className="size-ds-icon-sm" />;
+}
+
 function InvitationActions({ teamId, id, email }: { teamId: string; id: string; email: string }) {
   const { data } = useTeam();
   const [sent, setSent] = useState(false);
@@ -663,7 +669,13 @@ export function TeamSettings() {
                       {b.role || b.instructions}
                     </div>
                   </div>
-                  {b.owner === user && info.models.length > 0 ? (
+                  {b.externalProvider ? (
+                    // Its provider picks the model, so there is none to show or replace here.
+                    <span className="inline-flex items-center gap-ds-2 text-xs text-fg-secondary">
+                      <RunnerIcon runner={b.externalProvider} />
+                      {runners[b.externalProvider].label}
+                    </span>
+                  ) : b.owner === user && info.models.length > 0 ? (
                     <ModelPicker
                       label={"Model for @" + b.name}
                       model={b.model}
@@ -757,6 +769,7 @@ export function ShareBotDialog({
       kind: "share",
       botId: bot.id,
       people: values(form, "people"),
+      ...(bot.externalProvider ? { everyone: form.has("everyone") } : {}),
     });
     await data.refresh();
     onClose();
@@ -770,10 +783,17 @@ export function ShareBotDialog({
           <DialogHeader>
             <DialogTitle className="truncate">Who can message @{bot.name}</DialogTitle>
             <DialogDescription>
-              Anyone in a channel with it can mention it there. These people can also message it
-              directly.
+              {bot.externalProvider
+                ? "Everyone in the team, or only the people you pick, can message it, each in a private chat. Their messages use your provider account."
+                : "Anyone in a channel with it can mention it there. These people can also message it directly."}
             </DialogDescription>
           </DialogHeader>
+          {bot.externalProvider && (
+            <Choice name="everyone" value="on" checked={!!bot.sharedWithTeam}>
+              <Users className="size-ds-icon-sm" />
+              Everyone in {team.name}
+            </Choice>
+          )}
           <Picker people={people} selected={bot.sharedWith} />
           {error && (
             <p role="alert" className="text-ui text-status-danger">

@@ -1,5 +1,5 @@
 import { rememberGreeting } from "./greeting-memory";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChevronDown, Lock, Users } from "lucide-react";
 import { cn } from "cn";
 import { api } from "@/auth/api";
@@ -15,8 +15,9 @@ import { NewBotDialog, PersonAvatar } from "./avatars";
 import { botProfile } from "./bot-profile";
 import { AgentBotSetup, BotRuntimeChoice } from "./bot-runtime";
 import { runners, type Runner } from "./bot-runners";
-import { externalConfig } from "./external-provider";
+import { externalConfig, type ConnectMode, type SetupLink } from "./external-provider";
 import { ExternalSetup } from "./external-setup";
+import { copyText } from "@/lib/clipboard";
 import { useTeam } from "./state";
 import { useBotRuntime, type BotMachine } from "./use-bot-runtime";
 import { useSubmit } from "./use-submit";
@@ -48,7 +49,11 @@ export function CreateBotDialog({
     (!activeTeam || !!home.data?.privateBotWorkspaces) &&
     !!model;
   const canShare = !!user && !!team && !!model && (!personalBot || !!activeTeam);
-  const canConnect = !!personalBot && !activeTeam && !!home.data?.externalBots;
+  // A connected bot lives where it is created: Personal, or the team it can be shared in.
+  const teamConnect = !!activeTeam && !!team && !!home.data?.externalSharing;
+  // Team Settings opens this without a computer: a connected bot needs none.
+  const canConnect =
+    !!home.data?.externalBots && (personalBot ? !activeTeam || teamConnect : teamConnect);
   const options: Runner[] = [];
   if (privateCloud || canShare) options.push("cloud");
   if (personalBot) options.push("local");
@@ -68,17 +73,27 @@ export function CreateBotDialog({
   const [pending, setPending] = useState<Runner | "share" | null>(null);
   const [appearance, setAppearance] = useState<Record<string, unknown> | null>(null);
   const [people, setPeople] = useState<string[]>([]);
+  const [everyone, setEveryone] = useState(false);
   const peers = data.data?.members.filter((m) => m.id !== user) ?? [];
   const external = runner === "devin" || runner === "grok-bot" ? runner : null;
   const canCreate =
     !pending &&
     (shared
-      ? runner === "cloud" && canShare && !!data.data
+      ? external
+        ? teamConnect && !!data.data
+        : runner === "cloud" && canShare && !!data.data
       : external
         ? canConnect
         : runner === "local"
           ? !!personalBot && runtime.ready
           : privateCloud);
+  // Copying a prompt is the default way to connect; pasting a webhook is the backup.
+  const selfConnect = !!home.data?.externalSetup;
+  const [connectMode, setConnectMode] = useState<ConnectMode>("prompt");
+  const [made, setLink] = useState<SetupLink | null>(null);
+  // A prompt written for one provider is no use to the other.
+  const link = made?.provider === external ? made : null;
+  const prompting = !!external && selfConnect && connectMode === "prompt";
   const remember = () => {
     if (!personalBot) return;
     try {
@@ -87,6 +102,25 @@ export function CreateBotDialog({
       // The bot was created even if storage is unavailable.
     }
   };
+  const openChat = async (space: string, inTeam: boolean, botId: string, name: string) => {
+    remember();
+    const room = await api.teamCommand(space, {
+      kind: "room",
+      type: "dm",
+      name,
+      people: [],
+      bots: [botId],
+      ...(!external ? { introduce: true } : {}),
+    });
+    if (!room.introduced) rememberGreeting(botId);
+    if (inTeam) await data.refresh();
+    else if (solo) await soloData.refresh();
+    else apiCache().invalidate("personal-space:" + space);
+    onClose();
+    if (inTeam) go("room", room.id);
+    else goSolo("room", room.id);
+  };
+  const [expanded, setExpanded] = useState(!!external || !personalBot);
   const { busy, error, onSubmit } = useSubmit(async (form) => {
     if (!appearance || !canCreate) throw new Error("Check the bot settings and try again.");
     const profile = botProfile(form);
@@ -101,8 +135,9 @@ export function CreateBotDialog({
       return;
     }
     // Private bots always belong to the owner's store, even inside a workspace.
-    let space = shared ? team?.id : solo?.id;
-    if (!shared && !space) {
+    const inTeam = shared || (!!external && teamConnect);
+    let space = inTeam ? team?.id : solo?.id;
+    if (!inTeam && !space) {
       const { id } = await api.ensurePersonalSpace();
       const current = home.resource.getSnapshot().data;
       if (!current) throw new Error("Reconnect your account and try again.");
@@ -110,6 +145,44 @@ export function CreateBotDialog({
       space = id;
     }
     if (!space) throw new Error("Reconnect your account and try again.");
+    if (prompting && external) {
+      const made = await api.createBotSetup(space, {
+        provider: external,
+        name: profile.name,
+        appearance,
+        ...(shared ? (everyone ? { people: [], everyone: true } : { people }) : {}),
+      });
+      // The prompt stays on screen to copy by hand if the clipboard is refused.
+      const copied = await copyText(made.prompt).then(
+        () => true,
+        () => false,
+      );
+      setLink({
+        ...made,
+        provider: external,
+        space,
+        inTeam,
+        name: profile.name,
+        copied,
+        state: "waiting",
+        detail: null,
+      });
+      // The prompt and its progress are in Bot settings, so a collapsed one opens.
+      setExpanded(true);
+      // The choices made so far stay: the bot is still connecting.
+      return false;
+    }
+    if (link) {
+      // The link is retired before the webhook connects, so the two cannot both make a bot.
+      // If the bot got there first, the retire leaves it and that bot is the one to open.
+      await api.cancelBotSetup(link.space, link.id);
+      const done = await api.botSetup(link.space, link.id).catch(() => null);
+      setLink(null);
+      if (done?.state === "connected" && done.botId) {
+        await openChat(link.space, link.inTeam, done.botId, link.name);
+        return;
+      }
+    }
     const bot = await api.teamCommand(
       space,
       external
@@ -118,6 +191,7 @@ export function CreateBotDialog({
             name: profile.name,
             appearance,
             connection: externalConfig(external, form),
+            ...(shared ? (everyone ? { people: [], everyone: true } : { people }) : {}),
           }
         : {
             kind: "bot",
@@ -128,32 +202,52 @@ export function CreateBotDialog({
             people: shared ? people : [],
           },
     );
-    remember();
-    const room = await api.teamCommand(space, {
-      kind: "room",
-      type: "dm",
-      name: profile.name,
-      people: [],
-      bots: [bot.id],
-      ...(!external ? { introduce: true } : {}),
-    });
-    if (!room.introduced) rememberGreeting(bot.id);
-    if (shared) await data.refresh();
-    else if (solo) await soloData.refresh();
-    else apiCache().invalidate("personal-space:" + space);
-    onClose();
-    if (shared) go("room", room.id);
-    else goSolo("room", room.id);
+    await openChat(space, inTeam, bot.id, profile.name);
   });
+  const [linkError, setLinkError] = useState("");
+  const finish = useRef(openChat);
+  useEffect(() => {
+    finish.current = openChat;
+  });
+  const waiting = link && (link.state === "waiting" || link.state === "joined") ? link : null;
+  const waitingId = waiting?.id;
+  useEffect(() => {
+    if (!waiting) return;
+    let stopped = false;
+    const check = async () => {
+      const next = await api.botSetup(waiting.space, waiting.id).catch(() => null);
+      if (stopped || !next) return;
+      setLink((current) =>
+        current?.id === next.id ? { ...current, state: next.state, detail: next.detail } : current,
+      );
+      if (next.state === "manual") setConnectMode("paste");
+      if (next.state === "connected" && next.botId)
+        await finish
+          .current(waiting.space, waiting.inTeam, next.botId, waiting.name)
+          .catch((error: unknown) =>
+            setLinkError(error instanceof Error ? error.message : "Could not open the chat."),
+          );
+    };
+    const timer = setInterval(() => void check(), 2000);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+    // Only a new link restarts the poll; its state changes come from the poll itself.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [waitingId]);
 
   const RunnerIcon = runners[runner].icon;
   const AccessIcon = shared ? Users : Lock;
-  const [expanded, setExpanded] = useState(!!external || !personalBot);
   const access = !shared
     ? "Only me"
-    : people.length
-      ? people.length + (people.length === 1 ? " teammate" : " teammates")
-      : "Team channels";
+    : external && everyone
+      ? "Everyone in the team"
+      : people.length
+        ? people.length + (people.length === 1 ? " teammate" : " teammates")
+        : external
+          ? "Only me"
+          : "Team channels";
   const taken = [
     ...(soloData.resource.getSnapshot().data?.bots.map((b) => b.name) ?? []),
     ...(data.data?.bots.map((b) => b.name) ?? []),
@@ -162,11 +256,28 @@ export function CreateBotDialog({
   return (
     <NewBotDialog
       title="New bot"
-      description="Choose an avatar and a template. You can rename your bot in chat."
+      description={
+        external
+          ? "Choose an avatar and connect your bot. You can rename it in chat."
+          : "Choose an avatar and a template. You can rename your bot in chat."
+      }
       taken={taken}
-      external={!!external}
+      external={external ? (external === "devin" ? "devin" : "grok") : undefined}
+      action={
+        prompting
+          ? link
+            ? {
+                label: busy ? "Copying…" : "Copy a new prompt",
+                hint:
+                  link.state === "expired"
+                    ? "The link expired."
+                    : "Waiting for @" + link.name + " to connect",
+              }
+            : { label: busy ? "Copying…" : "Copy prompt", hint: "Copy the prompt into your bot." }
+          : undefined
+      }
       busy={busy}
-      error={error}
+      error={error || linkError}
       canCreate={canCreate}
       onAppearance={setAppearance}
       onSubmit={onSubmit}
@@ -180,7 +291,11 @@ export function CreateBotDialog({
             if (el.open) el.scrollIntoView({ block: "nearest" });
           }}
           onInvalidCapture={() => setExpanded(true)}
-          className="group/settings mt-ds-4 border-t border-border-default"
+          className={cn(
+            "group/settings",
+            // Without the templates above it, the settings start the column.
+            !external && "mt-ds-4 border-t border-border-default",
+          )}
         >
           <summary
             aria-label="Bot settings"
@@ -212,7 +327,8 @@ export function CreateBotDialog({
               options={options}
               onChange={(id) => {
                 setPending(null);
-                if (shared && id !== "cloud") setPending(id);
+                const connects = (id === "devin" || id === "grok-bot") && teamConnect;
+                if (shared && id !== "cloud" && !connects) setPending(id);
                 else if (!shared && id === "cloud" && !privateCloud) setPending("share");
                 else setRunner(id);
               }}
@@ -248,10 +364,12 @@ export function CreateBotDialog({
                   key={external}
                   provider={external}
                   replies={!!home.data?.externalReplies}
+                  {...(selfConnect
+                    ? { connect: { mode: connectMode, onMode: setConnectMode, link } }
+                    : {})}
                 />
                 <p className={fieldHelp}>
-                  The template sets the starting name. Your connected provider controls instructions
-                  and models.
+                  Your connected provider controls instructions and models.
                 </p>
               </>
             ) : runner === "local" ? (
@@ -294,18 +412,20 @@ export function CreateBotDialog({
                 inset="flush"
               />
             )}
-            {canShare && personalBot && (
+            {(canShare || (!!external && teamConnect)) && personalBot && (
               <Field label="Access">
                 <Select
                   aria-label="Access"
                   value={shared ? "team" : "private"}
                   onValueChange={(v) => {
                     setPending(null);
-                    if (v === "team" && runner !== "cloud") setPending("share");
+                    if (v === "team" && runner !== "cloud" && !(external && teamConnect))
+                      setPending("share");
                     else {
                       setShared(v === "team");
                       setPeople([]);
-                      if (v === "private" && !privateCloud) setRunner("local");
+                      if (v === "private" && runner === "cloud" && !privateCloud)
+                        setRunner("local");
                     }
                   }}
                 >
@@ -327,36 +447,52 @@ export function CreateBotDialog({
             {shared && team && (
               <div role="group" aria-label="Teammates" className="grid gap-ds-2">
                 <p className={fieldHelp}>
-                  Anyone in a {team.name} channel can mention this bot once added. Choose who can
-                  also message it directly. Each person uses their own credits.
+                  {external
+                    ? "Share with everyone in the team, or pick people. Each person gets a private chat. Their messages use your provider account."
+                    : "Anyone in a " +
+                      team.name +
+                      " channel can mention this bot once added. Choose who can also message it directly. Each person uses their own credits."}
                 </p>
-                {peers.map((person) => (
-                  <label
-                    key={person.id}
-                    className="flex min-w-0 cursor-pointer items-center gap-ds-2 rounded-ds-md p-ds-2 text-ui hover:bg-fill-hover"
-                  >
-                    <PersonAvatar
-                      id={person.id}
-                      name={person.name}
-                      image={person.image}
-                      size={20}
-                    />
-                    <span className="truncate">{person.name}</span>
+                {external && (
+                  <label className="flex min-w-0 cursor-pointer items-center gap-ds-2 rounded-ds-md p-ds-2 text-ui hover:bg-fill-hover">
+                    <Users className="size-ds-icon-sm" />
+                    <span className="truncate">Everyone in {team.name}</span>
                     <Checkbox
                       className="ml-auto"
-                      name="people"
-                      value={person.id}
-                      checked={people.includes(person.id)}
-                      onChange={(e) =>
-                        setPeople(
-                          e.target.checked
-                            ? [...people, person.id]
-                            : people.filter((id) => id !== person.id),
-                        )
-                      }
+                      name="everyone"
+                      checked={everyone}
+                      onChange={(e) => setEveryone(e.target.checked)}
                     />
                   </label>
-                ))}
+                )}
+                {!(external && everyone) &&
+                  peers.map((person) => (
+                    <label
+                      key={person.id}
+                      className="flex min-w-0 cursor-pointer items-center gap-ds-2 rounded-ds-md p-ds-2 text-ui hover:bg-fill-hover"
+                    >
+                      <PersonAvatar
+                        id={person.id}
+                        name={person.name}
+                        image={person.image}
+                        size={20}
+                      />
+                      <span className="truncate">{person.name}</span>
+                      <Checkbox
+                        className="ml-auto"
+                        name="people"
+                        value={person.id}
+                        checked={people.includes(person.id)}
+                        onChange={(e) =>
+                          setPeople(
+                            e.target.checked
+                              ? [...people, person.id]
+                              : people.filter((id) => id !== person.id),
+                          )
+                        }
+                      />
+                    </label>
+                  ))}
               </div>
             )}
           </fieldset>

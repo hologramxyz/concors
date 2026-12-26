@@ -1,5 +1,6 @@
 import {
   devinOrganizationIdSchema,
+  type BotSetup,
   type TeamCommand,
   type TeamRoomView,
 } from "@concors/api-client";
@@ -26,18 +27,74 @@ export function externalConfig(provider: ExternalProvider, form: FormData): Conf
   return { provider, webhook, key };
 }
 
-export function introduction(provider: ExternalProvider, status: TeamRoomView["external"]) {
+/** `lender` is the owner's name when a teammate reads this: the account and its settings are the owner's. */
+export function introduction(
+  provider: ExternalProvider,
+  status: TeamRoomView["external"],
+  lender?: string,
+) {
+  const whose = lender ? lender + "’s" : "your";
   if (provider === "devin" && !status?.replyState)
-    return "Start a private Devin session. Only the text you send here goes to Devin. Your Devin organization pays for this session.";
+    return (
+      "Start a private Devin session. Only the text you send here goes to Devin. " +
+      (lender ? whose : "Your") +
+      " Devin organization pays for this session."
+    );
   const target = provider === "devin" ? "Devin automation" : "Grok Bot routine";
   const hint =
     status?.replyState === "off"
-      ? "Set up replies in Bot settings to see answers here."
+      ? lender
+        ? lender + " hasn’t set up replies, so answers won’t show here."
+        : "Set up replies in Bot settings to see answers here."
       : status?.replyState
         ? "Each run can send one answer here."
         : "Check Grok Bot for results.";
-  return "Each message goes to your " + target + ". " + hint;
+  return "Each message goes to " + whose + " " + target + ". " + hint;
 }
 
 export const canSubmit = (status: TeamRoomView["external"]) =>
   status?.state === "ready" || status?.state === "working";
+
+export type ConnectMode = "prompt" | "paste";
+/** A prompt the person copied, and how far their bot has got with it. */
+export interface SetupLink {
+  id: string;
+  provider: ExternalProvider;
+  space: string;
+  inTeam: boolean;
+  name: string;
+  prompt: string;
+  copied: boolean;
+  state: BotSetup["state"];
+  detail: string | null;
+}
+
+// A step is named for what has happened only once it has: until then it says what is awaited.
+const steps = [
+  { done: "Prompt copied", working: "Prompt copied", pending: "Prompt copied" },
+  {
+    done: "Bot opened the link",
+    working: "Waiting for the bot to open the link",
+    pending: "Bot opens the link",
+  },
+  {
+    done: "Webhook received",
+    working: "Waiting for the bot's webhook",
+    pending: "Bot sends its webhook",
+  },
+  { done: "Connected", working: "Connecting", pending: "Bot connects" },
+];
+
+/** What each step of the prompt path shows for a link's state. */
+export function setupSteps(state: BotSetup["state"]) {
+  const reached = { waiting: 1, expired: 1, joined: 2, manual: 2, connected: 4 }[state];
+  return steps.map((labels, index) => {
+    const status =
+      index < reached
+        ? ("done" as const)
+        : index === reached && state !== "expired" && state !== "manual"
+          ? ("working" as const)
+          : ("pending" as const);
+    return { label: labels[status], status };
+  });
+}

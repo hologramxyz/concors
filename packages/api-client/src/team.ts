@@ -10,6 +10,10 @@ export const teamHome = z.object({
   chatShares: z.boolean().optional(),
   externalBots: z.boolean().optional(),
   externalReplies: z.boolean().optional(),
+  // Connected bots can live in a team and be shared with teammates.
+  externalSharing: z.boolean().optional(),
+  // The owner can copy a prompt that lets their bot connect itself.
+  externalSetup: z.boolean().optional(),
   // Older servers omit this field. Null means the first personal bot can create a space.
   personalSpaceId: id.nullish(),
   privateBotWorkspaces: z.boolean().optional(),
@@ -192,6 +196,8 @@ export const teamView = z.object({
       model: z.string(),
       appearance: z.record(z.string(), z.unknown()).nullable().default(null),
       sharedWith: id.array(),
+      /** A connected bot its owner opened to everyone in the team. */
+      sharedWithTeam: z.boolean().optional(),
       canDm: z.boolean(),
       externalProvider: z.enum(["devin", "grok-bot"]).optional(),
       workspaceId: id.optional(),
@@ -339,6 +345,8 @@ export const teamCommandSchema = z.discriminatedUnion("kind", [
         key: z.string().min(8).max(2048),
       }),
     ]),
+    people: people.optional(),
+    everyone: z.boolean().optional(),
   }),
   z.object({ kind: z.literal("disconnect_bot"), botId: z.uuid() }),
   z.object({
@@ -394,7 +402,12 @@ export const teamCommandSchema = z.discriminatedUnion("kind", [
     model: z.string().min(1).max(256).optional(),
     appearance: z.record(z.string(), z.unknown()).nullable().optional(),
   }),
-  z.object({ kind: z.literal("share"), botId: z.uuid(), people }),
+  z.object({
+    kind: z.literal("share"),
+    botId: z.uuid(),
+    people,
+    everyone: z.boolean().optional(),
+  }),
   z.object({
     kind: z.literal("room"),
     introduce: z.boolean().optional(),
@@ -473,3 +486,19 @@ export interface TeamBinding {
   daemonId: string;
 }
 export const teamReceipt = z.object({ id });
+
+export const botSetupInputSchema = z.object({
+  provider: z.enum(["devin", "grok-bot"]),
+  name: botName,
+  appearance: z.record(z.string(), z.unknown()).nullable().optional(),
+  people: people.optional(),
+  everyone: z.boolean().optional(),
+});
+export type BotSetupInput = z.infer<typeof botSetupInputSchema>;
+export const botSetupSchema = z.object({
+  id,
+  state: z.enum(["waiting", "joined", "manual", "connected", "expired"]),
+  detail: z.string().nullable(),
+  botId: id.nullable(),
+});
+export type BotSetup = z.infer<typeof botSetupSchema>;

@@ -277,7 +277,7 @@
       "text-on-action",
       "text-status-success-mark"
     ],
-    "uses": 49
+    "uses": 50
   },
   {
     "name": "CheckCircle2",
@@ -1828,7 +1828,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 12
+    "uses": 14
   },
   {
     "name": "UsersRound",
