@@ -51,6 +51,9 @@ export async function readClipboardImage(): Promise<ImageBitmap | null> {
   );
 }
 
+// Chat access runs through the desktop app, so its switch stays there too.
+export const canSetChatControl = false;
+
 // Arbitrary project file downloads can exceed the attachment size limit.
 export const canSaveFiles = false;
 export interface FileToSave {

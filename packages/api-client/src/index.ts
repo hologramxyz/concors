@@ -125,6 +125,8 @@ export type {
   TeamBinding,
   TeamCommand,
   TeamOperation,
+  ControlClaim,
+  ControlOperation,
   TeamAction,
   TeamCard,
   TaskStage,

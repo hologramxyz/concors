@@ -10,6 +10,7 @@ export const teamHome = z.object({
   chatShares: z.boolean().optional(),
   externalBots: z.boolean().optional(),
   externalReplies: z.boolean().optional(),
+  devinControl: z.boolean().optional(),
   // Older servers omit this field. Null means the first personal bot can create a space.
   personalSpaceId: id.nullish(),
   privateBotWorkspaces: z.boolean().optional(),
@@ -264,6 +265,8 @@ export const roomView = z.object({
       state: z.enum(["ready", "sending", "working", "uncertain", "closed", "disconnected"]),
       sessionUrl: z.string().nullable(),
       replyState: z.enum(["off", "configured", "verified"]).nullish(),
+      // Chat access for a Devin bot. "setup" means it has no connector yet to carry it.
+      control: z.enum(["on", "off", "setup"]).optional(),
       pendingReplies: z.number().int().nonnegative().optional(),
       detail: z.string().nullable(),
     })
@@ -473,3 +476,30 @@ export interface TeamBinding {
   daemonId: string;
 }
 export const teamReceipt = z.object({ id });
+
+/** What a connected Devin bot may ask of its owner's machine: its coding chats, in any project. */
+export const controlOperation = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("workspaces") }),
+  z.object({
+    kind: z.literal("sessions"),
+    projectId: id,
+    query: z.string().max(500).optional(),
+    offset: z.number().int().nonnegative().default(0),
+  }),
+  z.object({ kind: z.literal("read"), projectId: id, sessionId: id }),
+  z.object({ kind: z.literal("send"), projectId: id, sessionId: id, text: z.string().max(4000) }),
+  z.object({
+    kind: z.literal("start"),
+    projectId: id,
+    name: z.string().max(120),
+    provider: z.enum(["codex", "claude"]),
+    text: z.string().max(4000),
+  }),
+]);
+export type ControlOperation = z.infer<typeof controlOperation>;
+export const controlClaim = z.object({
+  id,
+  operation: controlOperation,
+  bot: z.object({ id, name: z.string(), teamId: id }),
+});
+export type ControlClaim = z.infer<typeof controlClaim>;

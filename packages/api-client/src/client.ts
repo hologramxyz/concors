@@ -11,6 +11,8 @@ import {
   teamAutomations,
   type TeamAutomationCommand,
   teamView,
+  controlClaim,
+  controlOperation,
   replyFrame,
   type replySnapshot,
   roomView,
@@ -866,6 +868,54 @@ export class ApiClient {
       })
     ).data;
   }
+  /** A key for a Devin bot that has no reply connector to carry chat access. Turns it on. */
+  async issueBotControlKey(team: string, bot: string) {
+    return (
+      await this.#request("POST", controlPath(team, bot), {
+        body: {},
+        schema: z.object({ url: z.url(), token: z.string().regex(/^[A-Za-z0-9_-]{43}$/) }),
+      })
+    ).data;
+  }
+  /** The owner's switch for a Devin bot's chat access. */
+  async setBotControl(team: string, bot: string, on: boolean) {
+    await this.#request("PUT", controlPath(team, bot), {
+      body: { on },
+      schema: z.object({ id: z.string() }),
+    });
+  }
+  async controlActions(machine: string, daemonId: string) {
+    const query = new URLSearchParams({ machine, daemonId });
+    return (
+      await this.#request("GET", "/api/v1/team/control-actions?" + query.toString(), {
+        schema: z.object({
+          active: z.boolean(),
+          actions: z.array(z.object({ id: z.string(), operation: controlOperation })),
+        }),
+      })
+    ).data;
+  }
+  async claimControlAction(id: string) {
+    return (
+      await this.#request("POST", "/api/v1/team/control-actions/" + encodeURIComponent(id), {
+        body: { state: "claimed" },
+        schema: controlClaim,
+      })
+    ).data;
+  }
+  /** Said just before acting. Refused once the key was replaced or turned off since the claim. */
+  async beginControlAction(id: string) {
+    await this.#request("POST", "/api/v1/team/control-actions/" + encodeURIComponent(id), {
+      body: { state: "running" },
+      schema: z.object({ id: z.string() }),
+    });
+  }
+  async settleControlAction(id: string, state: "done" | "failed", result: string) {
+    await this.#request("POST", "/api/v1/team/control-actions/" + encodeURIComponent(id), {
+      body: { state, result: result.slice(0, 20_000) },
+      schema: z.object({ id: z.string() }),
+    });
+  }
   async teamKanban(id: string, input: unknown) {
     return (
       await this.#request("POST", "/api/v1/team/" + encodeURIComponent(id) + "/kanban", {
@@ -1066,3 +1116,5 @@ async function describeFailure(response: Response): Promise<ApiError> {
   if (parsed.success) return new ApiError(response.status, parsed.data.message, parsed.data.code);
   return new ApiError(response.status, `Request failed with HTTP ${response.status}`);
 }
+const controlPath = (team: string, bot: string) =>
+  "/api/v1/team/" + encodeURIComponent(team) + "/bots/" + encodeURIComponent(bot) + "/control";

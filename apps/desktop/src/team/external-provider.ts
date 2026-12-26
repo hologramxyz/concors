@@ -28,7 +28,13 @@ export function externalConfig(provider: ExternalProvider, form: FormData): Conf
 
 export function introduction(provider: ExternalProvider, status: TeamRoomView["external"]) {
   if (provider === "devin" && !status?.replyState)
-    return "Start a private Devin session. Only the text you send here goes to Devin. Your Devin organization pays for this session.";
+    return (
+      "Start a private Devin session. " +
+      (status?.control === "on"
+        ? "Chat access is on, so Devin can also read and work the chats in your projects. "
+        : "Only the text you send here goes to Devin. ") +
+      "Your Devin organization pays for this session."
+    );
   const target = provider === "devin" ? "Devin automation" : "Grok Bot routine";
   const hint =
     status?.replyState === "off"

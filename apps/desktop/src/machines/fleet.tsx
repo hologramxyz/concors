@@ -62,7 +62,7 @@ function Observe({
     });
     return () => publish(host, null);
   }, [host, connection, agents, channels, previewCount, publish, state.status, workspaceReady]);
-  return <TeamActionRunner machine={host.machineId} workspace={workspace} />;
+  return <TeamActionRunner background machine={host.machineId} workspace={workspace} />;
 }
 
 function BackgroundMachine({
