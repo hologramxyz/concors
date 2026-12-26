@@ -219,6 +219,11 @@ for (const [prompt, state, report] of [
       // Let the row finish opening before the picture.
       await page.waitForTimeout(500);
       await page.screenshot({ path: test.info().outputPath(`sibling-${state}.png`) });
+      // The held turn counts against the agents that may run at once: end it for the specs after.
+      const stop = page.getByRole("button", { name: "Interrupt agent", exact: true });
+      await stop.click();
+      await expect(stop).toHaveCount(0);
+      await expect(pinned).toHaveCount(0);
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
