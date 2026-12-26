@@ -88,6 +88,8 @@ provider's reply and the notice, not again as its error line. Offered accounts t
 and one signed in as the very account that ran out says so and is listed last.
 A sub-agent the limit stopped stays interrupted even if its CLI reports it finishing later, and a
 failed turn whose reply already gave the reason shows how long it ran instead of the reason again.
+While the notice is on screen it stands alone: the request to connect an account is hidden, and
+returns once the notice is dismissed or has no account to offer, so there is always a way to sign in.
 
 Once the person does switch, a chat whose turn the limit ended (`failed`, with a conversation) is
 sent "Continue from where you stopped." on the new account, so each stopped chat does not have to

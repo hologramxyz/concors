@@ -79,6 +79,15 @@ test("a chat that hits its plan limit offers to switch the machine to another ac
     // The other account shows how much room it has before anyone picks it.
     await expect(prompt).toContainText("work@example.test");
     await expect(prompt).toContainText("Work, Weekly Fable 91%, Session 42%");
+    // The fixture's account reads as signed out; the request to connect one waits for the notice.
+    const connect = page.getByText("Use your account on this machine.");
+    await expect(connect).toBeHidden();
+    // Dismissing the notice brings it back, so someone signed out can still sign in.
+    await prompt.getByRole("button", { name: "Dismiss usage limit" }).click();
+    await expect(connect).toBeVisible();
+    await page.reload();
+    await expect(prompt).toBeVisible();
+    await expect(connect).toBeHidden();
     // The limit is told by the reply and this notice, not also as the chat's error line.
     await expect(page.getByRole("alert")).toHaveCount(0);
     await prompt.getByRole("button", { name: /^Switch to work@example\.test, Work/ }).click();
