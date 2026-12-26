@@ -1096,6 +1096,13 @@ it("carries on a chat the limit stopped once the machine switches account, sub-a
   });
   await expect.poll(() => agent()?.status).toBe("failed");
   expect(agent()?.limit).toEqual({ resetsAt: null });
+  // The sub-agent ran on the same account, so it is not left looking busy.
+  await expect.poll(() => agent()?.backgroundAgents).toBe(0);
+  const stopped = await c.requestAgent({ kind: "read", sessionId: id }, randomUUID());
+  if (stopped.outcome.status !== "ok") throw new Error(stopped.outcome.message);
+  expect(
+    stopped.outcome.conversation.items.find((item) => item.id === "background-1")?.status,
+  ).toBe("interrupted");
 
   const activated = await provider({
     kind: "activate",

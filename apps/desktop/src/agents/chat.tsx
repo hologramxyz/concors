@@ -801,7 +801,8 @@ export function Chat({
     </div>
   ));
   // A chat that could not start without its CLI is explained by the install prompt instead.
-  const problem = error ?? (installPrompt ? null : agent?.error);
+  // A plan limit is told by the provider's own reply and the switch notice, not a third time here.
+  const problem = error ?? (installPrompt || agent?.limit ? null : agent?.error);
   const feedback = (
     <>
       <RevealList>{pendingInputs}</RevealList>

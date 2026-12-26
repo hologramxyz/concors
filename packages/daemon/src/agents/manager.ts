@@ -3030,6 +3030,9 @@ export class AgentManager {
           ? { limit: { resetsAt: null } }
           : {}),
       });
+      // Its background sub-agents ran on the same account, so they stopped with it.
+      const stopped = this.#store.agent(id);
+      if (stopped.status === "failed" && stopped.limit) this.abandonBackground(stopped);
       return;
     }
     if (method === "item/started" || method === "item/completed") {

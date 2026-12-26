@@ -1,6 +1,13 @@
 import { expect, it } from "vitest";
 import type { AgentPlanUsage, ProviderStatus } from "@concors/protocol";
-import { busiestWindow, limitHeadline, limitSwitchChoices, usageGlance } from "./limit-switch";
+import {
+  busiestWindow,
+  limitChoiceDetail,
+  limitedAccount,
+  limitHeadline,
+  limitSwitchChoices,
+  usageGlance,
+} from "./limit-switch";
 
 const provider = (fields: Partial<ProviderStatus> & Pick<ProviderStatus, "id">) =>
   ({
@@ -96,4 +103,50 @@ it("names the engine's account and when the limit lifts", () => {
   expect(limitHeadline("claude", "2026-09-30T11:00:00Z", now)).toBe(
     "This Claude account reached its usage limit",
   );
+});
+
+it("tells apart offered accounts that are signed in under the same email", () => {
+  const email = "me@example.test";
+  // A subscription says what it was added as and how full it is.
+  expect(
+    limitChoiceDetail({
+      name: email,
+      nickname: "Work",
+      usage: usage([["Session", 42, null]]),
+      sameSignIn: false,
+    }),
+  ).toBe("Work, Session 42%");
+  // One that cannot be measured says so, instead of looking like it has room.
+  expect(limitChoiceDetail({ name: email, nickname: "Work", usage: null, sameSignIn: false })).toBe(
+    "Work, Usage not known",
+  );
+  // The sign-in that just ran out is named as that, whatever its usage read says.
+  expect(
+    limitChoiceDetail({
+      name: email,
+      nickname: undefined,
+      usage: usage([["Session", 10, null]]),
+      sameSignIn: true,
+    }),
+  ).toBe("This machine's own sign-in, Same sign-in as the account at its limit");
+  // A nickname already shown as the name is not repeated.
+  expect(
+    limitChoiceDetail({ name: "Work", nickname: "Work", usage: null, sameSignIn: false }),
+  ).toBe("Usage not known");
+});
+
+it("finds the account in use, which is the one at its limit", () => {
+  const base = provider({ id: "claude", active: false });
+  const work = provider({ id: "claude-work", subscription: { nickname: "Work" }, active: true });
+  expect(limitedAccount([base, work], "claude")?.id).toBe("claude-work");
+  expect(
+    limitedAccount(
+      [
+        { ...base, active: true },
+        { ...work, active: false },
+      ],
+      "claude",
+    )?.id,
+  ).toBe("claude");
+  expect(limitedAccount([base], "codex")).toBeNull();
 });

@@ -13,7 +13,13 @@ import {
   type ProviderStatus,
 } from "@concors/protocol";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
-import { busiestWindow, limitHeadline, limitSwitchChoices, usageGlance } from "./limit-switch";
+import {
+  busiestWindow,
+  limitChoiceDetail,
+  limitedAccount,
+  limitHeadline,
+  limitSwitchChoices,
+} from "./limit-switch";
 import { invalidateModelCatalogs } from "./model-catalog";
 
 import { Button } from "@/components/ui/button";
@@ -69,6 +75,8 @@ function LimitPrompt({
 }) {
   const [revision, setRevision] = useState<number | null>(null);
   const [choices, setChoices] = useState<Record<string, Choice>>({});
+  /** Who the account at its limit is signed in as, to tell when another offer is the same one. */
+  const [limited, setLimited] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const [switching, setSwitching] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -81,6 +89,15 @@ function LimitPrompt({
       async ({ outcome }) => {
         if (cancelled || outcome.status !== "ok") return;
         setRevision(outcome.revision);
+        const inUse = limitedAccount(outcome.providers, engine);
+        if (inUse)
+          void request({ kind: "account", id: inUse.id, action: { type: "read" } }).then(
+            (account) => {
+              if (!cancelled && account.outcome.status === "ok")
+                setLimited(account.outcome.account?.label ?? null);
+            },
+            () => undefined,
+          );
         await Promise.all(
           limitSwitchChoices(outcome.providers, engine).map(async (provider) => {
             // Only an account already signed in on this machine can take over straight away.
@@ -121,10 +138,13 @@ function LimitPrompt({
     };
   }, [connection, engine, usageSupported, reload]);
 
+  const sameSignIn = (choice: Choice) => !!limited && choice.label === limited;
+  // The same sign-in as the one that ran out most likely shares its limit, so it goes last.
+  const rank = (choice: Choice) => (sameSignIn(choice) ? 100 : (busiestWindow(choice.usage) ?? 50));
   const available = Object.values(choices)
     // An account that is itself at its limit is no way out.
     .filter((choice) => (busiestWindow(choice.usage) ?? 0) < 100)
-    .sort((a, b) => (busiestWindow(a.usage) ?? 50) - (busiestWindow(b.usage) ?? 50));
+    .sort((a, b) => rank(a) - rank(b));
   if (hidden || !available.length) return null;
 
   const activate = async (choice: Choice) => {
@@ -187,9 +207,12 @@ function LimitPrompt({
           const name = entry
             ? accountName(entry, choice.label ? { [entry.id]: choice.label } : {})
             : (choice.label ?? "Default account");
-          const detail = choice.provider.subscription
-            ? usageGlance(choice.usage)
-            : "This machine's own sign-in";
+          const detail = limitChoiceDetail({
+            name,
+            nickname: choice.provider.subscription?.nickname,
+            usage: choice.usage,
+            sameSignIn: sameSignIn(choice),
+          });
           return (
             <li key={choice.provider.id} className="flex items-center justify-between gap-3">
               <span className="min-w-0">
