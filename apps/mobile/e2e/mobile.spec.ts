@@ -465,6 +465,10 @@ test("composer stays visible with keyboard-sized viewport and return inserts a n
   expect(layout.bottom).toBeLessThanOrEqual(layout.height);
   expect(layout.top).toBeGreaterThan(100);
   expect(layout.overflow).toBe(false);
+  // The list above the composer is short here and scrolls; the question's buttons stay in reach.
+  await expect(ui.getByRole("button", { name: "Allow once", exact: true })).toBeInViewport({
+    ratio: 1,
+  });
 });
 test("touch swipes reveal and dismiss the push sidebar", async ({ page }) => {
   const ui = await enter(page);

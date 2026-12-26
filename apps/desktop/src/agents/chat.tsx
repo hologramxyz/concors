@@ -645,7 +645,13 @@ export function Chat({
   const asked = agent?.pending.length ?? 0;
   useLayoutEffect(() => {
     const list = promptsRef.current;
-    if (asked && list) list.scrollTop = list.scrollHeight;
+    if (!asked || !list) return;
+    // The question opens over a moment, so the list follows it down as it grows.
+    const follow = () => (list.scrollTop = list.scrollHeight);
+    follow();
+    const grown = new ResizeObserver(follow);
+    for (const row of list.children) grown.observe(row);
+    return () => grown.disconnect();
   }, [asked]);
   const root = useRef<HTMLDivElement>(null);
   const { scroll, onScroll, atBottom, latest, jumpToMessage, manualPaging } = useConversationScroll(
