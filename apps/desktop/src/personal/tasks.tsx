@@ -20,9 +20,12 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { AgentStartedContext, useAgents } from "@/agents/context";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { Button } from "@/components/ui/button";
+import { Notice } from "@/components/ui/notice";
 import { TeamHeader } from "@/team/parts";
 import { useTeam } from "@/team/state";
 import { TaskCard } from "./task-card";
+import { DevinTaskCard } from "./devin-task-card";
+import { devinDoneInView, useDevinTasks } from "./devin-tasks";
 import { usePref, readPref, writePref } from "./task-prefs";
 import { activityKey, changeDismissal, readDismissals } from "./dismissed-tasks";
 import { Toast } from "@/components/ui/toast";
@@ -165,6 +168,7 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
   const { user } = useTeam();
   const agents = useAgents();
   const pendingDeletes = usePendingDeletions();
+  const { tasks: sessions, blocked } = useDevinTasks(now);
   const sources: (Source | undefined)[] = fleet?.sources ?? [undefined];
   const multiple = sources.length > 1;
   // Which repositories each project has, as the Pull requests page knows them.
@@ -261,6 +265,9 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
     ALL_TASKS,
   );
   const scoped = all.filter((row) => matchesFilter(row, filter));
+  // Devin's sessions are not tied to a project here, so a chosen project leaves them out.
+  // With one project left there is no menu to go back to All tasks, so they stay.
+  const devin = filter === ALL_TASKS || options.length <= 1 ? sessions : [];
   const hidden = scoped.filter(isDismissed);
   const hiddenKeys = new Set(hidden.map((row) => row.key));
   const rows = scoped.filter((row) => !hiddenKeys.has(row.key));
@@ -401,15 +408,16 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
           }
         />
       </div>
-      {!rows.length && hidden.length ? (
+      {blocked && <Notice className="mx-ds-gutter mt-ds-group shrink-0">{blocked}</Notice>}
+      {!rows.length && !devin.length && hidden.length ? (
         <EmptyState
           icon={<ArchiveRestore />}
           title="All tasks dismissed"
           description="Use Dismissed tasks to restore a chat to this board."
         />
-      ) : !all.length && seen === "new" && props.workspace && props.canEdit ? (
+      ) : !all.length && !devin.length && seen === "new" && props.workspace && props.canEdit ? (
         <FirstTask {...props} />
-      ) : !rows.length ? (
+      ) : !rows.length && !devin.length ? (
         <StartChat {...props} />
       ) : (
         // Full width inside the page gutters, as the team board; columns sit the board gap apart.
@@ -422,6 +430,7 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
         >
           {stages.map((stage) => {
             const tasks = rows.filter((t) => t.stage === stage);
+            const sessions = devin.filter((session) => session.stage === stage);
             const reminders = stage === "Needs you";
             const earlier = reminders
               ? tasks.filter((t) => inactiveReminder(t, now)).length
@@ -434,6 +443,10 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
               : earlier && !showEarlier
                 ? tasks.slice(0, -earlier)
                 : tasks;
+            // Finished Devin sessions fold away with the earlier chats: five rows in view in all.
+            const inView =
+              stage === "Done" ? devinDoneInView(visible.length, sessions.length) : sessions.length;
+            const older = sessions.length - inView;
             const folded = list && !!collapsed[stage];
             const heading = (
               <>
@@ -443,12 +456,12 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
                   className={cn(
                     "tabular-nums",
                     // The attention colour only for attention: the Needs-you count when something waits.
-                    stage === "Needs you" && tasks.length
+                    stage === "Needs you" && tasks.length + sessions.length
                       ? "inline-flex h-[18px] shrink-0 items-center rounded-ds-pill bg-attention px-ds-2 text-xs font-medium text-on-attention"
                       : "font-normal text-fg-secondary",
                   )}
                 >
-                  {reminders ? waiting.length : tasks.length}
+                  {(reminders ? waiting.length : tasks.length) + sessions.length}
                 </span>
               </>
             );
@@ -488,7 +501,9 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
                         : "min-h-0 space-y-ds-2 overflow-y-auto px-px pb-ds-3"
                     }
                   >
-                    {!tasks.length && <EmptyState compact title={empty[stage]} />}
+                    {!tasks.length && !sessions.length && (
+                      <EmptyState compact title={empty[stage]} />
+                    )}
                     {visible.map((task) => (
                       <MachineScope source={task.source} key={task.key}>
                         <TaskCard
@@ -522,7 +537,10 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
                         />
                       </MachineScope>
                     ))}
-                    {earlier > 0 && (
+                    {(showEarlier ? sessions : sessions.slice(0, inView)).map((session) => (
+                      <DevinTaskCard key={session.id} task={session} list={list} now={now} />
+                    ))}
+                    {earlier + older > 0 && (
                       <Button
                         variant="ghost"
                         size="md"
@@ -537,7 +555,7 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
                           ? "Show fewer"
                           : reminders
                             ? `Inactive for 7+ days (${earlier})`
-                            : `Earlier (${earlier})`}
+                            : `Earlier (${earlier + older})`}
                         <ChevronDown
                           className={cn("size-ds-icon-sm", showEarlier && "rotate-180")}
                         />

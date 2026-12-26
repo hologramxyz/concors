@@ -29,6 +29,8 @@ export function dispatchMobileApi(api: ApiClient, call: MobileApiCall) {
       return api.issueBotReplyKey(...call.args);
     case "teamKanban":
       return api.teamKanban(...call.args);
+    case "devinSessions":
+      return api.devinSessions(...call.args);
     case "teamAutomations":
       return api.teamAutomations(...call.args);
     case "changeTeamAutomation":
@@ -104,6 +106,7 @@ export function assertCompanionApiAllowed(call: MobileApiCall) {
       "createBotReplySetup",
       "issueBotReplyKey",
       "teamKanban",
+      "devinSessions",
       "teamAutomations",
       "changeTeamAutomation",
       "teamRoom",

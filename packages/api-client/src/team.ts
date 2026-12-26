@@ -1,6 +1,22 @@
 import { z } from "zod";
 const id = z.string().min(1);
 const entry = z.object({ id, name: z.string() });
+/** Sessions of the Devin organizations connected to the person's own bots. No credential is included. */
+export const devinSessions = z.object({
+  // Bots whose key Devin refused. Older servers omit it.
+  blocked: z.array(id).default([]),
+  sessions: z.array(
+    z.object({
+      id,
+      botId: id,
+      title: z.string(),
+      url: z.url(),
+      stage: z.enum(["Needs you", "Working", "Ready for review", "Done"]),
+      updatedAt: z.string(),
+    }),
+  ),
+});
+export type DevinSession = z.infer<typeof devinSessions>["sessions"][number];
 export const teamHome = z.object({
   botJobs: z.boolean().optional(),
   sessionJobs: z.boolean().optional(),
@@ -18,6 +34,7 @@ export const teamHome = z.object({
   externalReplySetup: z.boolean().optional(),
   // The reply connector's address, when adding it by URL alone ends in Concors sign-in.
   externalReplySignIn: z.string().optional(),
+  devinSessions: z.boolean().optional(),
   // Older servers omit this field. Null means the first personal bot can create a space.
   personalSpaceId: id.nullish(),
   privateBotWorkspaces: z.boolean().optional(),
