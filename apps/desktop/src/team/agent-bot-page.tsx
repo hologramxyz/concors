@@ -17,7 +17,7 @@ import { PendingInput } from "@/agents/pending-input";
 import { RevealList } from "@/components/ui/reveal";
 import { approvalItemId } from "@/agents/approval-details";
 import { AgentModelPicker } from "@/agents/model-picker";
-import { taskOperation } from "@/personal/task-operation";
+import { storedAs, taskOperation } from "@/personal/task-operation";
 import { TeamConversation } from "./conversation";
 import { ProviderIcon } from "@/agents/provider-icon";
 import { Button } from "@/components/ui/button";
@@ -276,8 +276,7 @@ function MachineConversation({
           return {
             key: JSON.stringify(operation),
             send: (id) => perform(operation, id),
-            // The daemon's name for a sent prompt.
-            stored: (id) => `prompt:${id}`,
+            stored: (id) => storedAs(operation, id),
           };
         },
         stop:
