@@ -430,6 +430,21 @@ describe("commit", () => {
     expect(git(repo, "status", "--porcelain=v1")).toBe("");
   });
 
+  it("keeps a now-ignored file out of the commit while a staged edit stays behind", async () => {
+    write("edit.txt", "edit\n");
+    write("keep.txt", "staged only\n");
+    git(repo, "add", "keep.txt");
+    rmSync(join(repo, "keep.txt"));
+    write(".gitignore", "README.md\n");
+    git(repo, "rm", "--quiet", "--cached", "README.md");
+    const done = expectStatus(await ask("commit", { message: "All" }), "committed");
+    expect(git(repo, "show", "--name-status", "--format=", done.sha)).toBe(
+      "M\t.gitignore\nD\tREADME.md\nA\tedit.txt",
+    );
+    expect(readFileSync(join(repo, "README.md"), "utf8")).toBe("one\ntwo\nthree\n");
+    expect(git(repo, "status", "--porcelain=v1")).toBe("AD keep.txt");
+  });
+
   it("commits thousands of staged or chosen files", async () => {
     const paths = Array.from(
       { length: 2000 },

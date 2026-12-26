@@ -167,6 +167,7 @@ export async function commit(
     },
   );
   const listed = join(tmpdir(), `concors-paths-${randomUUID()}`);
+  const scratch = join(tmpdir(), `concors-index-${randomUUID()}`);
   let switched = false;
   try {
     if (branch) {
@@ -190,11 +191,19 @@ export async function commit(
     };
     if (staging.length)
       await runGit(top, ["add", "--all", ...(await from(staging))], { timeout: SLOW });
-    const only = specs.length ? specs : all;
-    await runGit(top, ["commit", "--file=-", ...(only.length ? await from(only) : [])], {
-      input: message,
-      timeout: SLOW,
-    });
+    if (kept.length) {
+      // From a copy of the index without those edits. Naming files instead would have Git read
+      // them from disk again, bringing back a file that was taken out of the index on purpose.
+      await copyIndex(index, scratch);
+      const env = { GIT_INDEX_FILE: scratch };
+      await runGit(top, ["reset", "--quiet", ...(await from(kept.map(pathspec)))], { env });
+      await runGit(top, ["commit", "--file=-"], { env, input: message, timeout: SLOW });
+    } else {
+      await runGit(top, ["commit", "--file=-", ...(specs.length ? await from(specs) : [])], {
+        input: message,
+        timeout: SLOW,
+      });
+    }
   } catch (error) {
     if (hadIndex) await copyIndex(saved, index).catch(() => undefined);
     else await rm(index, { force: true });
@@ -212,6 +221,8 @@ export async function commit(
   } finally {
     await rm(saved, { force: true });
     await rm(listed, { force: true });
+    await rm(scratch, { force: true });
+    await rm(`${scratch}.lock`, { force: true });
   }
   return (await runGit(top, ["rev-parse", "HEAD"])).stdout.trim();
 }
