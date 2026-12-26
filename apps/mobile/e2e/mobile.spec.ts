@@ -463,9 +463,10 @@ test("composer stays visible with keyboard-sized viewport and return inserts a n
     overflow: document.documentElement.scrollWidth > window.innerWidth,
   }));
   expect(layout.bottom).toBeLessThanOrEqual(layout.height);
-  expect(layout.top).toBeGreaterThan(100);
+  // A question may take the room down to the floating header, 68px tall, and no further.
+  expect(layout.top).toBeGreaterThanOrEqual(68);
   expect(layout.overflow).toBe(false);
-  // The list above the composer is short here and scrolls; the question's buttons stay in reach.
+  // The list above the composer scrolls when it is short of room; the question's buttons stay in reach.
   await expect(ui.getByRole("button", { name: "Allow once", exact: true })).toBeInViewport({
     ratio: 1,
   });
