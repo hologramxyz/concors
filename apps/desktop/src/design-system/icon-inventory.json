@@ -685,10 +685,10 @@
   {
     "name": "FileCode",
     "sizes": [
-      "inherits"
+      "12"
     ],
     "colors": [
-      "inherits"
+      "text-fg-secondary"
     ],
     "uses": 1
   },
@@ -839,7 +839,7 @@
       "text-fg-secondary",
       "text-status-info-mark"
     ],
-    "uses": 11
+    "uses": 12
   },
   {
     "name": "GitPullRequestClosed",
@@ -1864,12 +1864,13 @@
   {
     "name": "WrapText",
     "sizes": [
+      "12",
       "inherits"
     ],
     "colors": [
       "inherits"
     ],
-    "uses": 1
+    "uses": 2
   },
   {
     "name": "Wrench",
