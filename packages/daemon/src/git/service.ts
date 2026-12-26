@@ -51,6 +51,7 @@ export class ChatGit {
   readonly #created: (repository: string) => void;
   /** Commits and pushes in one repository run one at a time. */
   readonly #queues = new Map<string, Promise<unknown>>();
+  #closed = false;
 
   constructor(
     workspace: WorkspaceStore,
@@ -67,6 +68,18 @@ export class ChatGit {
     this.#created = options.created ?? (() => undefined);
     this.#directory = gitReviewDirectory(workspace.attachmentsDirectory);
     this.turns = new TurnSnapshots(this.#directory);
+  }
+
+  /**
+   * Lets a commit or push that has begun finish. The daemon exits once it has closed, and one cut
+   * off between its steps would leave files staged, or a new branch, with nothing committed.
+   */
+  async close(): Promise<void> {
+    this.#closed = true;
+    await Promise.all([
+      this.turns.close(),
+      ...[...this.#queues.values()].map((queued) => queued.catch(() => undefined)),
+    ]);
   }
 
   async request(request: GitRequest): Promise<GitResult> {
@@ -187,6 +200,7 @@ export class ChatGit {
   }
 
   #serial<T>(top: string, task: () => Promise<T>): Promise<T> {
+    if (this.#closed) throw new Error("This machine is shutting down. Try again in a moment.");
     const run = (this.#queues.get(top) ?? Promise.resolve()).catch(() => undefined).then(task);
     this.#queues.set(top, run);
     void run

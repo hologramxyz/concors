@@ -124,6 +124,8 @@ beforeEach(async () => {
   service = new ChatGit(store);
 });
 afterEach(async () => {
+  // A turn still being recorded runs Git in the repository, which Windows then cannot remove.
+  await service.close();
   store.close();
   await rm(gitReviewDirectory(store.attachmentsDirectory), { recursive: true, force: true });
   await rm(directory, { recursive: true, force: true });
@@ -271,12 +273,19 @@ describe("reading changes", () => {
     expect(await service.turns.latest(late, repo)).toBeNull();
 
     // A snapshot of a large repository does not hold up shutting down.
-    const slow = new TurnSnapshots(review, () => new Promise(() => undefined));
+    let reached = (): void => undefined;
+    const snapshotting = new Promise<void>((resolve) => (reached = resolve));
+    const slow = new TurnSnapshots(review, () => {
+      reached();
+      return new Promise(() => undefined);
+    });
     slow.observe({
       id: randomUUID(),
       directory: repo,
       turnStartedAt: "2026-01-01T00:00:00.000Z",
     } as AgentInfo);
+    // Finding the repository runs Git in it, which must be over before the folder is removed.
+    await snapshotting;
     const started = Date.now();
     await slow.close(50);
     expect(Date.now() - started).toBeLessThan(2000);
@@ -625,6 +634,25 @@ describe("commit", () => {
     const unreferenced = (text: string) => text.replace(/^(count|size): .*\n/gm, "");
     expect(unreferenced(fingerprint())).toBe(unreferenced(before));
     expect(git(repo, "symbolic-ref", "--short", "HEAD")).toBe("main");
+  });
+
+  it("finishes a commit that has begun before the daemon closes, and starts no other", async () => {
+    write("a.ts", "a\n");
+    write(".git/hooks/pre-commit", "#!/bin/sh\ntouch began\nsleep 1\n");
+    chmodSync(join(repo, ".git/hooks/pre-commit"), 0o755);
+    const committing = ask("commit", { message: "Add a" });
+    await vi.waitFor(() => expect(existsSync(join(repo, "began"))).toBe(true), 10_000);
+    await service.close();
+    // Nothing waited for the reply: the commit is there by the time closing is over.
+    expect(git(repo, "log", "-1", "--format=%s")).toBe("Add a");
+    expect(git(repo, "status", "--porcelain=v1")).toBe("?? began");
+    expectStatus(await committing, "committed");
+
+    write("b.ts", "b\n");
+    expect(expectStatus(await ask("commit", { message: "Add b" }), "error").message).toMatch(
+      /shutting down/,
+    );
+    expect(git(repo, "status", "--porcelain=v1")).toBe("?? b.ts\n?? began");
   });
 
   it("undoes a new branch that a hook refused after Git had switched to it", async () => {
