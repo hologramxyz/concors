@@ -27,6 +27,42 @@ export function knownSubAgentRows(items: readonly AgentItem[], tracked: readonly
   ].sort((a, b) => a.position - b.position);
 }
 
+/**
+ * The same rows, each listing the steps its sub-agents took under earlier calls of its turn as
+ * well. Codex reports one sub-agent across several calls (spawn, then wait), and a step stays on
+ * the call that was the latest when it was taken: whichever call shows the sub-agent has to list
+ * all of them, or the early ones vanish when a later call takes over.
+ */
+export function withEarlierSteps(rows: readonly AgentItem[]): AgentItem[] {
+  const taken = new Map<string, AgentActivityStep[]>();
+  const key = (row: AgentItem, id: string) => `${row.turnId}\n${id}`;
+  return rows.map((row) => {
+    const data = row.presentation;
+    const children = data?.children ?? [];
+    if (data?.type !== "sub_agent" || !children.length) return row;
+    const own = data.activity ?? [];
+    const ids = new Set(own.map((step) => step.id));
+    const earlier = children.flatMap((child) =>
+      (taken.get(key(row, child.id)) ?? []).filter((step) => !ids.has(step.id)),
+    );
+    for (const child of children) {
+      const steps = taken.get(key(row, child.id)) ?? [];
+      const seen = new Set(steps.map((step) => step.id));
+      // A call with one sub-agent need not say whose its steps are.
+      const mine = own
+        .filter((step) => (children.length > 1 ? step.childId === child.id : true))
+        .filter((step) => !seen.has(step.id))
+        .map((step) => ({ ...step, childId: child.id }));
+      taken.set(key(row, child.id), [...steps, ...mine]);
+    }
+    if (!earlier.length) return row;
+    return {
+      ...row,
+      presentation: { ...data, activity: [...earlier, ...own].slice(-SUB_AGENT_STEPS) },
+    };
+  });
+}
+
 /** A child that ended badly, by however its CLI words it ("failed", "errored", "interrupted"). */
 export const FAILED_SUB_AGENT = /fail|error|interrupt|cancel|abort|kill/i;
 /** Of those, a child that was stopped rather than one that went wrong: no error to look into. */

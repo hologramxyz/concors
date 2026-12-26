@@ -7,6 +7,7 @@ import {
   runningSubAgents,
   stepCount,
   subAgentLabel,
+  withEarlierSteps,
 } from "./running-sub-agents";
 
 function row(id: string, overrides: Partial<AgentItem> = {}): AgentItem {
@@ -338,4 +339,69 @@ it("shows each ended sub-agent's report once across the calls of its turn", () =
   expect(
     held([{ ...call("then", [done("one")]), turnId: "earlier" }, call("now", [done("one")])]),
   ).toEqual([]);
+});
+
+it("lists the steps a sub-agent took under an earlier call on the later calls about it", () => {
+  const step = (id: string, childId?: string) => ({
+    id,
+    title: "Read",
+    text: id,
+    status: "completed" as const,
+    ...(childId ? { childId } : {}),
+  });
+  const call = (id: string, children: string[], activity: ReturnType<typeof step>[]) =>
+    row(id, {
+      presentation: {
+        type: "sub_agent",
+        children: children.map((child) => ({ id: child, status: "running", message: null })),
+        activity,
+      },
+    });
+  const steps = (rows: AgentItem[]) =>
+    withEarlierSteps(rows).map((item) =>
+      (item.presentation?.activity ?? []).map(({ id, childId }) => [id, childId]),
+    );
+  // Spawn then wait: the wait lists the spawn's steps first, each under the sub-agent that took it.
+  expect(
+    steps([
+      call("spawn", ["one", "two"], [step("a", "one"), step("b", "two")]),
+      call("wait", ["one", "two"], [step("c", "one")]),
+    ])[1],
+  ).toEqual([
+    ["a", "one"],
+    ["b", "two"],
+    ["c", "one"],
+  ]);
+  // A spawn of one sub-agent need not name it; a wait on only some takes only theirs.
+  expect(
+    steps([
+      call("first", ["one"], [step("a")]),
+      call("second", ["two"], [step("b")]),
+      call("wait", ["one", "three"], [step("c", "three")]),
+    ])[2],
+  ).toEqual([
+    ["a", "one"],
+    ["c", "three"],
+  ]);
+  // A step both calls report shows once, as the later call has it; a third call gets all of them.
+  expect(
+    steps([
+      call("spawn", ["one"], [step("a", "one")]),
+      call("wait", ["one"], [step("a", "one"), step("b", "one")]),
+      call("again", ["one"], []),
+    ]).map((list) => list.map(([id]) => id)),
+  ).toEqual([["a"], ["a", "b"], ["a", "b"]]);
+  // Another turn's steps are not this one's, and rows with nothing to add are left as they are.
+  const rows = [
+    { ...call("then", ["one"], [step("a", "one")]), turnId: "earlier" },
+    call("now", ["one"], [step("b", "one")]),
+    row("plain"),
+  ];
+  expect(withEarlierSteps(rows)).toEqual(rows);
+  expect(withEarlierSteps(rows)[1]).toBe(rows[1]);
+  // No more than a row may hold, the newest kept.
+  const many = Array.from({ length: SUB_AGENT_STEPS }, (_, index) => step(`s${index}`, "one"));
+  expect(
+    steps([call("spawn", ["one"], [step("a", "one")]), call("wait", ["one"], many)])[1],
+  ).toHaveLength(SUB_AGENT_STEPS);
 });

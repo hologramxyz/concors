@@ -352,3 +352,49 @@ test("a sub-agent that was interrupted is not marked failed once its sibling fin
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test("the steps a sub-agent took under an earlier call stay listed when a later call takes over", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const directory = await mkdtemp(join(tmpdir(), "concors-early-steps-"));
+  try {
+    await signedIn(page);
+    await page.goto("/");
+    await seedProject(page, "Early steps", directory);
+    await page.getByRole("button", { name: "New tab options", exact: true }).click();
+    await page.getByRole("menuitem", { name: "New chat", exact: true }).click();
+    await chooseProvider(page);
+    const composer = page.getByRole("textbox", { name: "Message Codex" });
+    await expect(composer).toBeEnabled();
+    await composer.fill("spawn-wait steps hold");
+    await page.getByRole("button", { name: "Send message", exact: true }).click();
+
+    // Working: the wait speaks for it, and its details still list what it did under the spawn.
+    const pinned = page.getByRole("region", { name: "Sub-agents" }).getByRole("button");
+    await expect(pinned).toHaveCount(2);
+    await expect(pinned.first()).toContainText("2 steps");
+    await pinned.first().click();
+    const panel = page.getByRole("complementary", { name: "Sub-agent details" });
+    await expect(panel).toContainText("README.md");
+    await expect(panel).toContainText("pnpm lint");
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: test.info().outputPath("early-steps-working.png") });
+
+    // Ended: the one row left for it lists both as well, each once.
+    const card = page.getByLabel("Sub-agent activity");
+    await expect(pinned).toHaveCount(0);
+    await expect(card).toHaveCount(1);
+    await card.getByRole("button", { expanded: false }).click();
+    const first = card.getByRole("region", { name: "Sub-agent 1" });
+    await expect(first.getByText("README.md")).toHaveCount(1);
+    await expect(first.getByText("pnpm lint")).toHaveCount(1);
+    await expect(
+      card.getByRole("region", { name: "Sub-agent 2" }).getByText("README.md"),
+    ).toHaveCount(0);
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: test.info().outputPath("early-steps-done.png") });
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
