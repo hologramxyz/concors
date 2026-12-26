@@ -105,7 +105,7 @@ import { float, holdWayBack, useCanFloat } from "./bot-float";
 import { showEnd } from "./show-end";
 import { ChatSizeButton } from "./chat-size-button";
 import { ownBubbleClass } from "./bubble-classes";
-import { atEnd, followEnd, gliding, observeFoot } from "./glide-end";
+import { atEnd, followEnd, gliding, goesBack, observeFoot } from "./glide-end";
 import { useBotColor } from "./bot-color";
 import { useSharing } from "./sharing";
 import { channelChoices } from "./share-choices";
@@ -326,6 +326,15 @@ export function TeamConversation({
   const nearEnd = useRef(true);
   /** Where the log was scrolled to when it last said so. */
   const scrolledTo = useRef(0);
+  // The reader going back up the log while a reply is being written stops it following from that
+  // moment, before the log has scrolled: it is brought to its end on every frame of the reply, so
+  // its scrolling alone would keep them at the end however far they turned the wheel. A log with
+  // nothing above has nowhere to go, and would not scroll to say where they are.
+  const readBack = (event: { type: string; currentTarget: HTMLElement }) => {
+    const log = event.currentTarget;
+    if (goesBack(event) && log.scrollTop > 0 && log.querySelector("[data-growing]"))
+      nearEnd.current = false;
+  };
   const nearThreadEnd = useRef(true);
   const end = useRef<HTMLDivElement>(null);
   const log = useRef<HTMLDivElement>(null);
@@ -1633,6 +1642,9 @@ export function TeamConversation({
                   !docked &&
                   "scroll-pt-[calc(var(--agent-header-height)+var(--ds-space-8))] pt-(--agent-header-height)",
               )}
+              onWheel={readBack}
+              onTouchMove={readBack}
+              onKeyDown={readBack}
               onScroll={(e) => {
                 const log = e.currentTarget;
                 const up = log.scrollTop < scrolledTo.current;

@@ -72,3 +72,45 @@ test("a bot chat follows a reply being written out and shows its prompt once", a
   expect(await left()).toBeGreaterThan(300);
   await expect(page.getByRole("button", { name: "Jump to latest" })).toBeVisible();
 });
+
+// The log is brought to its end every frame while a reply is written, so a wheel turned up between
+// two of them does not move the log up on the whole: the wheel itself is what says the reader left.
+test("a bot chat keeps the reader's place when they scroll up while a reply is written", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await signedIn(page);
+  await page.goto("/");
+  await createLocalBot(page, "Engineer");
+  const device = await page.context().newCDPSession(page);
+  const prompt = page.getByPlaceholder("Message @engineer");
+  const log = page.getByRole("log", { name: "Conversation" });
+  const left = () =>
+    log.evaluate((element) => element.scrollHeight - element.scrollTop - element.clientHeight);
+  const last = log.locator("[data-bot-bubble]").last();
+  for (const turn of [0, 1, 2]) {
+    await prompt.fill(`whole-live-long ${turn}`);
+    await prompt.press("Enter");
+    // Part of the way through, as late as a third of a second before the last word.
+    await expect(last).toContainText(`part ${10 + turn * 6}:`, { timeout: 30_000 });
+    // A wheel as a person turns it: over several frames, not in one.
+    const box = await log.boundingBox();
+    if (!box) throw new Error("The log");
+    await device.send("Input.synthesizeScrollGesture", {
+      x: Math.round(box.x + box.width / 2),
+      y: Math.round(box.y + box.height / 2),
+      yDistance: 600,
+      speed: 2400,
+      gestureSourceType: "mouse",
+    });
+    await expect(last).toContainText("part 30:", { timeout: 30_000 });
+    await page.waitForTimeout(2500);
+    expect(await left()).toBeGreaterThan(300);
+    // "New messages" when the reply was stored after they left.
+    const back = page.getByRole("button", { name: /^(Jump to latest|New messages)$/ });
+    await expect(back).toBeVisible();
+    await back.click();
+    await expect.poll(left, { timeout: 5000 }).toBeLessThanOrEqual(1);
+  }
+});
