@@ -60,6 +60,14 @@ Revocation is bounded, not immediate: an already-issued token may work until its
 expiry. The server's token route rechecks account-session and organization membership.
 A release must verify actual logout and membership removal with an open connection.
 
+A launch opens on the account the API confirmed last time, saved on the device next to the
+selected machine, so the project and the machine connection start before the session check
+answers rather than after it. The saved account holds no credential and authorizes nothing:
+the session is still checked on every launch (a 401 signs out as before), each connection
+still checks the account and machine and mints its token, and it is forgotten on sign-out.
+The client also asks for the workspace directly behind its hello instead of waiting for
+`daemon.ready`, which saves one round trip to the machine on every connection.
+
 ## Direct desktop testing remains separate
 
 Preview-only direct mode connects to the existing desktop daemon through an explicitly

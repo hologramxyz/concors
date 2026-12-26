@@ -12,10 +12,16 @@ export const tokenStore = new HydratedTokenStore({
   },
 });
 const values = new Map<string, string>();
-// Persist appearance and shortcut preferences and the last opened tab in the browser preview,
-// just as the native host does. Credentials and every other value remain in memory.
+// Persist appearance and shortcut preferences, the last opened tab, the selected machine and the
+// last confirmed account in the browser preview, just as the native host does, so a reload opens
+// the way a relaunch does. Credentials and every other value remain in memory.
 const preferenceKey = (key: string) =>
-  key === "appearance.v1" || key === "last-target.v1" ? `concors.mobile.${key}` : null;
+  key === "appearance.v1" ||
+  key === "last-target.v1" ||
+  key === "account.v1" ||
+  key.startsWith("selected-machine.v1.")
+    ? `concors.mobile.${key}`
+    : null;
 export const deviceStorage = {
   get: async (key: string) => {
     const persisted = preferenceKey(key);

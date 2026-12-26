@@ -15,7 +15,7 @@ import { PullRequestsPage } from "@/pull-requests/page";
 import { allPullRequests, type PullRequestsView } from "@/pull-requests/view";
 import { ColorThemeProvider } from "@/theme/color-theme-provider";
 import { useSupervisorAttention } from "@/team/supervisor-attention";
-import { machineAvailability } from "@concors/client-core";
+import { CONNECTION_RETRYING, machineAvailability } from "@concors/client-core";
 import {
   useCallback,
   useEffect,
@@ -35,6 +35,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Search,
+  CircleAlert,
 } from "lucide-react";
 import type { DaemonConnection } from "@concors/daemon-client";
 import type { MobileState, MobileTarget } from "@concors/client-core";
@@ -298,6 +299,11 @@ function MobileWorkspaceContent({
   const reconnecting = !!workspace && !ready;
   const connectionFailed =
     host.phase === "error" || host.phase === "paused" || (reconnecting && reconnectNotice);
+  // Whether the machine could not be reached and no project has arrived since. Retries pass
+  // through "connecting", so this holds across them instead of flashing a spinner between failures.
+  const [unreachable, setUnreachable] = useState(false);
+  if (workspace ? unreachable : !unreachable && (host.phase === "error" || host.phase === "paused"))
+    setUnreachable(!workspace);
   useEffect(() => {
     if (!reconnecting) return;
     const timer = setTimeout(() => setReconnectNotice(true), 2_000);
@@ -345,6 +351,19 @@ function MobileWorkspaceContent({
         ? null
         : { kind: "teams" as const }
       : route;
+  // An error that has stopped retrying, such as revoked access, keeps its own words.
+  const refused = host.phase === "error" && host.message !== CONNECTION_RETRYING;
+  const blank = !workspace && !!host.machineId && !page;
+  const offline = unreachable && !refused && blank;
+  // Nothing will change by itself, so no spinner and no Retry: only what stopped it.
+  const stopped = refused && blank;
+  // A Retry that fails again looks like a dead tap unless the button says it is trying.
+  const [retrying, setRetrying] = useState(false);
+  useEffect(() => {
+    if (!retrying) return;
+    const timer = setTimeout(() => setRetrying(false), 1_500);
+    return () => clearTimeout(timer);
+  }, [retrying]);
   const selected =
     resume ??
     (workspace
@@ -534,7 +553,12 @@ function MobileWorkspaceContent({
       return;
     }
     handledTarget.current = targetKey;
-    if (host.machineId !== target.machineId)
+    // A linked machine that is off is not an error to dismiss: with no machine open the screen
+    // says so itself, and opens it once it is back.
+    const linked = host.machines.find((machine) => machine.id === target.machineId);
+    const waits =
+      !host.direct && !host.machineId && !!linked && machineAvailability(linked) !== "connectable";
+    if (host.machineId !== target.machineId && !waits)
       void hostAction({ kind: "select-machine", machineId: target.machineId }).catch(
         (cause: unknown) =>
           setError(cause instanceof Error ? cause.message : "Could not open session"),
@@ -550,18 +574,53 @@ function MobileWorkspaceContent({
       setPage(null);
   }, [targetKey, host.machines, host.machineId, host.direct]);
   // An initial project editor needs one foreground relay. Others stay indexed.
+  // With no machine picked yet, the first one that can be reached is opened. Until it is, the
+  // screen is loading, not empty: its projects are still to come.
+  // A link names its machine, so only that one is opened for it: at once by the effect above, or
+  // here when it was off at the time and has since come back.
+  const firstMachine =
+    !host.machineId && host.capabilities.remoteAccess
+      ? (host.machines.find(
+          (m) =>
+            (!host.target.machineId || m.id === host.target.machineId) &&
+            machineAvailability(m) === "connectable",
+        ) ?? null)
+      : null;
+  const firstMachineId = firstMachine?.id;
+  // Machines are listed and none can be opened. That is not an empty phone either: its projects
+  // are on a machine that is off, so say which, not "Open a project". The list is read again every
+  // few seconds, and a machine that is back is opened by the effect below without a tap.
+  // A link to a machine that is off says so too, even with another machine online: that one is
+  // offered, never opened in the link's place.
+  const online = host.machines.find((machine) => machineAvailability(machine) === "connectable");
+  const linked = host.machines.find((machine) => machine.id === host.target.machineId);
+  const linkedDown = linked && linked !== online && machineAvailability(linked) !== "connectable";
+  const downMachine = linkedDown
+    ? linked
+    : host.machines.length === 1
+      ? host.machines[0]
+      : undefined;
+  const starting = !!downMachine && machineAvailability(downMachine) === "provisioning";
+  const unavailable =
+    !host.direct &&
+    !host.machineId &&
+    host.capabilities.remoteAccess &&
+    host.machines.length > 0 &&
+    (linkedDown || !online) &&
+    !workspace
+      ? downMachine
+        ? `${downMachine.name} is ${starting ? "starting up" : "offline"}`
+        : "No machine is online"
+      : null;
+  // One other machine online is opened by name; with several, the person picks in Settings.
+  const others = linkedDown
+    ? host.machines.filter((machine) => machineAvailability(machine) === "connectable")
+    : [];
+  const otherMachine = others.length === 1 ? others[0] : undefined;
   useEffect(() => {
-    if (
-      !host.machineId &&
-      host.machines.length > 0 &&
-      host.capabilities.remoteAccess &&
-      !host.target.machineId
-    ) {
-      const machine = host.machines.find((m) => machineAvailability(m) === "connectable");
-      if (machine && machineAvailability(machine) === "connectable")
-        void hostAction({ kind: "select-machine", machineId: machine.id }).catch(() => undefined);
-    }
-  }, [host.machineId, host.machines, host.capabilities.remoteAccess, host.target.machineId]);
+    if (firstMachineId)
+      void hostAction({ kind: "select-machine", machineId: firstMachineId }).catch(() => undefined);
+  }, [firstMachineId]);
   useEffect(() => {
     if (!sidebarOpen) return;
     const prior = document.activeElement as HTMLElement | null;
@@ -807,6 +866,19 @@ function MobileWorkspaceContent({
       setError(cause instanceof Error ? cause.message : "Request failed"),
     );
   };
+  const checkAgain = (variant: "default" | "ghost") => (
+    <Button
+      size="xl"
+      variant={variant}
+      disabled={retrying}
+      onClick={() => {
+        setRetrying(true);
+        runHost({ kind: "refresh" });
+      }}
+    >
+      {retrying ? "Checking…" : "Check again"}
+    </Button>
+  );
   const openSettings = (page: SettingsPage = host.direct ? "appearance" : "account") => {
     setSidebarOpen(false);
     // Schedules and Webhooks are listed in Settings but open as pages of their own.
@@ -1092,7 +1164,7 @@ function MobileWorkspaceContent({
                                 workspace={workspace}
                               />
                             </BackgroundTerminalsContext>
-                            {!workspace?.projects.length && (
+                            {workspace && !workspace.projects.length && (
                               <EmptyState compact title="No projects yet" />
                             )}
                           </SidebarSection>
@@ -1259,7 +1331,7 @@ function MobileWorkspaceContent({
                               />
                             )}
                           </header>
-                          {(error || host.message) && (
+                          {(error || (host.message && !offline && !stopped)) && (
                             <div role="alert" className="mobile-notice">
                               <span>{error ?? host.message}</span>
                               <button
@@ -1395,16 +1467,101 @@ function MobileWorkspaceContent({
                                       </ProjectFileLinks>
                                     </section>
                                   ))
+                                ) : offline ? (
+                                  // One message and one Retry, in place of a spinner under a notice.
+                                  <EmptyState
+                                    titleAs="h1"
+                                    icon={<CircleAlert />}
+                                    role="alert"
+                                    title="Can't reach your machine"
+                                    description="Check your connection."
+                                    action={
+                                      <Button
+                                        size="xl"
+                                        disabled={retrying}
+                                        onClick={() => {
+                                          setRetrying(true);
+                                          runHost({ kind: "retry" });
+                                          runHost({ kind: "refresh" });
+                                        }}
+                                      >
+                                        {retrying ? "Retrying…" : "Retry"}
+                                      </Button>
+                                    }
+                                  />
+                                ) : unavailable ? (
+                                  <EmptyState
+                                    titleAs="h1"
+                                    icon={<CircleAlert />}
+                                    role="alert"
+                                    title={unavailable}
+                                    description={
+                                      starting
+                                        ? "It opens here once it is ready."
+                                        : `Turn ${downMachine ? "it" : "one"} on and check its connection. It opens here once it is back.`
+                                    }
+                                    action={
+                                      otherMachine ? (
+                                        <Button
+                                          size="xl"
+                                          className="max-w-full"
+                                          onClick={() =>
+                                            runHost({
+                                              kind: "select-machine",
+                                              machineId: otherMachine.id,
+                                            })
+                                          }
+                                        >
+                                          <span className="truncate">Open {otherMachine.name}</span>
+                                        </Button>
+                                      ) : others.length ? (
+                                        <Button size="xl" onClick={() => openSettings("machines")}>
+                                          Choose a machine
+                                        </Button>
+                                      ) : (
+                                        checkAgain("default")
+                                      )
+                                    }
+                                    secondary={
+                                      others.length ? (
+                                        checkAgain("ghost")
+                                      ) : (
+                                        <Button
+                                          size="xl"
+                                          variant="ghost"
+                                          onClick={() => openSettings("machines")}
+                                        >
+                                          Manage machines
+                                        </Button>
+                                      )
+                                    }
+                                  />
+                                ) : stopped ? (
+                                  <EmptyState
+                                    titleAs="h1"
+                                    icon={<CircleAlert />}
+                                    role="alert"
+                                    title="Can't open this machine"
+                                    description={host.message}
+                                    action={
+                                      <Button size="xl" onClick={() => openSettings("machines")}>
+                                        Manage machines
+                                      </Button>
+                                    }
+                                  />
                                 ) : host.capabilities.remoteAccess &&
-                                  host.machineId &&
+                                  (host.machineId || firstMachine) &&
                                   !workspace ? (
                                   // Loading, not empty: no folder, no call to action, until the projects arrive.
                                   <div className="mobile-connecting" role="status">
                                     <LoaderCircle className="size-ds-icon-lg animate-spin text-fg-secondary" />
                                     <p>
                                       Connecting to{" "}
-                                      {host.machines.find(
-                                        (machine) => machine.id === host.machineId,
+                                      {(
+                                        firstMachine ??
+                                        host.machines.find(
+                                          (machine) => machine.id === host.machineId,
+                                        )
                                       )?.name ?? "your machine"}
                                       …
                                     </p>
