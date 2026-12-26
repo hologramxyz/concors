@@ -2687,12 +2687,18 @@ export class AgentManager {
             generated === undefined ? undefined : generated ? [generated] : [],
           )
         : undefined;
+    // A replayed reply is saved whole again: what was recorded when it first completed stays.
+    const unkept =
+      mapped.kind === "assistant" && completed
+        ? this.#store.agentItem(id, mapped.id)?.unkept
+        : undefined;
     this.item(id, turnId, {
       ...mapped,
       ...(mapped.kind === "assistant"
         ? { title: agentProviderName(this.#store.agent(id).provider) }
         : {}),
       ...(attachments ? { attachments } : {}),
+      ...(unkept ? { unkept } : {}),
     });
     // Never on a replay: a copy taken then would hold today's contents, not the reply's.
     if (mapped.kind === "assistant" && completed && !this.#quiet.has(id))
