@@ -1325,7 +1325,7 @@ function Dock(props: Props & { page: string }) {
             size="fullscreen"
             showCloseButton={false}
             aria-describedby={undefined}
-            className="bg-surface pt-[var(--mobile-safe-top)] pb-[var(--mobile-safe-bottom)]"
+            className="bg-surface pt-[var(--mobile-safe-top)] pr-[var(--mobile-safe-right)] pb-[var(--mobile-safe-bottom)] pl-[var(--mobile-safe-left)]"
             onOpenAutoFocus={(event) => event.preventDefault()}
           >
             <div className="flex min-h-ds-header shrink-0 items-center gap-ds-2 px-ds-3">
