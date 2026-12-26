@@ -37,11 +37,12 @@ describe("turnFiles", () => {
     expect(files.get("two")).toEqual([{ path: "README.md", added: 0, removed: 1 }]);
   });
 
-  it("skips reads and failed edits", () => {
+  it("skips reads and edits that failed or were stopped", () => {
     const read = edit("one", [{ path: "a.ts", diff: "" }]);
     read.presentation = { type: "files", fileOperation: "read", files: read.presentation!.files };
     const failed = edit("one", [{ path: "b.ts", diff: "+x" }], { status: "failed" });
-    expect(turnFiles([read, failed]).size).toBe(0);
+    const stopped = edit("one", [{ path: "c.ts", diff: "+x" }], { status: "running" });
+    expect(turnFiles([read, failed, stopped]).size).toBe(0);
   });
 
   it("compares two results by content", () => {

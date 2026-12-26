@@ -10,13 +10,13 @@ export interface TurnFile {
 
 /**
  * The files each turn edited, in the order it first touched them, from the edits in the loaded
- * rows. A file edited twice is listed once with both edits counted. Turns without edits are absent.
+ * rows. Only edits that finished count: one that failed or was stopped changed nothing. A file edited twice is listed once with both edits counted. Turns without edits are absent.
  */
 export function turnFiles(items: readonly AgentItem[]): Map<string, TurnFile[]> {
   const turns = new Map<string, Map<string, TurnFile>>();
   for (const item of items) {
     const data = item.presentation;
-    if (data?.type !== "files" || data.fileOperation !== "edit" || item.status === "failed")
+    if (data?.type !== "files" || data.fileOperation !== "edit" || item.status !== "completed")
       continue;
     for (const file of data.files ?? []) {
       let files = turns.get(item.turnId);
