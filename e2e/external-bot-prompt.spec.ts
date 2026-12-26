@@ -149,6 +149,10 @@ for (const provider of ["devin", "grok-bot"] as const) {
       await paste.click();
       // The fields to fill in are brought into view, not left below the fold.
       await expect(dialog.getByLabel("Webhook key")).toBeInViewport({ ratio: 1 });
+      // Focus moves to the first of them, so Tab does not skip past the fields.
+      await expect(
+        devin ? dialog.getByRole("combobox", { name: "Connection" }) : webhook,
+      ).toBeFocused();
       await webhook.fill("https://hooks.example/run/1");
       await dialog.getByLabel("Webhook key").fill("test-fixture");
       await kept();

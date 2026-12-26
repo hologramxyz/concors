@@ -171,8 +171,14 @@ export function ExternalSetup({
           onClick={() => {
             connect.onMode(prompt ? "paste" : "prompt");
             // The fields to fill in open below the fold of a short dialog: bring them to the person.
+            // The link sits under them, so focus moves up to the first one: Tab would skip them.
             if (prompt)
-              requestAnimationFrame(() => fields.current?.scrollIntoView({ block: "nearest" }));
+              requestAnimationFrame(() => {
+                fields.current
+                  ?.querySelector<HTMLElement>("button, input")
+                  ?.focus({ preventScroll: true });
+                fields.current?.scrollIntoView({ block: "nearest" });
+              });
           }}
         >
           {prompt ? "Paste a webhook instead" : "Copy a prompt instead"}
