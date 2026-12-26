@@ -15,7 +15,7 @@ import { PullRequestsPage } from "@/pull-requests/page";
 import { allPullRequests, type PullRequestsView } from "@/pull-requests/view";
 import { ColorThemeProvider } from "@/theme/color-theme-provider";
 import { useSupervisorAttention } from "@/team/supervisor-attention";
-import { machineAvailability } from "@concors/client-core";
+import { CONNECTION_RETRYING, machineAvailability } from "@concors/client-core";
 import {
   useCallback,
   useEffect,
@@ -35,6 +35,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Search,
+  CircleAlert,
 } from "lucide-react";
 import type { DaemonConnection } from "@concors/daemon-client";
 import type { MobileState, MobileTarget } from "@concors/client-core";
@@ -304,6 +305,11 @@ function MobileWorkspaceContent({
   const reconnecting = !!workspace && !ready;
   const connectionFailed =
     host.phase === "error" || host.phase === "paused" || (reconnecting && reconnectNotice);
+  // Whether the machine could not be reached and no project has arrived since. Retries pass
+  // through "connecting", so this holds across them instead of flashing a spinner between failures.
+  const [unreachable, setUnreachable] = useState(false);
+  if (workspace ? unreachable : !unreachable && (host.phase === "error" || host.phase === "paused"))
+    setUnreachable(!workspace);
   useEffect(() => {
     if (!reconnecting) return;
     const timer = setTimeout(() => setReconnectNotice(true), 2_000);
@@ -351,6 +357,19 @@ function MobileWorkspaceContent({
         ? null
         : { kind: "teams" as const }
       : route;
+  // An error that has stopped retrying, such as revoked access, keeps its own words.
+  const refused = host.phase === "error" && host.message !== CONNECTION_RETRYING;
+  const blank = !workspace && !!host.machineId && !page;
+  const offline = unreachable && !refused && blank;
+  // Nothing will change by itself, so no spinner and no Retry: only what stopped it.
+  const stopped = refused && blank;
+  // A Retry that fails again looks like a dead tap unless the button says it is trying.
+  const [retrying, setRetrying] = useState(false);
+  useEffect(() => {
+    if (!retrying) return;
+    const timer = setTimeout(() => setRetrying(false), 1_500);
+    return () => clearTimeout(timer);
+  }, [retrying]);
   const selected =
     resume ??
     (workspace
@@ -1104,7 +1123,7 @@ function MobileWorkspaceContent({
                                 workspace={workspace}
                               />
                             </BackgroundTerminalsContext>
-                            {!workspace?.projects.length && (
+                            {workspace && !workspace.projects.length && (
                               <EmptyState compact title="No projects yet" />
                             )}
                           </SidebarSection>
@@ -1273,7 +1292,7 @@ function MobileWorkspaceContent({
                               />
                             )}
                           </header>
-                          {(error || host.message) && (
+                          {(error || (host.message && !offline && !stopped)) && (
                             <div role="alert" className="mobile-notice">
                               <span>{error ?? host.message}</span>
                               <button
@@ -1412,6 +1431,41 @@ function MobileWorkspaceContent({
                                       </PaneAsideContext>
                                     </section>
                                   ))
+                                ) : offline ? (
+                                  // One message and one Retry, in place of a spinner under a notice.
+                                  <EmptyState
+                                    titleAs="h1"
+                                    icon={<CircleAlert />}
+                                    role="alert"
+                                    title="Can't reach your machine"
+                                    description="Check your connection."
+                                    action={
+                                      <Button
+                                        size="xl"
+                                        disabled={retrying}
+                                        onClick={() => {
+                                          setRetrying(true);
+                                          runHost({ kind: "retry" });
+                                          runHost({ kind: "refresh" });
+                                        }}
+                                      >
+                                        {retrying ? "Retrying…" : "Retry"}
+                                      </Button>
+                                    }
+                                  />
+                                ) : stopped ? (
+                                  <EmptyState
+                                    titleAs="h1"
+                                    icon={<CircleAlert />}
+                                    role="alert"
+                                    title="Can't open this machine"
+                                    description={host.message}
+                                    action={
+                                      <Button size="xl" onClick={() => openSettings("machines")}>
+                                        Manage machines
+                                      </Button>
+                                    }
+                                  />
                                 ) : host.capabilities.remoteAccess &&
                                   host.machineId &&
                                   !workspace ? (
