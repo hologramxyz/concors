@@ -6,7 +6,6 @@ import { join } from "node:path";
 import { DaemonConnection, describeDaemonEndpoint } from "@concors/daemon-client";
 import type { WorkspaceOperation } from "@concors/protocol";
 import { demoMe } from "../src/demo/fixtures";
-import { scrollTimelineUp } from "../e2e/support/swipe";
 import { chooseProvider, openStepRuns } from "../../../e2e/support/agents.ts";
 
 test("mobile connects without cloud login and shares real daemon chat, panes and terminal sessions", async ({
@@ -166,8 +165,6 @@ test("mobile connects without cloud login and shares real daemon chat, panes and
     await expect(
       ui.getByRole("checkbox", { name: "Unit tests Run the focused suite" }),
     ).toBeVisible();
-    // The question arrives at the bottom of the pinned chat; scroll up to its first option.
-    await scrollTimelineUp(page, ui.getByRole("log", { name: "Chat timeline" }));
     await ui.getByRole("checkbox", { name: "Unit tests Run the focused suite" }).click();
     await ui.getByRole("checkbox", { name: "Type check Verify types" }).click();
     await ui.getByRole("button", { name: "Next", exact: true }).click();
