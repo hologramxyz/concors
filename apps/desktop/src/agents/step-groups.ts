@@ -229,7 +229,8 @@ export function onlyFailedCommands(rows: readonly TimelineEntry[]): boolean {
 
 /**
  * Distinct files for reads, new files and edits, calls for the rest; reasoning is not counted.
- * A file the run made new counts as created even when a later call edits it.
+ * A file the run made new counts as created even when a later call edits it. An edit that failed
+ * or was stopped changed nothing, so it is not counted.
  */
 export function stepCounts(steps: readonly AgentItem[]): Map<StepKind, number> {
   const files = new Map<StepKind, Set<string>>();
@@ -240,6 +241,7 @@ export function stepCounts(steps: readonly AgentItem[]): Map<StepKind, number> {
     const kind = stepKind(item);
     if (!kind || kind === "thinking") continue;
     if (kind === "read" || kind === "edit" || kind === "create") {
+      if (kind !== "read" && (item.status === "failed" || item.status === "interrupted")) continue;
       const created = createdPaths(item);
       const paths = item.presentation?.files?.map((file) => file.path) ?? [];
       for (const path of paths.length ? paths : [item.text])
