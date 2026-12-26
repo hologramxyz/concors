@@ -19,6 +19,7 @@
     "test": "pnpm -r run test",
     "build": "pnpm -r run build",
     "desktop:dev": "pnpm --filter @concors/desktop dev",
+    "desktop:preview": "bash scripts/desktop-preview.sh",
     "desktop:build": "pnpm --filter @concors/desktop build",
     "desktop:package:linux": "node apps/desktop/scripts/package-linux.ts",
     "desktop:package:macos": "node apps/desktop/scripts/package-macos.ts",

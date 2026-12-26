@@ -10,7 +10,6 @@ import { useTeam } from "./state";
 import { BotSettingsPanel } from "./bot-settings-panel";
 import type { ExternalProvider } from "./external-provider";
 import { ShareBotDialog } from "./forms";
-import { useTeam } from "./state";
 
 type Status = TeamRoomView["external"];
 function label(status: NonNullable<Status>, provider: ExternalProvider) {
