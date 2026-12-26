@@ -10,7 +10,12 @@ import { loadDaemonConfig } from "../config.ts";
 import { TestAgentProvider } from "../agents/testing/provider.ts";
 import { TestAccountBackend } from "../agents/testing/account.ts";
 import { createLogger } from "./log.ts";
-import { attentionKind, createAttentionReporter, PromptSenders } from "./attention.ts";
+import {
+  attentionKind,
+  createAttentionReporter,
+  needsReminder,
+  PromptSenders,
+} from "./attention.ts";
 
 describe("attentionKind", () => {
   it("notifies only when a turn that was running ends in a way someone should see", () => {
@@ -71,7 +76,7 @@ describe("createAttentionReporter", () => {
     if (directory) await rm(directory, { recursive: true, force: true });
   });
 
-  async function setup() {
+  async function setup(remindMs?: number) {
     directory = await mkdtemp(join(tmpdir(), "concors-attention-"));
     server = createDaemonServer(loadDaemonConfig({ port: 0, logLevel: "silent" }, {}), {
       workspacePath: join(directory, "state.db"),
@@ -151,6 +156,7 @@ describe("createAttentionReporter", () => {
       logger: createLogger(() => undefined),
       fetchImpl,
       retryMs: 20,
+      ...(remindMs ? { remindMs } : {}),
     });
     stops.push(() => reporter.stop());
     return {
@@ -160,6 +166,7 @@ describe("createAttentionReporter", () => {
       reports,
       senders,
       reporter,
+      client,
       failOnce: () => (failNext = 1),
       fetchImpl,
     };
@@ -209,5 +216,49 @@ describe("createAttentionReporter", () => {
     // No sender known (a schedule, or a prompt from before this gateway started).
     expect(f.reports[0]!.body).toMatchObject({ kind: "failed" });
     expect(f.reports[0]!.body).not.toHaveProperty("userId");
+  });
+
+  it("reminds once about a request nobody answered or looked at", async () => {
+    const f = await setup(150);
+    f.reporter.start();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await f.prompt("question", "needs_input");
+    await expect.poll(() => f.reports.length).toBe(2);
+    expect(f.reports[0]!.body).not.toHaveProperty("reminder");
+    expect(f.reports[1]!.body).toMatchObject({
+      kind: "needs_input",
+      sessionId: f.sessionId,
+      reminder: true,
+    });
+    expect(f.reports[1]!.body["eventId"]).not.toBe(f.reports[0]!.body["eventId"]);
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(f.reports).toHaveLength(2);
+  });
+
+  it("does not remind about a request someone has looked at", async () => {
+    const f = await setup(300);
+    f.reporter.start();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await f.prompt("question", "needs_input");
+    await expect.poll(() => f.reports.length).toBe(1);
+    const agent = f.client.agents[0]!;
+    await f.client.requestAgent(
+      { kind: "seen", sessionId: agent.id, attentionId: agent.attention!.id },
+      randomUUID(),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(f.reports).toHaveLength(1);
+  });
+});
+
+describe("needsReminder", () => {
+  const attention = { id: "a", kind: "needs_input", createdAt: "", seen: false } as const;
+  it("is for a chat that still waits, unseen", () => {
+    expect(needsReminder({ status: "needs_input", attention })).toBe(true);
+    expect(needsReminder({ status: "needs_input", attention: { ...attention, seen: true } })).toBe(
+      false,
+    );
+    expect(needsReminder({ status: "working", attention: null })).toBe(false);
+    expect(needsReminder(undefined)).toBe(false);
   });
 });

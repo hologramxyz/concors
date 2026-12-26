@@ -11,6 +11,9 @@ import type { Logger } from "./log.ts";
  * notification on the phones of whoever sent the chat's latest prompt (see
  * concors-server docs/push-notifications.md). Only identifiers leave the machine.
  *
+ * A chat that still waits for an answer ten minutes later, unseen, is reported once more as a
+ * reminder: one notification is easy to miss, and an agent that waits does nothing meanwhile.
+ *
  * It runs in the gateway, beside the heartbeat and its machine credential, and follows the
  * session host's chats over the same private protocol the apps use. The host stays the only
  * owner of sessions and knows nothing of the control plane.
@@ -86,6 +89,15 @@ export interface AttentionReporterOptions {
   fetchImpl?: typeof fetch;
   /** Waits between reconnecting to the host and between retries of a report (tests shorten). */
   retryMs?: number;
+  /** How long an unanswered, unseen request waits before its one reminder (tests shorten). */
+  remindMs?: number;
+}
+
+export const REMIND_MS = 10 * 60_000;
+
+/** Whether a chat that asked a while ago is still worth a reminder: unanswered and not looked at. */
+export function needsReminder(agent: Pick<AgentInfo, "status" | "attention"> | undefined): boolean {
+  return agent?.status === "needs_input" && !agent.attention?.seen;
 }
 
 const ATTEMPTS = 3;
@@ -95,13 +107,16 @@ export function createAttentionReporter(options: AttentionReporterOptions) {
   const fetchImpl = options.fetchImpl ?? fetch;
   const retryMs = options.retryMs ?? 5_000;
   const url = `${options.controlPlaneUrl}/api/v1/agent/attention`;
+  const remindMs = options.remindMs ?? REMIND_MS;
   const statuses = new Map<string, AgentInfo["status"]>();
+  const latest = new Map<string, AgentInfo>();
+  const reminders = new Map<string, ReturnType<typeof setTimeout>>();
   let socket: WebSocket | null = null;
   let stopped = true;
   let reconnect: ReturnType<typeof setTimeout> | undefined;
   const reports = new Set<Promise<void>>();
 
-  async function report(agent: AgentInfo, kind: AttentionKind) {
+  async function report(agent: AgentInfo, kind: AttentionKind, reminder = false) {
     const userId = options.senders.get(agent.id);
     const body = JSON.stringify({
       eventId: randomUUID(),
@@ -109,6 +124,7 @@ export function createAttentionReporter(options: AttentionReporterOptions) {
       projectId: agent.projectId,
       sessionId: agent.id,
       ...(userId ? { userId } : {}),
+      ...(reminder ? { reminder } : {}),
     });
     for (let attempt = 1; attempt <= ATTEMPTS && !stopped; attempt++) {
       try {
@@ -132,13 +148,33 @@ export function createAttentionReporter(options: AttentionReporterOptions) {
     options.logger.warn({ kind }, "agent attention could not be reported");
   }
 
+  function send(agent: AgentInfo, kind: AttentionKind, reminder = false) {
+    const job = report(agent, kind, reminder).finally(() => reports.delete(job));
+    reports.add(job);
+  }
+
+  function forget(id: string) {
+    clearTimeout(reminders.get(id));
+    reminders.delete(id);
+  }
+
   function observe(agent: AgentInfo) {
     const previous = statuses.get(agent.id);
     statuses.set(agent.id, agent.status);
+    latest.set(agent.id, agent);
+    if (!needsReminder(agent)) forget(agent.id);
     const kind = attentionKind(previous, agent.status);
     if (!kind) return;
-    const job = report(agent, kind).finally(() => reports.delete(job));
-    reports.add(job);
+    send(agent, kind);
+    if (kind !== "needs_input") return;
+    forget(agent.id);
+    const timer = setTimeout(() => {
+      reminders.delete(agent.id);
+      const current = latest.get(agent.id);
+      if (!stopped && current && needsReminder(current)) send(current, "needs_input", true);
+    }, remindMs);
+    timer.unref();
+    reminders.set(agent.id, timer);
   }
 
   function schedule() {
@@ -190,8 +226,10 @@ export function createAttentionReporter(options: AttentionReporterOptions) {
       }
       try {
         const agent = AgentInfoSchema.parse((JSON.parse(text) as { agent: unknown }).agent);
-        if (fresh) statuses.set(agent.id, agent.status);
-        else observe(agent);
+        if (fresh) {
+          statuses.set(agent.id, agent.status);
+          latest.set(agent.id, agent);
+        } else observe(agent);
       } catch {
         // A message this version cannot read is skipped, not fatal.
       }
@@ -212,6 +250,7 @@ export function createAttentionReporter(options: AttentionReporterOptions) {
     async stop() {
       stopped = true;
       clearTimeout(reconnect);
+      for (const id of [...reminders.keys()]) forget(id);
       socket?.terminate();
       socket = null;
       await Promise.allSettled(reports);

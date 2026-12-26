@@ -12,6 +12,7 @@ import type { DaemonConnection } from "@concors/daemon-client";
 import type { TerminalInfo } from "@concors/protocol";
 import { NotificationContext } from "./context";
 import { AttentionEngine, type Notice } from "./engine";
+import { PhoneAttention, type PhoneReport } from "./phone";
 import { claimNotification, getNotificationPreferences } from "./preferences";
 import { noticePlace } from "./place";
 import { noticeBody } from "./reply";
@@ -38,11 +39,17 @@ export function NotificationProvider({
   children,
   inAppOnly = false,
   sidebar = true,
+  reportToPhone,
 }: {
   connection: DaemonConnection | null;
   onOpen: (id: string) => void;
   children: React.ReactNode;
   inAppOnly?: boolean;
+  /**
+   * Sends this connection's agent events to the person's phone (see phone.ts). Set only for the
+   * signed-in desktop app on this computer: every other machine reports its own.
+   */
+  reportToPhone?: ((report: PhoneReport) => Promise<unknown>) | undefined;
   /**
    * The app shows a notice about notifications themselves ("Notifications are off for Concors")
    * in its sidebar, with `SidebarNotice`. The phone has none, so the notice shows over the page.
@@ -104,6 +111,14 @@ export function NotificationProvider({
         });
       });
     };
+    const claim = (id: string) =>
+      claimNotification(
+        `${connection.workspace?.machineId ?? connection.endpoint.url}:${connection.workspace?.epoch ?? ""}`,
+        id,
+      );
+    const phone = reportToPhone
+      ? new PhoneAttention({ away: () => !windowInFront(), claim, report: reportToPhone })
+      : null;
     const engine = new AttentionEngine({
       focused,
       listed: (id) => windowInFront() && lists.current.has(id),
@@ -111,11 +126,7 @@ export function NotificationProvider({
         ...getNotificationPreferences(),
         ...(inAppOnly ? { desktop: true } : {}),
       }),
-      claim: (id) =>
-        claimNotification(
-          `${connection.workspace?.machineId ?? connection.endpoint.url}:${connection.workspace?.epoch ?? ""}`,
-          id,
-        ),
+      claim,
       clear,
       sound,
       show: (notice) => {
@@ -189,13 +200,15 @@ export function NotificationProvider({
       if (event.type === "agent.item") return;
       const agents = event.type === "agent.list" ? event.agents : [event.agent];
       const names = paneNames(connection.workspace);
-      for (const agent of agents)
+      for (const agent of agents) {
+        phone?.observe(agent, live);
         engine.observe(
           // Notifications name an agent the way its renamed pane and the sidebar do.
           { ...agent, name: names.get(agent.id) ?? agent.name },
           live,
           noticePlace(connection.workspace, agent),
         );
+      }
       seen();
     });
     const offWorkspace = connection.subscribeWorkspace(() => {
@@ -237,6 +250,7 @@ export function NotificationProvider({
       if (state.status !== "ready") {
         live = false;
         engine.suspend();
+        phone?.suspend();
         stopTerminalSounds();
       }
     });
@@ -251,6 +265,7 @@ export function NotificationProvider({
       disposed = true;
       acknowledge.current = () => undefined;
       engine.dispose();
+      phone?.dispose();
       stopTerminalSounds();
       offTerminal();
       offAgent();
@@ -261,7 +276,7 @@ export function NotificationProvider({
       window.removeEventListener("pointerdown", unlock);
       window.removeEventListener("keydown", unlock);
     };
-  }, [connection, onOpen, inAppOnly]);
+  }, [connection, onOpen, inAppOnly, reportToPhone]);
   const notice = useMemo(() => ({ problem, dismiss: () => setProblem(null) }), [problem]);
   return (
     <NotificationContext value={{ view, list }}>
