@@ -102,7 +102,7 @@ export function useMachines(
     loading: list.pending || catalog.pending || (machines === null && !list.error),
     reload: () => {
       void list.refresh();
-      void catalog.refresh();
+      if (withCatalog) void catalog.refresh();
     },
     create: async (input) => {
       const machine = await api.createMachine({ ...input, ...scope });

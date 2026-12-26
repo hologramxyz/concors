@@ -119,6 +119,13 @@ export function MachinesView({
   const [cancelling, setCancelling] = useState<Machine | null>(null);
   const [resuming, setResuming] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  // A retry that fails at once would look like a tap that did nothing, so it shows for a moment.
+  const [retrying, setRetrying] = useState(false);
+  useEffect(() => {
+    if (!retrying) return;
+    const timer = setTimeout(() => setRetrying(false), 1_500);
+    return () => clearTimeout(timer);
+  }, [retrying]);
   /** The own-server dialog: the machine it connects once added, and its command when known. */
   const [opening, setOpening] = useState<string | null>(null);
   const [connecting, setConnecting] = useState<{
@@ -254,9 +261,25 @@ export function MachinesView({
           tone="danger"
           className="mb-4 items-center"
           action={
-            <Button type="button" variant="ghost" onClick={() => setActionError(null)}>
-              Dismiss
-            </Button>
+            // A failed action is over and can be dismissed. A list that did not load is still not
+            // loaded, so the way past it is to ask again.
+            actionError ? (
+              <Button type="button" variant="ghost" onClick={() => setActionError(null)}>
+                Dismiss
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={retrying || state.loading}
+                onClick={() => {
+                  setRetrying(true);
+                  state.reload();
+                }}
+              >
+                {retrying || state.loading ? "Retrying…" : "Retry"}
+              </Button>
+            )
           }
         >
           {actionError ?? state.error}

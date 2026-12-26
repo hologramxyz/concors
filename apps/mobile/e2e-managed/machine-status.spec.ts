@@ -90,6 +90,35 @@ test("the phone says what is true of its machine after a reconnect and after a r
     await expect.soft(card.getByText("Running")).toHaveCount(0);
     await expect.soft(card.getByText("Current")).toHaveCount(0);
     await hold(refused.phone, 0);
+
+    // Refreshing asks only for what this app shows: the phone sells no machines, so no error
+    // about buying them appears.
+    const section = refused.ui.getByRole("region", { name: "Machines" });
+    await section.getByRole("button", { name: "Refresh" }).click();
+    await refused.phone.waitForTimeout(2_000);
+    await expect(section.getByRole("alert")).toHaveCount(0);
+    await expect(section.getByText("Purchasing, subscriptions and billing")).toHaveCount(0);
+
+    // A machine list that did not load is asked for again from its own notice, and says so.
+    let listed = false;
+    await refused.phone.route("**/api/v1/**", (route) => {
+      const list = new URL(route.request().url()).pathname.endsWith("/machines");
+      return list && !listed ? route.abort("internetdisconnected") : route.fallback();
+    });
+    await section.getByRole("button", { name: "Refresh" }).click();
+    const retry = section.getByRole("button", { name: "Retry", exact: true });
+    await expect(retry).toBeVisible({ timeout: 30_000 });
+    await expect(section.getByRole("button", { name: "Dismiss" })).toHaveCount(0);
+    await hold(refused.phone, 0);
+    await retry.click();
+    await expect(section.getByRole("button", { name: "Retrying…" })).toBeDisabled();
+    await expect(retry).toBeVisible({ timeout: 30_000 });
+    listed = true;
+    await retry.click();
+    await expect(section.getByRole("button", { name: /Retry/ })).toHaveCount(0, {
+      timeout: 30_000,
+    });
+    await hold(refused.phone, 0);
     await refused.phone.close();
   } finally {
     await context.close();
