@@ -512,9 +512,15 @@ function MobileWorkspaceContent({
   // An initial project editor needs one foreground relay. Others stay indexed.
   // With no machine picked yet, the first one that can be reached is opened. Until it is, the
   // screen is loading, not empty: its projects are still to come.
+  // A link names its machine, so only that one is opened for it: at once by the effect above, or
+  // here when it was off at the time and has since come back.
   const firstMachine =
-    !host.machineId && host.capabilities.remoteAccess && !host.target.machineId
-      ? (host.machines.find((m) => machineAvailability(m) === "connectable") ?? null)
+    !host.machineId && host.capabilities.remoteAccess
+      ? (host.machines.find(
+          (m) =>
+            (!host.target.machineId || m.id === host.target.machineId) &&
+            machineAvailability(m) === "connectable",
+        ) ?? null)
       : null;
   const firstMachineId = firstMachine?.id;
   // Machines are listed and none can be opened. That is not an empty phone either: its projects
