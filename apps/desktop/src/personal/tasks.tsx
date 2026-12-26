@@ -167,7 +167,7 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
   const { user } = useTeam();
   const agents = useAgents();
   const pendingDeletes = usePendingDeletions();
-  const devin = useDevinTasks(now);
+  const sessions = useDevinTasks(now);
   const sources: (Source | undefined)[] = fleet?.sources ?? [undefined];
   const multiple = sources.length > 1;
   // Which repositories each project has, as the Pull requests page knows them.
@@ -264,6 +264,9 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
     ALL_TASKS,
   );
   const scoped = all.filter((row) => matchesFilter(row, filter));
+  // Devin's sessions are not tied to a project here, so a chosen project leaves them out.
+  // With one project left there is no menu to go back to All tasks, so they stay.
+  const devin = filter === ALL_TASKS || options.length <= 1 ? sessions : [];
   const hidden = scoped.filter(isDismissed);
   const hiddenKeys = new Set(hidden.map((row) => row.key));
   const rows = scoped.filter((row) => !hiddenKeys.has(row.key));
@@ -425,9 +428,7 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
         >
           {stages.map((stage) => {
             const tasks = rows.filter((t) => t.stage === stage);
-            // Devin's sessions are not tied to a project here, so a project filter leaves them out.
-            const sessions =
-              filter === ALL_TASKS ? devin.filter((session) => session.stage === stage) : [];
+            const sessions = devin.filter((session) => session.stage === stage);
             const reminders = stage === "Needs you";
             const earlier = reminders
               ? tasks.filter((t) => inactiveReminder(t, now)).length
