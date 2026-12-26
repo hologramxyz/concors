@@ -81,6 +81,13 @@ test("a personal bot runs independently of coding projects while team bots stay 
   await expect(summary).toContainText("Only me");
   await expect(summary).toContainText("Your computer");
   await expect(summary).toContainText("Uses your subscription or API key");
+  // The runner's lines are the long ones: on a narrow window they wrap, and who can use the bot
+  // is never cut to "On…".
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 320, height: 700 });
+  const access = summary.getByText("Only me", { exact: true });
+  expect(await access.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  if (size) await page.setViewportSize(size);
   await page.screenshot({ path: testInfo.outputPath("new-bot.png"), animations: "disabled" });
   await botSettings(page);
   const runtime = dialog.getByRole("combobox", { name: "Runs on", exact: true });

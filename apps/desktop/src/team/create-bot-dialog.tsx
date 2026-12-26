@@ -599,7 +599,8 @@ export function CreateBotDialog({
               className="flex cursor-pointer list-none items-center gap-ds-2 rounded-ds-sm py-ds-3 text-ui text-fg-secondary outline-none hover:text-fg-primary focus-visible:ring-1 focus-visible:ring-focus focus-visible:ring-inset [&::-webkit-details-marker]:hidden"
             >
               <AccessIcon className="size-ds-icon-sm shrink-0" />
-              <span className="truncate">{access}</span>
+              {/* Who can use the bot is a few words and is never cut: the runner's lines wrap instead. */}
+              <span className="shrink-0">{access}</span>
               <RunnerIcon className="ml-auto size-ds-icon-sm shrink-0" />
               <span className="min-w-0 text-right">
                 {runners[runner].label}
