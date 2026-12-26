@@ -17,7 +17,7 @@ import { PendingInput } from "@/agents/pending-input";
 import { RevealList } from "@/components/ui/reveal";
 import { approvalItemId } from "@/agents/approval-details";
 import { AgentModelPicker } from "@/agents/model-picker";
-import { taskOperation } from "@/personal/task-operation";
+import { storedAs, taskOperation } from "@/personal/task-operation";
 import { TeamConversation } from "./conversation";
 import { ProviderIcon } from "@/agents/provider-icon";
 import { Button } from "@/components/ui/button";
@@ -273,7 +273,11 @@ function MachineConversation({
         newer: history.hasNewer ? () => history.load("newer") : undefined,
         prepare: (text, alternate) => {
           const operation = taskOperation(agent, text, followUps, alternate);
-          return { key: JSON.stringify(operation), send: (id) => perform(operation, id) };
+          return {
+            key: JSON.stringify(operation),
+            send: (id) => perform(operation, id),
+            stored: (id) => storedAs(operation, id),
+          };
         },
         stop:
           (working || agent.status === "needs_input") &&

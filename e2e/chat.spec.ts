@@ -245,6 +245,8 @@ test("a quoted prompt in a reply copies as the Markdown the agent wrote", async 
     expect(widths.own).toBeLessThanOrEqual(widths.message ?? 0);
     expect(widths.scrolled).toBe(0);
     // One button for the whole quote, with the quote inside it copied along.
+    // The reply is written out, so the quote is whole once its last words are there.
+    await expect(page.getByRole("log")).toContainText("That's all.");
     const copy = page.getByRole("button", { name: "Copy quote", exact: true });
     await expect(copy).toHaveCount(1);
     await copy.click();

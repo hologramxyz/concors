@@ -1,6 +1,16 @@
 import { DiffLines } from "@/agents/pending-input";
 import { ChatMessage } from "./chat-message";
-import { memo, useContext, useId, useLayoutEffect, useRef, type RefObject } from "react";
+import {
+  memo,
+  useContext,
+  useId,
+  useLayoutEffect,
+  useRef,
+  type ReactNode,
+  type RefObject,
+} from "react";
+import { ArrivalsContext } from "@/team/arrivals";
+import { usePacedText } from "@/team/paced-text";
 import { FileLinkContext } from "@/files/context";
 import { formatDuration } from "./duration";
 import { extractToolCallFilePath } from "./paseo/extract-tool-call-file-path";
@@ -41,6 +51,48 @@ import {
   stepTarget,
   type StepKind,
 } from "./step-groups";
+
+/**
+ * A message of an agent's chat. A reply is written out however it came (usePacedText): one that
+ * arrives whole at the foot starts from its first word, and its actions wait for the last one.
+ * History and your own messages are shown as they are.
+ */
+function WrittenMessage({
+  item,
+  copy,
+  actions,
+  children,
+}: {
+  item: TimelineEntry;
+  copy: boolean;
+  actions: ReactNode;
+  children: ReactNode;
+}) {
+  const arrivals = useContext(ArrivalsContext);
+  const reply = item.kind === "assistant";
+  const arriving =
+    (reply &&
+      arrivals?.arrives({
+        id: item.id,
+        createdAt: item.createdAt,
+        text: item.text,
+        fromBot: true,
+      })) ??
+    false;
+  const written = usePacedText(item.text, arriving, reply ? item.id : undefined);
+  return (
+    <ChatMessage
+      kind={item.kind === "user" ? "user" : "assistant"}
+      text={reply ? written.text : item.text}
+      item={item}
+      copy={copy && !written.writing}
+      written={reply}
+      actions={!written.writing && actions}
+    >
+      {children}
+    </ChatMessage>
+  );
+}
 
 /** Memoized by value: a streamed delta re-renders one row instead of re-parsing every message's
  * Markdown while the user scrolls, though the timeline rebuilds every row object it passes. */
@@ -111,9 +163,7 @@ function TimelineItemRow({
         />
       );
     return (
-      <ChatMessage
-        kind={item.kind}
-        text={item.text}
+      <WrittenMessage
         item={item}
         copy={item.kind === "assistant" && !running && final}
         actions={
@@ -146,7 +196,7 @@ function TimelineItemRow({
             ))}
           </p>
         )}
-      </ChatMessage>
+      </WrittenMessage>
     );
   }
   if (data?.type === "plan" || item.kind === "plan") return <PlanProgress item={item} />;
