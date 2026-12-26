@@ -49,7 +49,7 @@ function machine() {
   };
   const run = (operation: ControlClaim["operation"], projects = [shared]) =>
     runControl({ id: chat, operation, projects, bot }, "user", c as never);
-  return { run, requestAgent, executeWorkspace };
+  return { run, requestAgent, executeWorkspace, agents: c.agents as { tabName?: string }[] };
 }
 
 describe("Devin chat control on this machine", () => {
@@ -141,6 +141,12 @@ describe("scopeChanged", () => {
       JSON.parse(await run({ kind: "sessions", projectId: shared, query, offset }));
     expect((await list("LOGIN")).sessions.map((s: { id: string }) => s.id)).toEqual([chat]);
     expect(await list("nothing")).toEqual({ sessions: [], nextOffset: null });
+    const named = machine();
+    named.agents[0]!.tabName = "Sign-in";
+    expect(
+      JSON.parse(await named.run({ kind: "sessions", projectId: shared, query: "sign", offset: 0 }))
+        .sessions,
+    ).toEqual([expect.objectContaining({ id: chat, name: "Sign-in" })]);
     expect((await list("", 40)).sessions).toEqual([]);
   });
 

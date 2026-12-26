@@ -5,6 +5,7 @@
  * from elsewhere reaches nothing. It can list, read, message and start chats. It cannot answer
  * approvals, change settings or delete, and a chat it starts is a normal chat owned by that bot.
  */
+import { chatName } from "@/agents/chat-actions";
 import type { ControlClaim, TeamRoomView } from "@concors/api-client";
 import type { DaemonConnection } from "@concors/daemon-client";
 import {
@@ -58,13 +59,13 @@ export async function runControl(claim: ControlClaim, userId: string, c: Connect
       if (outcome.status === "error") throw new Error(outcome.message);
       if (outcome.discovery) return outcome.discovery;
     }
-    // An older daemon: names only, with the same paging.
+    // An older daemon: names only, as the sidebar shows them, with the same paging.
     const query = op.query?.trim().toLowerCase() ?? "";
-    const rows = chats(c, project.id).filter((a) => a.name.toLowerCase().includes(query));
+    const rows = chats(c, project.id)
+      .map((a) => ({ id: a.id, name: chatName(a), status: a.status, provider: a.provider }))
+      .filter((a) => a.name.toLowerCase().includes(query));
     return JSON.stringify({
-      sessions: rows
-        .slice(op.offset, op.offset + 40)
-        .map(({ id, name, status, provider }) => ({ id, name, status, provider })),
+      sessions: rows.slice(op.offset, op.offset + 40),
       nextOffset: op.offset + 40 < rows.length ? op.offset + 40 : null,
     });
   }
