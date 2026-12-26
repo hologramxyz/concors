@@ -3002,6 +3002,17 @@ export class AgentManager {
       const duration = info.turnStartedAt
         ? Math.max(0, Math.round((Date.now() - Date.parse(info.turnStartedAt)) / 1000))
         : 0;
+      // A reply that already gave the reason, as Claude's does at a plan limit, is not repeated.
+      const plain = (text: string) =>
+        text
+          .trim()
+          .replace(/[.!]+$/, "")
+          .toLowerCase();
+      const reply = this.#store
+        .agentTurnItems(id, turn.id)
+        .filter((item) => item.kind === "assistant")
+        .at(-1)?.text;
+      const said = (reason: string) => reply !== undefined && plain(reply) === plain(reason);
       this.item(id, turn.id, {
         id: `turn:${turn.id}`,
         kind: "system",
@@ -3011,7 +3022,7 @@ export class AgentManager {
             : turn.status === "interrupted"
               ? "Interrupted"
               : "Failed",
-        text: turn.error?.message ?? `${duration}s`,
+        text: turn.error && !said(turn.error.message) ? turn.error.message : `${duration}s`,
         detail: "",
         status:
           turn.status === "completed"
@@ -3046,7 +3057,12 @@ export class AgentManager {
       if (raw["background"] === true) {
         const turnId = String(params["turnId"]),
           itemId = String(raw["id"]);
-        if (turnId !== info.turnId && this.#store.agentItem(id, itemId)?.turnId !== turnId) return;
+        const known = this.#store.agentItem(id, itemId);
+        if (turnId !== info.turnId && known?.turnId !== turnId) return;
+        // One the plan limit stopped stays stopped: a late report would show it finishing work
+        // its chat has already been told to pick up again.
+        if (known?.status === "interrupted" && !this.#runtimes.get(id)?.background.has(itemId))
+          return;
         this.lifecycle(id, turnId, raw, method === "item/completed");
         this.backgroundChanged(id, itemId, method === "item/started");
         return;

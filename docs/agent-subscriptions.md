@@ -86,6 +86,8 @@ so they are marked interrupted instead of left looking busy. The chat shows the 
 provider's reply and the notice, not again as its error line. Offered accounts that share a name
 (the same email signed in twice) are told apart by the name they were added under and their usage,
 and one signed in as the very account that ran out says so and is listed last.
+A sub-agent the limit stopped stays interrupted even if its CLI reports it finishing later, and a
+failed turn whose reply already gave the reason shows how long it ran instead of the reason again.
 
 Once the person does switch, a chat whose turn the limit ended (`failed`, with a conversation) is
 sent "Continue from where you stopped." on the new account, so each stopped chat does not have to

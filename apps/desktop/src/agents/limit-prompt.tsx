@@ -218,12 +218,14 @@ function LimitPrompt({
               <span className="min-w-0">
                 <span className="block truncate font-medium">{name}</span>
                 {detail && (
-                  <span className="block truncate text-xs text-muted-foreground">{detail}</span>
+                  // Wraps, so a long name never hides that an account is the one that ran out.
+                  <span className="block text-xs break-words text-muted-foreground">{detail}</span>
                 )}
               </span>
               <Button
                 variant="outline"
-                aria-label={`Switch to ${name}`}
+                // The detail tells apart accounts under one email for a screen reader too.
+                aria-label={`Switch to ${[name, detail].filter(Boolean).join(", ")}`}
                 disabled={switching !== null || revision === null}
                 onClick={() => void activate(choice)}
               >

@@ -1086,12 +1086,16 @@ it("carries on a chat the limit stopped once the machine switches account, sub-a
     },
   });
   await expect.poll(() => agent()?.backgroundAgents).toBe(1);
+  runtime.emit("item/completed", {
+    turnId,
+    item: { id: "limit-reply", type: "agentMessage", text: "You've hit your usage limit." },
+  });
   runtime.emit("turn/completed", {
     turn: {
       id: turnId,
       status: "failed",
       items: [],
-      error: { message: "You've hit your usage limit.", codexErrorInfo: "usageLimitExceeded" },
+      error: { message: "You've hit your usage limit", codexErrorInfo: "usageLimitExceeded" },
     },
   });
   await expect.poll(() => agent()?.status).toBe("failed");
@@ -1103,6 +1107,25 @@ it("carries on a chat the limit stopped once the machine switches account, sub-a
   expect(
     stopped.outcome.conversation.items.find((item) => item.id === "background-1")?.status,
   ).toBe("interrupted");
+  // The reply already gave the reason, so the turn's own line does not say it again.
+  expect(
+    stopped.outcome.conversation.items.find((item) => item.id === `turn:${turnId}`)?.text,
+  ).toMatch(/^\d+s$/);
+  // A report that arrives after the limit stopped it does not bring the sub-agent back.
+  runtime.emit("item/completed", {
+    turnId,
+    item: {
+      id: "background-1",
+      type: "collabAgentToolCall",
+      tool: "Agent",
+      agentType: "Explore",
+      prompt: "Check the test coverage",
+      background: true,
+      receiverThreadIds: ["child-thread"],
+      agentsStates: { "child-thread": { status: "completed", message: "Done" } },
+      activity: [],
+    },
+  });
 
   const activated = await provider({
     kind: "activate",
