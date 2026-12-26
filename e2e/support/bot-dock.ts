@@ -57,10 +57,16 @@ export async function botSettings(page: Page) {
 
 /** Template, or a bot that runs on its own service: the choice at the top of New bot. */
 export async function botType(page: Page, type: "Template" | "Devin" | "Grok Bot") {
-  await newBotDialog(page)
+  const dialog = newBotDialog(page);
+  await dialog
     .getByRole("radiogroup", { name: "Bot type" })
-    .getByRole("radio", { name: type, exact: true })
+    .getByRole("radio", { name: type === "Template" ? "Create a new bot" : "Connect your bot" })
     .click();
+  if (type !== "Template")
+    await dialog
+      .getByRole("group", { name: "Your bot" })
+      .getByRole("button", { name: type, exact: true })
+      .click();
 }
 
 export async function botChoice(

@@ -15,7 +15,16 @@ import {
   type ReactNode,
 } from "react";
 import { cn } from "cn";
-import { Check, Code, GitPullRequest, Palette, Pencil, Search, Sparkles } from "lucide-react";
+import {
+  Check,
+  Code,
+  GitPullRequest,
+  Palette,
+  Pencil,
+  Search,
+  Sparkles,
+  type LucideIcon,
+} from "lucide-react";
 import {
   SupervisorCharacter,
   DEFAULT_APPEARANCE,
@@ -899,6 +908,63 @@ function AvatarBuilder({
   );
 }
 
+/** One choice in New bot's list (a template, or a bot to connect); the chosen one says what it is. */
+function ChoiceRow({
+  name,
+  icon: Icon,
+  summary,
+  summaryId,
+  selected,
+  disabled,
+  onSelect,
+}: {
+  name: string;
+  icon: LucideIcon;
+  summary: string;
+  summaryId: string;
+  selected: boolean;
+  disabled: boolean;
+  onSelect: () => void;
+}) {
+  return (
+    <div
+      className={cn(
+        "relative min-h-(--ds-size-touch) rounded-ds-md border px-ds-3 py-2.5 has-focus-visible:ring-1 has-focus-visible:ring-focus",
+        selected
+          ? "border-border-field bg-fill-control"
+          : "border-border-default hover:bg-fill-hover",
+      )}
+    >
+      <button
+        type="button"
+        aria-pressed={selected}
+        aria-expanded={selected}
+        aria-describedby={selected ? summaryId : undefined}
+        disabled={disabled}
+        onClick={onSelect}
+        className="flex w-full cursor-pointer items-center gap-ds-3 text-ui font-medium outline-none after:absolute after:inset-0 disabled:cursor-default"
+      >
+        <Icon className="size-ds-icon-md shrink-0 text-fg-secondary" />
+        {name}
+        <span
+          aria-hidden="true"
+          className={cn(
+            "ml-auto grid size-ds-4 shrink-0 place-items-center rounded-full",
+            selected ? "bg-action text-on-action" : "border border-border-field",
+          )}
+        >
+          {selected && <Check className="size-ds-icon-xs" />}
+        </span>
+      </button>
+      {selected && (
+        <p id={summaryId} className="mx-(--ds-size-control) mt-ds-1 text-xs text-fg-secondary">
+          {summary}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function NewBotStudio({
   title,
   description,
@@ -907,6 +973,8 @@ export function NewBotStudio({
   action,
   connects,
   kind,
+  providers,
+  onProvider,
   setup,
   error,
   busy,
@@ -928,6 +996,9 @@ export function NewBotStudio({
   connects?: boolean;
   /** The choice between a template bot and a connected one, shown above the templates. */
   kind?: ReactNode;
+  /** The bots that can be connected, listed where the templates are. */
+  providers?: { value: string; label: string; icon: LucideIcon; summary: string }[] | undefined;
+  onProvider?: ((value: string) => void) | undefined;
   setup: ReactNode;
   error: string;
   busy: boolean;
@@ -959,7 +1030,7 @@ export function NewBotStudio({
         ? "Choose an avatar to continue."
         : !picked
           ? connects
-            ? "Choose a template, or Devin or Grok Bot."
+            ? "Choose a template, or connect your bot."
             : "Choose a template or Custom."
           : !canCreate
             ? "Finish the access settings."
@@ -1020,56 +1091,39 @@ export function NewBotStudio({
             >
               {kind}
               <h3 className="mb-ds-3 text-base font-medium">
-                {external ? "Connect your bot" : "Choose a template"}
+                {external ? "Choose your bot" : "Choose a template"}
               </h3>
-              {!external && (
-                <div role="group" aria-label="Templates" className="grid gap-1.5 p-px">
-                  {TEMPLATES.map(([name, Icon, summary]) => {
-                    const selected = template === name;
-                    return (
-                      <div
+              <div
+                role="group"
+                aria-label={external ? "Your bot" : "Templates"}
+                className="grid gap-1.5 p-px"
+              >
+                {external
+                  ? providers?.map(({ value, label, icon: Icon, summary }) => (
+                      <ChoiceRow
+                        key={value}
+                        name={label}
+                        icon={Icon}
+                        summary={summary}
+                        summaryId={summaryId}
+                        selected={external === value}
+                        disabled={busy}
+                        onSelect={() => onProvider?.(value)}
+                      />
+                    ))
+                  : TEMPLATES.map(([name, Icon, summary]) => (
+                      <ChoiceRow
                         key={name}
-                        className={cn(
-                          "relative min-h-(--ds-size-touch) rounded-ds-md border px-ds-3 py-2.5 has-focus-visible:ring-1 has-focus-visible:ring-focus",
-                          selected
-                            ? "border-border-field bg-fill-control"
-                            : "border-border-default hover:bg-fill-hover",
-                        )}
-                      >
-                        <button
-                          type="button"
-                          aria-pressed={selected}
-                          aria-expanded={selected}
-                          aria-describedby={selected ? summaryId : undefined}
-                          disabled={busy}
-                          onClick={() => setTemplate(name)}
-                          className="flex w-full cursor-pointer items-center gap-ds-3 text-ui font-medium outline-none after:absolute after:inset-0 disabled:cursor-default"
-                        >
-                          <Icon className="size-ds-icon-md shrink-0 text-fg-secondary" />
-                          {name}
-                          <span
-                            aria-hidden="true"
-                            className={cn(
-                              "ml-auto grid size-ds-4 shrink-0 place-items-center rounded-full",
-                              selected ? "bg-action text-on-action" : "border border-border-field",
-                            )}
-                          >
-                            {selected && <Check className="size-ds-icon-xs" />}
-                          </span>
-                        </button>
-                        {selected && (
-                          <p
-                            id={summaryId}
-                            className="mx-(--ds-size-control) mt-ds-1 text-xs text-fg-secondary"
-                          >
-                            {summary}
-                          </p>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
+                        name={name}
+                        icon={Icon}
+                        summary={summary}
+                        summaryId={summaryId}
+                        selected={template === name}
+                        disabled={busy}
+                        onSelect={() => setTemplate(name)}
+                      />
+                    ))}
+              </div>
               {setup}
             </section>
           </div>

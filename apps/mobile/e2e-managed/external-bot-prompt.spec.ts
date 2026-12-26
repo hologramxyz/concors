@@ -119,8 +119,9 @@ for (const scheme of ["light", "dark"] as const)
     await ui.getByRole("button", { name: /^Bots(: |$)/ }).click();
     await button("New bot").click();
     const dialog = ui.getByRole("dialog", { name: "New bot" });
-    // Devin is chosen at the top, and has no "Runs on": it runs on its own service.
-    await dialog.getByRole("radio", { name: "Devin", exact: true }).click();
+    // Devin is chosen under "Connect your bot", and has no "Runs on": it runs on its own service.
+    await dialog.getByRole("radio", { name: "Connect your bot", exact: true }).click();
+    await dialog.getByRole("button", { name: "Devin", exact: true }).click();
     await expect(dialog.getByRole("combobox", { name: "Runs on" })).toHaveCount(0);
     await expect(dialog.getByRole("radio", { name: "Copy a prompt" })).toBeChecked();
     // No template to pick: an avatar alone is enough.

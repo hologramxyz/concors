@@ -1,6 +1,6 @@
 import { rememberGreeting } from "./greeting-memory";
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, LayoutGrid, Link, Lock, Users } from "lucide-react";
+import { ChevronDown, Link, Lock, Plus, Users } from "lucide-react";
 import { cn } from "cn";
 import { api } from "@/auth/api";
 import { apiCache } from "@/data/api-resource";
@@ -344,27 +344,35 @@ export function CreateBotDialog({
             aria-label="Bot type"
             className="mb-ds-4 grid w-full"
             disabled={busy}
-            value={external ?? "template"}
+            value={external ? "connect" : "create"}
             onValueChange={(value) => {
               // A shared bot can only become a template on Concors Cloud: going there keeps the
               // teammates picked, where the last place it ran would ask to drop them.
               const back = shared && hosts.includes("cloud") ? "cloud" : (host ?? hosts[0]);
-              choose(value === "template" ? (back ?? "cloud") : value);
+              choose(value === "create" ? (back ?? "cloud") : "devin");
             }}
             options={[
               {
-                value: "template" as const,
-                label: "Template",
-                icon: <LayoutGrid aria-hidden="true" />,
+                value: "create" as const,
+                label: "Create a new bot",
+                icon: <Plus aria-hidden="true" />,
               },
-              ...(["devin", "grok-bot"] as const).map((id) => {
-                const Icon = runners[id].icon;
-                return { value: id, label: runners[id].label, icon: <Icon aria-hidden="true" /> };
-              }),
+              {
+                value: "connect" as const,
+                label: "Connect your bot",
+                icon: <Link aria-hidden="true" />,
+              },
             ]}
           />
         )
       }
+      providers={(["devin", "grok-bot"] as const).map((id) => ({
+        value: id,
+        label: runners[id].label,
+        icon: runners[id].icon,
+        summary: runners[id].description,
+      }))}
+      onProvider={(id) => choose(id as Runner)}
       busy={busy}
       error={error || linkError}
       canCreate={canCreate}

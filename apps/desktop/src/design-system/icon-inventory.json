@@ -976,13 +976,12 @@
   {
     "name": "LayoutGrid",
     "sizes": [
-      "14",
-      "inherits"
+      "14"
     ],
     "colors": [
       "inherits"
     ],
-    "uses": 2
+    "uses": 1
   },
   {
     "name": "Link",
@@ -993,7 +992,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 4
+    "uses": 5
   },
   {
     "name": "Link2",
@@ -1410,7 +1409,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 41
+    "uses": 43
   },
   {
     "name": "Puzzle",
