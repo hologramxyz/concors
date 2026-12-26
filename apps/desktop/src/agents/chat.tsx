@@ -49,7 +49,7 @@ import {
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { cardFor, lookUpCards, useCardLookups } from "./mcp-app-views";
 import { PlanProgress } from "./plan-progress";
-import { useAgents } from "./context";
+import { MachineReachableContext, useAgents } from "./context";
 import { useConversation } from "./conversation";
 import { ProviderSwitchNotice } from "./provider-switch-notice";
 import { useConversationScroll } from "./conversation-scroll";
@@ -712,8 +712,8 @@ export function Chat({
   }
   // A new chat has nothing to load.
   const slowLoad = useSlowLoad(conversation.loading === "latest" && !fresh);
-  const connected = canEdit && connection?.state.status === "ready";
-  const reachable = connection?.state.status === "ready";
+  const reachable = useContext(MachineReachableContext) && connection?.state.status === "ready";
+  const connected = canEdit && reachable;
   const canResume =
     agent &&
     !pending &&
@@ -875,7 +875,7 @@ export function Chat({
       key={agent.id}
       agent={agent}
       connected={!!connected && !busy}
-      reachable={connection?.state.status === "ready"}
+      reachable={reachable}
       // The draft is kept on this device, so typing goes on while the machine reconnects and while
       // a workspace change (a resize, a new tab) is saving; only sending waits, through `connected`.
       writable={!busy}
