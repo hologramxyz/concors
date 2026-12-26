@@ -6,7 +6,7 @@ import type { WorkspaceOperation, WorkspaceProject, WorkspaceTab } from "@concor
 import { useAgents } from "@/agents/context";
 import { TabStrip } from "@/workspace/tab-strip";
 import { TabButton } from "@/workspace/tab-button";
-import { projectPanes, type PaneNode } from "./selection";
+import { projectTabs, type PaneNode } from "./selection";
 import { WorkspaceActions } from "./workspace-actions";
 
 /** As long as a system long-press, so a slow tap still selects. */
@@ -63,6 +63,7 @@ export function MobileTabStrip({
   project,
   tab,
   pane,
+  shown,
   canEdit,
   keyboard,
   execute,
@@ -76,6 +77,8 @@ export function MobileTabStrip({
   project: WorkspaceProject;
   tab: WorkspaceTab | null;
   pane: PaneNode | null;
+  /** The panes on screen side by side. The ones beside the selected pane are marked too. */
+  shown: string[];
   canEdit: boolean;
   keyboard: boolean;
   execute(operation: WorkspaceOperation): Promise<void>;
@@ -117,7 +120,8 @@ export function MobileTabStrip({
   // The click a held finger ends with is not a tap.
   const held = useRef(false);
   const agents = useAgents();
-  const entries = projectPanes(project, agents);
+  const groups = projectTabs(project, agents);
+  const entries = groups.flatMap((group) => group.panes);
   const active = tab && pane ? paneKey(tab.id, pane.id) : undefined;
   const current = entries.find((entry) => paneKey(entry.tab.id, entry.pane.id) === active);
   const menuEntry =
@@ -222,6 +226,66 @@ export function MobileTabStrip({
           onSelect: (target: MobileTarget) => onPlace(target, side),
         }))
       : undefined;
+  const tabOf = ({ tab: item, pane: node, label }: (typeof entries)[number]) => {
+    const key = paneKey(item.id, node.id);
+    const selected = key === active;
+    // On screen beside the selected pane: filled like it, as the strip says what is on screen.
+    const beside = !selected && shown.includes(node.id);
+    return (
+      <div
+        key={key}
+        data-tab-id={key}
+        data-active-tab={selected ? "" : undefined}
+        data-shown-tab={beside ? "" : undefined}
+        // The whole 44pt box takes the tap; the selected fill is drawn smaller inside it,
+        // in the phone's corner style (mobile.css).
+        className="mobile-tab-strip-tab flex shrink-0 items-center"
+      >
+        <TabButton
+          tab={item}
+          pane={node}
+          label={label}
+          selected={selected}
+          aria-description={beside ? "On screen" : undefined}
+          data-pane-choice
+          data-value={key}
+          className="mobile-tab-strip-item"
+          onPointerDown={(event) => hold(event, item.id, node.id, label)}
+          onPointerMove={move}
+          onPointerUp={lift}
+          onPointerCancel={cancel}
+          // Android's own long-press, and a right click; the timer above covers iPhone.
+          onContextMenu={(event) => {
+            event.preventDefault();
+            release();
+            if (held.current) return;
+            held.current = true;
+            openMenu(item.id, node.id);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+              event.preventDefault();
+              openMenu(item.id, node.id);
+            }
+          }}
+          onClick={() => {
+            if (held.current) {
+              held.current = false;
+              return;
+            }
+            onSelect({ projectId: project.id, tabId: item.id, paneId: node.id });
+          }}
+        />
+        <button
+          type="button"
+          className="sr-only"
+          aria-label={`More actions for ${label}`}
+          aria-haspopup="dialog"
+          onClick={() => openMenu(item.id, node.id)}
+        />
+      </div>
+    );
+  };
   return (
     <>
       {/* Keeps the shown tab's shortcuts (close tab) while no sheet of its own is open. */}
@@ -275,62 +339,22 @@ export function MobileTabStrip({
           dragSlot={null}
           dragRegion={false}
         >
-          {entries.map(({ tab: item, pane: node, label }) => {
-            const key = paneKey(item.id, node.id);
-            const selected = key === active;
-            return (
+          {groups.map((group) =>
+            group.panes.length === 1 ? (
+              group.panes.map(tabOf)
+            ) : (
+              // Chats that sit side by side in one desktop tab, inside one thin line.
               <div
-                key={key}
-                data-tab-id={key}
-                data-active-tab={selected ? "" : undefined}
-                // The whole 44pt box takes the tap; the selected fill is drawn smaller inside it,
-                // in the phone's corner style (mobile.css).
-                className="mobile-tab-strip-tab flex shrink-0 items-center"
+                key={group.tab.id}
+                role="group"
+                aria-label={`${group.name}, ${group.panes.length} side by side`}
+                data-tab-group={group.tab.id}
+                className="mobile-tab-strip-group flex shrink-0 items-center"
               >
-                <TabButton
-                  tab={item}
-                  pane={node}
-                  label={label}
-                  selected={selected}
-                  data-pane-choice
-                  data-value={key}
-                  className="mobile-tab-strip-item"
-                  onPointerDown={(event) => hold(event, item.id, node.id, label)}
-                  onPointerMove={move}
-                  onPointerUp={lift}
-                  onPointerCancel={cancel}
-                  // Android's own long-press, and a right click; the timer above covers iPhone.
-                  onContextMenu={(event) => {
-                    event.preventDefault();
-                    release();
-                    if (held.current) return;
-                    held.current = true;
-                    openMenu(item.id, node.id);
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
-                      event.preventDefault();
-                      openMenu(item.id, node.id);
-                    }
-                  }}
-                  onClick={() => {
-                    if (held.current) {
-                      held.current = false;
-                      return;
-                    }
-                    onSelect({ projectId: project.id, tabId: item.id, paneId: node.id });
-                  }}
-                />
-                <button
-                  type="button"
-                  className="sr-only"
-                  aria-label={`More actions for ${label}`}
-                  aria-haspopup="dialog"
-                  onClick={() => openMenu(item.id, node.id)}
-                />
+                {group.panes.map(tabOf)}
               </div>
-            );
-          })}
+            ),
+          )}
         </TabStrip>
         <button
           type="button"

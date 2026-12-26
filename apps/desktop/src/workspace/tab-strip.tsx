@@ -11,7 +11,16 @@ function activeRange(content: HTMLElement) {
   // Layout offsets, not rects: an opening or sliding tab's transform says nothing about where it
   // comes to rest.
   const active = content.querySelector<HTMLElement>("[data-active-tab]");
-  return active && { left: active.offsetLeft, right: active.offsetLeft + active.offsetWidth };
+  if (!active) return null;
+  // A tab inside a positioned group, as on the phone, is measured from the group: add the group's.
+  let left = active.offsetLeft;
+  for (
+    let parent = active.offsetParent;
+    parent instanceof HTMLElement && parent !== content && content.contains(parent);
+    parent = parent.offsetParent
+  )
+    left += parent.offsetLeft;
+  return { left, right: left + active.offsetWidth };
 }
 
 /**

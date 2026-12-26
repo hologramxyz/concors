@@ -338,6 +338,48 @@ body {
   height: 15px;
   color: var(--primary);
 }
+/* The Projects sheet: a project's chats under its row, indented to its name. Chats that share a
+   desktop tab sit under that tab's name beside one line, the list's form of the strip's outline. */
+.mobile-projects-item {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.mobile-pane-choice > .mobile-project-fold {
+  width: 15px;
+  height: 15px;
+  color: var(--muted-foreground);
+}
+.mobile-project-chats {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: 30px;
+}
+.mobile-project-tab-name {
+  padding: 6px 10px 2px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.mobile-project-tab-chats {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-left: 14px;
+  padding-left: 4px;
+  border-left: 1px solid var(--ds-border-hover);
+}
+/* The sidebar's form of the same line, beside a split tab's chats. */
+.mobile-sidebar-sessions {
+  margin-left: 21px;
+  padding-left: 4px;
+  width: auto;
+  border-left: 1px solid var(--ds-border-hover);
+}
+.mobile-pane-choice.mobile-project-chat {
+  font-size: 14px;
+}
 .mobile-row-actions {
   color: var(--muted-foreground);
 }
@@ -779,19 +821,35 @@ body {
 .mobile-tab-strip .tab-strip {
   touch-action: pan-x;
 }
-/* Each tab's 44pt box takes its taps; neighbours sit apart, so no two areas overlap. The selected
-   fill is drawn inside it at the tasks pill's 35pt, rounded as the header's controls are in each
+/* Each tab's 44pt box takes its taps; neighbours sit apart, so no two areas overlap. The fill of
+   a tab whose pane is on screen is drawn inside it at the tasks pill's 35pt, rounded as the header's controls are in each
    corner style. Every tab has the same padding, so a name never moves when it is selected. */
 .mobile-tab-strip-tab {
   position: relative;
   height: 44px;
 }
-.mobile-tab-strip-tab[data-active-tab]::before {
+.mobile-tab-strip-tab[data-active-tab]::before,
+.mobile-tab-strip-tab[data-shown-tab]::before {
   content: "";
   position: absolute;
   inset: 4.5px 0;
   border-radius: var(--mobile-round-radius);
   background: var(--raised-fill);
+  pointer-events: none;
+}
+/* Chats that share a desktop tab: one thin line around them, at the selected fill's height and
+   corners, so the fill of a selected one sits just inside it. */
+.mobile-tab-strip-group {
+  position: relative;
+  height: 44px;
+  margin-inline: 2px;
+}
+.mobile-tab-strip-group::after {
+  content: "";
+  position: absolute;
+  inset: 4.5px 0;
+  border: 1px solid var(--ds-border-hover);
+  border-radius: var(--mobile-round-radius);
   pointer-events: none;
 }
 .mobile-tab-strip-item {
@@ -1242,6 +1300,17 @@ body {
   text-overflow: ellipsis;
   white-space: nowrap;
   transform: translateX(-50%);
+}
+/* Which side the next tab takes is said by the panes, not the tabs: the composer of the pane
+   beside the selected one steps back. It still takes a tap, which selects its pane, so it must
+   not look disabled: its words stay readable, and its filled button becomes a quiet one, which
+   leaves the selected side with the only primary on screen. */
+.mobile-pane .mobile-composer[data-aside] {
+  opacity: var(--ds-opacity-edge-6);
+}
+.mobile-pane .mobile-composer[data-aside] .mobile-composer-primary .bg-primary:not(:disabled) {
+  background: var(--ds-fill-active);
+  color: var(--ds-text-primary);
 }
 .mobile-pane [aria-label="Agent conversation"] {
   background: var(--background);

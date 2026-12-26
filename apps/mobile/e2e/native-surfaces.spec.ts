@@ -94,49 +94,33 @@ test("native sidebar machine and account glass open the shared drawers", async (
   await account.getByRole("button", { name: "Close", exact: true }).click();
   await expect(ui.locator(".mobile-shell")).toHaveAttribute("data-sidebar-open", "true");
 });
-test("the native project switcher lists open projects and answers with the chosen one", async ({
+test("the native project button opens the Projects sheet, which goes to the chat tapped", async ({
   page,
 }) => {
   const ui = await openNativeDemo(page, `?${SIDEBAR_TREE_FLAG}`);
-  const menu = async () => {
+  const button = async () => {
     const surface = (await snapshot(page))?.surfaces.find(
       (item) => item.content.kind === "button" && item.content.label === "Project",
     );
     return surface?.content.kind === "button" ? surface.content : null;
   };
-  // The pill names the workspace and carries the sheet iPhone draws in place of the web one.
-  await expect.poll(async () => (await menu())?.title).toBe("Concors");
-  const options = (await menu())?.menu?.options ?? [];
-  expect((await menu())?.menu?.title).toBe("Projects");
-  expect(
-    options.map(({ label, description, selected }) => ({ label, description, selected })),
-  ).toEqual([
-    { label: "Concors", description: "alex", selected: true },
-    { label: "Concors", description: "forks", selected: false },
-    { label: "Open project", description: undefined, selected: false },
-  ]);
-  // The sidebar's fallback mark (no favicon in SwiftUI) and its dots: a question here, a
-  // finished chat in the fork.
-  expect(options[0]).toMatchObject({ mark: "folder", dot: "attention" });
-  expect(options[1]).toMatchObject({ mark: "folder", dot: "done" });
-  expect(options[2]).toMatchObject({ section: true });
-  // Choosing a row switches workspace; the web sheet never opens.
-  await event(page, "button", "Project", {
-    kind: "press",
-    control: "workspace",
-    value: treeIds.fork,
-  });
+  // iPhone draws the pill only: its own sheet has no nested rows, so the list is the web one.
+  await expect.poll(async () => (await button())?.title).toBe("Concors");
+  expect((await button())?.menu).toBeUndefined();
+  await event(page, "button", "Project", { kind: "press", control: "activate" });
+  const sheet = ui.getByRole("dialog", { name: "Projects", exact: true });
+  await expect(sheet).toBeVisible();
+  // A project's row unfolds it; a chat's row goes there.
+  await sheet.locator(`[data-workspace-choice="${treeIds.fork}"]`).click();
+  await expect(sheet).toBeVisible();
+  await sheet.locator(`[data-project="${treeIds.fork}"] [data-chat-choice]`).first().click();
+  await expect(sheet).toHaveCount(0);
   await expect(ui.locator('.mobile-tab-strip [data-pane-choice][aria-pressed="true"]')).toHaveText(
     "Try the new parser",
   );
-  await expect(ui.getByRole("dialog", { name: "Projects" })).toHaveCount(0);
-  await expect.poll(async () => (await menu())?.menu?.options?.[1]?.selected).toBe(true);
   // The last row opens the sidebar's "+" sheet.
-  await event(page, "button", "Project", {
-    kind: "press",
-    control: "workspace",
-    value: "open-workspace",
-  });
+  await event(page, "button", "Project", { kind: "press", control: "activate" });
+  await sheet.getByRole("button", { name: "Open project", exact: true }).click();
   await expect(ui.getByRole("dialog", { name: "Open project", exact: true })).toBeVisible();
 });
 test("native model pages distinguish provider navigation from a committed model choice", async ({
@@ -546,4 +530,43 @@ test("the native context sheet reads plan usage when it opens", async ({ page })
       ],
     });
   expect(errors).toEqual([]);
+});
+
+test("a native composer beside the selected pane is drawn aside until one of its controls is pressed", async ({
+  page,
+}) => {
+  // An unfolded phone on its side: two chats side by side, each with its native composer.
+  await page.setViewportSize({ width: 951, height: 669 });
+  const ui = await openNativeDemo(page);
+  await ui
+    .locator(".mobile-tab-strip")
+    .getByRole("button", { name: "New tab", exact: true })
+    .click();
+  await ui
+    .getByRole("dialog", { name: "New tab", exact: true })
+    .getByRole("button", { name: "New chat", exact: true })
+    .click();
+  const composers = async () =>
+    ((await snapshot(page))?.surfaces ?? []).flatMap((item) =>
+      item.content.kind === "composer" ? [{ id: item.id, aside: !!item.content.aside }] : [],
+    );
+  const asides = async () => (await composers()).map((item) => item.aside);
+  await expect.poll(async () => (await asides()).sort()).toEqual([false, true]);
+  const before = await composers();
+  const aside = before.find((item) => item.aside);
+  const state = await snapshot(page);
+  const frame = page.frames().find((item) => item !== page.mainFrame());
+  if (!aside || !state || !frame) throw new Error("Missing the composer beside the selected pane");
+  // The page never sees a tap on a native control, so the press itself selects the pane.
+  await frame.evaluate((message) => (window as TestWindow).concorsMobileReceive?.(message), {
+    type: "native-event",
+    scope: state.scope,
+    connectionId: state.connectionId,
+    surfaceId: aside.id,
+    event: { kind: "press", control: "context" },
+  } satisfies MobileHostMessage);
+  await expect
+    .poll(async () => (await composers()).find((item) => item.id === aside.id)?.aside)
+    .toBe(false);
+  expect((await asides()).sort()).toEqual([false, true]);
 });

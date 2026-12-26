@@ -54,7 +54,12 @@ import { ManageTerminalsDialog } from "@/terminal/session-list";
 import { useBackgroundTerminals } from "@/terminal/use-background-terminals";
 import { DEFAULT_TERMINAL_PROFILES } from "@concors/protocol";
 import { AgentsProvider } from "@/agents/state";
-import { CompactLayoutContext, PaneVisibilityContext } from "@/components/compact-layout";
+import {
+  CompactLayoutContext,
+  PANE_TOUCH_EVENT,
+  PaneAsideContext,
+  PaneVisibilityContext,
+} from "@/components/compact-layout";
 import { NotificationProvider } from "@/notifications/provider";
 import { setNotificationPreferences } from "@/notifications/preferences";
 import { MobileWorkspaceTree } from "./workspace-tree";
@@ -620,7 +625,7 @@ function MobileWorkspaceContent({
   };
   // The selected pane is the one being typed in. A touch selects it below; these cover what a touch
   // on the web page does not: the native composer, which takes its taps itself and only marks its
-  // form expanded, and a shortcut that selects a shown pane while the keyboard is in another.
+  // form expanded or reports a control pressed, and a shortcut that selects a shown pane while the keyboard is in another.
   const [panesElement, setPanesElement] = useState<HTMLElement | null>(null);
   const projectId = project?.id;
   const selectedPaneId = pane?.id;
@@ -643,7 +648,12 @@ function MobileWorkspaceContent({
           typedIn(record.target);
     });
     observer.observe(root, { subtree: true, attributeFilter: ["data-expanded"] });
-    return () => observer.disconnect();
+    const touched = (event: Event) => typedIn(event.target as Node | null);
+    root.addEventListener(PANE_TOUCH_EVENT, touched);
+    return () => {
+      observer.disconnect();
+      root.removeEventListener(PANE_TOUCH_EVENT, touched);
+    };
   }, [panesElement]);
   // Which pane the keyboard was last in. Picking a tab moves focus to the tab's button, so the
   // pane it left is remembered until focus goes somewhere that is neither a pane nor the tabs.
@@ -1196,7 +1206,8 @@ function MobileWorkspaceContent({
                                 <WorkspaceSwitcher
                                   workspace={workspace}
                                   project={project}
-                                  onSelectProject={selectProject}
+                                  paneId={pane?.id}
+                                  onSelect={select}
                                   onOpenWorkspace={() => setWorkspaceMenuOpen(true)}
                                   canOpenWorkspace={canEdit && !newWorkspace.busy}
                                 />
@@ -1246,6 +1257,7 @@ function MobileWorkspaceContent({
                                       project={project}
                                       tab={tab}
                                       pane={pane}
+                                      shown={shownIds}
                                       canEdit={canEdit}
                                       keyboard={commandsAvailable}
                                       execute={execute}
@@ -1370,32 +1382,34 @@ function MobileWorkspaceContent({
                                           });
                                       }}
                                     >
-                                      <ProjectFileLinks
-                                        // A chat stays where it started; the workspace may follow a terminal.
-                                        project={
-                                          item.pane.profile === "chat" && item.pane.directory
-                                            ? { ...project, directory: item.pane.directory }
-                                            : project
-                                        }
-                                      >
-                                        {item.pane.profile === "chat" ? (
-                                          <ChatPane
-                                            key={`${host.machineId}:${item.pane.id}`}
-                                            project={project}
-                                            tab={item.tab}
-                                            node={item.pane}
-                                            canEdit={canEdit}
-                                          />
-                                        ) : (
-                                          <TerminalPane
-                                            key={`${host.machineId}:${item.pane.id}:${item.pane.profile}:${item.pane.terminalProfile?.id}:${item.pane.terminalProfile?.version}`}
-                                            project={project}
-                                            tab={item.tab}
-                                            node={item.pane}
-                                            canEdit={canEdit}
-                                          />
-                                        )}
-                                      </ProjectFileLinks>
+                                      <PaneAsideContext value={item.pane.id !== pane.id}>
+                                        <ProjectFileLinks
+                                          // A chat stays where it started; the workspace may follow a terminal.
+                                          project={
+                                            item.pane.profile === "chat" && item.pane.directory
+                                              ? { ...project, directory: item.pane.directory }
+                                              : project
+                                          }
+                                        >
+                                          {item.pane.profile === "chat" ? (
+                                            <ChatPane
+                                              key={`${host.machineId}:${item.pane.id}`}
+                                              project={project}
+                                              tab={item.tab}
+                                              node={item.pane}
+                                              canEdit={canEdit}
+                                            />
+                                          ) : (
+                                            <TerminalPane
+                                              key={`${host.machineId}:${item.pane.id}:${item.pane.profile}:${item.pane.terminalProfile?.id}:${item.pane.terminalProfile?.version}`}
+                                              project={project}
+                                              tab={item.tab}
+                                              node={item.pane}
+                                              canEdit={canEdit}
+                                            />
+                                          )}
+                                        </ProjectFileLinks>
+                                      </PaneAsideContext>
                                     </section>
                                   ))
                                 ) : host.capabilities.remoteAccess &&

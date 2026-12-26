@@ -948,6 +948,31 @@ test("the project switcher opens from its text and padding and dismisses without
   await expect(picker).toBeFocused();
 });
 
+test("chats that share a desktop tab sit inside one outline on the strip", async ({ page }) => {
+  const ui = await enter(page);
+  const group = ui.locator(`.mobile-tab-strip [data-tab-group="${ids.tab}"]`);
+  await expect(group).toHaveAccessibleName(/, 2 side by side$/);
+  await expect(group.locator("[data-pane-choice]")).toHaveText([
+    "Mobile launch 1",
+    "Mobile launch 2",
+  ]);
+  const line = await group.evaluate((el) => {
+    const style = getComputedStyle(el, "::after");
+    return { width: style.borderTopWidth, style: style.borderTopStyle };
+  });
+  expect(line).toEqual({ width: "1px", style: "solid" });
+  // A tab with one chat has no outline, and the outline changes nothing a tab does.
+  await newTab(ui);
+  await ui
+    .getByRole("dialog", { name: "New tab", exact: true })
+    .getByRole("button", { name: "New chat", exact: true })
+    .click();
+  await expect(ui.locator(".mobile-tab-strip [data-tab-group]")).toHaveCount(1);
+  await expect(group.locator("[data-pane-choice]")).toHaveCount(2);
+  await choose(ui, "Tabs", activeTerminal);
+  await expect(group.locator("[data-active-tab]")).toHaveCount(1);
+});
+
 test("tapping a strip tab shows it, and + opens the New tab sheet", async ({ page }) => {
   const ui = await enter(page);
   await expect(tabStrip(ui).locator("[data-pane-choice]")).toHaveText([
@@ -1845,7 +1870,7 @@ test("holding a strip tab opens its menu sheet, which a screen reader reaches to
   await stripTab(ui, activeChat).press("Shift+F10");
   await expect(ui.getByRole("dialog", { name: "Mobile launch 1", exact: true })).toBeVisible();
 });
-test("the project switcher lists open projects and returns to each one's last tab", async ({
+test("the Projects sheet unfolds each project into its chats and goes to the one tapped", async ({
   page,
 }) => {
   await page.goto(`/?view=workspaces&${SIDEBAR_TREE_FLAG}`);
@@ -1856,21 +1881,42 @@ test("the project switcher lists open projects and returns to each one's last ta
   await switcher(ui).click();
   const sheet = ui.getByRole("dialog", { name: "Projects", exact: true });
   const rows = sheet.locator("[data-workspace-choice]");
+  const chats = sheet.locator("[data-chat-choice]");
   // Two workspaces share a name, so each shows its parent folder, as the sidebar does.
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(1)).toContainText("forks");
-  await expect(rows.first().locator(".mobile-pane-selected")).toBeVisible();
-  await expect(rows.first()).toHaveAttribute("aria-current", "page");
+  await expect(rows.first().locator("[data-project-icon]")).toBeVisible();
+  // The project on screen is unfolded into its chats, the one on screen ticked.
+  await expect(rows.first()).toHaveAttribute("aria-expanded", "true");
+  await expect(rows.nth(1)).toHaveAttribute("aria-expanded", "false");
+  const current = sheet.locator('[aria-current="page"]');
+  await expect(current).toHaveAttribute("data-chat-choice", ids.terminalPane);
+  await expect(sheet.locator(".mobile-pane-selected")).toHaveCount(1);
+  // Chats side by side in one desktop tab sit under its name, beside one line.
+  const split = sheet.locator(`[data-tab-group="${ids.tab}"]`);
+  await expect(split.locator("[data-chat-choice]")).toHaveText([
+    "Mobile launch 1",
+    "Mobile launch 2",
+  ]);
+  await expect(split.locator(".mobile-project-tab-chats")).toHaveCSS("border-left-width", "1px");
   // The other workspace's chat finished, so its icon carries the sidebar's dot.
   await expect(rows.nth(1).locator('[data-workspace-attention="done"]')).toBeVisible();
-  await expect(rows.first().locator("[data-project-icon]")).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("mobile-workspace-switcher.png") });
+  // A project's row only unfolds it; nothing changes until a chat is tapped.
+  const before = await chats.count();
   await rows.nth(1).click();
+  await expect(sheet).toBeVisible();
+  await expect(rows.nth(1)).toHaveAttribute("aria-expanded", "true");
+  await expect(currentTab(ui)).toHaveAttribute("data-value", activeTerminal);
+  expect(await chats.count()).toBeGreaterThan(before);
+  await chats.filter({ hasText: "Try the new parser" }).click();
   await expect(sheet).toHaveCount(0);
   await expect(currentTab(ui)).toHaveText("Try the new parser");
-  // Back again, on the tab it was last on.
+  // Back again, straight to a chat of the first project.
   await switcher(ui).click();
+  await expect(rows.first()).toHaveAttribute("aria-expanded", "false");
   await rows.first().click();
+  await sheet.locator(`[data-chat-choice="${ids.terminalPane}"]`).click();
   await expect(currentTab(ui)).toHaveAttribute("data-value", activeTerminal);
   // "Open workspace" closes this sheet and opens the sidebar's "+" sheet on its own.
   await switcher(ui).click();
