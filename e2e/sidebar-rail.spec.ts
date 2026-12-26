@@ -229,6 +229,8 @@ test("chats keep their drafts and live status while the sidebar is collapsed", a
     await codex.fill("Keep this draft");
     await page.getByRole("button", { name: "New tab options", exact: true }).click();
     await page.getByRole("menuitem", { name: "New chat", exact: true }).click();
+    // Until the new tab shows, the composer on the page is still the first chat's.
+    await expect(codex).toHaveValue("");
     await chooseProvider(page);
     await expect(codex).toBeEnabled();
     await page.getByRole("button", { name: "Agent and model", exact: true }).click();
