@@ -884,18 +884,17 @@ export class AgentManager {
     };
     // A limit described the account the machine just switched away from.
     const limited = this.#store.agents().filter((current) => current.limit && switched(current));
-    for (const current of limited) {
+    for (const current of limited)
       this.update(current.id, { limit: null, updatedAt: current.updatedAt });
-      this.abandonBackground(current);
-    }
     this.refreshSessions(switched);
     for (const current of limited) this.continueAfterLimit(current);
     return result;
   }
   /**
-   * Sub-agents a chat left in the background ran on the account that reached its limit, and the
-   * CLI does not always say they stopped. Waiting for them would keep the chat's CLI, and so its
-   * next prompt, on that account after the machine switched away from it.
+   * Sub-agents a chat left in the background ran on the account whose limit ended its turn, and
+   * the CLI does not always say they stopped. Left counted, they look busy and keep the chat's
+   * CLI, and so its next prompt, on that account after the machine switched away from it. A chat
+   * that finished its turn despite the limit keeps its sub-agents: they may still report back.
    */
   private abandonBackground(info: AgentInfo): void {
     const runtime = this.#runtimes.get(info.id);
