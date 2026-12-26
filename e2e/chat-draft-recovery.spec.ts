@@ -163,6 +163,8 @@ test("typing and dictation release the field before delivery and keep a newer dr
     const composer = page.getByRole("textbox", { name: "Message Codex" });
     const log = page.getByRole("log", { name: "Chat timeline" });
     const pending = log.locator("[data-pending-prompt]");
+    // A new chat takes a prompt while its agent starts, but queues it, and only a send is held.
+    await expect(page.locator("[data-new-chat-starting]")).toHaveCount(0);
     await composer.fill("First prompt");
     await page.getByRole("button", { name: "Send message", exact: true }).click();
     await expect(pending).toHaveText("First prompt");
