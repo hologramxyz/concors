@@ -181,7 +181,7 @@ export function NativeChrome({ host, snapshot, send }: NativeChromeProps) {
               style={{
                 position: "absolute",
                 ...layout.content,
-                opacity: surface.content.kind === "composer" && surface.content.aside ? 0.4 : 1,
+                opacity: surface.content.kind === "composer" && surface.content.aside ? 0.72 : 1,
               }}
             >
               {surface.content.kind === "button" ? (
@@ -784,15 +784,17 @@ function Composer({
     />
   );
   const glassShape = { borderRadius: cornerRadius(corners) * 3.6 };
+  // Beside the selected pane the composer keeps working, and leaves the filled button to that pane.
+  const primary = !content.aside;
   const sendButton = dictate ? (
-    microphone(true)
+    microphone(primary)
   ) : (
     <Control
       icon={stop ? "stop" : "send"}
       corners={corners}
       label={stop ? "Interrupt agent" : content.active ? "Queue message" : "Send message"}
       dark={dark}
-      primary
+      primary={primary}
       blocked={
         stop ? !content.canStop : !content.canSend || (!draft.trim() && !content.hasAttachments)
       }

@@ -1182,9 +1182,15 @@ body {
   padding-top: 0;
 }
 /* Which side the next tab takes is said by the panes, not the tabs: the composer of the pane
-   beside the selected one steps back. It still takes a tap, which selects its pane. */
+   beside the selected one steps back. It still takes a tap, which selects its pane, so it must
+   not look disabled: its words stay readable, and its filled button becomes a quiet one, which
+   leaves the selected side with the only primary on screen. */
 .mobile-pane .mobile-composer[data-aside] {
-  opacity: var(--ds-opacity-40);
+  opacity: var(--ds-opacity-edge-6);
+}
+.mobile-pane .mobile-composer[data-aside] .mobile-composer-primary .bg-primary {
+  background: var(--ds-fill-active);
+  color: var(--ds-text-primary);
 }
 .mobile-pane [aria-label="Agent conversation"] {
   background: var(--background);

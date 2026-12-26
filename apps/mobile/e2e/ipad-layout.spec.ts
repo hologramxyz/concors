@@ -168,8 +168,8 @@ test("an unfolded iPhone Duo on its side shows the project's panes side by side"
       panes.map((pane) => getComputedStyle(pane.querySelector("form") ?? pane).opacity),
     );
   const sides = await faded();
-  expect([...sides].sort()).toEqual(["0.4", "1"]);
-  await columns.nth(sides.indexOf("0.4")).click({ position: { x: 40, y: 300 } });
+  expect([...sides].sort()).toEqual(["0.72", "1"]);
+  await columns.nth(sides.indexOf("0.72")).click({ position: { x: 40, y: 300 } });
   await expect.poll(faded).toEqual([...sides].reverse());
   await columns.nth(sides.indexOf("1")).click({ position: { x: 40, y: 300 } });
   await expect.poll(faded).toEqual(sides);
