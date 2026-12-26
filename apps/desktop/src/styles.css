@@ -1089,6 +1089,19 @@ html[data-pane-resizing="row"] * {
     0px
   );
 }
+/* Queued messages continue the block that says what the turn is doing, as one dock. */
+.dock-aware-composer:has([data-composer-queue]) [data-chat-dock-space] {
+  padding-bottom: 0;
+}
+.dock-aware-composer:has([data-composer-queue]) [data-chat-dock] {
+  border-bottom-right-radius: 0;
+  border-bottom-left-radius: 0;
+}
+.dock-aware-composer:has([data-chat-dock]) [data-composer-queue] {
+  border-top: 1px solid var(--ds-border-default);
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
 /* Narrow project panes need the whole row for dictation and send controls.
    Keep the launcher below them, including when there is more than one face. */
 @container agent-conversation (max-width: 360px) {

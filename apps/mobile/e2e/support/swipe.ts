@@ -46,7 +46,8 @@ export async function hold(page: Page, at: { x: number; y: number }, ms = 700) {
 export async function scrollTimelineUp(page: Page, timeline: Locator, distance = 300) {
   const box = await timeline.boundingBox();
   if (!box) throw new Error("Chat timeline is not visible");
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  // The footer floats over the lower half at keyboard height, so the wheel turns above it.
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 4);
   await page.mouse.wheel(0, -distance);
   await expect
     .poll(() =>

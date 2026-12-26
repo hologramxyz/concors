@@ -79,6 +79,60 @@ test("a chat that hits its plan limit offers to switch the machine to another ac
     // The other account shows how much room it has before anyone picks it.
     await expect(prompt).toContainText("work@example.test");
     await expect(prompt).toContainText("Weekly Fable 91%, Session 42%");
+
+    // The limit can also arrive while a turn waits for an answer. The notice stays on top, then
+    // what the turn is doing, what is queued, and the question on the composer.
+    await composer.fill("approve command limit-reached");
+    await composer.press("Enter");
+    const allow = page.getByRole("button", { name: "Allow once", exact: true });
+    await expect(allow).toBeVisible();
+    // The follow-up is shown above the question on its way into the queue too, so the question
+    // stays on the composer throughout.
+    await page.evaluate(() => {
+      const edge = (of: string, side: "top" | "bottom") =>
+        document.querySelector(of)?.getBoundingClientRect()[side] ?? Number.NaN;
+      const gap = () =>
+        edge(".agent-composer-form", "top") - edge("[data-pending-input]", "bottom");
+      const held = ((window as unknown as { questionGap: number[] }).questionGap = [gap()]);
+      const watch = () => {
+        held.push(gap());
+        if (held.length < 120) requestAnimationFrame(watch);
+      };
+      requestAnimationFrame(watch);
+    });
+    await composer.fill("queued follow-up");
+    await composer.press("ControlOrMeta+Enter");
+    const queued = page.locator("[data-composer-queue]");
+    await expect(queued).toContainText("queued follow-up");
+    const gaps = await page.evaluate(
+      () => (window as unknown as { questionGap: number[] }).questionGap,
+    );
+    expect(Math.max(...gaps)).toBe(gaps[0]);
+    await expect(prompt).toBeVisible();
+    const place = async (target: typeof prompt) => {
+      const found = await target.boundingBox();
+      if (!found) throw new Error("not on screen");
+      return found;
+    };
+    // The queued row slides in, so the places are read again until everything has settled.
+    await expect(async () => {
+      const [notice, status, row, question, form] = await Promise.all([
+        place(prompt),
+        place(page.locator("[data-live-line]")),
+        place(queued),
+        place(page.locator("[data-pending-input]")),
+        place(page.locator(".agent-composer-form")),
+      ]);
+      expect(notice.y + notice.height).toBeLessThanOrEqual(status.y);
+      expect(status.y + status.height).toBeLessThanOrEqual(row.y);
+      expect(row.y + row.height).toBeLessThanOrEqual(question.y);
+      expect(question.y + question.height).toBeLessThanOrEqual(form.y);
+    }).toPass();
+    await queued.getByRole("button", { name: "Remove queued message" }).click();
+    await expect(queued).toHaveCount(0);
+    await allow.click();
+    await expect(allow).toHaveCount(0);
+
     await prompt.getByRole("button", { name: "Switch to work@example.test" }).click();
 
     // The machine now runs on that account, and the limit went with the old one.

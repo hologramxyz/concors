@@ -115,7 +115,8 @@ test("a command failure and its retry stay in one timed activity group", async (
       name: /^Ran 4 commands 1 command failed$/,
     });
     await expect(activityButton).toHaveAttribute("aria-expanded", "false");
-    const waiting = page.locator("[data-chat-footer] [data-live-line]");
+    // The question sits on the composer, so the turn's status is above it rather than between them.
+    const waiting = page.locator("[data-chat-dock] [data-live-line]");
     await expect(waiting).toHaveText("Waiting for your approval");
     await expect(waiting.getByLabel("Elapsed time")).toHaveCount(0);
     await expect(timeline.getByText("I found the issue and will retry the command.")).toBeVisible();

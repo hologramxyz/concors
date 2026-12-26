@@ -286,18 +286,18 @@ test("a swipe across the docked sidebar does not open Files", async ({ page }) =
   const frame = await page.locator('iframe[title="Concors project"]').boundingBox();
   if (!frame) throw new Error("Missing project frame");
   const client = await page.context().newCDPSession(page);
-  const touch = (type: "touchStart" | "touchMove" | "touchEnd", x: number) =>
+  const touch = (type: "touchStart" | "touchMove" | "touchEnd", x: number, y: number) =>
     client.send("Input.dispatchTouchEvent", {
       type,
-      touchPoints: type === "touchEnd" ? [] : [{ x: frame.x + x, y: frame.y + 500 }],
+      touchPoints: type === "touchEnd" ? [] : [{ x: frame.x + x, y: frame.y + y }],
     });
   // Commit by distance even on a slow runner. A shorter gesture depends on velocity
   // and could pass the sidebar check without exercising the guard.
   const distance = Math.floor(duo.unfoldedLandscape.width / 4) + 4;
-  const swipeLeft = async (from: number) => {
-    await touch("touchStart", from);
-    for (const x of [40, 100, 160, distance]) await touch("touchMove", from - x);
-    await touch("touchEnd", from - distance);
+  const swipeLeft = async (from: number, y = 500) => {
+    await touch("touchStart", from, y);
+    for (const x of [40, 100, 160, distance]) await touch("touchMove", from - x, y);
+    await touch("touchEnd", from - distance, y);
   };
   const sidebar = await ui.locator(".mobile-sidebar").boundingBox();
   if (!sidebar) throw new Error("Missing sidebar");
@@ -306,6 +306,7 @@ test("a swipe across the docked sidebar does not open Files", async ({ page }) =
   // The same swipe across the chat still opens it.
   const chat = await ui.locator(".chat-scroll").first().boundingBox();
   if (!chat) throw new Error("Missing chat");
-  await swipeLeft(chat.x - frame.x + chat.width - 32);
+  // Across its messages: the question on the composer has buttons, which keep a touch to themselves.
+  await swipeLeft(chat.x - frame.x + chat.width - 32, chat.y - frame.y + chat.height - 48);
   await expect(ui.locator(".mobile-shell")).toHaveAttribute("data-files-open", "true");
 });
