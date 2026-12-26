@@ -36,7 +36,7 @@ function PromptCard({
   copy?: { busy: boolean; ready: boolean } | undefined;
 }) {
   const bot = runners[provider].label;
-  const [again, setAgain] = useState(false);
+  const [again, setAgain] = useState<false | "same" | "new">(false);
   // How the last copy of a link went here; before one, how its first copy went.
   const [tried, setTried] = useState<{ id: string; ok: boolean }>();
   useEffect(() => {
@@ -44,6 +44,19 @@ function PromptCard({
     const timeout = setTimeout(() => setAgain(false), 1600);
     return () => clearTimeout(timeout);
   }, [again]);
+  // "Get a new prompt" replaces what is on the clipboard, and the two shortened prompts look
+  // alike, so the button says the new one was copied.
+  const [renewing, setRenewing] = useState(false);
+  if (copy.busy && link && !renewing) {
+    setRenewing(true);
+    // An earlier copy, or refusal, is not about the prompt being fetched now.
+    setAgain(false);
+    setTried(undefined);
+  }
+  if (!copy.busy && renewing) {
+    setRenewing(false);
+    setAgain(link?.copied ? "new" : false);
+  }
   const live = link && link.state !== "expired" ? link : null;
   const preview = promptPreview(live?.prompt ?? "");
   const copied = !!live && (tried?.id === live.id ? tried.ok : live.copied);
@@ -57,9 +70,16 @@ function PromptCard({
         // Where the clipboard refused, the whole prompt is here to select by hand instead.
         <p
           aria-label="Prompt"
+          // Where copying failed this is the only way to the prompt, so Tab reaches it and
+          // selects it, ready for the keyboard's own copy.
+          tabIndex={manual ? 0 : undefined}
+          onFocus={
+            manual ? (event) => getSelection()?.selectAllChildren(event.currentTarget) : undefined
+          }
           className={cn(
             "rounded-ds-md bg-fill-control p-ds-3 font-mono text-xs text-fg-secondary",
-            manual && "wrap-anywhere whitespace-pre-wrap text-fg-primary select-all",
+            manual &&
+              "wrap-anywhere whitespace-pre-wrap text-fg-primary select-all focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-focus focus-visible:outline-solid",
           )}
         >
           {manual ? (
@@ -86,12 +106,12 @@ function PromptCard({
           className="w-full"
           onClick={() =>
             void copyText(live.prompt).then(
-              () => (setTried({ id: live.id, ok: true }), setAgain(true)),
+              () => (setTried({ id: live.id, ok: true }), setAgain("same")),
               () => setTried({ id: live.id, ok: false }),
             )
           }
         >
-          {again ? "Copied" : "Copy prompt"}
+          {again === "new" ? "New prompt copied" : again ? "Copied" : "Copy prompt"}
         </Button>
       ) : (
         <Button type="submit" size="lg" className="w-full" disabled={!copy.ready}>

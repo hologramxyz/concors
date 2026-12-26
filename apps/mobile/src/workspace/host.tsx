@@ -118,6 +118,23 @@ function IndexMachine({
   return null;
 }
 
+/** Copies in a browser, with the older command where the clipboard is missing or refuses. */
+async function copyInBrowser(text: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const field = document.createElement("textarea");
+    field.value = text;
+    document.body.appendChild(field);
+    field.select();
+    try {
+      if (!document.execCommand("copy")) throw new Error("Clipboard access is unavailable.");
+    } finally {
+      field.remove();
+    }
+  }
+}
+
 export function WorkspaceHost() {
   const auth = useAuth();
   // A fresh renderer/session nonce on account or organization change rejects stale bridge actions.
@@ -538,7 +555,10 @@ function SignedInWorkspace() {
         router.push({ pathname: "/support/report", params: machineId ? { machineId } : {} });
         return;
       case "clipboard":
-        await Clipboard.setStringAsync(action.text);
+        // In a browser the page must hear of a refusal, to offer the text to copy by hand.
+        // expo-clipboard reports a copy there even when the browser's older command copied nothing.
+        if (Platform.OS === "web") await copyInBrowser(action.text);
+        else await Clipboard.setStringAsync(action.text);
         return;
       // Only asking whether there is an image does not show iOS's "pasted from" notice.
       case "clipboard-has-image":

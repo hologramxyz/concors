@@ -138,6 +138,27 @@ for (const scheme of ["light", "dark"] as const)
     const box = dialog.getByLabel("Prompt", { exact: true });
     await expect(box).toContainText(prompt.split("\n")[0] ?? "");
     expect(await box.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    // The phone's host copies for the page. Where it cannot, the page hears of it: the whole
+    // prompt is there to select and the first step does not claim a copy.
+    const refuse = (refused: boolean) =>
+      page.evaluate((refused) => {
+        const held = window as unknown as { writeText?: Clipboard["writeText"] };
+        held.writeText ??= navigator.clipboard.writeText.bind(navigator.clipboard);
+        const write = held.writeText;
+        navigator.clipboard.writeText = refused
+          ? () => Promise.reject(new DOMException("Denied", "NotAllowedError"))
+          : write;
+        document.execCommand = () => !refused;
+      }, refused);
+    await refuse(true);
+    await dialog.getByRole("button", { name: "Copy prompt", exact: true }).click();
+    await expect(dialog.getByText(/Copying did not work here/)).toBeVisible();
+    await expect(steps).toContainText("Prompt ready");
+    await expect(box).toHaveText(prompt);
+    expect(await box.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await refuse(false);
+    await dialog.getByRole("button", { name: "Copy prompt", exact: true }).click();
+    await expect(steps).toContainText("Prompt copied");
     const renew = dialog.getByRole("button", { name: "Get a new prompt", exact: true });
     await expect(renew).toBeInViewport({ ratio: 1 });
     // It is part of the help line: no taller than a line of it, so the text is not split in two.
