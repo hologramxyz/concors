@@ -330,9 +330,17 @@ export function TeamConversation({
   // moment, before the log has scrolled: it is brought to its end on every frame of the reply, so
   // its scrolling alone would keep them at the end however far they turned the wheel. A log with
   // nothing above has nowhere to go, and would not scroll to say where they are.
-  const readBack = (event: { type: string; currentTarget: HTMLElement }) => {
+  const touched = useRef(0);
+  const readBack = (event: {
+    type: string;
+    currentTarget: HTMLElement;
+    touches?: ArrayLike<{ clientY: number }>;
+  }) => {
     const log = event.currentTarget;
-    if (goesBack(event) && log.scrollTop > 0 && log.querySelector("[data-growing]"))
+    const at = event.touches?.[0]?.clientY;
+    const drag = at === undefined || event.type === "touchstart" ? 0 : at - touched.current;
+    if (at !== undefined) touched.current = at;
+    if (goesBack(event, drag) && log.scrollTop > 0 && log.querySelector("[data-growing]"))
       nearEnd.current = false;
   };
   const nearThreadEnd = useRef(true);
@@ -1643,6 +1651,7 @@ export function TeamConversation({
                   "scroll-pt-[calc(var(--agent-header-height)+var(--ds-space-8))] pt-(--agent-header-height)",
               )}
               onWheel={readBack}
+              onTouchStart={readBack}
               onTouchMove={readBack}
               onKeyDown={readBack}
               onScroll={(e) => {
