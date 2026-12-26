@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ControlClaim } from "@concors/api-client";
 import { api } from "@/auth/api";
-import { runControl, takes, watchControl } from "./devin-control";
+import { ONE_MACHINE, runControl, takes, watchControl } from "./devin-control";
 
 vi.mock("@/auth/api", () => ({ api: {} }));
 
@@ -63,6 +63,8 @@ describe("Devin chat control on this machine", () => {
   it("lists this machine's projects and each one's own chats", async () => {
     const { run } = machine();
     expect(JSON.parse(await run({ kind: "workspaces" }))).toEqual({
+      machine: "",
+      note: ONE_MACHINE,
       workspaces: [
         { id: shared, name: "Shared" },
         { id: other, name: "Private" },

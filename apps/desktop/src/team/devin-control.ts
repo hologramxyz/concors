@@ -25,7 +25,11 @@ type Connection = Pick<
 const chats = (c: Connection, projectId: string) =>
   c.agents.filter((a) => a.projectId === projectId && !a.supervisor && !isPersonalBotChat(a));
 
-export async function runControl(claim: ControlClaim, userId: string, c: Connection) {
+/** Said with every project list: one machine answers, and the bot cannot tell otherwise. */
+export const ONE_MACHINE =
+  "Only the machine the owner has open in Concors is listed. Their other machines may hold more projects; ask the owner to open one to work there.";
+
+export async function runControl(claim: ControlClaim, userId: string, c: Connection, machine = "") {
   const workspace = c.workspace;
   if (c.state.status !== "ready" || !workspace) throw new Error("The machine is not connected.");
   const shared = workspace.projects;
@@ -34,7 +38,11 @@ export async function runControl(claim: ControlClaim, userId: string, c: Connect
   if ("text" in op && parseAgentCommand(op.text))
     throw new Error("Commands cannot be sent. Write the instruction in words.");
   if (op.kind === "workspaces")
-    return JSON.stringify({ workspaces: shared.map(({ id, name }) => ({ id, name })) });
+    return JSON.stringify({
+      machine,
+      note: ONE_MACHINE,
+      workspaces: shared.map(({ id, name }) => ({ id, name })),
+    });
   const project = shared.find((p) => p.id === op.projectId);
   if (!project) throw new Error("That project is not on this machine.");
   const epoch = workspace.epoch;
@@ -174,7 +182,7 @@ export function watchControl(userId: string, machine: string, c: Connection) {
       return;
     }
     try {
-      await api.settleControlAction(id, "done", await runControl(claim, userId, c));
+      await api.settleControlAction(id, "done", await runControl(claim, userId, c, machine));
     } catch (error) {
       const reason = error instanceof Error ? error.message : "The request failed.";
       await api.settleControlAction(id, "failed", reason.slice(0, 500)).catch(() => undefined);
