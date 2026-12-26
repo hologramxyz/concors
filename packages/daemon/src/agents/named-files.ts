@@ -106,40 +106,49 @@ export async function keepNamedFiles(
   const root = names.length && count > 0 ? real(directory) : null;
   if (!root) return [];
   const written = edited.map((path) => resolve(root, path));
-  const deadline = Date.now() + LOCATE_MS;
-  const files: { source: string; attachment: AgentUpload }[] = [];
   let remaining = MAX_ATTACHMENT_READ_BYTES;
-  for (const name of names) {
-    const literal = resolve(root, name);
-    const own = written.find(
-      (path) => path === literal || (!isAbsolute(name) && path.endsWith(sep + name)),
-    );
-    let file = own ? real(own) : null;
-    if (!file && !isAbsolute(name)) {
-      file = real(literal);
-      if (!file && Date.now() < deadline)
-        try {
-          const [match] = await locate(root, name, deadline - Date.now());
-          if (match) file = real(resolve(root, match));
-        } catch {
-          // A name the search will not take is simply not kept.
-        }
-      if (file && !inside(root, file)) file = null;
-    }
-    if (!file || isSecretPath(file) || isSecretPath(name)) continue;
+  const read = (name: string, file: string | null) => {
+    if (!file || isSecretPath(file) || isSecretPath(name)) return null;
     const bytes = readRegularFile(file, remaining);
-    if (!bytes) continue;
-    const kept = basename(file).slice(-200);
+    if (bytes) remaining -= bytes.length;
+    return bytes && { name: basename(file).slice(-200), bytes };
+  };
+  // Files that are where the reply says are read at once, before anything is awaited: a queued
+  // follow-up may already be rewriting them. The exact path wins, as it does when a link opens.
+  const found = names.map((name) => {
+    const literal = resolve(root, name);
+    const file = real(literal);
+    const allowed = file && (inside(root, file) || written.includes(literal));
+    return { name, searched: !!file, copy: read(name, allowed ? file : null) };
+  });
+  const deadline = Date.now() + LOCATE_MS;
+  for (const entry of found) {
+    if (entry.searched || isAbsolute(entry.name)) continue;
+    // Not where it was written: the agent's own edit of that name, else the newest match.
+    const own = written.find((path) => path.endsWith(sep + entry.name));
+    let file = own ? real(own) : null;
+    if (!file && Date.now() < deadline)
+      try {
+        const [match] = await locate(root, entry.name, deadline - Date.now());
+        const located = match ? real(resolve(root, match)) : null;
+        if (located && inside(root, located)) file = located;
+      } catch {
+        // A name the search will not take is simply not kept.
+      }
+    entry.copy = read(entry.name, file);
+  }
+  const files: { source: string; attachment: AgentUpload }[] = [];
+  for (const { name, copy } of found) {
+    if (!copy) continue;
     const attachment = saveKeptFile(
       destination,
-      kept,
-      bytes,
-      /\.html?$/i.test(kept) ? "text/html" : isText(bytes) ? "text/plain" : undefined,
+      copy.name,
+      copy.bytes,
+      /\.html?$/i.test(copy.name) ? "text/html" : isText(copy.bytes) ? "text/plain" : undefined,
     );
     if (!attachment) continue;
     files.push({ source: namedFileSource(name), attachment });
-    remaining -= bytes.length;
-    if (files.length >= Math.min(count, MAX_MESSAGE_IMAGES) || !remaining) break;
+    if (files.length >= Math.min(count, MAX_MESSAGE_IMAGES)) break;
   }
   return files;
 }

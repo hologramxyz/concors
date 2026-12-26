@@ -118,3 +118,34 @@ it("stays within the size and count limits attachments have", async () => {
   const copies = await keep("huge.log a.md b.md c.md", [], 2);
   expect(copies.map(({ source }) => source)).toEqual(["file:a.md", "file:b.md"]);
 });
+
+it("keeps the file at the exact path over a same-named edit elsewhere", async () => {
+  file(join(root, "plan.md"), "root");
+  file(join(root, "docs/plan.md"), "docs");
+  const [copy] = await keep("See plan.md.", [join(root, "docs/plan.md")]);
+  expect(kept(copy!)).toBe("root");
+});
+
+it("keeps a file in the agent's folder named by its absolute path", async () => {
+  file(join(root, "out/report.md"), "report");
+  const [copy] = await keep(`Wrote ${join(root, "out/report.md")}.`);
+  expect(copy?.source).toBe(`file:${join(root, "out/report.md")}`);
+  expect(kept(copy!)).toBe("report");
+});
+
+it("reads files that are where the reply says before searching for the rest", async () => {
+  file(join(root, "a.md"), "first");
+  file(join(root, "deep/b.md"), "b");
+  const copies = await keepNamedFiles("See b.md and a.md.", {
+    directory: root,
+    destination,
+    count: 8,
+    edited: [],
+    // A follow-up turn rewrites a.md while b.md is still being looked for.
+    locate: async (from, path, ms) => {
+      writeFileSync(join(root, "a.md"), "second");
+      return locateProjectFile(from, path, { ms });
+    },
+  });
+  expect(copies.map(kept)).toEqual(["b", "first"]);
+});
