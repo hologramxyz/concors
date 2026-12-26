@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { EdgeFade } from "@/components/ui/edge-fade";
 import { HIDE_NATIVE_SCROLLBAR } from "@/agents/overlay-scrollbar";
+import { canConnectBot } from "./bot-connect";
 import { BotDirectory, NewBot, BotDot, type BotEntry } from "./bot-directory";
 import { agentPreview, useLoadPreviews } from "./bot-previews";
 import { cn } from "cn";
@@ -1259,6 +1260,11 @@ function Dock(props: Props & { page: string }) {
       openChat={(entry) => void openChat(entry)}
       scopeOf={scopeOf}
       onCreate={canCreate ? createBot : undefined}
+      connects={canConnectBot(state.home.data, {
+        personal: canCreatePersonal,
+        activeTeam: !!activeTeam,
+        team: !!state.team,
+      })}
     />
   );
   const launcher = (

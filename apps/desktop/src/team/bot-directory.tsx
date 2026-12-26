@@ -112,6 +112,7 @@ export function BotDirectory({
   openChat,
   scopeOf,
   onCreate,
+  connects,
 }: {
   entries: BotEntry[];
   total?: number;
@@ -121,6 +122,8 @@ export function BotDirectory({
   scopeOf: (entry: BotEntry) => string;
   /** With no bot yet, the panel's middle offers the first one. */
   onCreate?: (() => void) | undefined;
+  /** New bot can connect Devin or Grok Bot here, so the offer may say so. */
+  connects?: boolean;
 }) {
   const now = useMinuteClock();
   const [query, search] = useState("");
@@ -161,7 +164,9 @@ export function BotDirectory({
               className="py-ds-8"
               graphic={<BotTrio />}
               title="No bots yet"
-              description="Create a bot, or connect Devin or Grok Bot."
+              description={
+                connects ? "Create a bot, or connect Devin or Grok Bot." : "Create your first bot."
+              }
               action={
                 <Button size="xl" disabled={busy} onClick={onCreate}>
                   <Plus />
