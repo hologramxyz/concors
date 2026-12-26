@@ -638,7 +638,6 @@ export function Chat({
   const [installPrompt, setInstallPrompt] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [subAgent, setSubAgent] = useState<SubAgentTarget | null>(null);
-<<<<<<< HEAD
   // The turn whose tasks the reader shut. The dock moves above a question and back, which mounts
   // it again, and the tasks stay as they were left.
   const [tasksShut, setTasksShut] = useState<string | null>(null);
@@ -665,10 +664,7 @@ export function Chat({
       stop.abort();
     };
   }, [asked]);
-||||||| 5f1097e9
-=======
   const changesOpen = useChangesOpen(sessionId);
->>>>>>> pr/547
   const root = useRef<HTMLDivElement>(null);
   const { scroll, onScroll, atBottom, latest, jumpToMessage, manualPaging } = useConversationScroll(
     conversation,
