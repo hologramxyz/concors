@@ -118,6 +118,29 @@ test("offline renderer supplies secure request IDs without the browser UUID help
   await expect(ui.getByRole("textbox", { name: "Message Codex" })).toBeEnabled();
   await paneCount(ui, 3);
 });
+test("Changes covers the floating header and tab strip, and its own controls take their taps", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const ui = await enter(page);
+  await ui.getByRole("button", { name: "Changes", exact: true }).click();
+  const panel = ui.getByRole("complementary", { name: "Changes" });
+  await expect(panel).toBeVisible();
+  for (const control of [
+    panel.getByRole("heading", { name: "Changes", exact: true }),
+    panel.getByRole("button", { name: "Close changes", exact: true }),
+  ])
+    expect(
+      await control.evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+        return element.contains(hit);
+      }),
+    ).toBe(true);
+  await panel.getByRole("button", { name: "Close changes", exact: true }).click();
+  await expect(panel).toBeHidden();
+  await expect(tabStrip(ui)).toBeVisible();
+});
 async function enter(page: Page) {
   await page.goto("/?view=workspaces");
   await page.getByRole("button", { name: "Explore demo" }).click();
