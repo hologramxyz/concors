@@ -2678,6 +2678,54 @@ it("keeps a copy of the files a reply names, after the originals and daemon are 
   });
 });
 
+it("keeps why a named file has no copy when the provider replays the reply after a restart", async () => {
+  const { a, b, id } = await setup();
+  const names = Array.from({ length: 9 }, (_, index) => `note-${index}.md`);
+  for (const name of names) await writeFile(join(directory, name), name);
+  const text = "Wrote " + names.join(", ") + ".";
+  await action(a, { kind: "send", sessionId: id, text: "hold" });
+  providers[0]!.emit("item/completed", { item: { id: "many", type: "agentMessage", text } });
+  providers[0]!.finish();
+  const reply = async (socket: typeof a) => {
+    const { outcome } = await action(socket, { kind: "read", sessionId: id });
+    return outcome.status === "ok"
+      ? outcome.conversation.items.find((item) => item.id === "many")
+      : undefined;
+  };
+  const unkept = async (socket: typeof a) => (await reply(socket))?.unkept;
+  const ninth = [{ source: "file:note-8.md", reason: "count" }];
+  await expect.poll(() => unkept(a)).toEqual(ninth);
+  const turnId = (await reply(a))!.turnId;
+  a.disconnect();
+  b.disconnect();
+  await server!.close();
+  const original = TestAgentProvider.prototype.request;
+  vi.spyOn(TestAgentProvider.prototype, "request").mockImplementation(async function (
+    this: TestAgentProvider,
+    method,
+    params,
+  ) {
+    const result = await original.call(this, method, params);
+    if (method !== "thread/resume") return result;
+    const thread = (result as { thread: { id: string } }).thread;
+    return {
+      thread: {
+        ...thread,
+        turns: [
+          {
+            id: turnId,
+            status: "completed",
+            items: [{ id: "many", type: "agentMessage", text }],
+          },
+        ],
+      },
+    };
+  });
+  const c = await open(await boot());
+  await action(c, { kind: "send", sessionId: id, text: "again" });
+  expect(await unkept(c)).toEqual(ninth);
+});
+
 it("forks saved downloads in reply order even when the provider replaces item IDs", async () => {
   const { a, id } = await setup();
   const path = join(directory, "version.zip");

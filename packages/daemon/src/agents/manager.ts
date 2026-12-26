@@ -2687,12 +2687,18 @@ export class AgentManager {
             generated === undefined ? undefined : generated ? [generated] : [],
           )
         : undefined;
+    // A replayed reply is saved whole again: what was recorded when it first completed stays.
+    const unkept =
+      mapped.kind === "assistant" && completed
+        ? this.#store.agentItem(id, mapped.id)?.unkept
+        : undefined;
     this.item(id, turnId, {
       ...mapped,
       ...(mapped.kind === "assistant"
         ? { title: agentProviderName(this.#store.agent(id).provider) }
         : {}),
       ...(attachments ? { attachments } : {}),
+      ...(unkept ? { unkept } : {}),
     });
     // Never on a replay: a copy taken then would hold today's contents, not the reply's.
     if (mapped.kind === "assistant" && completed && !this.#quiet.has(id))
@@ -2715,6 +2721,7 @@ export class AgentManager {
     try {
       const before = this.#store.agentItem(id, itemId)?.attachments ?? [];
       if (before.some(({ source }) => source?.startsWith("file:"))) return;
+      const unkept: NonNullable<AgentItem["unkept"]> = [];
       const files = await keepNamedFiles(text, {
         directory: this.#store.agent(id).directory,
         destination: join(this.#store.attachmentsDirectory, id),
@@ -2728,21 +2735,28 @@ export class AgentManager {
         locate: (root, path, ms) => locateProjectFile(root, path, { ms }),
         // A chat deleted during the search has had its attachments removed: write no more.
         wanted: () => !this.#closed && !!this.#store.agentItem(id, itemId),
+        skipped: (source, reason) => {
+          if (!unkept.some((entry) => entry.source === source)) unkept.push({ source, reason });
+        },
       });
-      if (!files.length || this.#closed) return;
+      if ((!files.length && !unkept.length) || this.#closed) return;
       const item = this.#store.agentItem(id, itemId);
       if (!item) return;
       const kept = item.attachments ?? [];
-      this.#store.saveAgentItemAttachments(id, itemId, [
-        ...kept.map((_, index) => this.#store.agentAttachment(id, itemId, index)),
-        ...files.map(({ attachment }) => attachment),
-      ]);
+      if (files.length)
+        this.#store.saveAgentItemAttachments(id, itemId, [
+          ...kept.map((_, index) => this.#store.agentAttachment(id, itemId, index)),
+          ...files.map(({ attachment }) => attachment),
+        ]);
       this.item(id, item.turnId, {
         ...item,
-        attachments: [
-          ...kept,
-          ...files.map(({ source, attachment: { name, mime } }) => ({ name, mime, source })),
-        ],
+        ...(files.length && {
+          attachments: [
+            ...kept,
+            ...files.map(({ source, attachment: { name, mime } }) => ({ name, mime, source })),
+          ],
+        }),
+        ...(unkept.length && { unkept }),
       });
     } catch {
       // The chat was deleted meanwhile, or storage is unavailable: the reply stands without copies.

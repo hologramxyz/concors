@@ -195,3 +195,23 @@ it("keeps an image as an image, so the chat can draw it", async () => {
   const copies = await keep("See shots/home.png and shots/photo.jpg.");
   expect(copies.map(({ attachment }) => attachment.mime)).toEqual(["image/png", "image/jpeg"]);
 });
+
+it("says which limit stopped a file, so its link can explain the missing copy", async () => {
+  file(join(root, "huge.log"), "x".repeat(MAX_ATTACHMENT_READ_BYTES + 1));
+  for (const name of ["a.md", "b.md", "c.md", ".env"]) file(join(root, name));
+  const skipped: [string, string][] = [];
+  const copies = await keepNamedFiles("huge.log a.md b.md c.md .env gone.md", {
+    directory: root,
+    destination,
+    count: 2,
+    edited: [],
+    locate: (from, path, ms) => locateProjectFile(from, path, { ms }),
+    skipped: (source, reason) => skipped.push([source, reason]),
+  });
+  expect(copies.map(({ source }) => source)).toEqual(["file:a.md", "file:b.md"]);
+  // Not the secret and not the file that was never there: neither was stopped by a limit.
+  expect(skipped).toEqual([
+    ["file:huge.log", "size"],
+    ["file:c.md", "count"],
+  ]);
+});
