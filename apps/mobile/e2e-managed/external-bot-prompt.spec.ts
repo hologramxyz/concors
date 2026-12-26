@@ -127,18 +127,22 @@ for (const scheme of ["light", "dark"] as const)
     // No template and no avatar to pick: a connected bot wears its provider's mark.
     await expect(ui.getByRole("group", { name: "Templates" })).toHaveCount(0);
     await expect(button("Use this avatar")).toHaveCount(0);
+    await page.screenshot({ path: testInfo.outputPath(`phone-${scheme}-before-copy.png`) });
     await dialog.getByRole("button", { name: "Copy prompt", exact: true }).click();
     const steps = dialog.getByRole("list", { name: "Connection progress" });
     await expect(steps.getByRole("listitem").nth(1)).toHaveText(
       "Waiting for the bot to open the link",
     );
     expect(started).toEqual([{ provider: "devin", name: "devin", appearance: { mark: "devin" } }]);
-    await expect(dialog.getByLabel("Prompt", { exact: true })).toHaveValue(prompt);
+    // The box says what the prompt is and never runs past the phone's width.
+    const box = dialog.getByLabel("Prompt", { exact: true });
+    await expect(box).toContainText(prompt.split("\n")[0] ?? "");
+    expect(await box.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     await expect(
-      dialog.getByRole("button", { name: "Replace with a new prompt", exact: true }),
+      dialog.getByRole("button", { name: "Get a new prompt", exact: true }),
     ).toBeVisible();
     await expect.poll(() => polled).toContain("GET");
-    await page.screenshot({ path: testInfo.outputPath(`phone-${scheme}-waiting.png`) });
+    await page.screenshot({ path: testInfo.outputPath(`phone-${scheme}-after-copy.png`) });
     state = "connected";
     await expect(ui.getByPlaceholder("Message @devin")).toBeVisible({ timeout: 20_000 });
     await page.screenshot({ path: testInfo.outputPath(`phone-${scheme}-connected.png`) });
