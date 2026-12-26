@@ -553,7 +553,11 @@ function MobileWorkspaceContent({
         ? `${downMachine.name} is ${starting ? "starting up" : "offline"}`
         : "No machine is online"
       : null;
-  const otherMachine = linkedDown ? online : undefined;
+  // One other machine online is opened by name; with several, the person picks in Settings.
+  const others = linkedDown
+    ? host.machines.filter((machine) => machineAvailability(machine) === "connectable")
+    : [];
+  const otherMachine = others.length === 1 ? others[0] : undefined;
   useEffect(() => {
     if (firstMachineId)
       void hostAction({ kind: "select-machine", machineId: firstMachineId }).catch(() => undefined);
@@ -1426,6 +1430,7 @@ function MobileWorkspaceContent({
                                       otherMachine ? (
                                         <Button
                                           size="xl"
+                                          className="max-w-full"
                                           onClick={() =>
                                             runHost({
                                               kind: "select-machine",
@@ -1433,14 +1438,18 @@ function MobileWorkspaceContent({
                                             })
                                           }
                                         >
-                                          Open {otherMachine.name}
+                                          <span className="truncate">Open {otherMachine.name}</span>
+                                        </Button>
+                                      ) : others.length ? (
+                                        <Button size="xl" onClick={() => openSettings("machines")}>
+                                          Choose a machine
                                         </Button>
                                       ) : (
                                         checkAgain("default")
                                       )
                                     }
                                     secondary={
-                                      otherMachine ? (
+                                      others.length ? (
                                         checkAgain("ghost")
                                       ) : (
                                         <Button

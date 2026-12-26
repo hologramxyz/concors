@@ -12,6 +12,8 @@ export async function managedHost(
   let losing: string | undefined;
   let lost = 0;
   let availability: "connectable" | "offline" | "provisioning" = "connectable";
+  let name = "Second machine";
+  let twin = false;
   await page.route("**/api/v1/machines**", async (route) => {
     const request = route.request();
     const headers = {
@@ -26,7 +28,7 @@ export async function managedHost(
       id: "second-machine",
       organizationId: "e2e-org",
       createdByUserId: "e2e-user",
-      name: "Second machine",
+      name,
       region: "US-EAST-VA",
       size: "small",
       serviceName: null,
@@ -61,6 +63,7 @@ export async function managedHost(
           : {
               machines: [
                 machine,
+                ...(twin ? [{ ...machine, id: "third-machine", name: "Third machine" }] : []),
                 ...(includeUnavailable
                   ? [
                       {
@@ -134,6 +137,11 @@ export async function managedHost(
     },
     lostCount: () => lost,
     /** Lists the machine as offline (its heartbeat has stopped), still being set up, or running. */
+    /** Renames the machine, and optionally lists a second one that is online beside it. */
+    setListing: (value: { name?: string; twin?: boolean }) => {
+      name = value.name ?? name;
+      twin = value.twin ?? twin;
+    },
     setAvailability: (value: "connectable" | "offline" | "provisioning") => {
       availability = value;
     },

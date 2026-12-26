@@ -222,7 +222,7 @@ test("a link to a machine that is off says so, offers one that is on, and opens 
       try {
         const phone = await several.newPage();
         await signedIn(phone);
-        await managedHost(phone, true);
+        const machine = await managedHost(phone, true);
         await phone.goto("http://localhost:8088/session?machineId=offline");
         const ui = phone.frameLocator('iframe[title="Concors project"]');
         const notice = ui.getByRole("heading", { name: "Offline machine is offline", exact: true });
@@ -231,6 +231,25 @@ test("a link to a machine that is off says so, offers one that is on, and opens 
         await expect(ui.getByText(banner)).toHaveCount(0);
         await expect(ui.getByRole("button", { name: "Check again" })).toBeVisible();
         if (shots) await phone.screenshot({ path: join(shots, `linked-${colorScheme}.png`) });
+        // A long name is cut short, and both buttons stay on screen.
+        const long = "Second machine with a very long name for the studio render farm";
+        machine.setListing({ name: long });
+        await ui.getByRole("button", { name: "Check again" }).click();
+        const open = ui.getByRole("button", { name: `Open ${long}` });
+        await expect(open).toBeVisible();
+        await expect(open).toBeInViewport({ ratio: 1 });
+        await expect(ui.getByRole("button", { name: "Check again" })).toBeInViewport({ ratio: 1 });
+        if (shots) await phone.screenshot({ path: join(shots, `linked-long-${colorScheme}.png`) });
+        // Two others online: neither is picked for the person, who chooses in Settings.
+        machine.setListing({ name: "Second machine", twin: true });
+        await ui.getByRole("button", { name: "Check again" }).click();
+        await expect(ui.getByRole("button", { name: "Choose a machine" })).toBeVisible();
+        await expect(ui.getByRole("button", { name: "Open Second machine" })).toHaveCount(0);
+        await expect(ui.getByRole("button", { name: "Check again" })).toBeVisible();
+        if (shots)
+          await phone.screenshot({ path: join(shots, `linked-several-${colorScheme}.png`) });
+        machine.setListing({ twin: false });
+        await ui.getByRole("button", { name: "Check again" }).click();
         await ui.getByRole("button", { name: "Open Second machine" }).click();
         await expect(ui.getByRole("button", { name: "Phone linked" }).first()).toBeVisible({
           timeout: 60_000,
