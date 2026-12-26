@@ -10,6 +10,7 @@ import type { DaemonConnection } from "@concors/daemon-client";
 import {
   TEAM_DISCOVERY_CAPABILITY,
   isPersonalBotChat,
+  parseAgentCommand,
   type AgentOperation,
 } from "@concors/protocol";
 import { api } from "@/auth/api";
@@ -28,6 +29,9 @@ export async function runControl(claim: ControlClaim, userId: string, c: Connect
   if (c.state.status !== "ready" || !workspace) throw new Error("The machine is not connected.");
   const shared = workspace.projects.filter((p) => claim.projects.includes(p.id));
   const op = claim.operation;
+  // A message that reads as a command would run it: /clear resets a chat. Only words go through.
+  if ("text" in op && parseAgentCommand(op.text))
+    throw new Error("Commands cannot be sent. Write the instruction in words.");
   if (op.kind === "workspaces")
     return JSON.stringify({ workspaces: shared.map(({ id, name }) => ({ id, name })) });
   const project = shared.find((p) => p.id === op.projectId);
@@ -54,13 +58,14 @@ export async function runControl(claim: ControlClaim, userId: string, c: Connect
       if (outcome.status === "error") throw new Error(outcome.message);
       if (outcome.discovery) return outcome.discovery;
     }
+    // An older daemon: names only, with the same paging.
+    const query = op.query?.trim().toLowerCase() ?? "";
+    const rows = chats(c, project.id).filter((a) => a.name.toLowerCase().includes(query));
     return JSON.stringify({
-      sessions: chats(c, project.id).map(({ id, name, status, provider }) => ({
-        id,
-        name,
-        status,
-        provider,
-      })),
+      sessions: rows
+        .slice(op.offset, op.offset + 40)
+        .map(({ id, name, status, provider }) => ({ id, name, status, provider })),
+      nextOffset: op.offset + 40 < rows.length ? op.offset + 40 : null,
     });
   }
   if (op.kind === "start") {
@@ -88,6 +93,22 @@ export async function runControl(claim: ControlClaim, userId: string, c: Connect
       provider: op.provider,
       // The bot is the chat's owner, as for any chat a bot starts.
       botStart: { actionId: claim.id, teamId: claim.bot.teamId, userId, botId: claim.bot.id },
+    }).catch(async (error: unknown) => {
+      // No chat came of it, so the tab made for it goes too.
+      await c
+        .executeWorkspace({
+          type: "workspace.command",
+          commandId: crypto.randomUUID(),
+          epoch,
+          operation: {
+            kind: "tab.close",
+            projectId: project.id,
+            tabId,
+            expectedVersion: current().version,
+          },
+        })
+        .catch(() => undefined);
+      throw error;
     });
     await agent({ kind: "queue-add", sessionId: started.agent.id, text: op.text });
     return JSON.stringify({ sessionId: started.agent.id, name: op.name, project: project.name });
@@ -98,17 +119,28 @@ export async function runControl(claim: ControlClaim, userId: string, c: Connect
     await agent({ kind: "queue-add", sessionId: session.id, text: op.text });
     return JSON.stringify({ sessionId: session.id, queued: true, status: session.status });
   }
-  const transcript = await agent({ kind: "read", sessionId: session.id });
+  // A page is mostly tool steps after a long run, so look a few pages back for three replies.
+  const replies: string[] = [];
+  let before: number | undefined;
+  for (let page = 0; page < 4 && replies.length < 3; page++) {
+    const transcript = await agent({
+      kind: "read",
+      sessionId: session.id,
+      ...(before === undefined ? {} : { before }),
+    });
+    replies.unshift(
+      ...transcript.items
+        .filter((i) => i.kind === "assistant" && i.text)
+        .map((i) => ("text" in i ? i.text : "")),
+    );
+    before = transcript.items[0]?.position;
+    if (!transcript.hasMore || before === undefined) break;
+  }
   return JSON.stringify({
     sessionId: session.id,
     name: session.name,
     status: session.status,
-    replies: transcript.items
-      .filter((i) => i.kind === "assistant" && i.text)
-      .slice(-3)
-      .map((i) => ("text" in i ? i.text : ""))
-      .join("\n\n")
-      .slice(-8000),
+    replies: replies.slice(-3).join("\n\n").slice(-8000),
   });
 }
 
@@ -135,6 +167,8 @@ const ACTIVE_MS = 2_000;
  */
 export function watchControl(userId: string, machine: string, c: Connection) {
   const seen = new Set<string>();
+  // One at a time: two starts in a project would both build on the same project version.
+  let queue = Promise.resolve();
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const run = async (id: string) => {
@@ -161,7 +195,7 @@ export function watchControl(userId: string, machine: string, c: Connection) {
         for (const { id } of pending.actions) {
           if (seen.has(id)) continue;
           seen.add(id);
-          void run(id);
+          queue = queue.then(() => run(id));
         }
       }
     } catch {

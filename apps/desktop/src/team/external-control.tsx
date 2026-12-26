@@ -3,6 +3,7 @@ import { ApiError } from "@concors/api-client";
 import { api } from "@/auth/api";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/choice";
+import { EmptyState } from "@/components/ui/empty-state";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { CopyField } from "./copy-field";
 import { scopeChanged, type ControlScope as Scope } from "./devin-control";
@@ -97,7 +98,7 @@ export function ExternalControl({
       {!binding ? (
         <p className="text-fg-secondary">Open a connected machine to pick projects.</p>
       ) : projects.length === 0 ? (
-        <p className="text-fg-secondary">No projects on this machine yet.</p>
+        <EmptyState compact title="No projects on this machine yet" inset="flush" />
       ) : (
         <fieldset className="grid min-w-0 gap-ds-1" disabled={busy}>
           <legend className="mb-ds-2">Projects Devin can work</legend>

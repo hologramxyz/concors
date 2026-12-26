@@ -122,4 +122,56 @@ describe("scopeChanged", () => {
     expect(scopeChanged(scope, "other", [shared])).toBe(true);
     expect(scopeChanged(null, "d", [shared])).toBe(true);
   });
+
+  it("refuses a message that would run as a command", async () => {
+    const { run, requestAgent, executeWorkspace } = machine();
+    await expect(
+      run({ kind: "send", projectId: shared, sessionId: chat, text: " /clear" }),
+    ).rejects.toThrow("Commands cannot be sent");
+    await expect(
+      run({ kind: "start", projectId: shared, name: "New", provider: "codex", text: "/compact" }),
+    ).rejects.toThrow("Commands cannot be sent");
+    expect(requestAgent).not.toHaveBeenCalled();
+    expect(executeWorkspace).not.toHaveBeenCalled();
+  });
+
+  it("searches and pages chat names on a daemon without discovery", async () => {
+    const { run } = machine();
+    const list = async (query: string, offset = 0) =>
+      JSON.parse(await run({ kind: "sessions", projectId: shared, query, offset }));
+    expect((await list("LOGIN")).sessions.map((s: { id: string }) => s.id)).toEqual([chat]);
+    expect(await list("nothing")).toEqual({ sessions: [], nextOffset: null });
+    expect((await list("", 40)).sessions).toEqual([]);
+  });
+
+  it("looks back past pages of tool steps for the last replies", async () => {
+    const { run, requestAgent } = machine();
+    requestAgent.mockImplementation((async (operation: { before?: number }) => ({
+      outcome: {
+        status: "ok",
+        conversation:
+          operation.before === undefined
+            ? { items: [{ kind: "tool", position: 9, text: "ran" }], hasMore: true }
+            : { items: [{ kind: "assistant", position: 2, text: "Earlier." }], hasMore: false },
+      },
+    })) as never);
+    const read = JSON.parse(await run({ kind: "read", projectId: shared, sessionId: chat }));
+    expect(read.replies).toBe("Earlier.");
+    expect(requestAgent).toHaveBeenLastCalledWith(
+      expect.objectContaining({ kind: "read", before: 9 }),
+      expect.any(String),
+    );
+  });
+
+  it("closes the tab it made when the chat does not start", async () => {
+    const { run, requestAgent, executeWorkspace } = machine();
+    requestAgent.mockResolvedValue({ outcome: { status: "error", message: "No CLI" } } as never);
+    await expect(
+      run({ kind: "start", projectId: shared, name: "New", provider: "codex", text: "Go" }),
+    ).rejects.toThrow("No CLI");
+    const kinds = (
+      executeWorkspace.mock.calls as unknown as [{ operation: { kind: string } }][]
+    ).map(([command]) => command.operation.kind);
+    expect(kinds).toEqual(["tab.create", "tab.close"]);
+  });
 });
