@@ -29,7 +29,9 @@ test("iPad keeps the chat and its sheets at a readable width", async ({ page }) 
   expect(Math.abs((pane?.width ?? 0) - (1180 - 256) / 2)).toBeLessThanOrEqual(1);
   expect(Math.abs(composer.x + composer.width / 2 - (256 + 462 / 2))).toBeLessThanOrEqual(1);
 
-  await ui.locator(".mobile-header .mobile-picker").click();
+  // The project is picked in the sidebar here, so the header has no project button.
+  await expect(ui.locator(".mobile-header .mobile-picker")).toHaveCount(0);
+  await ui.getByRole("button", { name: "Search project", exact: true }).click();
   const sheet = ui.locator("[data-mobile-drawer]");
   await expect(sheet).toBeVisible();
   await expect
@@ -184,19 +186,78 @@ test("an unfolded iPhone Duo held upright puts the header's controls beside the 
   const pose = duo.unfoldedPortrait;
   const ui = await openDuo(page, pose);
   const row = await ui.locator(".mobile-header-row").boundingBox();
-  const picker = await ui.locator(".mobile-header-row > :last-child").boundingBox();
+  const files = await ui.locator("#mobile-files-toggle").boundingBox();
   const strip = await ui.locator(".mobile-header .mobile-tab-strip").boundingBox();
   const head = await ui.locator(".mobile-sidebar-head > :first-child").boundingBox();
-  if (!row || !picker || !strip || !head) throw new Error("Missing header");
+  if (!row || !files || !strip || !head) throw new Error("Missing header");
   // The controls end where the status bar's strip does, level with the sidebar's.
   expect(row.y + row.height).toBeLessThanOrEqual(pose.safe.top);
   expect(row.y).toBeGreaterThanOrEqual(12);
   expect(head.y + head.height).toBeLessThanOrEqual(pose.safe.top);
-  // They stop short of the clock in the corner; the tabs under them run the full width.
-  expect(picker.x + picker.width).toBeLessThanOrEqual(pose.width - 132);
+  // They stop short of the clock in the corner. Beside the open sidebar the row has no room for
+  // the tabs, which run the full width under it.
+  expect(files.x + files.width).toBeLessThanOrEqual(pose.width - 132);
   expect(strip.y).toBeGreaterThanOrEqual(row.y + row.height);
   expect(strip.x + strip.width).toBeGreaterThan(pose.width - 132);
   await page.screenshot({ path: test.info().outputPath("duo-upright-header.png") });
+});
+
+// The sidebar is where the project is picked wherever it docks, so the header keeps only the
+// project's tabs, in one row with its buttons.
+for (const [name, pose, collapse] of [
+  ["on its side", duo.unfoldedLandscape, false],
+  ["on its side with the sidebar collapsed", duo.unfoldedLandscape, true],
+  ["upright with the sidebar collapsed", duo.unfoldedPortrait, true],
+] as const)
+  test(`an unfolded iPhone Duo ${name} has the tabs in the header's one row`, async ({ page }) => {
+    const ui = await openDuo(page, pose);
+    if (collapse) await ui.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
+    const header = ui.locator(".mobile-header");
+    await expect(header.locator(".mobile-picker")).toHaveCount(0);
+    const toggle = await ui.locator("#mobile-sidebar-toggle").boundingBox();
+    const strip = await header.locator(".mobile-tab-strip").boundingBox();
+    const files = await ui.locator("#mobile-files-toggle").boundingBox();
+    if (!toggle || !strip || !files) throw new Error("Missing header");
+    // Sidebar button, tabs, then the project's buttons, level with each other and clear of the
+    // clock or the side strip.
+    expect(strip.x).toBeGreaterThanOrEqual(toggle.x + toggle.width);
+    expect(files.x).toBeGreaterThanOrEqual(strip.x + strip.width);
+    expect(strip.y).toBe(toggle.y);
+    expect(files.y).toBe(toggle.y);
+    const corner = pose.safe.top >= 68 ? 132 : 0;
+    expect(files.x + files.width).toBeLessThanOrEqual(
+      pose.width - Math.max(12, pose.safe.right) - corner,
+    );
+    // The chat starts under one row, not two.
+    const top = pose.safe.top >= 68 ? pose.safe.top : pose.safe.top + 68;
+    expect((await header.boundingBox())?.height).toBe(top);
+    // A tab still opens its chat, and the project is picked in the sidebar.
+    const chat = await header
+      .locator('.mobile-tab-strip [data-pane-choice][aria-pressed="true"]')
+      .first()
+      .getAttribute("data-value");
+    const other = header.locator(
+      `.mobile-tab-strip [data-pane-choice]:not([data-value="${chat}"])`,
+    );
+    await other.first().click();
+    await expect(other.first()).toHaveAttribute("aria-pressed", "true");
+    await header.locator(`.mobile-tab-strip [data-pane-choice][data-value="${chat}"]`).click();
+    // Typing leaves the one row where it is.
+    await ui
+      .locator(".mobile-pane form textarea, .mobile-pane form [contenteditable]")
+      .last()
+      .click();
+    await expect(header.locator(".mobile-tab-strip")).toBeVisible();
+    await page.screenshot({ path: test.info().outputPath("duo-one-row.png") });
+  });
+
+test("a phone keeps its project button and its row of tabs", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const ui = await openDemoProject(page);
+  const picker = await ui.locator(".mobile-header .mobile-picker").boundingBox();
+  const strip = await ui.locator(".mobile-header .mobile-tab-strip").boundingBox();
+  if (!picker || !strip) throw new Error("Missing header");
+  expect(strip.y).toBeGreaterThanOrEqual(picker.y + picker.height);
 });
 
 for (const [name, pose] of [

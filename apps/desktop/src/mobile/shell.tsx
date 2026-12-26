@@ -81,6 +81,7 @@ import {
   shownPanes,
   useDockedSidebarWidth,
   usePaneColumns,
+  useTabsShareHeader,
   type PaneRow,
 } from "./docked";
 import { useSidebarGesture } from "./sidebar-gesture";
@@ -348,6 +349,8 @@ function MobileWorkspaceContent({
   const { project, tab, pane } = selected ?? { project: null, tab: null, pane: null };
   // Unfolded, the project's panes sit side by side instead of one at a time behind their tabs.
   const columns = usePaneColumns(dockedWidth);
+  // Where the sidebar can dock it is where the project is picked: the header keeps only the tabs.
+  const tabsInHeader = useTabsShareHeader(dockedWidth !== null, docked ? dockedWidth : 0);
   const paneEntries = project ? projectPanes(project) : [];
   const [row, setRow] = useState<PaneRow>({ shown: [] });
   const shownIds = shownPanes(
@@ -1097,7 +1100,10 @@ function MobileWorkspaceContent({
                           inert={sidebarOpen || files.sidebar.open}
                           aria-hidden={sidebarOpen || files.sidebar.open || undefined}
                         >
-                          <header className="mobile-header">
+                          <header
+                            className="mobile-header"
+                            data-tabs-in-row={tabsInHeader && !page && project ? "" : undefined}
+                          >
                             <div className="mobile-header-row">
                               <NativeHeaderButton
                                 icon="menu"
@@ -1134,6 +1140,8 @@ function MobileWorkspaceContent({
                                     "Pull requests"
                                   )}
                                 </h1>
+                              ) : project && workspace && dockedWidth !== null ? (
+                                <span className="mobile-header-space" />
                               ) : project && workspace ? (
                                 <WorkspaceSwitcher
                                   workspace={workspace}

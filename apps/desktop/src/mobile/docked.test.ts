@@ -1,5 +1,11 @@
 import { expect, test } from "vitest";
-import { dockedSidebarWidth, headerSharesStatusBar, paneColumnCount, shownPanes } from "./docked";
+import {
+  dockedSidebarWidth,
+  headerSharesStatusBar,
+  paneColumnCount,
+  shownPanes,
+  tabsShareHeader,
+} from "./docked";
 
 test("the sidebar docks on an unfolded phone and a tablet, not on a phone", () => {
   // iPhone Duo unfolded, on its side and upright.
@@ -76,4 +82,17 @@ test("the header's controls sit beside the clock only on an unfolded phone held 
   // A phone's camera is in the middle of its status bar; a tablet's bar is too short.
   expect(headerSharesStatusBar(430, 62)).toBe(false);
   expect(headerSharesStatusBar(820, 24)).toBe(false);
+});
+
+test("the tabs share the header's row wherever the sidebar docks and leaves them room", () => {
+  // An unfolded phone on its side and a tablet, sidebar open or collapsed.
+  expect(tabsShareHeader(951, true, 256)).toBe(true);
+  expect(tabsShareHeader(951, true, 0)).toBe(true);
+  expect(tabsShareHeader(1180, true, 256)).toBe(true);
+  // Upright: in the row once the sidebar is collapsed, on their own row beside an open one.
+  expect(tabsShareHeader(669, true, 0)).toBe(true);
+  expect(tabsShareHeader(669, true, 256)).toBe(false);
+  // A phone, folded or on its side, keeps its project button and its tab row.
+  expect(tabsShareHeader(466, false, 0)).toBe(false);
+  expect(tabsShareHeader(678, false, 0)).toBe(false);
 });

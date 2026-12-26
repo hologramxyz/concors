@@ -64,6 +64,36 @@ export function useDockedSidebarWidth() {
   return width;
 }
 
+/** Under this much beside the sidebar, the tabs beside the header's buttons would show barely one. */
+const MIN_TABS_ROW = 600;
+
+/**
+ * Whether the tabs sit in the header's one row, between the sidebar button and the project's
+ * buttons. Where the sidebar can dock, it is where the project is picked, so the header has no
+ * project button and the tabs take its place. An unfolded phone upright with the sidebar open
+ * leaves too little beside it: there the tabs keep a row of their own. `sidebar` is the width the
+ * sidebar takes beside the chat now (none while it is collapsed).
+ */
+export function tabsShareHeader(width: number, dockable: boolean, sidebar: number): boolean {
+  return dockable && width - sidebar >= MIN_TABS_ROW;
+}
+
+/** The window's width, which the keyboard never changes: it only shortens the window. */
+function useWindowWidth() {
+  const [width, setWidth] = useState(() => window.innerWidth);
+  useEffect(() => {
+    const resize = () => setWidth(window.innerWidth);
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
+  }, []);
+  return width;
+}
+
+/** Whether the window's tabs share the header's row. */
+export function useTabsShareHeader(dockable: boolean, sidebar: number) {
+  return tabsShareHeader(useWindowWidth(), dockable, sidebar);
+}
+
 /** A column narrower than a phone has no room for a chat. */
 const MIN_COLUMN = 320;
 
@@ -131,11 +161,5 @@ export function shownPanes(
 
 /** The window's pane column count, which the keyboard never changes: it only shortens the window. */
 export function usePaneColumns(sidebar: number | null) {
-  const [width, setWidth] = useState(() => window.innerWidth);
-  useEffect(() => {
-    const resize = () => setWidth(window.innerWidth);
-    window.addEventListener("resize", resize);
-    return () => window.removeEventListener("resize", resize);
-  }, []);
-  return paneColumnCount(width, sidebar);
+  return paneColumnCount(useWindowWidth(), sidebar);
 }
