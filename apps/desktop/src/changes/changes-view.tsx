@@ -92,7 +92,17 @@ export function ChangesView({
   onClose,
 }: ChangesViewProps) {
   const compact = useContext(CompactLayoutContext);
-  const { state, files } = review;
+  const { files } = review;
+  // Git counts a file whose edit is staged and no longer on disk; the review has no row for it,
+  // and Commit leaves it staged. The list is what can be committed, so the count follows it.
+  const stagedOnly =
+    scope === "uncommitted" &&
+    review.phase === "ready" &&
+    !review.error &&
+    !review.truncated &&
+    files.length === 0 &&
+    !!review.state?.uncommitted;
+  const state = stagedOnly && review.state ? { ...review.state, uncommitted: 0 } : review.state;
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
   const [writing, setWriting] = useState<{ path: string; line: DiffLine } | null>(null);
   const [commit, setCommit] = useState<CommitThen | null>(null);
@@ -482,8 +492,12 @@ export function ChangesView({
               ) : (
                 <EmptyState
                   icon={<FileDiffIcon />}
-                  title="No changes"
-                  description="What the agent edits shows here."
+                  title={stagedOnly ? "Nothing to commit" : "No changes"}
+                  description={
+                    stagedOnly
+                      ? "An edit staged in Git is not on disk. It stays staged."
+                      : "What the agent edits shows here."
+                  }
                 />
               )
             ) : (

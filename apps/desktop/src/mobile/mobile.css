@@ -2123,8 +2123,11 @@ body {
   inset: min(0px, calc(50% - 22px));
 }
 
-/* The phone's header and tab strip (30) float over the page, and its Bots launcher is in that
-   header, not in a corner: Changes covers them all, as a sub-agent's panel does. */
+/* The header and tab strip float over the page, with New tab and the Bots launcher in them:
+   Changes starts below them, as every pane but the chat does, and leaves them pressable. */
 .mobile-shell .changes-panel {
-  z-index: 30;
+  padding-top: calc(var(--mobile-header-height) + var(--mobile-strip-height));
+}
+.mobile-main:has(.mobile-notice) .changes-panel {
+  padding-top: 0;
 }
