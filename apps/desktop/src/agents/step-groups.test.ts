@@ -414,6 +414,13 @@ describe("stepSummary", () => {
     expect(stepSummary(steps)).toBe("Edited 2 files, searched the web 2 times and 3 more");
   });
 
+  it("leaves out an edit that failed or was stopped", () => {
+    const stopped = { ...edit("a.js"), status: "interrupted" as const };
+    const failed = { ...write("b.js"), status: "failed" as const };
+    expect(stepSummary([stopped, failed, edit("c.js")])).toBe("Edited 1 file");
+    expect(stepSummary([stopped, failed])).toBe("");
+  });
+
   it("says a new file was created when the agent reported it", () => {
     expect(stepSummary([write("a.js"), write("b.js")])).toBe("Created 2 files");
     expect(stepSummary([write("a.js"), edit("b.js")])).toBe("Created 1 file and edited 1 file");

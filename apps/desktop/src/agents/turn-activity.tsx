@@ -161,7 +161,9 @@ function StepRun({
       {rows.map(renderRow)}
     </div>
   );
-  if (!summed || !summedRun(rows)) return list;
+  // A run of edits that all failed or were stopped has nothing to say: it shows its calls.
+  const said = stepSummary(rows);
+  if (!summed || !summedRun(rows) || !said) return list;
   return (
     <div className="mt-1">
       <button
@@ -170,7 +172,7 @@ function StepRun({
         onClick={toggle}
         className="mobile-tap-target flex max-w-full items-center gap-ds-2 py-0.5 pr-ds-2 text-left text-xs leading-[16px] text-fg-secondary hover:text-fg-primary"
       >
-        <span className="min-w-0 truncate">{stepSummary(rows)}</span>
+        <span className="min-w-0 truncate">{said}</span>
         <ChevronRight
           className={`size-ds-icon-xs shrink-0 transition-transform duration-(--ds-motion-duration-quick) ease-ds-move motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
         />
