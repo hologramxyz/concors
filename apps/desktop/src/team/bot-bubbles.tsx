@@ -14,6 +14,7 @@ import { useToolbarPlace } from "./use-toolbar-place";
 import { useReducedMotion } from "./bot-character-support";
 import { useBubbleGrow } from "./bubble-grow";
 import { useFreshText } from "./fresh-text";
+import { usePacedText } from "./paced-text";
 import type { WorkingLoaderKind } from "./working-face";
 import { WorkingStatus } from "./working-status";
 
@@ -380,6 +381,9 @@ export function BubbleLive({
   status,
   loader,
   text,
+  paced = false,
+  id,
+  fromStart = false,
   arriveAfter,
   grouped = false,
   children,
@@ -399,8 +403,20 @@ export function BubbleLive({
   arriveAfter?: number | undefined;
   /** The reply's words so far; empty while it works. */
   text: string;
-  /** Those words, drawn. */
-  children?: ReactNode;
+  /**
+   * Write the words out at a steady pace (usePacedText), for a reply that can come whole or in
+   * large pieces: a personal bot's. Otherwise they are shown as they come.
+   */
+  paced?: boolean | undefined;
+  /** The reply, when its stored bubble carries on writing where this one was (usePacedText). */
+  id?: string | undefined;
+  /**
+   * The reply is new here, so it is written from its first word even when this row is mounted
+   * with it already whole (the row's dots were on screen in an earlier mount).
+   */
+  fromStart?: boolean | undefined;
+  /** Draws those words as far as they have been written. */
+  children?: (written: string) => ReactNode;
 }) {
   const reduced = useReducedMotion();
   const statusRef = useRef<HTMLDivElement>(null);
@@ -463,14 +479,49 @@ export function BubbleLive({
               <WorkingStatus label={status} loader={loader} wordless={talking} />
             </div>
           )}
-          {talking && (
-            <LiveBubble from={statusRef} text={text} arrive={quietAtFirst}>
-              {children}
-            </LiveBubble>
-          )}
+          {talking &&
+            (paced ? (
+              <WrittenBubble
+                from={statusRef}
+                text={text}
+                id={id}
+                arrive={quietAtFirst}
+                fromStart={quietAtFirst || fromStart}
+              >
+                {(written) => children?.(written)}
+              </WrittenBubble>
+            ) : (
+              <LiveBubble from={statusRef} text={text} arrive={quietAtFirst}>
+                {children?.(text)}
+              </LiveBubble>
+            ))}
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * A stored reply's bubble: LiveBubble, with what the reply grows by written out (usePacedText).
+ * `fromStart` is for a reply that arrives whole, which is written from its first word. `children`
+ * draws the text as far as it has been written.
+ */
+export function WrittenBubble({
+  text,
+  fromStart = false,
+  id,
+  children,
+  ...props
+}: Omit<ComponentProps<typeof LiveBubble>, "children"> & {
+  fromStart?: boolean;
+  id?: string | undefined;
+  children: (written: string) => ReactNode;
+}) {
+  const written = usePacedText(text, fromStart, id);
+  return (
+    <LiveBubble text={written.text} reply={id} {...props}>
+      {children(written.text)}
+    </LiveBubble>
   );
 }
 
@@ -482,6 +533,7 @@ export function BubbleLive({
 export function LiveBubble({
   from,
   text,
+  reply,
   arrive = false,
   className,
   children,
@@ -489,9 +541,11 @@ export function LiveBubble({
 }: ComponentProps<"div"> & {
   from?: RefObject<HTMLElement | null>;
   text: string;
+  /** The reply's id, when its bubble is drawn again elsewhere on the way (useBubbleGrow). */
+  reply?: string | undefined;
   arrive?: boolean;
 }) {
-  const { bubble, content } = useBubbleGrow(text, from);
+  const { bubble, content } = useBubbleGrow(text, from, reply);
   useFreshText(content, text);
   return (
     <BotBubble

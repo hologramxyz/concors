@@ -4,6 +4,7 @@ import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { Button } from "@/components/ui/button";
 import { OwnMessage } from "@/components/ui/own-message";
 import { ArrivalsContext } from "@/team/arrivals";
+import { usePacedText } from "@/team/paced-text";
 import { BubbleArticle, BubbleRow, BubbleToolbar, LiveBubble } from "@/team/bot-bubbles";
 import { bubbleActions, ownBubbleClass } from "@/team/bubble-classes";
 import { MessageAttachments } from "./attachment-preview";
@@ -71,6 +72,9 @@ export function BubbleMessage({
       text: item.text,
       fromBot: !own,
     }) ?? false;
+  // A reply is written out however it came: one that arrives whole starts from its first word.
+  const written = usePacedText(item.text, arriving && !own);
+  const settled = !running && !written.writing;
   return (
     <BubbleArticle>
       <BubbleRow
@@ -104,13 +108,13 @@ export function BubbleMessage({
           ) : (
             // The same bubble while it is written and after, so finishing mounts nothing again:
             // it grows and fades its new words in, and once still it stays still.
-            <LiveBubble text={item.text}>
-              <AgentMarkdown item={item}>{item.text}</AgentMarkdown>
+            <LiveBubble text={written.text}>
+              <AgentMarkdown item={item}>{written.text}</AgentMarkdown>
             </LiveBubble>
           )
         }
         toolbar={
-          !running && (
+          settled && (
             <BubbleToolbar side={own ? "own" : "bot"} at={item.createdAt}>
               {!own && (final || onFork) && (
                 <div className={bubbleActions}>
@@ -135,7 +139,7 @@ export function BubbleMessage({
         }
         below={
           !own &&
-          !running &&
+          settled &&
           worked && <p className="mt-ds-1 text-xs text-fg-secondary">Worked for {worked}</p>
         }
       />

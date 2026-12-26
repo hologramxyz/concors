@@ -30,6 +30,38 @@ export function gliding(log: HTMLElement) {
 /** The distance from where `log` is scrolled to its end. */
 const gap = (log: HTMLElement) => log.scrollHeight - log.clientHeight - log.scrollTop;
 
+/** How close to its end a log counts as at it. */
+const NEAR = 56;
+
+/**
+ * Whether the reader is at the log's end after it scrolled, `left` from its end. Only scrolling
+ * `up` leaves the end: a reply that grew by more than NEAR since the log was last brought to its
+ * end is not the reader going anywhere, and the log follows it (observeFoot).
+ */
+export function atEnd(left: number, up: boolean, was: boolean) {
+  // Going up never brings the reader to the end: one who has left it (goesBack) is still away
+  // however little they have moved.
+  // The very end is the end all the same: a log that grew taller is brought there with no scroll
+  // of theirs, and has nowhere further to go to say so.
+  if (up) return was ? left < NEAR : left < 1;
+  return left < NEAR || was;
+}
+
+const BACK = new Set(["ArrowUp", "PageUp", "Home"]);
+
+/**
+ * Whether what the reader did to the log is them going back up it: the wheel turned up, a touch
+ * dragging it down by `drag`, or a key that goes up. The log's own scroll cannot say so while a reply is being
+ * written, since the log is brought to its end in the same frame and never moves up on the whole.
+ */
+export function goesBack(input: { type: string; deltaY?: number; key?: string }, drag = 0) {
+  if (input.type === "wheel") return (input.deltaY ?? 0) < 0;
+  if (input.type === "keydown") return BACK.has(input.key ?? "");
+  // A finger moving down the screen pulls what is above into view; one moving up asks for what
+  // is below, which at the end is nothing.
+  return input.type === "touchmove" && drag > 0;
+}
+
 /** Brings `log` to its end: at once for a step a growing bubble adds, gliding for a row. */
 export function followEnd(log: HTMLElement) {
   if (glides.has(log)) return;

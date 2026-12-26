@@ -687,6 +687,19 @@ export class TestAgentProvider implements AgentProvider {
         this.turnId,
         "Reviewed the release notes for 2.4, fixed three broken links, tightened the upgrade section and flagged the pricing table, which still lists last year's plans and needs a decision from you.",
       );
+    } else if (text.includes("whole-live")) {
+      // A harness that hands over its whole reply in one piece while the turn is still running.
+      const turnId = this.turnId;
+      const reply = Array.from(
+        { length: text.includes("whole-live-long") ? 30 : 6 },
+        (_, i) =>
+          `${turnId} part ${i + 1}: reviewed the release notes, fixed the broken links and tightened the upgrade section so it reads in one pass.`,
+      ).join("\n\n");
+      this.emit("item/started", {
+        item: { id: `message-${turnId}`, type: "agentMessage", text: "" },
+      });
+      this.emit("item/agentMessage/delta", { itemId: `message-${turnId}`, delta: reply });
+      setTimeout(() => this.reply(turnId, reply), text.includes("whole-live-quick") ? 150 : 1500);
     } else if (text.includes("haiku") || text.includes("long-reply")) {
       // A final reply over several lines, as Supervisor's notice of a finished chat quotes it.
       const haiku = "Maple leaves let go\ndrifting on the cooling wind\ndusk arrives sooner";
