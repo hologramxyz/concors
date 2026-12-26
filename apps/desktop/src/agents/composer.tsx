@@ -1237,8 +1237,17 @@ export function AgentComposer({
       </button>
     </ControlTooltip>
   );
+  // A message on its way into the queue is shown with the queue, which a question moves above itself.
+  const queuing = busy &&
+    attempt?.operation.kind === "queue-add" &&
+    !agent.queue?.some((entry) => entry.id === attempt.id) && (
+      <p role="status" className="truncate text-xs text-muted-foreground">
+        Queuing… {draftLabel(attempt.draft)}
+      </p>
+    );
   const queued = (
     <>
+      {queueHost && queuing}
       {durableQueue && !!agent.queue?.length && (
         <div
           data-composer-queue
@@ -1359,13 +1368,7 @@ export function AgentComposer({
             </button>
           </div>
         )}
-        {busy &&
-          attempt?.operation.kind === "queue-add" &&
-          !agent.queue?.some((entry) => entry.id === attempt.id) && (
-            <p role="status" className="truncate text-xs text-muted-foreground">
-              Queuing… {draftLabel(attempt.draft)}
-            </p>
-          )}
+        {!queueHost && queuing}
         {!!recovered.length && (
           <div className="max-h-28 space-y-2 overflow-y-auto">
             {recovered.map((input, index) => (

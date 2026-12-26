@@ -86,10 +86,28 @@ test("a chat that hits its plan limit offers to switch the machine to another ac
     await composer.press("Enter");
     const allow = page.getByRole("button", { name: "Allow once", exact: true });
     await expect(allow).toBeVisible();
+    // The follow-up is shown above the question on its way into the queue too, so the question
+    // stays on the composer throughout.
+    await page.evaluate(() => {
+      const edge = (of: string, side: "top" | "bottom") =>
+        document.querySelector(of)?.getBoundingClientRect()[side] ?? Number.NaN;
+      const gap = () =>
+        edge(".agent-composer-form", "top") - edge("[data-pending-input]", "bottom");
+      const held = ((window as unknown as { questionGap: number[] }).questionGap = [gap()]);
+      const watch = () => {
+        held.push(gap());
+        if (held.length < 120) requestAnimationFrame(watch);
+      };
+      requestAnimationFrame(watch);
+    });
     await composer.fill("queued follow-up");
     await composer.press("ControlOrMeta+Enter");
     const queued = page.locator("[data-composer-queue]");
     await expect(queued).toContainText("queued follow-up");
+    const gaps = await page.evaluate(
+      () => (window as unknown as { questionGap: number[] }).questionGap,
+    );
+    expect(Math.max(...gaps)).toBe(gaps[0]);
     await expect(prompt).toBeVisible();
     const place = async (target: typeof prompt) => {
       const found = await target.boundingBox();
