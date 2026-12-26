@@ -66,6 +66,7 @@ import { MobileWorkspaceTree } from "./workspace-tree";
 import { ChatMenuProvider } from "./chat-menu";
 import { ChatPane } from "@/agents/chat";
 import { AgentDraftScopeContext } from "@/agents/draft";
+import { MachineReachableContext } from "@/agents/context";
 import { TerminalPane } from "@/terminal/terminal-pane";
 import { ProjectSetupDialog } from "@/workspace/project-setup-dialog";
 import { NewWorkspaceMenu } from "@/workspace/new-workspace-menu";
@@ -80,7 +81,13 @@ import { MobileAccountMenu } from "@/components/account-menu";
 import { Button } from "@/components/ui/button";
 import { embeddedConnection, getHostState, hostAction, subscribeHost } from "./bridge";
 import { rememberedChat, resolveMobileSelection, projectPanes } from "./selection";
-import { shownPanes, useDockedSidebarWidth, usePaneColumns, type PaneRow } from "./docked";
+import {
+  headerSharesStatusBar,
+  shownPanes,
+  useDockedSidebarWidth,
+  usePaneColumns,
+  type PaneRow,
+} from "./docked";
 import { useSidebarGesture } from "./sidebar-gesture";
 import { SettingsDrawer } from "./settings-drawer";
 import { MobileTabStrip } from "./tab-strip";
@@ -120,6 +127,14 @@ export function MobileApp() {
       if (host?.safeArea) style.setProperty(`--mobile-safe-${edge}`, `${host.safeArea[edge]}px`);
       else style.removeProperty(`--mobile-safe-${edge}`);
     }
+    const corner = () =>
+      document.documentElement.toggleAttribute(
+        "data-status-corner",
+        headerSharesStatusBar(window.innerWidth, host?.safeArea?.top ?? 0),
+      );
+    corner();
+    window.addEventListener("resize", corner);
+    return () => window.removeEventListener("resize", corner);
   }, [host?.safeArea]);
   return host ? (
     <CompactLayoutContext value={true}>
@@ -158,24 +173,48 @@ export function MobileApp() {
   );
 }
 function MobileWorkspace({ host }: { host: MobileState }) {
-  const connection = useMemo(
-    () => (host.connectionId ? embeddedConnection(host.connectionId) : null),
-    [host.connectionId],
-  );
+  // One replica per machine, made when the machine first connects and kept while it reconnects:
+  // a new one starts with no agents or messages, which blanked the chat until they loaded again.
+  const [held, setHeld] = useState<{
+    machineId: string | null;
+    speakThrough: (connectionId: string | null) => void;
+    connection: DaemonConnection;
+  } | null>(null);
+  if (held ? held.machineId !== host.machineId : !!host.connectionId) {
+    let current = host.connectionId;
+    setHeld(
+      host.connectionId
+        ? {
+            machineId: host.machineId,
+            speakThrough: (connectionId) => {
+              current = connectionId;
+            },
+            connection: embeddedConnection(() => current),
+          }
+        : null,
+    );
+  }
+  const connection = held?.machineId === host.machineId ? held.connection : null;
+  const speakThrough = connection ? held?.speakThrough : undefined;
   return (
     <TerminalConnectionContext value={connection}>
-      <MobileFilesProvider direct={host.direct}>
-        <MobileWorkspaceContent host={host} connection={connection} />
-      </MobileFilesProvider>
+      <MachineReachableContext value={!host.verifying}>
+        <MobileFilesProvider direct={host.direct}>
+          <MobileWorkspaceContent host={host} connection={connection} speakThrough={speakThrough} />
+        </MobileFilesProvider>
+      </MachineReachableContext>
     </TerminalConnectionContext>
   );
 }
 function MobileWorkspaceContent({
   host,
   connection,
+  speakThrough,
 }: {
   host: MobileState;
   connection: DaemonConnection | null;
+  /** Names which of the native host's sockets the replica speaks through; it changes on a reconnect. */
+  speakThrough: ((connectionId: string | null) => void) | undefined;
 }) {
   const files = useFiles();
   // Docked, the sidebar stays beside the chat and is never opened over it. Collapsed, it leaves
@@ -249,6 +288,9 @@ function MobileWorkspaceContent({
   const sidebar = useRef<HTMLElement>(null);
   const pullRequestsScroll = useRef<HTMLDivElement>(null);
   const workspace = replica?.machineId === host.machineId ? replica.workspace : null;
+  // A socket still being checked after a return to the app stays ready here: only the chat holds
+  // Send for it, through MachineReachableContext. Treating it as a disconnect would close open
+  // editors, and their unsaved changes, every time the app comes back.
   const ready = host.phase === "ready" && connection?.state.status === "ready" && !!workspace;
   const canEdit = !!ready && !pending;
   // As on desktop, a reconnect that settles within two seconds never flashes a notice.
@@ -409,9 +451,6 @@ function MobileWorkspaceContent({
     const offState = connection.subscribe(() => {
       if (current) refresh((value) => value + 1);
     });
-    void connection.connect().catch((cause: unknown) => {
-      if (current) setError(cause instanceof Error ? cause.message : "Could not open project");
-    });
     return () => {
       current = false;
       offWorkspace();
@@ -419,6 +458,20 @@ function MobileWorkspaceContent({
       connection.disconnect();
     };
   }, [connection, host.machineId]);
+  useEffect(() => {
+    if (!connection || !speakThrough || !host.connectionId) return;
+    let current = true;
+    speakThrough(host.connectionId);
+    void connection.connect().catch((cause: unknown) => {
+      if (current) setError(cause instanceof Error ? cause.message : "Could not open project");
+    });
+    return () => {
+      current = false;
+      speakThrough(null);
+      // The next socket picks up what is still waiting, as on desktop.
+      connection.disconnect({ reconnecting: true });
+    };
+  }, [connection, speakThrough, host.connectionId]);
   const targetKey = JSON.stringify(host.target);
   const handledTarget = useRef<string | null>(null);
   useEffect(() => {

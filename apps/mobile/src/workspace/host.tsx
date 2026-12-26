@@ -361,6 +361,7 @@ function SignedInWorkspace() {
           machineId,
           connectionId,
           phase: connection.phase,
+          verifying: connection.verifying,
           message: machines.isError
             ? "Could not load machines. Retry when connected."
             : organizations.isError

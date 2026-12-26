@@ -211,6 +211,27 @@ test("an unfolded iPhone Duo upright shows one pane beside the sidebar", async (
   await expect(ui.locator(".mobile-pane-column")).toHaveCount(1);
 });
 
+test("an unfolded iPhone Duo held upright puts the header's controls beside the clock", async ({
+  page,
+}) => {
+  const pose = duo.unfoldedPortrait;
+  const ui = await openDuo(page, pose);
+  const row = await ui.locator(".mobile-header-row").boundingBox();
+  const picker = await ui.locator(".mobile-header-row > :last-child").boundingBox();
+  const strip = await ui.locator(".mobile-header .mobile-tab-strip").boundingBox();
+  const head = await ui.locator(".mobile-sidebar-head > :first-child").boundingBox();
+  if (!row || !picker || !strip || !head) throw new Error("Missing header");
+  // The controls end where the status bar's strip does, level with the sidebar's.
+  expect(row.y + row.height).toBeLessThanOrEqual(pose.safe.top);
+  expect(row.y).toBeGreaterThanOrEqual(12);
+  expect(head.y + head.height).toBeLessThanOrEqual(pose.safe.top);
+  // They stop short of the clock in the corner; the tabs under them run the full width.
+  expect(picker.x + picker.width).toBeLessThanOrEqual(pose.width - 132);
+  expect(strip.y).toBeGreaterThanOrEqual(row.y + row.height);
+  expect(strip.x + strip.width).toBeGreaterThan(pose.width - 132);
+  await page.screenshot({ path: test.info().outputPath("duo-upright-header.png") });
+});
+
 for (const [name, pose] of [
   ["on its side", duo.unfoldedLandscape],
   ["upright", duo.unfoldedPortrait],

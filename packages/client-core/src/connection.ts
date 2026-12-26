@@ -2,6 +2,7 @@ import { ApiError } from "@concors/api-client";
 import type { DaemonConnection } from "@concors/daemon-client";
 import {
   HEARTBEAT_INTERVAL_MS,
+  HEARTBEAT_SILENCE_MS,
   type AgentInfo,
   type TerminalInfo,
   type WorkspaceSnapshot,
@@ -10,11 +11,16 @@ import {
  * How long a socket the app came back to has to answer before it is replaced. One that survived
  * the suspension answers at once; one iOS dropped without closing never does.
  */
-export const WAKE_PROBE_MS = 4_000;
+export const WAKE_PROBE_MS = 2_000;
 /** A user action is required; repeating the same access request must not loop indefinitely. */
 export class ConnectionAccessError extends Error {}
 export interface ConnectionSnapshot {
   phase: "idle" | "connecting" | "ready" | "reconnecting" | "paused" | "error";
+  /**
+   * The app came back to a socket that has gone quiet, and it has not answered yet. It is still
+   * the transport, but nothing should look sendable until it proves it is alive.
+   */
+  verifying: boolean;
   transport: DaemonConnection | null;
   workspace: WorkspaceSnapshot | null;
   agents: readonly AgentInfo[];
@@ -25,6 +31,7 @@ export interface ConnectionSnapshot {
 export class ConnectionController {
   private value: ConnectionSnapshot = {
     phase: "idle",
+    verifying: false,
     transport: null,
     workspace: null,
     agents: [],
@@ -87,7 +94,9 @@ export class ConnectionController {
    * A socket can also die without closing while the app is suspended. It still looks ready, and
    * the heartbeat watchdog would take up to 45 s to give up on it, with the chat stuck meanwhile.
    * So one that has missed a heartbeat is asked something: anything back within a few seconds
-   * keeps it, and silence replaces it straight away.
+   * keeps it, and silence replaces it straight away. One silent for longer than the watchdog allows
+   * is not asked at all: the watchdog is about to drop it whatever it answers, and waiting for
+   * that, then for the backoff after it, only delays the reconnect the person is watching.
    */
   wake = (): void => {
     if (!this.available || this.disposed || this.blocked) return;
@@ -97,11 +106,23 @@ export class ConnectionController {
       // A healthy heartbeat says nothing about the layout while the phone was suspended.
       if (this.probe) return;
       connection.refreshWorkspace();
-      if (Date.now() - since <= HEARTBEAT_INTERVAL_MS) return;
+      const silence = Date.now() - since;
+      if (silence <= HEARTBEAT_INTERVAL_MS) return;
+      if (silence > HEARTBEAT_SILENCE_MS) {
+        this.stopAttempt();
+        this.failures = 0;
+        void this.attempt();
+        return;
+      }
       const generation = this.generation;
-      void connection.requestTerminal({ kind: "list" }, newRequestId()).catch(() => {
+      const settle = () => {
+        if (generation === this.generation && this.value.verifying)
+          this.publish({ verifying: false });
+      };
+      void connection.requestTerminal({ kind: "list" }, newRequestId()).then(settle, () => {
         /* Only whether anything arrives matters. */
       });
+      this.publish({ verifying: true });
       this.probe = setTimeout(() => {
         this.probe = undefined;
         if (
@@ -110,7 +131,8 @@ export class ConnectionController {
           this.disposed ||
           connection.lastMessageAt !== since
         )
-          return;
+          return settle();
+        // Nothing answered: go straight to reconnecting, never through a snapshot that looks ready.
         this.stopAttempt();
         this.failures = 0;
         void this.attempt();
@@ -148,6 +170,7 @@ export class ConnectionController {
     this.cleanup = [];
     this.connection?.disconnect();
     this.connection = null;
+    if (this.value.verifying) this.value = { ...this.value, verifying: false };
   }
   private failed(cause?: unknown, authentication = false, opaque = false): void {
     if (!this.available || this.disposed || this.blocked) return;
