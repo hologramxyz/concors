@@ -399,6 +399,16 @@ it("lists the steps a sub-agent took under an earlier call on the later calls ab
   ];
   expect(withEarlierSteps(rows)).toEqual(rows);
   expect(withEarlierSteps(rows)[1]).toBe(rows[1]);
+  // Steps keep the order they were taken in, whichever sub-agent took them.
+  expect(
+    steps([
+      call("spawn", ["one", "two"], [step("a", "two"), step("b", "one")]),
+      call("wait", ["one", "two"], []),
+    ])[1],
+  ).toEqual([
+    ["a", "two"],
+    ["b", "one"],
+  ]);
   // No more than a row may hold, the newest kept.
   const many = Array.from({ length: SUB_AGENT_STEPS }, (_, index) => step(`s${index}`, "one"));
   expect(

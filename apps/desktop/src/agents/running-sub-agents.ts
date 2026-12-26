@@ -34,27 +34,26 @@ export function knownSubAgentRows(items: readonly AgentItem[], tracked: readonly
  * all of them, or the early ones vanish when a later call takes over.
  */
 export function withEarlierSteps(rows: readonly AgentItem[]): AgentItem[] {
+  // Each turn's steps in the order they were first reported, so the oldest are the ones dropped.
   const taken = new Map<string, AgentActivityStep[]>();
-  const key = (row: AgentItem, id: string) => `${row.turnId}\n${id}`;
   return rows.map((row) => {
     const data = row.presentation;
     const children = data?.children ?? [];
     if (data?.type !== "sub_agent" || !children.length) return row;
     const own = data.activity ?? [];
     const ids = new Set(own.map((step) => step.id));
-    const earlier = children.flatMap((child) =>
-      (taken.get(key(row, child.id)) ?? []).filter((step) => !ids.has(step.id)),
+    const turn = taken.get(row.turnId) ?? [];
+    const earlier = turn.filter(
+      (step) => !ids.has(step.id) && children.some((child) => child.id === step.childId),
     );
-    for (const child of children) {
-      const steps = taken.get(key(row, child.id)) ?? [];
-      const seen = new Set(steps.map((step) => step.id));
-      // A call with one sub-agent need not say whose its steps are.
-      const mine = own
-        .filter((step) => (children.length > 1 ? step.childId === child.id : true))
-        .filter((step) => !seen.has(step.id))
-        .map((step) => ({ ...step, childId: child.id }));
-      taken.set(key(row, child.id), [...steps, ...mine]);
-    }
+    const seen = new Set(turn.map((step) => step.id));
+    // A call with one sub-agent need not say whose its steps are.
+    const only = children.length === 1 ? children[0]?.id : undefined;
+    const mine = own.flatMap((step) => {
+      const childId = step.childId ?? only;
+      return childId && !seen.has(step.id) ? [{ ...step, childId }] : [];
+    });
+    taken.set(row.turnId, [...turn, ...mine]);
     if (!earlier.length) return row;
     return {
       ...row,
