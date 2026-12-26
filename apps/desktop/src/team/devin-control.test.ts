@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ControlClaim } from "@concors/api-client";
 import { api } from "@/auth/api";
-import { runControl, scopeChanged, watchControl } from "./devin-control";
+import { runControl, takes, watchControl } from "./devin-control";
 
 vi.mock("@/auth/api", () => ({ api: {} }));
 
@@ -48,8 +48,8 @@ function machine() {
     executeWorkspace,
     requestSupervisor: vi.fn(),
   };
-  const run = (operation: ControlClaim["operation"], projects = [shared]) =>
-    runControl({ id: chat, operation, projects, bot }, "user", c as never);
+  const run = (operation: ControlClaim["operation"]) =>
+    runControl({ id: chat, operation, bot }, "user", c as never);
   return {
     c: c as never,
     run,
@@ -60,10 +60,13 @@ function machine() {
 }
 
 describe("Devin chat control on this machine", () => {
-  it("lists only the shared projects and their own chats", async () => {
+  it("lists this machine's projects and each one's own chats", async () => {
     const { run } = machine();
     expect(JSON.parse(await run({ kind: "workspaces" }))).toEqual({
-      workspaces: [{ id: shared, name: "Shared" }],
+      workspaces: [
+        { id: shared, name: "Shared" },
+        { id: other, name: "Private" },
+      ],
     });
     const { sessions } = JSON.parse(
       await run({ kind: "sessions", projectId: shared, offset: 0 }),
@@ -71,14 +74,15 @@ describe("Devin chat control on this machine", () => {
     expect(sessions.map((s) => s.id)).toEqual([chat]);
   });
 
-  it("refuses a project that is not shared, whatever the server sent", async () => {
+  it("refuses a project that is not on this machine, whatever the server sent", async () => {
     const { run, requestAgent, executeWorkspace } = machine();
-    await expect(run({ kind: "sessions", projectId: other, offset: 0 })).rejects.toThrow(
-      "not shared",
+    const absent = "99999999-9999-4999-8999-999999999999";
+    await expect(run({ kind: "sessions", projectId: absent, offset: 0 })).rejects.toThrow(
+      "not on this machine",
     );
     await expect(
-      run({ kind: "start", projectId: other, name: "x", provider: "codex", text: "go" }),
-    ).rejects.toThrow("not shared");
+      run({ kind: "start", projectId: absent, name: "x", provider: "codex", text: "go" }),
+    ).rejects.toThrow("not on this machine");
     expect(requestAgent).not.toHaveBeenCalled();
     expect(executeWorkspace).not.toHaveBeenCalled();
   });
@@ -126,11 +130,13 @@ describe("watchControl", () => {
     const { c, requestAgent, executeWorkspace } = machine();
     const settle = vi.fn(async () => undefined);
     Object.assign(api, {
-      controlActions: vi.fn(async () => ({ active: true, actions: [{ id: "a" }] })),
+      controlActions: vi.fn(async () => ({
+        active: true,
+        actions: [{ id: "a", operation: { kind: "workspaces" } }],
+      })),
       claimControlAction: vi.fn(async () => ({
         id: "a",
         bot,
-        projects: [shared],
         operation: { kind: "send", projectId: shared, sessionId: chat, text: "Go" },
       })),
       beginControlAction: vi.fn(async () => {
@@ -148,13 +154,12 @@ describe("watchControl", () => {
   });
 });
 
-describe("scopeChanged", () => {
-  const scope = { machine: "local", daemonId: "d", projects: [shared] };
-  it("is unchanged only for the same projects on the same daemon", () => {
-    expect(scopeChanged(scope, "d", [shared])).toBe(false);
-    expect(scopeChanged(scope, "d", [shared, other])).toBe(true);
-    expect(scopeChanged(scope, "other", [shared])).toBe(true);
-    expect(scopeChanged(null, "d", [shared])).toBe(true);
+describe("takes", () => {
+  it("leaves a request for a project on another machine to the app open there", () => {
+    const here = [{ id: shared }];
+    expect(takes({ kind: "workspaces" }, here)).toBe(true);
+    expect(takes({ kind: "read", projectId: shared, sessionId: chat }, here)).toBe(true);
+    expect(takes({ kind: "read", projectId: other, sessionId: chat }, here)).toBe(false);
   });
 
   it("refuses a message that would run as a command", async () => {

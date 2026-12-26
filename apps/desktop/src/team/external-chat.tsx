@@ -123,12 +123,12 @@ export function ExternalSettings({
                   refresh={refresh}
                 />
               )}
-              {control && bot.externalProvider === "devin" && (
+              {control && bot.externalProvider === "devin" && status.control && (
                 <ExternalControl
                   key={bot.id + "-control"}
                   teamId={teamId}
                   botId={bot.id}
-                  scope={status.controlScope}
+                  state={status.control}
                   first={!status.replyState}
                   refresh={refresh}
                 />

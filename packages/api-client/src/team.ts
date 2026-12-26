@@ -265,9 +265,8 @@ export const roomView = z.object({
       state: z.enum(["ready", "sending", "working", "uncertain", "closed", "disconnected"]),
       sessionUrl: z.string().nullable(),
       replyState: z.enum(["off", "configured", "verified"]).nullish(),
-      controlScope: z
-        .object({ machine: z.string(), daemonId: z.string(), projects: z.array(id) })
-        .nullish(),
+      // Chat access for a Devin bot. "setup" means it has no connector yet to carry it.
+      control: z.enum(["on", "off", "setup"]).optional(),
       pendingReplies: z.number().int().nonnegative().optional(),
       detail: z.string().nullable(),
     })
@@ -478,7 +477,7 @@ export interface TeamBinding {
 }
 export const teamReceipt = z.object({ id });
 
-/** What a connected Devin bot may ask of its owner's machine: chats in shared projects only. */
+/** What a connected Devin bot may ask of its owner's machine: its coding chats, in any project. */
 export const controlOperation = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("workspaces") }),
   z.object({
@@ -501,7 +500,6 @@ export type ControlOperation = z.infer<typeof controlOperation>;
 export const controlClaim = z.object({
   id,
   operation: controlOperation,
-  projects: z.array(id),
   bot: z.object({ id, name: z.string(), teamId: id }),
 });
 export type ControlClaim = z.infer<typeof controlClaim>;
