@@ -29,6 +29,8 @@ export function knownSubAgentRows(items: readonly AgentItem[], tracked: readonly
 
 /** A child that ended badly, by however its CLI words it ("failed", "errored", "interrupted"). */
 export const FAILED_SUB_AGENT = /fail|error|interrupt|cancel|abort|kill/i;
+/** Of those, a child that was stopped rather than one that went wrong: no error to look into. */
+export const STOPPED_SUB_AGENT = /interrupt|cancel|abort|kill/i;
 
 /**
  * A chat's sub-agents in the order they started: those working now, and those of its latest batch

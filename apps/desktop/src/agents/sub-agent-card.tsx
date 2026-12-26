@@ -5,7 +5,12 @@ import type { AgentActivityStep, AgentItem } from "@concors/protocol";
 import { BrailleSpinner } from "./activity";
 import { formatDuration } from "./duration";
 import { AgentMarkdown, CopyButton } from "./markdown";
-import { FAILED_SUB_AGENT, stepCount, subAgentLabel } from "./running-sub-agents";
+import {
+  FAILED_SUB_AGENT,
+  STOPPED_SUB_AGENT,
+  stepCount,
+  subAgentLabel,
+} from "./running-sub-agents";
 import { LIVE_SUB_AGENT, PinnedRowsContext, SubAgentViewContext } from "./sub-agent-context";
 import { Reveal, RevealItems, useRevealItem } from "@/components/ui/reveal";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
@@ -42,8 +47,15 @@ export function SubAgentCard({
   const children = shown.map(({ child }) => child);
   // A call that waited to the end completed, whatever became of those it waited on, and one with
   // siblings still working has not ended: the sub-agents shown say how they ended themselves.
-  const endedBadly = shown.some(({ child }) => FAILED_SUB_AGENT.test(child.status));
+  // One that was stopped did not go wrong: only an error marks the row.
+  const endedBadly = shown.some(
+    ({ child }) => FAILED_SUB_AGENT.test(child.status) && !STOPPED_SUB_AGENT.test(child.status),
+  );
   const failed = item.status === "failed" || endedBadly;
+  const stopped =
+    !failed &&
+    (item.status === "interrupted" ||
+      shown.some(({ child }) => STOPPED_SUB_AGENT.test(child.status)));
   const elapsed = useElapsed(item.createdAt, running);
   const current = running ? steps.findLast((step) => step.status === "running") : undefined;
   const label = subAgentLabel(
@@ -97,9 +109,9 @@ export function SubAgentCard({
                   ))}
                 </span>
               )}
-              {(failed || item.status === "interrupted") && (
+              {(failed || stopped) && (
                 <span className="shrink-0 text-xs text-muted-foreground">
-                  {endedBadly ? "failed" : item.status}
+                  {failed ? "failed" : "interrupted"}
                 </span>
               )}
               <ChevronRight

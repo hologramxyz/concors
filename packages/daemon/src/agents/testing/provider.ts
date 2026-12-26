@@ -740,7 +740,9 @@ export class TestAgentProvider implements AgentProvider {
         // One call that starts two sub-agents: the first ends (or fails) while the second works on.
         const first = text.includes("error")
           ? { status: "failed", message: "No access to the repository." }
-          : { status: "completed", message: "Coverage is 82%." };
+          : text.includes("stopped")
+            ? { status: "interrupted", message: null }
+            : { status: "completed", message: "Coverage is 82%." };
         const row = (one: { status: string; message: string | null }) => ({
           id: "siblings",
           type: "collabAgentToolCall",

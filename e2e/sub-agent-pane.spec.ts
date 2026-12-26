@@ -224,6 +224,13 @@ for (const [prompt, state, report] of [
       await stop.click();
       await expect(stop).toHaveCount(0);
       await expect(pinned).toHaveCount(0);
+      // Stopping it is not an error: only the one that failed marks its row so.
+      const header = card.getByRole("button", { name: /Check coverage and lint/ });
+      const badge = card.locator("[data-sub-agent-badge]");
+      await expect(header).toContainText(state === "failed" ? "failed" : "interrupted");
+      if (state === "failed") await expect(badge).toContainClass("bg-destructive");
+      else await expect(badge).not.toContainClass("bg-destructive");
+      await page.screenshot({ path: test.info().outputPath(`stopped-${state}.png`) });
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
@@ -306,6 +313,41 @@ test("a sub-agent that failed keeps its row marked failed once its sibling finis
     await expect(card.getByRole("region", { name: "Sub-agent 2" })).toContainText("Lint passed.");
     await page.waitForTimeout(500);
     await page.screenshot({ path: test.info().outputPath("failed-after-sibling.png") });
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("a sub-agent that was interrupted is not marked failed once its sibling finishes", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const directory = await mkdtemp(join(tmpdir(), "concors-stopped-sub-agent-"));
+  try {
+    await signedIn(page);
+    await page.goto("/");
+    await seedProject(page, "Stopped sub-agent", directory);
+    await page.getByRole("button", { name: "New tab options", exact: true }).click();
+    await page.getByRole("menuitem", { name: "New chat", exact: true }).click();
+    await chooseProvider(page);
+    const composer = page.getByRole("textbox", { name: "Message Codex" });
+    await expect(composer).toBeEnabled();
+    await composer.fill("siblings-end stopped hold");
+    await page.getByRole("button", { name: "Send message", exact: true }).click();
+
+    const pinned = page.getByRole("region", { name: "Sub-agents" }).getByRole("button");
+    const card = page.getByLabel("Sub-agent activity");
+    const badge = card.locator("[data-sub-agent-badge]");
+    const header = card.getByRole("button", { name: /Check coverage and lint/ });
+    await expect(pinned).toHaveCount(1);
+    await expect(header).toContainText("interrupted");
+    await expect(badge).not.toContainClass("bg-destructive");
+
+    await expect(pinned).toHaveCount(0);
+    await expect(card).toHaveAttribute("data-tool-status", "completed");
+    await expect(header).toContainText("interrupted");
+    await expect(header).not.toContainText("failed");
+    await expect(badge).not.toContainClass("bg-destructive");
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
