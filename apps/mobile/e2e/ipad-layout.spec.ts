@@ -29,6 +29,21 @@ test("iPad keeps the chat and its sheets at a readable width", async ({ page }) 
   expect(Math.abs((pane?.width ?? 0) - (1180 - 256) / 2)).toBeLessThanOrEqual(1);
   expect(Math.abs(composer.x + composer.width / 2 - (256 + 462 / 2))).toBeLessThanOrEqual(1);
 
+  // A tablet has the height: the tabs keep their own row under the project, the width of the
+  // panes, and the line between the panes starts under both.
+  const picker = await ui.locator(".mobile-header .mobile-picker").boundingBox();
+  const strip = await ui.locator(".mobile-header .mobile-tab-strip").boundingBox();
+  const header = await ui.locator(".mobile-header").boundingBox();
+  if (!picker || !strip || !header) throw new Error("Missing header");
+  expect(strip.y).toBeGreaterThanOrEqual(picker.y + picker.height);
+  expect(strip.width).toBeGreaterThan(800);
+  expect(
+    await ui
+      .locator(".mobile-pane-column")
+      .nth(1)
+      .evaluate((column) => getComputedStyle(column).backgroundPositionY),
+  ).toBe(`${header.height}px`);
+
   await ui.locator(".mobile-header .mobile-picker").click();
   const sheet = ui.locator("[data-mobile-drawer]");
   await expect(sheet).toBeVisible();
