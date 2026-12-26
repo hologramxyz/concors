@@ -103,15 +103,17 @@ export function runningSubAgents(rows: readonly AgentItem[], chat: ChatTurn): Ru
 }
 
 /**
- * The timeline rows the strip above the composer speaks for, each with the sub-agents it still
- * shows. A working sub-agent shows once, in the strip, so its call's row keeps only those that
- * have ended, each with how it ended: one that finishes or fails while its siblings still work
- * must not vanish from both places. A row with none left to show stays out.
+ * The timeline rows that do not show every sub-agent of their call, each with those it does show.
+ * A row with none left to show stays out.
  *
- * Codex reports one sub-agent across several calls of a turn (spawn, then wait), and the daemon
- * copies its report to each. An ended one shows once: in a call of its own that the strip has no
- * part in, else in the latest call about it. An earlier turn's call is not here: it keeps its
- * place, with the reports it has.
+ * A working sub-agent shows once, in the strip above the composer, so its call's row keeps only
+ * those that have ended: one that finishes or fails while its siblings still work must not vanish
+ * from both places.
+ *
+ * Codex reports one sub-agent across several calls of a turn (spawn, then wait, then perhaps
+ * another wait). An ended one shows once as well: in the call that says most about how it ended,
+ * the later one when two say as much. An earlier call may never have heard, and still call it
+ * running. Calls of different turns do not answer for each other.
  */
 export function rowsShownPinned(
   rows: readonly AgentItem[],
@@ -119,38 +121,35 @@ export function rowsShownPinned(
 ): Map<string, readonly string[]> {
   const working = new Map(running.map((agent) => [agent.key, agent.item.turnId]));
   const inStrip = (row: AgentItem, id: string) => working.get(id) === row.turnId;
-  const calls = rows.flatMap((row) => {
-    if (row.presentation?.type !== "sub_agent") return [];
-    const children = row.presentation.children ?? [];
-    return [{ row, children, held: children.some((child) => inStrip(row, child.id)) }];
-  });
+  const calls = rows.flatMap((row) =>
+    row.presentation?.type === "sub_agent"
+      ? [{ row, children: row.presentation.children ?? [] }]
+      : [],
+  );
   const key = (row: AgentItem, id: string) => `${row.turnId}\n${id}`;
-  // Where an ended sub-agent already shows whole, and the latest of the strip's calls about it.
-  const whole = new Set<string>();
-  const latest = new Map<string, string>();
-  for (const { row, children, held } of calls) {
+  const told = (child: { status: string; message?: string | null | undefined }) =>
+    LIVE_SUB_AGENT.includes(child.status) ? 0 : child.message ? 2 : 1;
+  const home = new Map<string, { row: string; told: number }>();
+  for (const { row, children } of calls) {
     for (const child of children) {
-      if (held) latest.set(key(row, child.id), row.id);
-      // A call the daemon no longer updates may not have heard how it ended.
-      else if (!LIVE_SUB_AGENT.includes(child.status)) whole.add(key(row, child.id));
+      if ((home.get(key(row, child.id))?.told ?? 0) <= told(child))
+        home.set(key(row, child.id), { row: row.id, told: told(child) });
     }
   }
   const pinned = new Map<string, readonly string[]>();
-  for (const { row, children, held } of calls) {
-    if (!children.length && working.has(row.id)) pinned.set(row.id, []);
-    if (!held) continue;
-    pinned.set(
-      row.id,
-      children
-        .filter(
-          (child) =>
-            !inStrip(row, child.id) &&
-            !LIVE_SUB_AGENT.includes(child.status) &&
-            !whole.has(key(row, child.id)) &&
-            latest.get(key(row, child.id)) === row.id,
-        )
-        .map((child) => child.id),
+  for (const { row, children } of calls) {
+    if (!children.length) {
+      if (working.has(row.id)) pinned.set(row.id, []);
+      continue;
+    }
+    const shown = children.filter(
+      (child) => !inStrip(row, child.id) && home.get(key(row, child.id))?.row === row.id,
     );
+    if (shown.length < children.length)
+      pinned.set(
+        row.id,
+        shown.map((child) => child.id),
+      );
   }
   return pinned;
 }

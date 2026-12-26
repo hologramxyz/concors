@@ -755,6 +755,31 @@ export class TestAgentProvider implements AgentProvider {
         this.emit("item/started", { item: row({ status: "running", message: null }) });
         setTimeout(() => this.emit("item/started", { item: row(first) }), 1500);
       }
+      if (text.includes("spawn-wait")) {
+        // As Codex runs two sub-agents: a spawn call that never hears how they ended, then a wait
+        // that does, and then the turn ends.
+        const call = (id: string, tool: string, done: boolean) => ({
+          id,
+          type: "collabAgentToolCall",
+          tool,
+          receiverThreadIds: ["alpha-thread", "beta-thread"],
+          agentsStates: {
+            "alpha-thread": done
+              ? { status: "completed", message: "Alpha approved." }
+              : { status: "running", message: null },
+            "beta-thread": done
+              ? { status: "completed", message: "Beta approved." }
+              : { status: "running", message: null },
+          },
+          prompt: tool === "wait" ? "Wait for the reviewers" : "Start the reviewers",
+        });
+        this.emit("item/completed", { item: call("spawn", "spawnAgent", false) });
+        this.emit("item/started", { item: call("wait", "wait", false) });
+        setTimeout(() => {
+          this.emit("item/completed", { item: call("wait", "wait", true) });
+          this.finish();
+        }, 1500);
+      }
       if (text.includes("quoted-prompt")) {
         this.emit("item/completed", {
           item: {

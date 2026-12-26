@@ -229,3 +229,42 @@ for (const [prompt, state, report] of [
     }
   });
 }
+
+test("sub-agents Codex starts in one call and waits on in another report once when they end", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const directory = await mkdtemp(join(tmpdir(), "concors-spawn-wait-sub-agents-"));
+  try {
+    await signedIn(page);
+    await page.goto("/");
+    await seedProject(page, "Spawn and wait", directory);
+    await page.getByRole("button", { name: "New tab options", exact: true }).click();
+    await page.getByRole("menuitem", { name: "New chat", exact: true }).click();
+    await chooseProvider(page);
+    const composer = page.getByRole("textbox", { name: "Message Codex" });
+    await expect(composer).toBeEnabled();
+    await composer.fill("spawn-wait hold");
+    await page.getByRole("button", { name: "Send message", exact: true }).click();
+
+    // While they work, each shows once, above the composer, for both of the calls about it.
+    const pinned = page.getByRole("region", { name: "Sub-agents" }).getByRole("button");
+    const card = page.getByLabel("Sub-agent activity");
+    await expect(pinned).toHaveCount(2);
+    await expect(card).toHaveCount(0);
+
+    // Ended, they leave the strip for one row: the call that heard their reports.
+    await expect(pinned).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Interrupt agent", exact: true })).toHaveCount(0);
+    await expect(card).toHaveCount(1);
+    await expect(card).toContainText("Wait for the reviewers");
+    await card.getByRole("button", { expanded: false }).click();
+    await expect(page.getByText("Alpha approved.")).toHaveCount(1);
+    await expect(page.getByText("Beta approved.")).toHaveCount(1);
+    await expect(card.getByText("running")).toHaveCount(0);
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: test.info().outputPath("spawn-wait-done.png") });
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
