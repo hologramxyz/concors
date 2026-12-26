@@ -159,8 +159,8 @@ function LimitPrompt({
         <div>
           <p className="font-medium">{limitHeadline(engine, resetsAt)}</p>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            Switch this machine to another account to keep going. Every chat here moves to it once
-            its current turn ends.
+            Switch this machine to another account. Chats the limit stopped carry on by themselves
+            and the rest move over once their current turn ends.
           </p>
         </div>
         {/* One title line tall, so the larger button centres on that line. */}

@@ -155,6 +155,8 @@ function missingThread(engine: string, threadId: string, error: unknown): boolea
 }
 
 /** Claude's tools that change files. Their approvals reach the daemon as commands, named by tool. */
+/** What a chat is sent when the machine switches away from the account whose limit stopped it. */
+const CONTINUE_AFTER_LIMIT = "Continue from where you stopped.";
 const FILE_TOOLS = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"]);
 
 export class AgentManager {
@@ -881,11 +883,51 @@ export class AgentManager {
       }
     };
     // A limit described the account the machine just switched away from.
-    for (const current of this.#store.agents())
-      if (current.limit && switched(current))
-        this.update(current.id, { limit: null, updatedAt: current.updatedAt });
+    const limited = this.#store.agents().filter((current) => current.limit && switched(current));
+    for (const current of limited) {
+      this.update(current.id, { limit: null, updatedAt: current.updatedAt });
+      this.abandonBackground(current);
+    }
     this.refreshSessions(switched);
+    for (const current of limited) this.continueAfterLimit(current);
     return result;
+  }
+  /**
+   * Sub-agents a chat left in the background ran on the account that reached its limit, and the
+   * CLI does not always say they stopped. Waiting for them would keep the chat's CLI, and so its
+   * next prompt, on that account after the machine switched away from it.
+   */
+  private abandonBackground(info: AgentInfo): void {
+    const runtime = this.#runtimes.get(info.id);
+    if (!runtime?.background.size || ["starting", "working", "needs_input"].includes(info.status))
+      return;
+    for (const itemId of runtime.background) {
+      const item = this.#store.agentItem(info.id, itemId);
+      if (item?.status === "running")
+        this.item(info.id, item.turnId, { ...item, status: "interrupted" });
+    }
+    runtime.background.clear();
+    this.update(info.id, { backgroundAgents: 0, updatedAt: info.updatedAt });
+  }
+  /**
+   * Carries on a chat whose turn the limit ended, now that the machine runs on another account:
+   * switching is how the person said to keep going, so they should not have to ask each chat again.
+   * A chat that finished its turn despite the limit, or never had a conversation, is left alone.
+   */
+  private continueAfterLimit(stopped: AgentInfo): void {
+    if (stopped.status !== "failed" || !stopped.threadId) return;
+    const current = this.#store.agent(stopped.id);
+    if (current.status !== "idle" || current.turnId !== stopped.turnId) return;
+    void this.request({
+      type: "agent.request",
+      requestId: randomUUID(),
+      operation: { kind: "send", sessionId: stopped.id, text: CONTINUE_AFTER_LIMIT },
+    }).then(
+      (sent) => {
+        if (sent.outcome.status === "error") this.fail(stopped.id, sent.outcome.message);
+      },
+      (error) => this.fail(stopped.id, error),
+    );
   }
   /**
    * Sign-in state for a provider configuration itself, so Settings can connect a subscription

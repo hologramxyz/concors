@@ -85,6 +85,8 @@ test("a chat that hits its plan limit offers to switch the machine to another ac
     await expect(prompt).toHaveCount(0);
     const { providers } = await provider({ kind: "list" });
     expect(providers.find((p) => p.id === "codex-limit-work")?.active).toBe(true);
+    // The stopped chat carries on there without being asked again.
+    await expect(page.getByText("Continue from where you stopped.")).toBeVisible();
   } finally {
     // The fixture daemon is shared by the whole run; leave it on its default account.
     const { revision } = await provider({ kind: "list" }).catch(() => ({ revision: -1 }));

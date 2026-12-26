@@ -81,6 +81,12 @@ when the chat starts another turn or the machine switches that engine's account.
 not signed in on the machine, or are at a limit themselves, are not offered; with none left the
 chat shows only the provider's own message. Nothing switches automatically.
 
+Once the person does switch, a chat whose turn the limit ended (`failed`, with a conversation) is
+sent "Continue from where you stopped." on the new account, so each stopped chat does not have to
+be asked again. Sub-agents such a chat left in the background ran on the old account; they are
+marked interrupted rather than waited for, which would keep the chat's CLI on that account. A chat
+that finished its turn despite the limit is only moved over.
+
 ## Cross-machine model
 
 Credentials never leave a machine. Each machine holds its own independently minted sign-in per
