@@ -9,7 +9,7 @@
  * like a secret; and within the size and count limits attachments already have. A file written
  * outside the agent's folder by a shell command leaves no record of who wrote it and is not kept.
  */
-import { realpathSync } from "node:fs";
+import { realpathSync, statSync } from "node:fs";
 import { basename, isAbsolute, relative, resolve, sep } from "node:path";
 import {
   findFileMentions,
@@ -18,6 +18,7 @@ import {
   MAX_MESSAGE_IMAGES,
   namedFileSource,
   type AgentUpload,
+  type UnkeptReason,
 } from "@concors/protocol";
 import { readRegularFile, saveKeptFile } from "./deliverables.ts";
 import { imageMime } from "./images.ts";
@@ -99,14 +100,24 @@ export interface NamedFileOptions {
   locate(root: string, path: string, ms: number): Promise<string[]>;
   /** Asked after the search, before anything is written: false once the reply's chat is gone. */
   wanted?(): boolean;
+  /** Told of each file that would have been kept but for a limit, so its link can say which. */
+  skipped?(source: string, reason: UnkeptReason): void;
+}
+
+function size(file: string): number {
+  try {
+    return statSync(file).size;
+  } catch {
+    return 0;
+  }
 }
 
 export async function keepNamedFiles(
   markdown: string,
-  { directory, destination, count, edited, locate, wanted }: NamedFileOptions,
+  { directory, destination, count, edited, locate, wanted, skipped }: NamedFileOptions,
 ): Promise<{ source: string; attachment: AgentUpload }[]> {
   const names = namedFiles(markdown);
-  const root = names.length && count > 0 ? real(directory) : null;
+  const root = names.length ? real(directory) : null;
   if (!root) return [];
   const written = edited.map((path) => resolve(root, path));
   let remaining = MAX_ATTACHMENT_READ_BYTES;
@@ -114,11 +125,12 @@ export async function keepNamedFiles(
     if (!file || isSecretPath(file) || isSecretPath(name)) return null;
     const bytes = readRegularFile(file, remaining);
     if (bytes) remaining -= bytes.length;
+    else if (size(file) > remaining) skipped?.(namedFileSource(name), "size");
     return bytes && { name: basename(file).slice(-200), bytes };
   };
   // Files that are where the reply says are read at once, before anything is awaited: a queued
   // follow-up may already be rewriting them. The exact path wins, as it does when a link opens.
-  const limit = Math.min(count, MAX_MESSAGE_IMAGES);
+  const limit = Math.max(0, Math.min(count, MAX_MESSAGE_IMAGES));
   let taken = 0;
   const found = names.map((name) => {
     const literal = resolve(root, name);
@@ -127,11 +139,13 @@ export async function keepNamedFiles(
     // No more than can be kept, so files past the limit do not use up the size allowance.
     const copy = allowed && taken < limit ? read(name, file) : null;
     if (copy) taken++;
+    else if (allowed && taken >= limit && !isSecretPath(file) && !isSecretPath(name))
+      skipped?.(namedFileSource(name), "count");
     return { name, searched: !!file, copy };
   });
   const deadline = Date.now() + LOCATE_MS;
   for (const entry of found) {
-    if (entry.searched || isAbsolute(entry.name)) continue;
+    if (entry.searched || isAbsolute(entry.name) || !limit) continue;
     // Not where it was written: the agent's own edit of that name, else the newest match.
     const own = written.find((path) => path.endsWith(sep + entry.name));
     let file = own ? real(own) : null;
@@ -149,6 +163,10 @@ export async function keepNamedFiles(
   if (wanted && !wanted()) return files;
   for (const { name, copy } of found) {
     if (!copy) continue;
+    if (files.length >= limit) {
+      skipped?.(namedFileSource(name), "count");
+      continue;
+    }
     const attachment = saveKeptFile(
       destination,
       copy.name,
@@ -160,7 +178,6 @@ export async function keepNamedFiles(
     );
     if (!attachment) continue;
     files.push({ source: namedFileSource(name), attachment });
-    if (files.length >= limit) break;
   }
   return files;
 }

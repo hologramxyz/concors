@@ -365,6 +365,9 @@ export function isPersonalBotChat(agent: AgentInfo) {
   return !!agent.personalBot || !!agent.privateBotHistory;
 }
 export const AgentOriginSchema = z.object({ supervisorId: Id, deliveryId: Id });
+/** `size`: over what one reply's copies may weigh. `count`: past the files one reply keeps. */
+export const UnkeptReasonSchema = z.enum(["size", "count"]);
+export type UnkeptReason = z.infer<typeof UnkeptReasonSchema>;
 export const AgentItemSchema = z.object({
   trigger: z.object({ triggerId: Id, eventId: Id, source: z.string().max(40) }).optional(),
   origin: AgentOriginSchema.optional(),
@@ -388,6 +391,14 @@ export const AgentItemSchema = z.object({
       }),
     )
     .max(MAX_MESSAGE_ATTACHMENTS)
+    .optional(),
+  /**
+   * Files the reply named that exist but were not kept, and which limit stopped them, so a link
+   * to one that has since gone can say why there is no copy.
+   */
+  unkept: z
+    .array(z.object({ source: z.string().max(4096), reason: UnkeptReasonSchema }))
+    .max(24)
     .optional(),
   status: z.enum(["running", "completed", "failed", "interrupted"]),
   createdAt: z.string().datetime(),

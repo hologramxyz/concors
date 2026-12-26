@@ -448,6 +448,12 @@ test("agent file links open Markdown and code tabs without leaving the workspace
       "title",
       "Outside this project: /tmp/concors-shot.png",
     );
+    // A press says the same, for a phone, where nothing hovers.
+    await page.getByRole("button", { name: "the screenshot", exact: true }).click();
+    await expect(page.locator("[data-link-note]")).toContainText(
+      "Outside this project, so it cannot open here./tmp/concors-shot.png",
+    );
+    await page.keyboard.press("Escape");
     await expect(page.getByRole("link", { name: "the screenshot" })).toHaveCount(0);
     await page.getByRole("link", { name: "the README", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Project files", exact: true })).toBeVisible();
@@ -479,6 +485,8 @@ test("files an agent names in plain text open like links", async ({ page }) => {
       "base64",
     ),
   );
+  // One byte past what a reply's copies may weigh.
+  writeFileSync(join(root, "notes", "big.log"), Buffer.alloc(20 * 1024 * 1024 + 1, "x"));
   try {
     await page.getByRole("button", { name: "New tab options", exact: true }).click();
     await page.getByRole("menuitem", { name: "New chat", exact: true }).click();
@@ -504,7 +512,30 @@ test("files an agent names in plain text open like links", async ({ page }) => {
     rmSync(join(root, "notes", "todo.md"));
     await page.getByRole("link", { name: "todo.md", exact: true }).click();
     const kept = page.getByRole("dialog", { name: "todo.md" });
-    await expect(kept).toContainText("# Todo");
+    // Read as Markdown, as the file's own tab showed it.
+    await expect(kept.getByRole("heading", { name: "Todo", exact: true })).toBeVisible();
+    await expect(kept).not.toContainText("# Todo");
+    await page.keyboard.press("Escape");
+    // While the file is still there, its menu offers the copy the reply kept, which the file may
+    // no longer match; the link itself keeps opening the file.
+    writeFileSync(join(root, "notes", "plan.md"), "# Changed\n");
+    const plan = page.getByRole("link", { name: "notes/plan.md", exact: true });
+    await plan.click({ button: "right" });
+    await page
+      .getByRole("menu")
+      .getByRole("menuitem", { name: "Open copy from this reply", exact: true })
+      .click();
+    const copy = page.getByRole("dialog", { name: "plan.md" });
+    await expect(copy.getByRole("heading", { name: "Plan", exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(copy).toHaveCount(0);
+    await expect(plan).toBeVisible();
+    // A file too large to keep says so once it is gone, rather than only "Not found".
+    rmSync(join(root, "notes", "big.log"));
+    await page.getByRole("link", { name: "notes/big.log", exact: true }).click();
+    await expect(page.locator("[data-link-note]")).toHaveText(
+      "This file is gone. No copy was kept: it was over 20 MB.",
+    );
     await page.keyboard.press("Escape");
     // A kept image is drawn, not only offered as a download.
     rmSync(join(root, "notes", "shot.png"));
