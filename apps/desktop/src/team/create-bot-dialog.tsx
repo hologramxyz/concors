@@ -346,7 +346,10 @@ export function CreateBotDialog({
             disabled={busy}
             value={external ?? "template"}
             onValueChange={(value) => {
-              choose(value === "template" ? (host ?? hosts[0] ?? "cloud") : value);
+              // A shared bot can only become a template on Concors Cloud: going there keeps the
+              // teammates picked, where the last place it ran would ask to drop them.
+              const back = shared && hosts.includes("cloud") ? "cloud" : (host ?? hosts[0]);
+              choose(value === "template" ? (back ?? "cloud") : value);
             }}
             options={[
               {
