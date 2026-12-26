@@ -51,7 +51,8 @@ export function ExternalReplies({
       <h4 className="font-medium">Replies via MCP</h4>
       <p className="text-fg-secondary">
         {state === "verified" ? "A reply has arrived in this chat. " : null}
-        This connector can answer each new message once within 24 hours. It can’t read your chats.
+        This connector can answer each new message once within 24 hours.
+        {devin ? null : " It can’t read your chats."}
       </p>
       {issued && (
         <>
