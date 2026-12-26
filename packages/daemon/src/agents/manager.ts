@@ -915,6 +915,12 @@ export class AgentManager {
    */
   private continueAfterLimit(stopped: AgentInfo): void {
     if (stopped.status !== "failed" || !stopped.threadId) return;
+    // A bot's send carries the sharing its person approved; one made here would drop it.
+    if (stopped.supervisor || stopped.personalBot) return;
+    // A configuration with its own credential directory stays on its account whatever is active.
+    const config = this.registry.config(stopped.provider);
+    const key = ProviderRegistry.credentialEnvKey(config);
+    if (key && config.env?.[key]) return;
     const current = this.#store.agent(stopped.id);
     if (current.status !== "idle" || current.turnId !== stopped.turnId) return;
     void this.request({
