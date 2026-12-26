@@ -519,7 +519,7 @@ export function WrittenBubble({
 }) {
   const written = usePacedText(text, fromStart, id);
   return (
-    <LiveBubble text={written.text} {...props}>
+    <LiveBubble text={written.text} reply={id} {...props}>
       {children(written.text)}
     </LiveBubble>
   );
@@ -533,6 +533,7 @@ export function WrittenBubble({
 export function LiveBubble({
   from,
   text,
+  reply,
   arrive = false,
   className,
   children,
@@ -540,9 +541,11 @@ export function LiveBubble({
 }: ComponentProps<"div"> & {
   from?: RefObject<HTMLElement | null>;
   text: string;
+  /** The reply's id, when its bubble is drawn again elsewhere on the way (useBubbleGrow). */
+  reply?: string | undefined;
   arrive?: boolean;
 }) {
-  const { bubble, content } = useBubbleGrow(text, from);
+  const { bubble, content } = useBubbleGrow(text, from, reply);
   useFreshText(content, text);
   return (
     <BotBubble

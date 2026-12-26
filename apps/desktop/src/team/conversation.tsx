@@ -105,7 +105,7 @@ import { float, holdWayBack, useCanFloat } from "./bot-float";
 import { showEnd } from "./show-end";
 import { ChatSizeButton } from "./chat-size-button";
 import { ownBubbleClass } from "./bubble-classes";
-import { followEnd, gliding, observeFoot } from "./glide-end";
+import { atEnd, followEnd, gliding, observeFoot } from "./glide-end";
 import { useBotColor } from "./bot-color";
 import { useSharing } from "./sharing";
 import { channelChoices } from "./share-choices";
@@ -224,7 +224,12 @@ export interface MachineChat {
   prepare: (
     text: string,
     alternate: boolean,
-  ) => { key: string; send: (id: string) => Promise<void> };
+  ) => {
+    key: string;
+    send: (id: string) => Promise<void>;
+    /** The id the message sent as `id` is stored under. */
+    stored: (id: string) => string;
+  };
   earlier: (() => Promise<void>) | undefined;
   newer: (() => Promise<void>) | undefined;
   loading: boolean;
@@ -319,6 +324,8 @@ export function TeamConversation({
   // The thread that is scrolled up from its end.
   const [awayInThread, setAwayInThread] = useState<string | null>(null);
   const nearEnd = useRef(true);
+  /** Where the log was scrolled to when it last said so. */
+  const scrolledTo = useRef(0);
   const nearThreadEnd = useRef(true);
   const end = useRef<HTMLDivElement>(null);
   const log = useRef<HTMLDivElement>(null);
@@ -656,7 +663,14 @@ export function TeamConversation({
     const key = prompt?.key ?? JSON.stringify([text, binding, threadId]);
     if (key !== ref.current.key) ref.current = { key, id: crypto.randomUUID() };
     const setSending = threadId ? setThreadPending : setPending;
-    setSending({ id: ref.current.id, at: new Date().toISOString(), draft: submitted, threadId });
+    setSending({
+      // The id the message is stored under, so the bubble shown while sending is the stored one's
+      // from the frame that one arrives: never both, and never a row keyed again.
+      id: prompt?.stored(ref.current.id) ?? ref.current.id,
+      at: new Date().toISOString(),
+      draft: submitted,
+      threadId,
+    });
     setError("");
     try {
       if (prompt) {
@@ -1621,10 +1635,16 @@ export function TeamConversation({
               )}
               onScroll={(e) => {
                 const log = e.currentTarget;
+                const up = log.scrollTop < scrolledTo.current;
+                scrolledTo.current = log.scrollTop;
                 if (wrapped.current !== null && log.clientWidth !== wrapped.current) return;
                 // The glide's own steps: it is on its way to the end.
                 if (gliding(log)) return;
-                nearEnd.current = log.scrollHeight - log.scrollTop - log.clientHeight < 56;
+                nearEnd.current = atEnd(
+                  log.scrollHeight - log.scrollTop - log.clientHeight,
+                  up,
+                  nearEnd.current,
+                );
                 setAway(!nearEnd.current);
                 if (nearEnd.current) setNewBelow(false);
               }}

@@ -30,6 +30,18 @@ export function gliding(log: HTMLElement) {
 /** The distance from where `log` is scrolled to its end. */
 const gap = (log: HTMLElement) => log.scrollHeight - log.clientHeight - log.scrollTop;
 
+/** How close to its end a log counts as at it. */
+const NEAR = 56;
+
+/**
+ * Whether the reader is at the log's end after it scrolled, `left` from its end. Only scrolling
+ * `up` leaves the end: a reply that grew by more than NEAR since the log was last brought to its
+ * end is not the reader going anywhere, and the log follows it (observeFoot).
+ */
+export function atEnd(left: number, up: boolean, was: boolean) {
+  return left < NEAR || (was && !up);
+}
+
 /** Brings `log` to its end: at once for a step a growing bubble adds, gliding for a row. */
 export function followEnd(log: HTMLElement) {
   if (glides.has(log)) return;

@@ -273,7 +273,12 @@ function MachineConversation({
         newer: history.hasNewer ? () => history.load("newer") : undefined,
         prepare: (text, alternate) => {
           const operation = taskOperation(agent, text, followUps, alternate);
-          return { key: JSON.stringify(operation), send: (id) => perform(operation, id) };
+          return {
+            key: JSON.stringify(operation),
+            send: (id) => perform(operation, id),
+            // The daemon's name for a sent prompt.
+            stored: (id) => `prompt:${id}`,
+          };
         },
         stop:
           (working || agent.status === "needs_input") &&
