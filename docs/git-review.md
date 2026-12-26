@@ -54,7 +54,9 @@ nothing is forced. Git is never allowed to prompt. One repository runs one of th
   refuses (a failing hook, no name and email), the index and the branch are put back as they were.
   Choosing a renamed file commits its old name's removal with it, whether it was renamed with
   `git mv` or only moved on disk. Pass the review's `scope` (and `sessionId`) with `paths` so a
-  rename is paired the way that review showed it.
+  rename is paired the way that review showed it. Committing everything commits the files as
+  they are on disk. An edit that was staged and then undone on disk is in no review, so it is
+  left staged and not committed.
 - **Push** uses `git push --set-upstream` to the branch's upstream, else `origin`. A remote that
   has commits this machine lacks is never overwritten: the push is refused and says to pull.
 - **Create pull request** needs the branch pushed with nothing left to push, and a github.com
