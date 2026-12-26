@@ -362,6 +362,7 @@ function SignedInWorkspace() {
           machineId,
           connectionId,
           phase: connection.phase,
+          verifying: connection.verifying,
           // What stopped the machine comes first: it is what the screen is about.
           message:
             connection.phase === "error" && connection.message

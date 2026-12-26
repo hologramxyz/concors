@@ -170,11 +170,15 @@ describe("mobile connection lifecycle", () => {
     controller.wake();
     const probe = sockets[0]!.sent.at(-1) as { type: string; requestId: string };
     expect(probe.type).toBe("terminal.request");
+    // Until it answers, it is not known to be alive, so nothing may look sendable.
+    expect(controller.getSnapshot()).toMatchObject({ phase: "ready", verifying: true });
     sockets[0]!.message({
       type: "terminal.result",
       requestId: probe.requestId,
       outcome: { status: "ok", sessions: [] },
     });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(controller.getSnapshot().verifying).toBe(false);
     await vi.advanceTimersByTimeAsync(WAKE_PROBE_MS);
     expect(create).toHaveBeenCalledTimes(1);
     expect(controller.getSnapshot().phase).toBe("ready");
@@ -182,8 +186,18 @@ describe("mobile connection lifecycle", () => {
     // not after the 45 s heartbeat watchdog.
     await vi.advanceTimersByTimeAsync(20_000);
     controller.wake();
+    expect(controller.getSnapshot().verifying).toBe(true);
+    // The dead socket is never published as sendable on its way out.
+    const sendable = vi.fn();
+    const stop = controller.subscribe(() => {
+      const { phase, verifying } = controller.getSnapshot();
+      if (phase === "ready" && !verifying) sendable();
+    });
     await vi.advanceTimersByTimeAsync(WAKE_PROBE_MS);
+    stop();
+    expect(sendable).not.toHaveBeenCalled();
     expect(create).toHaveBeenCalledTimes(2);
+    expect(controller.getSnapshot()).toMatchObject({ phase: "reconnecting", verifying: false });
     sockets[1]!.ready();
     expect(controller.getSnapshot().phase).toBe("ready");
     controller.dispose();
