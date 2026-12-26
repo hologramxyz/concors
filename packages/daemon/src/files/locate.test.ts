@@ -99,10 +99,14 @@ it("searches hidden and system folders last, so a project in the home folder fin
   // Last, not never: a file an agent writes into a hidden folder is still found.
   await file(".notes/plan.md");
   expect(await locateProjectFile(root, "plan.md", { home: root })).toEqual([".notes/plan.md"]);
-  // Only in home: a repository's hidden folders keep their place in the search.
+});
+
+it("keeps a repository's hidden folders in the first pass", async () => {
+  // Shallow in `.github`, deep in `src`: found first whatever order the folder is read in,
+  // unless hidden folders wait for the second pass.
   await file(".github/workflows/ci.yml");
-  for (let index = 0; index < 20; index++) await file(`src/deep/module-${index}/index.ts`);
-  expect(await locateProjectFile(root, "ci.yml", { entries: 30 })).toEqual([
+  for (let index = 0; index < 40; index++) await file(`src/a/b/c/module-${index}.ts`);
+  expect(await locateProjectFile(root, "ci.yml", { entries: 20 })).toEqual([
     ".github/workflows/ci.yml",
   ]);
 });
