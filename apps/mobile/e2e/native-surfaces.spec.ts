@@ -561,7 +561,7 @@ test("a native composer beside the selected pane is drawn aside until one of its
   await frame.evaluate((message) => (window as TestWindow).concorsMobileReceive?.(message), {
     type: "native-event",
     scope: state.scope,
-    connectionId: state.connectionId,
+    machineId: state.machineId,
     surfaceId: aside.id,
     event: { kind: "press", control: "context" },
   } satisfies MobileHostMessage);
