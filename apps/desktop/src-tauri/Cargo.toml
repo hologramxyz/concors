@@ -37,7 +37,15 @@ tauri-plugin-dialog = "~2.7.3"
 # UNUserNotificationCenter asks for permission and shows them.
 block2 = "0.6"
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSBundle", "NSError", "NSString", "NSUserDefaults"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSBundle", "NSError", "NSGeometry", "NSString", "NSURL", "NSURLRequest", "NSURLResponse", "NSUserDefaults", "objc2-core-foundation"] }
+# Browser tabs use system WebKit directly, without a Tauri command bridge.
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSView", "NSResponder", "objc2-core-foundation"] }
+objc2-web-kit = { version = "0.3", default-features = false, features = [
+  "std", "block2", "objc2-app-kit", "objc2-core-foundation",
+  "WKWebView", "WKWebViewConfiguration", "WKWebsiteDataStore", "WKPreferences",
+  "WKNavigation", "WKNavigationAction", "WKNavigationResponse", "WKNavigationDelegate",
+  "WKFrameInfo", "WKUIDelegate", "WKSecurityOrigin", "WKOpenPanelParameters",
+] }
 objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "block2", "UNNotification", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotificationSettings", "UNNotificationTrigger", "UNUserNotificationCenter"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
