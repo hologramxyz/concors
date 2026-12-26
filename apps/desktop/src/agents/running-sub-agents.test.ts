@@ -245,6 +245,8 @@ it("keeps a working sub-agent's row out of the timeline, and returns it when it 
     },
   });
   expect(shown([both, last], working)).toEqual(["both", "last"]);
+  // An earlier turn's wait keeps its reports in the timeline when a later turn reuses its child.
+  expect(shown([{ ...both, turnId: "earlier" }, last], working)).toEqual(["last"]);
   // Other rows, and sub-agents of an earlier turn, stay where they are.
   expect(shown([row("old", { turnId: "earlier" }), row("b")], working)).toEqual(["b"]);
 });

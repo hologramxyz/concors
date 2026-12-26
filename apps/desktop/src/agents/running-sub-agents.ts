@@ -106,19 +106,20 @@ export function runningSubAgents(rows: readonly AgentItem[], chat: ChatTurn): Ru
  * The timeline rows the strip above the composer already speaks for: a sub-agent that is working
  * shows once, in the strip, and its row comes back into the timeline when it ends, to say how. A
  * call with several sub-agents stays out until the last of them ends, and so does an earlier call
- * about a child that a later call now tracks (Codex's spawn, then wait).
+ * about a child that a later call of the same turn now tracks (Codex's spawn, then wait). An
+ * earlier turn's call keeps its place, with the reports it already has.
  */
 export function rowsShownPinned(
   rows: readonly AgentItem[],
   running: readonly RunningSubAgent[],
 ): Set<string> {
   const calls = new Set(running.map((agent) => agent.item.id));
-  const working = new Set(running.map((agent) => agent.key));
+  const working = new Map(running.map((agent) => [agent.key, agent.item.turnId]));
   return new Set(
     rows.flatMap((row) => {
       if (row.presentation?.type !== "sub_agent") return [];
       const children = row.presentation.children ?? [];
-      const tracked = children.some((child) => working.has(child.id));
+      const tracked = children.some((child) => working.get(child.id) === row.turnId);
       return calls.has(row.id) || tracked ? [row.id] : [];
     }),
   );
