@@ -177,3 +177,50 @@ test("a sub-agent sent to the background stays live after its turn ends, until i
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+for (const [prompt, state, report] of [
+  ["siblings hold", "completed", "Coverage is 82%."],
+  ["siblings-error hold", "failed", "No access to the repository."],
+] as const) {
+  test(`a sub-agent that ${state} stays in the timeline while its sibling works on`, async ({
+    page,
+  }) => {
+    test.setTimeout(60_000);
+    const directory = await mkdtemp(join(tmpdir(), "concors-sibling-sub-agents-"));
+    try {
+      await signedIn(page);
+      await page.goto("/");
+      await seedProject(page, "Sibling sub-agents", directory);
+      await page.getByRole("button", { name: "New tab options", exact: true }).click();
+      await page.getByRole("menuitem", { name: "New chat", exact: true }).click();
+      await chooseProvider(page);
+      const composer = page.getByRole("textbox", { name: "Message Codex" });
+      await expect(composer).toBeEnabled();
+      await composer.fill(prompt);
+      await page.getByRole("button", { name: "Send message", exact: true }).click();
+
+      // Both work: each shows once, above the composer.
+      const pinned = page.getByRole("region", { name: "Sub-agents" }).getByRole("button");
+      const card = page.getByLabel("Sub-agent activity");
+      await expect(pinned).toHaveCount(2);
+      await expect(card).toHaveCount(0);
+
+      // The first ends: it leaves the strip for the timeline, with how it ended. The second
+      // stays in the strip, and is not in the timeline as well.
+      await expect(pinned).toHaveCount(1);
+      await expect(pinned).toContainText("Sub-agent 2");
+      await expect(card).toHaveCount(1);
+      await expect(card).toHaveAttribute("aria-busy", "false");
+      await expect(card).toContainText("Sub-agent 1");
+      await card.getByRole("button", { expanded: false }).click();
+      await expect(card.getByRole("region", { name: "Sub-agent 1" })).toContainText(state);
+      await expect(card).toContainText(report);
+      await expect(card.getByRole("region", { name: "Sub-agent 2" })).toHaveCount(0);
+      // Let the row finish opening before the picture.
+      await page.waitForTimeout(500);
+      await page.screenshot({ path: test.info().outputPath(`sibling-${state}.png`) });
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+}

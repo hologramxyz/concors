@@ -20,3 +20,9 @@ export const SubAgentViewContext = createContext<((target: SubAgentTarget) => vo
 
 /** Statuses a sub-agent reports while it still works. */
 export const LIVE_SUB_AGENT = ["running", "pending", "pendingInit", "inProgress"];
+
+/**
+ * The timeline rows the strip above the composer speaks for, each with the sub-agents it still
+ * shows: those that ended while a sibling works on. Empty where there is no strip.
+ */
+export const PinnedRowsContext = createContext<ReadonlyMap<string, readonly string[]>>(new Map());

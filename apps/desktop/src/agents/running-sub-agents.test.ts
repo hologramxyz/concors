@@ -203,12 +203,14 @@ it("keeps the latest batch's finished sub-agents pinned, quietly, until a newer 
 });
 
 it("keeps a working sub-agent's row out of the timeline, and returns it when it ends", () => {
-  const shown = (rows: AgentItem[], chat: Parameters<typeof runningSubAgents>[1]) => [
-    ...rowsShownPinned(rows, runningSubAgents(rows, chat)),
-  ];
+  const held = (rows: AgentItem[], chat: Parameters<typeof runningSubAgents>[1]) =>
+    rowsShownPinned(rows, runningSubAgents(rows, chat));
+  // The rows left out of the timeline altogether.
+  const shown = (rows: AgentItem[], chat: Parameters<typeof runningSubAgents>[1]) =>
+    [...held(rows, chat)].flatMap(([id, ended]) => (ended.length ? [] : [id]));
   expect(shown([row("a"), row("b")], working)).toEqual(["a", "b"]);
   expect(shown([row("a", { status: "completed" }), row("b")], idle)).toEqual([]);
-  // One of a call's two still works: the call stays in the strip until both have ended.
+  // One of a call's two still works: the row shows the one that ended, and not the other again.
   const pair = row("a", {
     presentation: {
       type: "sub_agent",
@@ -218,7 +220,20 @@ it("keeps a working sub-agent's row out of the timeline, and returns it when it 
       ],
     },
   });
-  expect(shown([pair], working)).toEqual(["a"]);
+  expect([...held([pair], working)]).toEqual([["a", ["one"]]]);
+  // The same when the first one failed.
+  const failedFirst = row("a", {
+    presentation: {
+      type: "sub_agent",
+      children: [
+        { id: "one", status: "failed", message: "No access" },
+        { id: "two", status: "running", message: null },
+      ],
+    },
+  });
+  expect([...held([failedFirst], working)]).toEqual([["a", ["one"]]]);
+  // Once both have ended the row is whole again.
+  expect([...held([pair], idle)]).toEqual([]);
   // Codex's spawn and its later wait name the same child: neither is a second row.
   const spawn = row("spawn", { status: "completed" });
   const wait = row("wait", {
@@ -244,7 +259,15 @@ it("keeps a working sub-agent's row out of the timeline, and returns it when it 
       children: [{ id: "two", status: "running", message: null }],
     },
   });
-  expect(shown([both, last], working)).toEqual(["both", "last"]);
+  expect([...held([both, last], working)]).toEqual([
+    ["both", ["one"]],
+    ["last", []],
+  ]);
+  // The ended one shows in its latest call only, not in the spawn before it as well.
+  expect([...held([{ ...both, id: "spawn" }, both], working)]).toEqual([
+    ["spawn", []],
+    ["both", ["one"]],
+  ]);
   // An earlier turn's wait keeps its reports in the timeline when a later turn reuses its child.
   expect(shown([{ ...both, turnId: "earlier" }, last], working)).toEqual(["last"]);
   // Other rows, and sub-agents of an earlier turn, stay where they are.

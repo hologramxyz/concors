@@ -736,6 +736,25 @@ export class TestAgentProvider implements AgentProvider {
           text === "background pinned controls" ? 7000 : 3500,
         );
       }
+      if (text.includes("siblings")) {
+        // One call that starts two sub-agents: the first ends (or fails) while the second works on.
+        const first = text.includes("siblings-error")
+          ? { status: "failed", message: "No access to the repository." }
+          : { status: "completed", message: "Coverage is 82%." };
+        const row = (one: { status: string; message: string | null }) => ({
+          id: "siblings",
+          type: "collabAgentToolCall",
+          tool: "wait",
+          receiverThreadIds: ["first-thread", "second-thread"],
+          agentsStates: {
+            "first-thread": one,
+            "second-thread": { status: "running", message: null },
+          },
+          prompt: "Check coverage and lint",
+        });
+        this.emit("item/started", { item: row({ status: "running", message: null }) });
+        setTimeout(() => this.emit("item/started", { item: row(first) }), 1500);
+      }
       if (text.includes("quoted-prompt")) {
         this.emit("item/completed", {
           item: {
