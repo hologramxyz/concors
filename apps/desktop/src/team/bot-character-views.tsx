@@ -58,6 +58,8 @@ import {
   useReducedMotion,
 } from "./bot-character-support";
 import { paletteColor, resolveBotAppearance } from "./bot-palette";
+import { ProviderMark } from "./provider-mark";
+import { providerMark } from "./external-provider";
 import { freeBotName } from "./bot-profile";
 
 const BODIES = [...defaultRegistry.bodies.values()];
@@ -1041,6 +1043,8 @@ export function NewBotStudio({
     taken,
   );
   const picked = !!external || !!template;
+  // A connected bot wears its provider's mark, so there is no avatar to choose for it.
+  const mark = external ? providerMark({ mark: providers?.find((p) => p.selected)?.value }) : null;
   const ready = !!chosen && picked && canCreate && !busy && !action?.waiting;
   const hint =
     !chosen && !picked
@@ -1093,15 +1097,28 @@ export function NewBotStudio({
               stacked ? "grid-cols-1 gap-ds-4 px-ds-4" : "grid-cols-2 gap-ds-6 px-ds-6",
             )}
           >
-            <AvatarBuilder
-              chosen={chosen}
-              disabled={busy}
-              stacked={stacked}
-              choose={(look) => {
-                setChosen(look);
-                onAppearance({ ...look });
-              }}
-            />
+            {mark ? (
+              <section
+                data-bot-board=""
+                className="grid place-items-center self-start rounded-ds-lg bg-fill-control p-ds-4 md:min-h-[448px]"
+              >
+                <ProviderMark
+                  provider={mark}
+                  size={stacked ? 100 : 146}
+                  className="bg-surface-raised"
+                />
+              </section>
+            ) : (
+              <AvatarBuilder
+                chosen={chosen}
+                disabled={busy}
+                stacked={stacked}
+                choose={(look) => {
+                  setChosen(look);
+                  onAppearance({ ...look });
+                }}
+              />
+            )}
             <section
               className={cn(
                 "min-w-0 pt-ds-1",

@@ -16,7 +16,12 @@ import { NewBotDialog, PersonAvatar } from "./avatars";
 import { botProfile } from "./bot-profile";
 import { AgentBotSetup, BotRuntimeChoice } from "./bot-runtime";
 import { runners, type Runner } from "./bot-runners";
-import { externalConfig, type ConnectMode, type SetupLink } from "./external-provider";
+import {
+  externalConfig,
+  markAppearance,
+  type ConnectMode,
+  type SetupLink,
+} from "./external-provider";
 import { ExternalSetup } from "./external-setup";
 import { copyText } from "@/lib/clipboard";
 import { useTeam } from "./state";
@@ -104,6 +109,9 @@ export function CreateBotDialog({
   // Copying a prompt is the default way to connect; pasting a webhook is the backup.
   const selfConnect = !!home.data?.externalSetup;
   const [connectMode, setConnectMode] = useState<ConnectMode>("prompt");
+  // What was typed for each provider stays while the dialog is open, so looking at another choice
+  // costs nothing, and one provider's key never shows under the other.
+  const [drafts, setDrafts] = useState<Record<string, Record<string, string>>>({});
   const [made, setLink] = useState<SetupLink | null>(null);
   // A prompt written for one provider is no use to the other.
   const link = made?.provider === external ? made : null;
@@ -167,6 +175,8 @@ export function CreateBotDialog({
   // wins from then on.
   const [toggled, setExpanded] = useState<boolean | null>(null);
   const expanded = toggled ?? (!!external || !personalBot);
+  // A connected bot wears its provider's mark; only a new bot has an avatar to choose.
+  const look = external ? markAppearance(external) : appearance;
   const { busy, error, onSubmit } = useSubmit(async (form) => {
     if (!appearance || !canCreate) throw new Error("Check the bot settings and try again.");
     const profile = botProfile(form);
@@ -195,7 +205,7 @@ export function CreateBotDialog({
       const made = await api.createBotSetup(space, {
         provider: external,
         name: profile.name,
-        appearance,
+        appearance: look,
         ...(shared ? (everyone ? { people: [], everyone: true } : { people }) : {}),
       });
       // The prompt stays on screen to copy by hand if the clipboard is refused.
@@ -235,7 +245,7 @@ export function CreateBotDialog({
         ? {
             kind: "connect_bot",
             name: profile.name,
-            appearance,
+            appearance: look,
             connection: externalConfig(external, form),
             ...(shared ? (everyone ? { people: [], everyone: true } : { people }) : {}),
           }
@@ -476,6 +486,13 @@ export function CreateBotDialog({
                   key={external}
                   provider={external}
                   replies={!!home.data?.externalReplies}
+                  draft={drafts[external]}
+                  onDraft={(field, value) =>
+                    setDrafts((all) => ({
+                      ...all,
+                      [external]: { ...all[external], [field]: value },
+                    }))
+                  }
                   {...(selfConnect
                     ? {
                         connect: { mode: connectMode, onMode: setConnectMode, link },

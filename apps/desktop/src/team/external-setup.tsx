@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Select, SelectOption } from "@/components/ui/select";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Notice } from "@/components/ui/notice";
@@ -40,13 +40,23 @@ export function ExternalSetup({
   provider,
   replies = false,
   connect,
+  draft,
+  onDraft,
 }: {
   provider: ExternalProvider;
   replies?: boolean;
+  /** What was typed for this provider earlier in the same dialog, by field, and how to keep more. */
+  draft?: Record<string, string> | undefined;
+  onDraft?: (field: string, value: string) => void;
   /** Present when the server lets a bot connect itself from a copied prompt. */
   connect?: { mode: ConnectMode; onMode: (mode: ConnectMode) => void; link: SetupLink | null };
 }) {
-  const [mode, setMode] = useState(connect ? "automation" : "session");
+  const [mode, setMode] = useState(draft?.["mode"] ?? (connect ? "automation" : "session"));
+  const fields = useRef<HTMLDivElement>(null);
+  const kept = (field: string) => ({
+    defaultValue: draft?.[field],
+    onChange: (event: React.ChangeEvent<HTMLInputElement>) => onDraft?.(field, event.target.value),
+  });
   const devin = provider === "devin";
   // The prompt path hands back a webhook, so pasting one is the like-for-like backup.
   const session = devin && (!replies || mode === "session");
@@ -59,7 +69,12 @@ export function ExternalSetup({
           aria-label="How to connect"
           className="w-full"
           value={connect.mode}
-          onValueChange={connect.onMode}
+          onValueChange={(next) => {
+            connect.onMode(next);
+            // The fields to fill in open below the fold of a short dialog: bring them to the person.
+            if (next === "paste")
+              requestAnimationFrame(() => fields.current?.scrollIntoView({ block: "nearest" }));
+          }}
           options={[
             { value: "prompt", label: "Copy a prompt" },
             { value: "paste", label: "Paste a webhook" },
@@ -84,62 +99,75 @@ export function ExternalSetup({
       {!prompt && connect?.link?.state === "manual" && (
         <Notice>{bot} could not connect itself. Paste its webhook and key here.</Notice>
       )}
-      {!prompt && devin && replies && (
-        <Field label="Connection">
-          <Select aria-label="Connection" value={mode} onValueChange={setMode}>
-            <SelectOption value="session">New session</SelectOption>
-            <SelectOption value="automation">Existing automation</SelectOption>
-          </Select>
-        </Field>
-      )}
-      {prompt ? null : session ? (
-        <div className="grid grid-cols-[minmax(0,1fr)_7rem] gap-ds-3">
-          <Field label="Organization ID">
+      {!prompt && (
+        <div ref={fields} className={fieldStack}>
+          {devin && replies && (
+            <Field label="Connection">
+              <Select
+                aria-label="Connection"
+                value={mode}
+                onValueChange={(next) => {
+                  setMode(next);
+                  onDraft?.("mode", next);
+                }}
+              >
+                <SelectOption value="session">New session</SelectOption>
+                <SelectOption value="automation">Existing automation</SelectOption>
+              </Select>
+            </Field>
+          )}
+          {session ? (
+            <div className="grid grid-cols-[minmax(0,1fr)_7rem] gap-ds-3">
+              <Field label="Organization ID">
+                <Input
+                  required
+                  name="organization"
+                  {...kept("organization")}
+                  placeholder="org_… or org-…"
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+              </Field>
+              <Field label="ACU limit">
+                <Input
+                  type="number"
+                  required
+                  name="maxAcu"
+                  min={1}
+                  max={100}
+                  step={1}
+                  {...kept("maxAcu")}
+                  defaultValue={draft?.["maxAcu"] ?? 5}
+                />
+              </Field>
+            </div>
+          ) : (
+            <Field label={devin ? "Automation webhook" : "Routine webhook"}>
+              <Input
+                required
+                type="url"
+                name="webhook"
+                {...kept("webhook")}
+                placeholder="https://…"
+                autoComplete="off"
+                spellCheck={false}
+              />
+            </Field>
+          )}
+          <Field label={session ? "Devin API key" : "Webhook key"}>
             <Input
+              type="password"
               required
-              name="organization"
-              placeholder="org_… or org-…"
+              name="providerKey"
               autoComplete="off"
+              maxLength={2055}
+              key={session ? "session" : "webhook"}
+              {...kept(session ? "sessionKey" : "webhookKey")}
+              placeholder={session ? "Service user key" : "Key or Bearer header"}
               spellCheck={false}
             />
           </Field>
-          <Field label="ACU limit">
-            <Input
-              type="number"
-              required
-              name="maxAcu"
-              min={1}
-              max={100}
-              step={1}
-              defaultValue={5}
-            />
-          </Field>
         </div>
-      ) : (
-        <Field label={devin ? "Automation webhook" : "Routine webhook"}>
-          <Input
-            required
-            type="url"
-            name="webhook"
-            placeholder="https://…"
-            autoComplete="off"
-            spellCheck={false}
-          />
-        </Field>
-      )}
-      {!prompt && (
-        <Field label={session ? "Devin API key" : "Webhook key"}>
-          <Input
-            type="password"
-            required
-            name="providerKey"
-            autoComplete="off"
-            maxLength={2055}
-            key={session ? "session" : "webhook"}
-            placeholder={session ? "Service user key" : "Key or Bearer header"}
-            spellCheck={false}
-          />
-        </Field>
       )}
       {!prompt && (
         <p className="text-xs text-fg-secondary">
