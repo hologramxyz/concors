@@ -132,6 +132,40 @@ const WATCHDOG_CHECK_MS = 5_000;
  * without closing the socket is noticed in seconds instead of only after `HEARTBEAT_SILENCE_MS`.
  */
 const ANSWER_SILENCE_MS = HEARTBEAT_INTERVAL_MS + 5_000;
+/** How long an agent request waits for its answer once the socket has sent it. */
+const AGENT_ANSWER_MS = 35_000;
+/**
+ * Reading a chat changes nothing, so one that goes unanswered is asked once more before it is
+ * reported. A page before or after a row comes straight from the machine's database. The latest
+ * page can first wait for the chat's agent to start, so it keeps the whole wait; asked again
+ * meanwhile, the machine answers with what it has saved.
+ */
+const PAGE_ANSWER_MS = 15_000;
+const PAGE_REPEAT_MS = AGENT_ANSWER_MS - PAGE_ANSWER_MS;
+const LATEST_REPEAT_MS = 10_000;
+function agentWaits(operation: AgentOperation): { timeout: number; repeat?: number } {
+  switch (operation.kind) {
+    case "provider-catalog":
+    case "switch-provider":
+      return { timeout: 100_000 };
+    case "list-messages":
+      return { timeout: PAGE_ANSWER_MS, repeat: PAGE_REPEAT_MS };
+    case "read":
+      return operation.before === undefined && operation.after === undefined
+        ? { timeout: AGENT_ANSWER_MS, repeat: LATEST_REPEAT_MS }
+        : { timeout: PAGE_ANSWER_MS, repeat: PAGE_REPEAT_MS };
+    default:
+      return { timeout: AGENT_ANSWER_MS };
+  }
+}
+/** Only a request that changes something leaves the person to check whether it did. */
+function lostRequest(
+  reads: boolean,
+  reason: string,
+  next = "Check the conversation, then try again.",
+): Error {
+  return new Error(reads ? `${reason}.` : `${reason}, so this may not have gone through. ${next}`);
+}
 
 /**
  * Minimal subset of the WHATWG WebSocket used by `DaemonConnection`. Browsers, React Native and
@@ -663,6 +697,9 @@ export class DaemonConnection {
     {
       request: string;
       timeout: number;
+      /** How long to wait after asking once more; unset once asked, or when it must not go again. */
+      repeat?: number | undefined;
+      reads: boolean;
       resolve: (result: AgentResult) => void;
       reject: (error: Error) => void;
       timer: ReturnType<typeof setTimeout> | undefined;
@@ -1260,10 +1297,8 @@ export class DaemonConnection {
     return new Promise((resolve, reject) => {
       this.#agentRequests.set(requestId, {
         request: JSON.stringify(request),
-        timeout:
-          operation.kind === "provider-catalog" || operation.kind === "switch-provider"
-            ? 100000
-            : 35000,
+        ...agentWaits(operation),
+        reads: operation.kind === "read" || operation.kind === "list-messages",
         resolve,
         reject,
         timer: undefined,
@@ -1294,12 +1329,18 @@ export class DaemonConnection {
     pending.deadline = undefined;
     const expire = () => {
       if (this.#agentRequests.get(requestId) !== pending) return;
+      if (pending.repeat !== undefined) {
+        pending.timeout = pending.repeat;
+        pending.repeat = undefined;
+        try {
+          this.#sendAgent(requestId);
+          return;
+        } catch {
+          // It cannot go again, so it is reported now.
+        }
+      }
       this.#agentRequests.delete(requestId);
-      pending.reject(
-        new Error(
-          "The machine didn’t answer, so this may not have gone through. Check the conversation, then try again.",
-        ),
-      );
+      pending.reject(lostRequest(pending.reads, "The machine didn’t answer"));
     };
     // The daemon can only answer once the whole request has arrived, and a prompt with
     // attachments can take a while to upload on a slow link. Count from when the socket has
@@ -1807,11 +1848,7 @@ export class DaemonConnection {
     for (const pending of this.#agentRequests.values()) {
       clearTimeout(pending.timer);
       clearTimeout(pending.deadline);
-      pending.reject(
-        new Error(
-          "Disconnected from this machine, so this may not have gone through. Check the conversation, then try again.",
-        ),
-      );
+      pending.reject(lostRequest(pending.reads, "Disconnected from this machine"));
     }
     this.#agentRequests.clear();
   }
@@ -1876,8 +1913,10 @@ export class DaemonConnection {
           if (this.#agentRequests.get(requestId) !== pending) return;
           this.#agentRequests.delete(requestId);
           pending.reject(
-            new Error(
-              "Can’t reach this machine, so this may not have gone through. Check your connection, then the conversation, and try again.",
+            lostRequest(
+              pending.reads,
+              "Can’t reach this machine",
+              "Check your connection, then the conversation, and try again.",
             ),
           );
         }, WORKSPACE_COMMAND_DEADLINE_MS);
