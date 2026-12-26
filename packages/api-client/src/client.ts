@@ -8,6 +8,7 @@ import {
 } from "./chat-shares.ts";
 import {
   teamHome,
+  devinSessions,
   teamAutomations,
   type TeamAutomationCommand,
   teamView,
@@ -740,6 +741,13 @@ export class ApiClient {
   async teamView(id: string) {
     return (
       await this.#request("GET", "/api/v1/team/" + encodeURIComponent(id), { schema: teamView })
+    ).data;
+  }
+  async devinSessions(team: string) {
+    return (
+      await this.#request("GET", "/api/v1/team/" + encodeURIComponent(team) + "/devin-sessions", {
+        schema: devinSessions,
+      })
     ).data;
   }
   async botJobs(team: string) {
