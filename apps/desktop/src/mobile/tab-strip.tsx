@@ -92,7 +92,7 @@ export function MobileTabStrip({
   const tabOf = ({ tab: item, pane: node, label }: (typeof entries)[number]) => {
     const key = paneKey(item.id, node.id);
     const selected = key === active;
-    // On screen beside the selected pane, which is the side the next tab takes.
+    // On screen beside the selected pane: filled like it, as the strip says what is on screen.
     const beside = !selected && shown.includes(node.id);
     return (
       <div

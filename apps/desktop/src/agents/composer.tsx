@@ -72,7 +72,7 @@ import { useDictation } from "./dictation";
 import { appendDictation } from "./dictation-session";
 import { DictationRecording } from "./dictation-recording";
 import { TabVisibility } from "@/workspace/tab-visibility";
-import { CompactLayoutContext } from "@/components/compact-layout";
+import { CompactLayoutContext, PaneAsideContext } from "@/components/compact-layout";
 import { ComposerSurfaceContext, useComposerExpansion } from "./composer-expansion";
 import { useComposerMotion } from "./composer-motion";
 import { NativeSurfaceContext, useNativeSurface } from "@/components/native-surface";
@@ -155,6 +155,7 @@ export function AgentComposer({
   const visible = useContext(TabVisibility);
   const nativeHost = useContext(NativeSurfaceContext);
   const native = compact && !!nativeHost;
+  const aside = useContext(PaneAsideContext);
   const { owner, expanded: webExpanded, expand } = useComposerExpansion(compact && !native);
   const [nativeExpanded, setNativeExpanded] = useState(false);
   const [nativeHeight, setNativeHeight] = useState(66);
@@ -767,6 +768,7 @@ export function AgentComposer({
     nativeField,
     {
       kind: "composer",
+      aside,
       draft,
       editAck,
       expanded,
@@ -1398,6 +1400,7 @@ export function AgentComposer({
         <form
           ref={form}
           data-native-composer={native || undefined}
+          data-aside={aside || undefined}
           data-composer-surface={owner}
           data-new-chat-starting={preparing || undefined}
           data-expanded={compact ? expanded : undefined}

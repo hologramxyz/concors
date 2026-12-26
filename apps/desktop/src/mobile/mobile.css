@@ -759,30 +759,20 @@ body {
 .mobile-tab-strip .tab-strip {
   touch-action: pan-x;
 }
-/* Each tab's 44pt box takes its taps; neighbours sit apart, so no two areas overlap. The selected
-   fill is drawn inside it at the tasks pill's 35pt, rounded as the header's controls are in each
+/* Each tab's 44pt box takes its taps; neighbours sit apart, so no two areas overlap. The fill of
+   a tab whose pane is on screen is drawn inside it at the tasks pill's 35pt, rounded as the header's controls are in each
    corner style. Every tab has the same padding, so a name never moves when it is selected. */
 .mobile-tab-strip-tab {
   position: relative;
   height: 44px;
 }
-.mobile-tab-strip-tab[data-active-tab]::before {
+.mobile-tab-strip-tab[data-active-tab]::before,
+.mobile-tab-strip-tab[data-shown-tab]::before {
   content: "";
   position: absolute;
   inset: 4.5px 0;
   border-radius: var(--mobile-round-radius);
   background: var(--raised-fill);
-  pointer-events: none;
-}
-/* A pane on screen beside the selected one has a short line under its name, so the strip says
-   which panes show, and the fill says which side the next tab takes. */
-.mobile-tab-strip-tab[data-shown-tab]::before {
-  content: "";
-  position: absolute;
-  inset: auto 0.625rem 8px;
-  height: 2px;
-  border-radius: 1px;
-  background: var(--ds-text-disabled);
   pointer-events: none;
 }
 /* Chats that share a desktop tab: one thin line around them, at the selected fill's height and
@@ -1190,6 +1180,11 @@ body {
 }
 .mobile-main:has(.mobile-notice) .mobile-pane-column:not([data-pane-profile="chat"]) {
   padding-top: 0;
+}
+/* Which side the next tab takes is said by the panes, not the tabs: the composer of the pane
+   beside the selected one steps back. It still takes a tap, which selects its pane. */
+.mobile-pane .mobile-composer[data-aside] {
+  opacity: var(--ds-opacity-40);
 }
 .mobile-pane [aria-label="Agent conversation"] {
   background: var(--background);

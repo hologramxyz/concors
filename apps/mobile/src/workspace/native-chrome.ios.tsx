@@ -177,7 +177,13 @@ export function NativeChrome({ host, snapshot, send }: NativeChromeProps) {
               ...layout.clip,
             }}
           >
-            <View style={{ position: "absolute", ...layout.content }}>
+            <View
+              style={{
+                position: "absolute",
+                ...layout.content,
+                opacity: surface.content.kind === "composer" && surface.content.aside ? 0.4 : 1,
+              }}
+            >
               {surface.content.kind === "button" ? (
                 <HeaderButton
                   content={surface.content}
