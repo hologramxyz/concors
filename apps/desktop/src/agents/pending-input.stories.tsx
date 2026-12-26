@@ -390,7 +390,7 @@ export const FitsTheDock: Story = {
     await waitFor(() =>
       expect((dock?.scrollHeight ?? 0) - (dock?.clientHeight ?? 0)).toBeLessThanOrEqual(1),
     );
-    const rows = section.querySelector<HTMLElement>(".overflow-y-auto");
+    const rows = section.querySelector<HTMLElement>("[data-question-rows]");
     await expect(rows && rows.scrollHeight > rows.clientHeight).toBe(true);
     const box = section.getBoundingClientRect();
     const next = region.getByRole("button", { name: "Next question" }).getBoundingClientRect();
@@ -418,8 +418,8 @@ export const TallQuestionScrollsRows: Story = {
     const field = region.getByRole("textbox", { name: /Other answer/ });
     await userEvent.type(field, "Keep them where they are");
     await expect(inside(region.getByRole("button", { name: "Next" }))).toBe(true);
-    // The rows' scroller, the first in the card: the field inside it scrolls its own words.
-    const rows = section.querySelector<HTMLElement>(".overflow-y-auto");
+    // The rows' own scroller: the question above and the field inside each scroll their own words.
+    const rows = section.querySelector<HTMLElement>("[data-question-rows]");
     await expect(rows && rows.scrollHeight > rows.clientHeight).toBe(true);
   },
 };

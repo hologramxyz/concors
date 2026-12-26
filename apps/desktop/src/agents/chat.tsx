@@ -1225,12 +1225,19 @@ export function Chat({
           )}
           {fresh && welcome}
           {compact ? (
-            <div data-chat-footer className="shrink-0 px-3 pb-3">
-              <div className="mx-auto flex min-h-0 w-full max-w-chat flex-col">
-                {/* A long list scrolls here, so the composer and the chat's header keep their room. */}
+            // The footer stops below the phone's floating header: what is above the composer
+            // scrolls in the room that leaves, and the status and the composer stay whole.
+            <div
+              data-chat-footer
+              className="flex max-h-[calc(100cqh-var(--mobile-header-height,0px)-var(--mobile-strip-height,0px))] min-h-0 shrink-0 flex-col px-3 pb-3"
+            >
+              <div className="mx-auto flex min-h-0 w-full max-w-chat flex-col [&>:not([data-chat-prompts])]:shrink-0">
+                {/* A long list keeps to a third of the screen, so the chat stays in view. A question
+                    may take all the room there is: it has to be answered. */}
                 <div
                   ref={promptsRef}
-                  className="max-h-[35dvh] min-h-0 overflow-y-auto empty:hidden"
+                  data-chat-prompts
+                  className={`min-h-0 overflow-y-auto empty:hidden ${needsYou ? "" : "max-h-[35dvh]"}`}
                 >
                   {prompts}
                 </div>
