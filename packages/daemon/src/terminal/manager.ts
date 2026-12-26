@@ -11,7 +11,10 @@ import type {
 } from "@concors/protocol";
 import type { WorkspaceStore } from "../workspace/store.ts";
 import { resolveProfile, resolveTerminalCommand } from "./profiles.ts";
-import { TerminalRuntime, type TerminalViewer } from "./runtime.ts";
+import { endLeftovers, TerminalRuntime, type TerminalViewer } from "./runtime.ts";
+
+/** How long closing every terminal may take, look for leftovers included. */
+const CLOSE_MS = 7000;
 
 const TERMINAL_IMAGE_TYPES: Record<string, string> = {
   "image/png": "png",
@@ -329,11 +332,16 @@ export class TerminalManager {
   detach(viewerId: string): void {
     for (const runtime of this.#runtimes.values()) runtime.detach(viewerId);
   }
-  close(): void {
+  async close(): Promise<void> {
     this.#closed = true;
     clearInterval(this.#agentPoll);
     clearInterval(this.#directoryPoll);
-    for (const runtime of this.#runtimes.values()) runtime.dispose();
+    // Whoever stopped the daemon gives it ten seconds before taking it for stuck, and on a busy
+    // Windows machine the look for leftovers can take that long by itself.
+    const deadline = Date.now() + CLOSE_MS;
+    const gone = [...this.#runtimes.values()].map((runtime) => runtime.dispose());
     this.#runtimes.clear();
+    const trees = (await Promise.all(gone)).filter((tree) => tree !== undefined);
+    await endLeftovers(trees, Math.max(1000, deadline - Date.now()));
   }
 }

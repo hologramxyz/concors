@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import spawn from "cross-spawn";
 import { afterEach, expect, it, vi } from "vitest";
-import { killTree, treeKillCommand } from "./kill-tree.ts";
+import { killTree, treeKillCommand, windowsOrphanEndCommand } from "./kill-tree.ts";
 
 const directories: string[] = [];
 afterEach(async () => {
@@ -61,3 +61,20 @@ setInterval(() => {}, 1000);`,
     expect(() => process.kill(agent, 0)).toThrow();
   },
 );
+
+it("ends what a Windows tree kill missed with a script that only takes processes created while their parent was alive", () => {
+  const { command, args } = windowsOrphanEndCommand([
+    { pid: 4321, since: 1000, ended: 2000 },
+    { pid: 8765, since: 3000, ended: 4000 },
+  ]);
+  expect(command).toBe("powershell.exe");
+  const script = Buffer.from(args.at(-1) ?? "", "base64").toString("utf16le");
+  expect(script).toContain(
+    "$from = @{ 4321 = $epoch.AddMilliseconds(1000); 8765 = $epoch.AddMilliseconds(3000) }",
+  );
+  expect(script).toContain(
+    "$until = @{ 4321 = $epoch.AddMilliseconds(2000); 8765 = $epoch.AddMilliseconds(4000) }",
+  );
+  // A reused pid's children are not taken for the ended process's.
+  expect(script).toContain("$created -ge $from[$parent] -and $created -le $until[$parent]");
+});

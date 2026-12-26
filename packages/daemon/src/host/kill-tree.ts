@@ -41,3 +41,60 @@ export function killTree(
     if (code !== 0) child.kill(signal);
   });
 }
+
+/**
+ * The command that ends what `taskkill /T` left behind of the trees under some pids on Windows.
+ * `taskkill /T` reads the tree once and then kills it, so a program that cmd.exe was creating at
+ * that moment is missed: it is left with no parent, and nothing finds it again. This looks for
+ * processes whose parent was one of them, ends them, and looks again for theirs until a look finds none.
+ * A pid is reused once its process is gone, so a process only counts as a child when it was
+ * created while its parent was alive: between `since`, when the parent was started, and `ended`.
+ * PowerShell takes over a second to start, so this is for after the fast kill, not instead of it,
+ * and takes every tree at once.
+ */
+export interface EndedTree {
+  pid: number;
+  /** When the process was started and when it was ended, in milliseconds since the epoch. */
+  since: number;
+  ended: number;
+}
+
+export function windowsOrphanEndCommand(trees: EndedTree[]): { command: string; args: string[] } {
+  const times = (key: "since" | "ended") =>
+    trees.map((tree) => `${tree.pid} = $epoch.AddMilliseconds(${tree[key]})`).join("; ");
+  // No cmdlets: loading PowerShell's modules takes longer than everything else here.
+  const script = `
+$ErrorActionPreference = 'SilentlyContinue'
+$epoch = [DateTime]::new(1970, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)
+$from = @{ ${times("since")} }
+$until = @{ ${times("ended")} }
+$found = 1
+for ($pass = 0; $pass -lt 50 -and $found -gt 0; $pass++) {
+  $found = 0
+  foreach ($process in ([wmisearcher]"SELECT ProcessId,ParentProcessId,CreationDate FROM Win32_Process").Get()) {
+    $id = [int]$process.ProcessId
+    $parent = [int]$process.ParentProcessId
+    if (-not $from.ContainsKey($parent) -or $from.ContainsKey($id)) { continue }
+    $created = [Management.ManagementDateTimeConverter]::ToDateTime($process.CreationDate).ToUniversalTime()
+    if ($created -ge $from[$parent] -and $created -le $until[$parent]) {
+      try { [Diagnostics.Process]::GetProcessById($id).Kill() } catch {}
+      $from[$id] = $created
+      $until[$id] = [DateTime]::UtcNow
+      $found++
+    }
+  }
+}
+`;
+  return {
+    command: "powershell.exe",
+    args: [
+      "-NoLogo",
+      "-NoProfile",
+      "-NonInteractive",
+      "-ExecutionPolicy",
+      "Bypass",
+      "-EncodedCommand",
+      Buffer.from(script, "utf16le").toString("base64"),
+    ],
+  };
+}
