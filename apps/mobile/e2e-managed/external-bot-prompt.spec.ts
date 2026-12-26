@@ -127,18 +127,51 @@ for (const scheme of ["light", "dark"] as const)
     // No template and no avatar to pick: a connected bot wears its provider's mark.
     await expect(ui.getByRole("group", { name: "Templates" })).toHaveCount(0);
     await expect(button("Use this avatar")).toHaveCount(0);
+    await page.screenshot({ path: testInfo.outputPath(`phone-${scheme}-before-copy.png`) });
     await dialog.getByRole("button", { name: "Copy prompt", exact: true }).click();
     const steps = dialog.getByRole("list", { name: "Connection progress" });
     await expect(steps.getByRole("listitem").nth(1)).toHaveText(
       "Waiting for the bot to open the link",
     );
     expect(started).toEqual([{ provider: "devin", name: "devin", appearance: { mark: "devin" } }]);
-    await expect(dialog.getByLabel("Prompt", { exact: true })).toHaveValue(prompt);
-    await expect(
-      dialog.getByRole("button", { name: "Replace with a new prompt", exact: true }),
-    ).toBeVisible();
+    // The box says what the prompt is and never runs past the phone's width.
+    const box = dialog.getByLabel("Prompt", { exact: true });
+    await expect(box).toContainText(prompt.split("\n")[0] ?? "");
+    expect(await box.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    // The phone's host copies for the page. Where it cannot, the page hears of it: the whole
+    // prompt is there to select and the first step does not claim a copy.
+    const refuse = (refused: boolean) =>
+      page.evaluate((refused) => {
+        const held = window as unknown as { writeText?: Clipboard["writeText"] };
+        held.writeText ??= navigator.clipboard.writeText.bind(navigator.clipboard);
+        const write = held.writeText;
+        navigator.clipboard.writeText = refused
+          ? () => Promise.reject(new DOMException("Denied", "NotAllowedError"))
+          : write;
+        document.execCommand = () => !refused;
+      }, refused);
+    await refuse(true);
+    await dialog.getByRole("button", { name: "Copy prompt", exact: true }).click();
+    await expect(dialog.getByText(/Copying did not work here/)).toBeVisible();
+    await expect(steps).toContainText("Prompt ready");
+    await expect(box).toHaveText(prompt);
+    expect(await box.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await refuse(false);
+    await dialog.getByRole("button", { name: "Copy prompt", exact: true }).click();
+    await expect(steps).toContainText("Prompt copied");
+    const renew = dialog.getByRole("button", { name: "Get a new prompt", exact: true });
+    await expect(renew).toBeInViewport({ ratio: 1 });
+    // It is part of the help line: no taller than a line of it, so the text is not split in two.
+    expect((await renew.boundingBox())?.height).toBeLessThan(24);
+    // A tap that lands a little under the words still reaches it.
+    expect(
+      await renew.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(box.x + box.width / 2, box.bottom + 8));
+      }),
+    ).toBe(true);
     await expect.poll(() => polled).toContain("GET");
-    await page.screenshot({ path: testInfo.outputPath(`phone-${scheme}-waiting.png`) });
+    await page.screenshot({ path: testInfo.outputPath(`phone-${scheme}-after-copy.png`) });
     state = "connected";
     await expect(ui.getByPlaceholder("Message @devin")).toBeVisible({ timeout: 20_000 });
     await page.screenshot({ path: testInfo.outputPath(`phone-${scheme}-connected.png`) });

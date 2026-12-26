@@ -33,6 +33,7 @@ for (const provider of ["devin", "grok-bot"] as const) {
         Object.defineProperty(navigator, "clipboard", {
           value: {
             writeText: async (text: string) => {
+              if ((window as unknown as { refuse?: boolean }).refuse) throw new Error("Refused");
               (window as unknown as { copied: string }).copied = text;
             },
           },
@@ -202,41 +203,62 @@ for (const provider of ["devin", "grok-bot"] as const) {
       expect(await page.evaluate(() => (window as unknown as { copied: string }).copied)).toBe(
         prompt,
       );
-      await expect(dialog.getByLabel("Prompt", { exact: true })).toHaveValue(prompt);
-      // The icon copies this prompt again; the action says it starts a new link.
+      // The box shows what the prompt says and its link, cut short; the button copies all of it.
+      const box = dialog.getByLabel("Prompt", { exact: true });
+      await expect(box).toContainText(prompt.split("\n")[0] ?? "");
+      const copy = dialog.getByRole("button", { name: "Copy prompt", exact: true });
+      await page.evaluate(() => ((window as unknown as { copied: string }).copied = ""));
+      await copy.click();
+      await expect(dialog.getByRole("button", { name: "Copied", exact: true })).toBeVisible();
+      expect(await page.evaluate(() => (window as unknown as { copied: string }).copied)).toBe(
+        prompt,
+      );
+      expect(started).toHaveLength(1);
+      // A new link is a quieter action than copying this one again, and is in view without a scroll.
       await expect(
-        dialog.getByRole("button", { name: "Replace with a new prompt", exact: true }),
+        dialog.getByRole("button", { name: "Get a new prompt", exact: true }),
+      ).toBeInViewport({ ratio: 1 });
+      // Where the clipboard refuses, the whole prompt is there to select by hand.
+      await page.evaluate(() => ((window as unknown as { refuse: boolean }).refuse = true));
+      await copy.click();
+      await expect(box).toHaveText(prompt);
+      await expect(dialog.getByText(/Copying did not work here/)).toBeVisible();
+      // By keyboard alone: Tab from the button lands on the prompt with all of it selected.
+      await page.keyboard.press("Shift+Tab");
+      await expect(box).toBeFocused();
+      expect(await page.evaluate(() => getSelection()?.toString())).toBe(prompt);
+      const progress = dialog.getByRole("list", { name: "Connection progress" });
+      await expect(progress).toContainText("Prompt ready");
+      await expect(progress).not.toContainText("Prompt copied");
+      await page.evaluate(() => ((window as unknown as { refuse: boolean }).refuse = false));
+      await copy.click();
+      await expect(box).not.toHaveText(prompt);
+      await expect(progress).toContainText("Prompt copied");
+      // A new prompt replaces what is on the clipboard, and the button says so.
+      await dialog.getByRole("button", { name: "Get a new prompt", exact: true }).click();
+      await expect(
+        dialog.getByRole("button", { name: "New prompt copied", exact: true }),
       ).toBeVisible();
-      await expect(dialog.getByText(/a new prompt replaces it/)).toBeVisible();
+      expect(started).toHaveLength(2);
+      // Asked for again straight away and refused: the button stops claiming a copy.
+      await page.evaluate(() => ((window as unknown as { refuse: boolean }).refuse = true));
+      await dialog.getByRole("button", { name: "Get a new prompt", exact: true }).click();
+      await expect(dialog.getByText(/Copying did not work here/)).toBeVisible();
+      await expect(dialog.getByRole("button", { name: "Copy prompt", exact: true })).toBeVisible();
+      await expect(progress).toContainText("Prompt ready");
+      await page.evaluate(() => ((window as unknown as { refuse: boolean }).refuse = false));
+      await copy.click();
+      await expect(progress).toContainText("Prompt copied");
+      expect(started).toHaveLength(3);
       state = "joined";
       await expect(steps.getByRole("listitem").nth(2)).toHaveAttribute("data-status", "working");
       await expect(steps.getByRole("listitem").nth(1)).toHaveText("Bot opened the link");
       await page.screenshot({ path: testInfo.outputPath(provider + "-waiting.png") });
-      // On a phone the long link wraps, so the copy button stays within reach.
-      // A short phone: without the avatars, a tall one shows the button at the dialog's top.
+      // On a phone nothing in the box runs past it: the link is cut with an ellipsis.
       await page.setViewportSize({ width: 390, height: 600 });
-      const copy = dialog.getByRole("button", { name: "Copy Prompt" });
-      // The status poll leaves the dialog where the person scrolled it.
-      const scrolled = () =>
-        copy.evaluate((el) => {
-          let box = el.parentElement;
-          while (box && box.scrollHeight <= box.clientHeight) box = box.parentElement;
-          if (box) box.scrollTop = 0;
-          return !!box;
-        });
-      expect(await scrolled()).toBe(true);
-      await page.waitForResponse((res) => res.url().endsWith("/bot-setups/" + setup));
-      await expect(copy).not.toBeInViewport();
-      await copy.scrollIntoViewIfNeeded();
-      await expect(copy).toBeInViewport({ ratio: 1 });
+      await box.scrollIntoViewIfNeeded();
+      expect(await box.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
       await page.screenshot({ path: testInfo.outputPath(provider + "-phone.png") });
-      // Only the link is split to fit: ordinary words stay whole.
-      expect(
-        await dialog.getByLabel("Prompt", { exact: true }).evaluate((el) => {
-          const style = getComputedStyle(el);
-          return style.wordBreak + " " + style.overflowWrap;
-        }),
-      ).toBe("normal anywhere");
       if (devin) {
         // A dead link's prompt is not left to copy: the only way on is a new one.
         state = "expired";
@@ -249,11 +271,10 @@ for (const provider of ["devin", "grok-bot"] as const) {
         await page.setViewportSize({ width: 1360, height: 850 });
         await page.screenshot({ path: testInfo.outputPath(provider + "-expired.png") });
         await expect(dialog.getByLabel("Prompt", { exact: true })).toHaveCount(0);
-        await expect(copy).toHaveCount(0);
         state = "waiting";
         await renew.click();
         await expect(steps.getByRole("listitem").nth(1)).toHaveAttribute("data-status", "working");
-        expect(started).toHaveLength(2);
+        expect(started).toHaveLength(4);
       }
       await page.setViewportSize({ width: 1360, height: 850 });
       if (devin) {
