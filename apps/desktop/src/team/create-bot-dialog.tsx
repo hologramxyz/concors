@@ -1,6 +1,6 @@
 import { rememberGreeting } from "./greeting-memory";
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, LayoutTemplate, Lock, Users } from "lucide-react";
+import { ChevronDown, LayoutGrid, Lock, Users } from "lucide-react";
 import { cn } from "cn";
 import { api } from "@/auth/api";
 import { apiCache } from "@/data/api-resource";
@@ -355,7 +355,7 @@ export function CreateBotDialog({
               {
                 value: "template" as const,
                 label: "Template",
-                icon: <LayoutTemplate aria-hidden="true" />,
+                icon: <LayoutGrid aria-hidden="true" />,
               },
               ...(["devin", "grok-bot"] as const).map((id) => {
                 const Icon = runners[id].icon;
