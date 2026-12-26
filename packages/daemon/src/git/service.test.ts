@@ -396,6 +396,28 @@ describe("commit", () => {
     expect(git(repo, "show", ":README.md")).toBe("staged only");
     expect(git(repo, "rev-parse", "HEAD")).toBe(done.sha);
   });
+  it("commits everything after a removal and a rename made with Git", async () => {
+    write("old.txt", "old\n");
+    git(repo, "add", "old.txt");
+    git(repo, "commit", "--quiet", "-m", "Old");
+    git(repo, "mv", "old.txt", "new.txt");
+    git(repo, "rm", "--quiet", "README.md");
+    const done = expectStatus(await ask("commit", { message: "All" }), "committed");
+    expect(git(repo, "show", "--name-status", "--format=", done.sha)).toBe(
+      "D\tREADME.md\nR100\told.txt\tnew.txt",
+    );
+    expect(git(repo, "status", "--porcelain=v1")).toBe("");
+  });
+
+  it("commits the files of a folder that replaced a staged new file", async () => {
+    write("thing", "a file\n");
+    git(repo, "add", "thing");
+    rmSync(join(repo, "thing"));
+    write("thing/inside.txt", "inside\n");
+    const done = expectStatus(await ask("commit", { message: "All" }), "committed");
+    expect(git(repo, "show", "--name-only", "--format=", done.sha)).toBe("thing/inside.txt");
+    expect(git(repo, "status", "--porcelain=v1")).toBe("");
+  });
 
   it("commits a staged file as it is on disk now", async () => {
     write("README.md", "staged\n");

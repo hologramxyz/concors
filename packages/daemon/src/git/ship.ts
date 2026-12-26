@@ -65,8 +65,10 @@ async function present(
   top: string,
   paths: readonly string[],
   specs: readonly string[],
+  env: Record<string, string> = {},
 ): Promise<string[]> {
   const listed = await runGit(top, ["ls-files", "--cached", "-z", "--", ...specs], {
+    env,
     maxBuffer: 16 * 1024 * 1024,
     timeout: 30_000,
   });
@@ -108,9 +110,13 @@ async function stagedOnly(top: string, index: string): Promise<string[]> {
   const env = { GIT_INDEX_FILE: scratch };
   try {
     await copyIndex(index, scratch);
-    await runGit(top, ["add", "--all", "--", ...staged.map(pathspec)], { env, timeout: SLOW });
-    const changed = new Set(await names(env, staged));
-    return staged.filter((path) => !changed.has(path));
+    // A staged removal has nothing left to add, and a folder may now stand where a file was.
+    const adding = await present(top, staged, staged.map(pathspec), env);
+    if (adding.length) await runGit(top, ["add", "--all", "--", ...adding], { env, timeout: SLOW });
+    const changed = await names(env, staged);
+    return staged.filter(
+      (path) => !changed.some((file) => file === path || file.startsWith(path + "/")),
+    );
   } finally {
     await rm(scratch, { force: true });
     await rm(`${scratch}.lock`, { force: true });
