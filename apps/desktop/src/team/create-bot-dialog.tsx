@@ -1,3 +1,4 @@
+import { canConnectBot } from "./bot-connect";
 import { rememberGreeting } from "./greeting-memory";
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, Link, Lock, Plus, Users } from "lucide-react";
@@ -58,8 +59,11 @@ export function CreateBotDialog({
   // A connected bot lives where it is created: Personal, or the team it can be shared in.
   const teamConnect = !!activeTeam && !!team && !!home.data?.externalSharing;
   // Team Settings opens this without a computer: a connected bot needs none.
-  const canConnect =
-    !!home.data?.externalBots && (personalBot ? !activeTeam || teamConnect : teamConnect);
+  const canConnect = canConnectBot(home.data, {
+    personal: !!personalBot,
+    activeTeam: !!activeTeam,
+    team: !!team,
+  });
   const options: Runner[] = [];
   if (privateCloud || canShare) options.push("cloud");
   if (personalBot) options.push("local");
