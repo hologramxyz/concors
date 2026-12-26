@@ -48,8 +48,9 @@ patch longer than 512 KB is cut and marked.
 
 These are Git's own, run as the person would in a terminal: hooks run, signing applies, and
 nothing is forced. Git is never allowed to prompt. One repository runs one of them at a time.
-A commit or push that has begun is finished before the daemon closes, and none is started while
-it is closing.
+A daemon that is closing starts none, and gives one that has begun five seconds to finish. Git
+goes on with a slower one by itself, such as a commit with a long hook: it is still made, but if
+Git then refuses it, what it staged stays staged.
 
 - **Commit** refuses with nothing to commit, with conflicted files, during a merge, rebase,
   cherry-pick or revert, and with no branch checked out unless a new branch is named. If Git

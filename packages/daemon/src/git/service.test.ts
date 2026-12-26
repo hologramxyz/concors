@@ -636,23 +636,37 @@ describe("commit", () => {
     expect(git(repo, "symbolic-ref", "--short", "HEAD")).toBe("main");
   });
 
-  it("finishes a commit that has begun before the daemon closes, and starts no other", async () => {
+  it("lets a commit that has begun finish before the daemon closes, and starts no other", async () => {
     write("a.ts", "a\n");
     write(".git/hooks/pre-commit", "#!/bin/sh\ntouch began\nsleep 1\n");
     chmodSync(join(repo, ".git/hooks/pre-commit"), 0o755);
     const committing = ask("commit", { message: "Add a" });
     await vi.waitFor(() => expect(existsSync(join(repo, "began"))).toBe(true), 10_000);
+    const queued = ask("commit", { message: "Began", paths: ["began"] });
     await service.close();
     // Nothing waited for the reply: the commit is there by the time closing is over.
     expect(git(repo, "log", "-1", "--format=%s")).toBe("Add a");
-    expect(git(repo, "status", "--porcelain=v1")).toBe("?? began");
     expectStatus(await committing, "committed");
-
-    write("b.ts", "b\n");
-    expect(expectStatus(await ask("commit", { message: "Add b" }), "error").message).toMatch(
+    // One that was waiting its turn does not start once the clients are gone.
+    expect(expectStatus(await queued, "error").message).toMatch(/shutting down/);
+    expect(expectStatus(await ask("commit", { message: "Began" }), "error").message).toMatch(
       /shutting down/,
     );
-    expect(git(repo, "status", "--porcelain=v1")).toBe("?? b.ts\n?? began");
+    expect(git(repo, "status", "--porcelain=v1")).toBe("?? began");
+  });
+
+  it("does not hold up closing for a slow hook, which Git finishes by itself", async () => {
+    write("a.ts", "a\n");
+    write(".git/hooks/pre-commit", "#!/bin/sh\ntouch began\nsleep 2\n");
+    chmodSync(join(repo, ".git/hooks/pre-commit"), 0o755);
+    const committing = ask("commit", { message: "Add a" });
+    await vi.waitFor(() => expect(existsSync(join(repo, "began"))).toBe(true), 10_000);
+    const started = Date.now();
+    await service.close(50);
+    expect(Date.now() - started).toBeLessThan(1500);
+    expect(git(repo, "log", "-1", "--format=%s")).toBe("Initial");
+    expectStatus(await committing, "committed");
+    expect(git(repo, "log", "-1", "--format=%s")).toBe("Add a");
   });
 
   it("undoes a new branch that a hook refused after Git had switched to it", async () => {

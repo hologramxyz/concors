@@ -71,15 +71,22 @@ export class ChatGit {
   }
 
   /**
-   * Lets a commit or push that has begun finish. The daemon exits once it has closed, and one cut
-   * off between its steps would leave files staged, or a new branch, with nothing committed.
+   * Gives a commit or push that has begun a moment to finish, and starts no other. The daemon
+   * exits once it has closed, and one cut off between its steps would leave files staged, or a
+   * new branch, with nothing committed. Not for longer: a host being replaced by an updated one
+   * is given ten seconds to stop, and Git goes on with a slow hook by itself.
    */
-  async close(): Promise<void> {
+  async close(wait = 5000): Promise<void> {
     this.#closed = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     await Promise.all([
-      this.turns.close(),
-      ...[...this.#queues.values()].map((queued) => queued.catch(() => undefined)),
+      this.turns.close(Math.min(wait, 2000)),
+      Promise.race([
+        Promise.all([...this.#queues.values()].map((queued) => queued.catch(() => undefined))),
+        new Promise((resolve) => (timer = setTimeout(resolve, wait))),
+      ]),
     ]);
+    clearTimeout(timer);
   }
 
   async request(request: GitRequest): Promise<GitResult> {
@@ -200,8 +207,13 @@ export class ChatGit {
   }
 
   #serial<T>(top: string, task: () => Promise<T>): Promise<T> {
-    if (this.#closed) throw new Error("This machine is shutting down. Try again in a moment.");
-    const run = (this.#queues.get(top) ?? Promise.resolve()).catch(() => undefined).then(task);
+    const run = (this.#queues.get(top) ?? Promise.resolve())
+      .catch(() => undefined)
+      .then(() => {
+        // Also one that was waiting its turn when closing began.
+        if (this.#closed) throw new Error("This machine is shutting down. Try again in a moment.");
+        return task();
+      });
     this.#queues.set(top, run);
     void run
       .catch(() => undefined)
