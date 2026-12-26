@@ -47,6 +47,8 @@ export function DevinTaskCard({
           className={cn(
             focus,
             "grid flex-1 grid-cols-[min(30%,4*var(--ds-size-control-lg))_minmax(0,1fr)_auto] items-center gap-x-ds-3 gap-y-ds-1 after:rounded-ds-sm",
+            // A working chat's row keeps room for its running time; the columns before it line up.
+            task.stage === "Working" && "[--task-age-width:calc(2*var(--ds-size-control-lg))]",
             "@3xl:grid-cols-[calc(4*var(--ds-size-control-lg))_min(28%,8*var(--ds-size-control-lg))_minmax(0,1fr)_fit-content(min(20%,5*var(--ds-size-control-lg)))_var(--task-age-width,var(--ds-size-control))]",
           )}
         >
@@ -64,15 +66,18 @@ export function DevinTaskCard({
           >
             {summary}
           </span>
-          <span className="col-start-2 row-start-3 flex min-w-0 items-center text-fg-secondary @3xl:col-start-4 @3xl:row-start-1 @3xl:justify-end">
+          <span className="hidden min-w-0 items-center text-fg-secondary @3xl:col-start-4 @3xl:row-start-1 @3xl:flex @3xl:justify-end">
             <ArrowUpRight className="size-ds-icon-xs" />
           </span>
-          <span className="col-start-3 row-start-1 text-right text-xs text-fg-secondary tabular-nums @3xl:col-start-5">
+          <span className="col-start-3 row-start-1 flex items-center justify-end gap-ds-1 text-xs text-fg-secondary tabular-nums @3xl:col-start-5">
+            {/* A narrow row has no line to spare for the arrow alone, so it sits by the time. */}
+            <ArrowUpRight className="size-ds-icon-xs @3xl:hidden" />
             {time}
           </span>
         </button>
-        {/* A chat's row ends in its dismiss button. The same width here keeps the columns in line. */}
-        <span aria-hidden className="size-(--ds-size-control-sm) shrink-0" />
+        {/* A chat's row ends in its dismiss button, wider on a phone. The same box here keeps the
+            columns in line. */}
+        <span aria-hidden className="mobile-tap-target size-(--ds-size-control-sm) shrink-0" />
       </article>
     );
   return (
