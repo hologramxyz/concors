@@ -251,6 +251,19 @@ describe("createAttentionReporter", () => {
     expect(f.reports).toHaveLength(1);
   });
 
+  it("does not remind once it has lost the daemon", async () => {
+    const f = await setup(300);
+    f.reporter.start();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await f.prompt("question", "needs_input");
+    await expect.poll(() => f.reports.length).toBe(1);
+    await f.client.disconnect();
+    await server?.close();
+    server = undefined;
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(f.reports).toHaveLength(1);
+  });
+
   it("does not remind about a deleted chat", async () => {
     const f = await setup(300);
     f.reporter.start();

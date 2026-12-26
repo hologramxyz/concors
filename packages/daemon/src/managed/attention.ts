@@ -268,6 +268,8 @@ export function createAttentionReporter(options: AttentionReporterOptions) {
     next.on("error", () => next.terminate());
     next.on("close", () => {
       if (socket === next) socket = null;
+      // What the chats are doing is no longer known, so nothing is reminded about from here.
+      for (const id of [...reminders.keys()]) forget(id);
       schedule();
     });
   }
