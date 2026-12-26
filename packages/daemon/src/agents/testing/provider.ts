@@ -736,6 +736,66 @@ export class TestAgentProvider implements AgentProvider {
           text === "background pinned controls" ? 7000 : 3500,
         );
       }
+      if (text.includes("siblings")) {
+        // One call that starts two sub-agents: the first ends (or fails) while the second works on.
+        const first = text.includes("error")
+          ? { status: "failed", message: "No access to the repository." }
+          : text.includes("stopped")
+            ? { status: "interrupted", message: null }
+            : { status: "completed", message: "Coverage is 82%." };
+        const row = (one: { status: string; message: string | null }) => ({
+          id: "siblings",
+          type: "collabAgentToolCall",
+          tool: "wait",
+          receiverThreadIds: ["first-thread", "second-thread"],
+          agentsStates: {
+            "first-thread": one,
+            "second-thread": { status: "running", message: null },
+          },
+          prompt: "Check coverage and lint",
+        });
+        this.emit("item/started", { item: row({ status: "running", message: null }) });
+        setTimeout(() => this.emit("item/started", { item: row(first) }), 1500);
+        // "siblings-end": the second then finishes, and the call and its turn with it.
+        if (text.includes("siblings-end"))
+          setTimeout(() => {
+            this.emit("item/completed", {
+              item: {
+                ...row(first),
+                agentsStates: {
+                  "first-thread": first,
+                  "second-thread": { status: "completed", message: "Lint passed." },
+                },
+              },
+            });
+            this.finish();
+          }, 3500);
+      }
+      if (text.includes("spawn-wait")) {
+        // As Codex runs two sub-agents: a spawn call that never hears how they ended, then a wait
+        // that does, and then the turn ends.
+        const call = (id: string, tool: string, done: boolean) => ({
+          id,
+          type: "collabAgentToolCall",
+          tool,
+          receiverThreadIds: ["alpha-thread", "beta-thread"],
+          agentsStates: {
+            "alpha-thread": done
+              ? { status: "completed", message: "Alpha approved." }
+              : { status: "running", message: null },
+            "beta-thread": done
+              ? { status: "completed", message: "Beta approved." }
+              : { status: "running", message: null },
+          },
+          prompt: tool === "wait" ? "Wait for the reviewers" : "Start the reviewers",
+        });
+        this.emit("item/completed", { item: call("spawn", "spawnAgent", false) });
+        this.emit("item/started", { item: call("wait", "wait", false) });
+        setTimeout(() => {
+          this.emit("item/completed", { item: call("wait", "wait", true) });
+          this.finish();
+        }, 1500);
+      }
       if (text.includes("quoted-prompt")) {
         this.emit("item/completed", {
           item: {
