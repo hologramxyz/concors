@@ -65,8 +65,10 @@ async function present(
   top: string,
   paths: readonly string[],
   specs: readonly string[],
+  env: Record<string, string> = {},
 ): Promise<string[]> {
   const listed = await runGit(top, ["ls-files", "--cached", "-z", "--", ...specs], {
+    env,
     maxBuffer: 16 * 1024 * 1024,
     timeout: 30_000,
   });
@@ -84,6 +86,41 @@ async function present(
       kept.push(spec);
   }
   return kept;
+}
+
+/**
+ * Files whose staged edit is not in the work tree: staged, then put back as they were in the last
+ * commit. A review shows nothing for them, so committing everything must neither commit nor
+ * erase that edit. Staging goes to a copy of the index, so the real one is only read.
+ */
+async function stagedOnly(top: string, index: string): Promise<string[]> {
+  const names = async (env: Record<string, string> = {}, paths: readonly string[] = []) =>
+    (
+      await runGit(
+        top,
+        ["diff", "--cached", "--name-only", "--no-renames", "-z", "--", ...paths.map(pathspec)],
+        { env, maxBuffer: 16 * 1024 * 1024, timeout: 30_000 },
+      )
+    ).stdout
+      .split("\0")
+      .filter(Boolean);
+  const staged = await names();
+  if (!staged.length) return [];
+  const scratch = join(tmpdir(), `concors-index-${randomUUID()}`);
+  const env = { GIT_INDEX_FILE: scratch };
+  try {
+    await copyIndex(index, scratch);
+    // A staged removal has nothing left to add, and a folder may now stand where a file was.
+    const adding = await present(top, staged, staged.map(pathspec), env);
+    if (adding.length) await runGit(top, ["add", "--all", "--", ...adding], { env, timeout: SLOW });
+    const changed = await names(env, staged);
+    return staged.filter(
+      (path) => !changed.some((file) => file === path || file.startsWith(path + "/")),
+    );
+  } finally {
+    await rm(scratch, { force: true });
+    await rm(`${scratch}.lock`, { force: true });
+  }
 }
 
 export async function commit(
@@ -128,9 +165,19 @@ export async function commit(
       await runGit(top, ["switch", "--create", branch]);
       switched = true;
     }
-    const staging = specs.length ? await present(top, paths ?? [], specs) : [":/"];
+    // Everything but the edits no review showed, which stay staged as they were.
+    const kept = specs.length || !hadIndex ? [] : await stagedOnly(top, index);
+    const all = kept.length
+      ? [":/", ...kept.map((path) => pathspec(path).replace(":(top,", ":(top,exclude,"))]
+      : [];
+    const staging = specs.length
+      ? await present(top, paths ?? [], specs)
+      : all.length
+        ? all
+        : [":/"];
     if (staging.length) await runGit(top, ["add", "--all", "--", ...staging], { timeout: SLOW });
-    await runGit(top, ["commit", "--file=-", ...(specs.length ? ["--", ...specs] : [])], {
+    const only = specs.length ? specs : all;
+    await runGit(top, ["commit", "--file=-", ...(only.length ? ["--", ...only] : [])], {
       input: message,
       timeout: SLOW,
     });
