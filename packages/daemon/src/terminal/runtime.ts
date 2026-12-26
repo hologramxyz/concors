@@ -57,6 +57,8 @@ export class TerminalRuntime {
   readonly #started = Date.now();
   #gone: Promise<EndedTree | undefined> = Promise.resolve(undefined);
   #stopping: Promise<void> | undefined;
+  /** What a stop ended, kept for the daemon's close to look under again. */
+  #left: EndedTree | undefined;
   #title = "";
   #agentTurnActive = false;
   reportedDirectory: string | null = null;
@@ -328,8 +330,10 @@ export class TerminalRuntime {
     // Disposed meanwhile: closing the pseudoconsole is the dispose's to do.
     if (this.#disposed) return;
     this.#pty.kill();
-    // Not waited for: it takes seconds, and only the daemon's close has to know nothing is left.
-    if (tree) this.#gone = endLeftovers([tree]).then(() => undefined);
+    // Not waited for, by the daemon's close either: it takes seconds, up to twice what whoever
+    // stopped the daemon allows. The close looks under the same tree itself instead.
+    this.#left = tree;
+    if (tree) void endLeftovers([tree]);
     if (await this.#exitsWithin(STOP_GRACE_MS)) return;
     // Windows has no signals: its kill already ends the process outright.
     if (process.platform !== "win32") this.#pty.kill("SIGKILL");
@@ -362,10 +366,9 @@ export class TerminalRuntime {
     this.#coalescer.dispose();
     if (this.info.status === "running") {
       if (process.platform === "win32")
-        // A stop just before may still be looking for its own leftovers.
-        this.#gone = Promise.all([this.#gone, this.#endTree()]).then(([, tree]) => {
+        this.#gone = this.#endTree().then((tree) => {
           this.#pty.kill();
-          return tree;
+          return tree ?? this.#left;
         });
       else this.#pty.kill();
       this.info = {
@@ -374,7 +377,7 @@ export class TerminalRuntime {
         error: "Daemon stopped; start a new terminal to continue",
       };
       this.#save(this.info);
-    }
+    } else this.#gone = Promise.resolve(this.#left);
     this.#resolveExit();
     this.#viewers.clear();
     this.#screen.dispose();
