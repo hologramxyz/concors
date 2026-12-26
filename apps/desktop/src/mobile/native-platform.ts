@@ -1,6 +1,7 @@
 import { transferAttachment } from "./transfer";
 import { hostAction } from "./bridge";
 export { openExternal } from "./external";
+export const browserTab = null;
 // The mobile bundle never imports Tauri. Expo owns operating-system notifications.
 export function isTauri() {
   return false;

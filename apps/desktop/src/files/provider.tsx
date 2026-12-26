@@ -26,6 +26,7 @@ import {
   type OpenFile,
   type OpenPage,
   type PageToOpen,
+  type BrowserPage,
 } from "./context";
 import { useFilePrompts } from "./prompts";
 import { CompactLayoutContext } from "@/components/compact-layout";
@@ -183,7 +184,7 @@ export function FilesProvider({
   // Counted per project, whose tabs are the ones a person can see and close.
   const samePage = (a: Pick<OpenPage, "scope" | "id">, b: Pick<OpenPage, "scope" | "id">) =>
     a.scope === b.scope && a.id === b.id;
-  const openPage = (scope: string, page: PageToOpen) => {
+  const openPage = (scope: string, page: PageToOpen | BrowserPage) => {
     const inScope = pages.filter((open) => open.scope === scope);
     if (!inScope.some((open) => open.id === page.id) && inScope.length >= MAX_PAGES) {
       prompts.notify(`Close a page tab before opening more pages (${MAX_PAGES} maximum).`);

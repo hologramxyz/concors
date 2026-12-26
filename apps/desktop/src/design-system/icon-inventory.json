@@ -60,7 +60,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 8
+    "uses": 9
   },
   {
     "name": "ArrowRight",
@@ -73,7 +73,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 7
+    "uses": 8
   },
   {
     "name": "ArrowRightLeft",
@@ -866,13 +866,14 @@
     "sizes": [
       "12",
       "14",
+      "16",
       "inherits"
     ],
     "colors": [
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 11
+    "uses": 15
   },
   {
     "name": "Hash",
@@ -1467,12 +1468,13 @@
   {
     "name": "RotateCw",
     "sizes": [
-      "14"
+      "14",
+      "inherits"
     ],
     "colors": [
       "inherits"
     ],
-    "uses": 2
+    "uses": 3
   },
   {
     "name": "Rows2",
