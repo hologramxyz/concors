@@ -35,6 +35,7 @@ export const teamHome = z.object({
   // The reply connector's address, when adding it by URL alone ends in Concors sign-in.
   externalReplySignIn: z.string().optional(),
   devinSessions: z.boolean().optional(),
+  devinControl: z.boolean().optional(),
   // Older servers omit this field. Null means the first personal bot can create a space.
   personalSpaceId: id.nullish(),
   privateBotWorkspaces: z.boolean().optional(),
@@ -295,6 +296,9 @@ export const roomView = z.object({
       replySetupPending: z.boolean().optional(),
       // This bot's own connector address: sign-in through it can only approve this bot.
       replySignIn: z.string().optional(),
+      controlScope: z
+        .object({ machine: z.string(), daemonId: z.string(), projects: z.array(id) })
+        .nullish(),
       pendingReplies: z.number().int().nonnegative().optional(),
       detail: z.string().nullable(),
     })
@@ -527,3 +531,31 @@ export const botSetupSchema = z.object({
   botId: id.nullable(),
 });
 export type BotSetup = z.infer<typeof botSetupSchema>;
+
+/** What a connected Devin bot may ask of its owner's machine: chats in shared projects only. */
+export const controlOperation = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("workspaces") }),
+  z.object({
+    kind: z.literal("sessions"),
+    projectId: id,
+    query: z.string().max(500).optional(),
+    offset: z.number().int().nonnegative().default(0),
+  }),
+  z.object({ kind: z.literal("read"), projectId: id, sessionId: id }),
+  z.object({ kind: z.literal("send"), projectId: id, sessionId: id, text: z.string().max(4000) }),
+  z.object({
+    kind: z.literal("start"),
+    projectId: id,
+    name: z.string().max(120),
+    provider: z.enum(["codex", "claude"]),
+    text: z.string().max(4000),
+  }),
+]);
+export type ControlOperation = z.infer<typeof controlOperation>;
+export const controlClaim = z.object({
+  id,
+  operation: controlOperation,
+  projects: z.array(id),
+  bot: z.object({ id, name: z.string(), teamId: id }),
+});
+export type ControlClaim = z.infer<typeof controlClaim>;

@@ -5,6 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { openExternal } from "@/tauri";
 import { ExternalReplies } from "./external-replies";
+import { ExternalControl } from "./external-control";
+import { useTeam } from "./state";
 import { BotSettingsPanel } from "./bot-settings-panel";
 import type { ExternalProvider } from "./external-provider";
 import { ShareBotDialog } from "./forms";
@@ -93,6 +95,7 @@ export function ExternalSettings({
   /** Off in a docked chat, which has no header to hold the Settings button. */
   trigger?: boolean;
 }) {
+  const control = !!useTeam().home.data?.devinControl;
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -172,6 +175,16 @@ export function ExternalSettings({
                   // The bot's own address names it on the approval page; the shared one makes the
                   // person pick, and is all an older server has.
                   signIn={status.replySignIn ?? home.data?.externalReplySignIn}
+                  refresh={refresh}
+                />
+              )}
+              {control && bot.externalProvider === "devin" && (
+                <ExternalControl
+                  key={bot.id + "-control"}
+                  teamId={teamId}
+                  botId={bot.id}
+                  scope={status.controlScope}
+                  first={!status.replyState}
                   refresh={refresh}
                 />
               )}

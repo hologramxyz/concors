@@ -28,9 +28,27 @@ Each webhook includes the submitted `message` and a unique `request_id`. A recei
 4. Send “Reply with hello” in the private DM. Approve the tool at the provider if prompted. Look for the answer and **Replies connected**. If you only see a pending reply, check filters, run history, tool access and approvals at the provider. Each request expires after 24 hours.
 5. **Replace reply key** invalidates the existing connector and outstanding requests immediately. Update the Authorization header at the provider before sending again.
 
+## Let Devin work your chats
+
+Chat control is off until you turn it on for one Devin bot. In Bot settings, tick the projects on
+the machine you have open, then create the key and add the MCP URL and Authorization header to that
+Devin bot as a remote MCP server. Its `concors_control` tool can list the shared projects, list and
+read their chats, queue a message in one, and start a new chat. A chat Devin starts is a normal
+chat in that project with the bot as its owner.
+
+- Requests run through your own Concors app on that machine, so nothing runs while it is closed.
+  Devin never holds a machine credential.
+- The server and the app both check every request against the shared projects. Supervisor and
+  personal bot chats are never listed or reachable.
+- Devin cannot answer approvals, change settings, edit the layout, interrupt or delete chats.
+- An agent Devin starts or messages works with that project's normal access: it can read and change
+  the project's files and run commands the chat is allowed to run. Share a project only if you would
+  let Devin instruct an agent in it. What a chat replies goes back to Devin.
+- A new key, Turn off, or Disconnect retires the old key at once and drops requests on their way.
+
 ## Privacy and recovery
 
-- Only submitted text and delivery metadata go out. The connector cannot read conversations, choose a different destination, or access machines or project files. Review the provider’s own access before sharing sensitive work.
+- Only submitted text and delivery metadata go out. The reply connector cannot read conversations, choose a different destination, or access machines or project files. Chat control, when you turn it on, is a separate key limited to the projects you picked. Review the provider’s own access before sharing sensitive work.
 - The server encrypts provider credentials. **Bot settings → Disconnect** removes the credentials, revokes the reply key and stops syncing. The conversation remains available. Stop any active work and revoke credentials at the provider separately.
 - If delivery is uncertain, check for a run at the provider first. Concors blocks automatic resubmission to avoid duplicate charges. To change provider credentials, disconnect and create a new bot.
 

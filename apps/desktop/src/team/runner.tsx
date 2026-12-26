@@ -5,6 +5,7 @@ import { needsConfirmation, resumeActions, runOnce, runsHere } from "./actions";
 import { resumeSessionCompletions } from "./session-completions";
 import { api } from "@/auth/api";
 import { useTeam } from "./state";
+import { watchControl } from "./devin-control";
 
 /**
  * Picks up what this person's bots asked of this machine, wherever they are in the app, as long
@@ -17,7 +18,7 @@ export function TeamActionRunner({
   machine: string;
   workspace: WorkspaceSnapshot | null;
 }) {
-  const { data, user, team, solo, soloData } = useTeam();
+  const { data, user, team, solo, soloData, home } = useTeam();
   const connection = useContext(TerminalConnectionContext);
   const teamId = team?.id;
   const personalId = solo?.id;
@@ -33,6 +34,10 @@ export function TeamActionRunner({
         api.teamKanban(id, input),
       );
   }, [user, teamId, personalId, connection]);
+  const control = !!home.data?.devinControl;
+  useEffect(() => {
+    if (user && machine && connection && control) return watchControl(user, machine, connection);
+  }, [user, machine, connection, control]);
   usePendingActions(data, machine, workspace);
   usePendingActions(soloData, machine, workspace);
   return null;
