@@ -35,7 +35,7 @@ async function headingsUntil(ui: FrameLocator, done: () => Promise<boolean>) {
   throw new Error(`The screen did not settle; saw ${[...seen].join(", ")}`);
 }
 
-test("a reload never shows Open a project while the project is being restored", async ({
+test("opening or reloading never shows Open a project while the project is on its way", async ({
   page: desktop,
   browser,
 }) => {
@@ -61,6 +61,9 @@ test("a reload never shows Open a project while the project is being restored", 
     await phone.goto("http://localhost:8088/?view=workspaces");
     const ui = phone.frameLocator('iframe[title="Concors project"]');
     const chat = ui.locator('[aria-label="Chat timeline"]:visible');
+    // The first open after sign-in has no remembered machine, and is still not an empty phone.
+    const first = await headingsUntil(ui, async () => (await chat.count()) > 0);
+    expect([...first]).not.toContain("Open a project");
     await expect(chat).toContainText("question", { timeout: 60_000 });
     let flashed = 0;
     for (let run = 0; run < runs; run++) {

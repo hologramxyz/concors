@@ -510,18 +510,17 @@ function MobileWorkspaceContent({
       setPage(null);
   }, [targetKey, host.machines, host.machineId, host.direct]);
   // An initial project editor needs one foreground relay. Others stay indexed.
+  // With no machine picked yet, the first one that can be reached is opened. Until it is, the
+  // screen is loading, not empty: its projects are still to come.
+  const firstMachine =
+    !host.machineId && host.capabilities.remoteAccess && !host.target.machineId
+      ? (host.machines.find((m) => machineAvailability(m) === "connectable") ?? null)
+      : null;
+  const firstMachineId = firstMachine?.id;
   useEffect(() => {
-    if (
-      !host.machineId &&
-      host.machines.length > 0 &&
-      host.capabilities.remoteAccess &&
-      !host.target.machineId
-    ) {
-      const machine = host.machines.find((m) => machineAvailability(m) === "connectable");
-      if (machine && machineAvailability(machine) === "connectable")
-        void hostAction({ kind: "select-machine", machineId: machine.id }).catch(() => undefined);
-    }
-  }, [host.machineId, host.machines, host.capabilities.remoteAccess, host.target.machineId]);
+    if (firstMachineId)
+      void hostAction({ kind: "select-machine", machineId: firstMachineId }).catch(() => undefined);
+  }, [firstMachineId]);
   useEffect(() => {
     if (!sidebarOpen) return;
     const prior = document.activeElement as HTMLElement | null;
@@ -1376,15 +1375,18 @@ function MobileWorkspaceContent({
                                     }
                                   />
                                 ) : host.capabilities.remoteAccess &&
-                                  host.machineId &&
+                                  (host.machineId || firstMachine) &&
                                   !workspace ? (
                                   // Loading, not empty: no folder, no call to action, until the projects arrive.
                                   <div className="mobile-connecting" role="status">
                                     <LoaderCircle className="size-ds-icon-lg animate-spin text-fg-secondary" />
                                     <p>
                                       Connecting to{" "}
-                                      {host.machines.find(
-                                        (machine) => machine.id === host.machineId,
+                                      {(
+                                        firstMachine ??
+                                        host.machines.find(
+                                          (machine) => machine.id === host.machineId,
+                                        )
                                       )?.name ?? "your machine"}
                                       …
                                     </p>
