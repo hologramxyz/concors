@@ -2586,7 +2586,7 @@ it("keeps explicitly shared downloads and demos after the originals and daemon a
       type: "agentMessage",
       text: [
         "[Download](attachment:dist/prototype.zip) · [Demo](attachment:dist/my%20demo.html)",
-        "[Download again](attachment:dist/prototype.zip) · [Project file](not-shared.txt)",
+        "[Download again](attachment:dist/prototype.zip)",
         "`[Example](attachment:not-shared.txt)`",
         "```md\n[Example](attachment:not-shared.txt)\n```",
         "[Escape](attachment:../../etc/passwd) · [Missing](attachment:missing.txt)",
@@ -2632,6 +2632,50 @@ it("keeps explicitly shared downloads and demos after the originals and daemon a
     data: Buffer.from(demo).toString("base64"),
   });
   expect((await read(2)).status).toBe("error");
+});
+
+it("keeps a copy of the files a reply names, after the originals and daemon are gone", async () => {
+  const { a, b, id } = await setup();
+  await mkdir(join(directory, "demos", "today"), { recursive: true });
+  await writeFile(join(directory, "demos", "today", "today-demo.html"), "<p>demo</p>");
+  await writeFile(join(directory, "plan.md"), "# Plan");
+  await writeFile(join(directory, ".env"), "KEY=1");
+  await action(a, { kind: "send", sessionId: id, text: "hold" });
+  providers[0]!.emit("item/completed", {
+    item: {
+      id: "named",
+      type: "agentMessage",
+      text: "The demo is `today-demo.html`, the plan is plan.md:1 and the keys are in .env.",
+    },
+  });
+  providers[0]!.finish();
+  const named = async () => {
+    const { outcome } = await action(a, { kind: "read", sessionId: id });
+    return outcome.status === "ok"
+      ? outcome.conversation.items.find((item) => item.id === "named")?.attachments
+      : undefined;
+  };
+  await expect.poll(named).toEqual([
+    { name: "today-demo.html", mime: "text/html", source: "file:today-demo.html" },
+    { name: "plan.md", mime: "text/plain", source: "file:plan.md" },
+  ]);
+  await rm(join(directory, "demos"), { recursive: true });
+  await rm(join(directory, "plan.md"));
+  a.disconnect();
+  b.disconnect();
+  await server!.close();
+  const c = await open(await boot());
+  const read = await action(c, {
+    kind: "read-attachment",
+    sessionId: id,
+    itemId: "named",
+    index: 0,
+  });
+  expect(read.outcome.status === "ok" && read.outcome.attachment).toEqual({
+    name: "today-demo.html",
+    mime: "text/html",
+    data: Buffer.from("<p>demo</p>").toString("base64"),
+  });
 });
 
 it("forks saved downloads in reply order even when the provider replaces item IDs", async () => {

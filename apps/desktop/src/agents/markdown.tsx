@@ -13,9 +13,9 @@ import {
 import Markdown, { defaultUrlTransform, type Components, type ExtraProps } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Check, Copy, ImageOff } from "lucide-react";
-import type { AgentItem } from "@concors/protocol";
+import { namedFileSource, type AgentItem } from "@concors/protocol";
 import { downloadProjectFile } from "@/files/download";
-import { locateFileTarget } from "@/files/locate";
+import { fileTargetMissing, locateFileTarget } from "@/files/locate";
 import { isHtmlPath, projectPage } from "@/files/html-page";
 import { canOpenPages, openPage } from "@/tauri/open-page";
 import { copyText } from "@/lib/clipboard";
@@ -157,6 +157,7 @@ function MarkdownLink({ children: content, href, node: _node, ...props }: LinkPr
   const fileTarget = useContext(FileLinkTargetContext);
   const connection = useContext(TerminalConnectionContext);
   const { item, sourcePath } = useContext(MarkdownScope);
+  const [gone, setGone] = useState(false);
   const preview = href && connection ? localPreviewLink(href) : null;
   const previewUrl =
     preview && connection?.endpoint.kind === "remote"
@@ -204,7 +205,32 @@ function MarkdownLink({ children: content, href, node: _node, ...props }: LinkPr
       </LinkMenu>
     );
   }
-  const open = href && openFile ? openFile(href, sourcePath) : null;
+  const openLive = href && openFile ? openFile(href, sourcePath) : null;
+  // The copy kept when the reply completed stands in once the file itself is gone, or where the
+  // chat could never open it (written outside the project).
+  const keptIndex =
+    href && item?.kind === "assistant"
+      ? (item.attachments?.findIndex(({ source }) => source === namedFileSource(href)) ?? -1)
+      : -1;
+  const kept = item?.attachments?.[keptIndex];
+  if (item && kept && (gone || !openLive))
+    return (
+      <AttachmentPreview
+        item={item}
+        attachment={kept}
+        index={keptIndex}
+        label={content}
+        autoOpen={gone}
+      />
+    );
+  const liveTarget = openLive && fileTarget && href ? fileTarget(href, sourcePath) : null;
+  const open =
+    openLive && kept && connection && liveTarget
+      ? () =>
+          void fileTargetMissing(connection, liveTarget).then((missing) =>
+            missing ? setGone(true) : openLive(),
+          )
+      : openLive;
   // A file named in plain text that the chat cannot open stays as the agent wrote it.
   if (!open && "data-file-mention" in props) return <>{content}</>;
   // A file the chat cannot open (outside the project, or no project at all) reads as plain text:
@@ -218,7 +244,7 @@ function MarkdownLink({ children: content, href, node: _node, ...props }: LinkPr
         {content}
       </span>
     );
-  const target = open && fileTarget ? fileTarget(href, sourcePath) : null;
+  const target = liveTarget;
   const download =
     target && connection && canSaveFiles
       ? async (onProgress: (fraction: number) => void) =>
