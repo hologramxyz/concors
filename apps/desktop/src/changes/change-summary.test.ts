@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { GitReviewFile } from "@concors/protocol";
-import { changeSize } from "./change-summary";
+import { changeSize, describeChange } from "./change-summary";
 
 const file = (
   path: string,
@@ -34,5 +34,19 @@ describe("changeSize", () => {
 
   it("is empty for no changes", () => {
     expect(changeSize([])).toEqual({ files: 0, additions: 0, deletions: 0 });
+  });
+});
+
+describe("describeChange", () => {
+  const summary = { branch: "main", files: 2, additions: 13, deletions: 1, truncated: false };
+
+  it("says the files and lines", () => {
+    expect(describeChange(summary)).toBe("2 files changed, 13 added, 1 removed");
+  });
+
+  it("claims no total when the list was cut short", () => {
+    expect(describeChange({ ...summary, files: 2000, truncated: true })).toBe(
+      "More than 2000 files changed",
+    );
   });
 });

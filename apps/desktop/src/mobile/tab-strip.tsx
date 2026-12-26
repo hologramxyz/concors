@@ -4,6 +4,7 @@ import type { MobileTarget } from "@concors/client-core";
 import type { WorkspaceOperation, WorkspaceProject, WorkspaceTab } from "@concors/protocol";
 import { useAgents } from "@/agents/context";
 import { ChangesToggle } from "@/changes/changes-toggle";
+import { useChangeSummary } from "@/changes/change-summary";
 import { TabStrip } from "@/workspace/tab-strip";
 import { TabButton } from "@/workspace/tab-button";
 import { projectPanes, type PaneNode } from "./selection";
@@ -53,6 +54,10 @@ export function MobileTabStrip({
   const held = useRef(false);
   const agents = useAgents();
   const entries = projectPanes(project, agents);
+  const changes = useChangeSummary(
+    pane?.profile === "chat" ? agents.find((agent) => agent.id === pane.sessionId) : undefined,
+    true,
+  );
   const active = tab && pane ? paneKey(tab.id, pane.id) : undefined;
   const current = entries.find((entry) => paneKey(entry.tab.id, entry.pane.id) === active);
   const menuEntry =
@@ -195,7 +200,11 @@ export function MobileTabStrip({
           })}
         </TabStrip>
         {pane?.profile === "chat" && pane.sessionId && (
-          <ChangesToggle sessionId={pane.sessionId} className="mobile-tab-strip-new" />
+          <ChangesToggle
+            sessionId={pane.sessionId}
+            className="mobile-tab-strip-new"
+            summary={changes}
+          />
         )}
         <button
           type="button"

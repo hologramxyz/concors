@@ -115,8 +115,10 @@ test("changes beside a chat are read, commented on, committed and pushed", async
     await expect(page.getByRole("button", { name: "Push", exact: true })).toBeVisible();
     expect(git(directory, "log", "-1", "--format=%s")).toBe("Raise the price");
     expect(git(directory, "status", "--porcelain")).toBe("");
-    // Nothing uncommitted is left to size; the header reads the folder again within seconds.
-    await expect(toggle.locator("[data-change-size]")).toHaveCount(0, { timeout: 20_000 });
+    // The size is the branch's whole change, so committing it leaves it in view.
+    await expect(toggle.locator("[data-change-size]")).toHaveText("+2−1");
+    await toggle.hover();
+    await expect(page.getByRole("tooltip")).toContainText("2 files changed, 2 added, 1 removed");
     await expect(panel.getByRole("radio", { name: "Branch" })).toBeChecked();
     await expect(panel.getByRole("group", { name: "Changes to tax.ts" })).toBeVisible();
 
