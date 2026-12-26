@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { botChoice, botSettings, newBot, openBotChat } from "./support/bot-dock";
+import { botChoice, botSettings, botType, newBot, openBotChat } from "./support/bot-dock";
 import { expect, signedIn, test } from "./signed-in";
 
 for (const mode of ["devin", "grok-bot", "devin-automation"] as const) {
@@ -56,9 +56,16 @@ for (const mode of ["devin", "grok-bot", "devin-automation"] as const) {
           });
         }
         if (path.endsWith("/commands")) {
-          const op = req.postDataJSON() as { kind: string; name?: string; connection?: object };
+          const op = req.postDataJSON() as {
+            kind: string;
+            name?: string;
+            connection?: object;
+            appearance?: object;
+          };
           if (op.kind === "connect_bot") {
             expect(op.name).toBe(name);
+            // A connected bot wears its provider's mark, not a chosen avatar.
+            expect(op.appearance).toEqual({ mark: provider });
             expect(op.connection).toEqual(
               session
                 ? { provider, organization: "org_sample", key: "test-fixture", maxAcu: 5 }
@@ -141,20 +148,94 @@ for (const mode of ["devin", "grok-bot", "devin-automation"] as const) {
       await page.goto("/");
       const button = (name: string) => page.getByRole("button", { name, exact: true });
       const dock = page.getByRole("complementary", { name: "Bot chats" });
-      await newBot(page);
+      const dialog = await newBot(page);
+      // A template bot chooses where it runs; Devin and Grok Bot run on their own service.
       await botSettings(page);
-      await botChoice(page, "Runs on", devin ? "Devin" : "Grok Bot");
+      const runsOn = dialog.getByRole("combobox", { name: "Runs on", exact: true });
+      await runsOn.click();
+      await expect(page.getByRole("option", { name: "Your computer" })).toBeVisible();
+      await expect(page.getByRole("option", { name: /Devin|Grok Bot/ })).toHaveCount(0);
+      await page.keyboard.press("Escape");
+      await botType(page, devin ? "Devin" : "Grok Bot");
+      await expect(runsOn).toHaveCount(0);
+      await expect(dialog.getByRole("group", { name: "Templates" })).toHaveCount(0);
+      // It has no avatar to choose: the provider's mark stands where the avatars were.
+      const avatars = dialog.getByRole("radiogroup", { name: "Customize avatar" });
+      await expect(avatars).toHaveCount(0);
+      await expect(dialog.locator(`[data-provider-mark="${provider}"]`)).toBeVisible();
+      // Connecting folds nothing away: there is no settings row to open.
+      await expect(dialog.getByLabel("Bot settings", { exact: true })).toHaveCount(0);
+      await botType(page, "Template");
+      await expect(runsOn).toBeVisible();
+      await expect(dialog.getByRole("group", { name: "Templates" })).toBeVisible();
+      await expect(avatars).toBeVisible();
+      await botType(page, devin ? "Devin" : "Grok Bot");
+      // The action waits for the pasted fields, which sit below the fold on a phone.
+      await expect(button("Connect bot")).toBeDisabled();
+      if (!devin) {
+        await expect(dialog.getByText("Paste the webhook URL and key to connect.")).toBeVisible();
+        await expect(dialog.getByText(/create a routine with a webhook trigger/)).toBeVisible();
+      }
       if (devin && !session) {
         await page.getByRole("combobox", { name: "Connection", exact: true }).click();
         await page.getByRole("option", { name: "Existing automation" }).click();
       }
-      if (session) await page.getByLabel("Organization ID").fill("org_sample");
-      else await page.getByLabel(devin ? "Automation webhook" : "Routine webhook").fill(webhook);
-      await page
-        .getByLabel(session ? "Devin API key" : "Webhook key")
-        .fill(devin ? "test-fixture" : "Bearer test-fixture");
+      const fill = async () => {
+        if (session) await page.getByLabel("Organization ID").fill("org_sample");
+        else await page.getByLabel(devin ? "Automation webhook" : "Routine webhook").fill(webhook);
+        await page
+          .getByLabel(session ? "Devin API key" : "Webhook key")
+          .fill(devin ? "test-fixture" : "Bearer test-fixture");
+      };
+      await fill();
+      await expect(button("Connect bot")).toBeEnabled();
+      // Another connection opens on its own empty fields, so the action waits and says what to
+      // enter. Coming back from it, or from the other bot, finds what was typed still there.
+      // Read at once, not at the next reload: the swap itself holds or frees the action.
+      const held = async (hint: string) => {
+        await expect(button("Connect bot")).toBeDisabled({ timeout: 1000 });
+        await expect(dialog.getByText(hint, { exact: true })).toBeVisible({ timeout: 1000 });
+      };
+      const webhookHint = devin
+        ? "Paste the automation webhook and key to connect."
+        : "Paste the webhook URL and key to connect.";
+      const sessionHint = "Enter the organization ID and API key to connect.";
+      if (devin) {
+        await botChoice(page, "Connection", session ? "Existing automation" : "New session");
+        await held(session ? webhookHint : sessionHint);
+        await botChoice(page, "Connection", session ? "New session" : "Existing automation");
+      } else {
+        await botType(page, "Devin");
+        await botType(page, "Grok Bot");
+      }
+      await expect(button("Connect bot")).toBeEnabled({ timeout: 1000 });
+      await expect(
+        page.getByLabel(
+          session ? "Organization ID" : devin ? "Automation webhook" : "Routine webhook",
+        ),
+      ).toHaveValue(session ? "org_sample" : webhook);
+      // Every partly filled form holds the action back with its own form's hint.
+      const fields = session
+        ? ["Organization ID", "Devin API key", "ACU limit"]
+        : [devin ? "Automation webhook" : "Routine webhook", "Webhook key"];
+      for (let mask = 1; mask < 1 << fields.length; mask++) {
+        const cleared = fields.filter((_, at) => mask & (1 << at));
+        for (const label of cleared) await page.getByLabel(label).fill("");
+        await held(
+          !session
+            ? webhookHint
+            : cleared.length === 1 && cleared[0] === "ACU limit"
+              ? "Enter an ACU limit to connect."
+              : sessionHint,
+        );
+        await fill();
+        if (session) await page.getByLabel("ACU limit").fill("5");
+        await expect(button("Connect bot")).toBeEnabled({ timeout: 1000 });
+      }
+      await fill();
       // A connected bot needs no template: the list is gone and the action is ready.
       await expect(page.getByRole("group", { name: "Templates" })).toHaveCount(0);
+      await expect(button("Connect bot")).toBeEnabled();
       await page.screenshot({
         path: testInfo.outputPath(provider + "-setup.png"),
         animations: "disabled",
@@ -350,8 +431,7 @@ test("a team Grok Bot is shared with picked teammates or the whole team and only
   await page.goto("/");
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   const dialog = await newBot(page);
-  await botSettings(page);
-  await botChoice(page, "Runs on", "Grok Bot");
+  await botType(page, "Grok Bot");
   await botChoice(page, "Access", "Share with teammates");
   await expect(dialog.getByText(/Each person gets a private chat/)).toBeVisible();
   await dialog.getByRole("checkbox", { name: "Riley" }).check();

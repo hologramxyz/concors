@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
 function dockButton(page: Page, name: string) {
   return page
@@ -55,7 +55,33 @@ export async function botSettings(page: Page) {
   await newBotDialog(page).getByLabel("Bot settings", { exact: true }).click();
 }
 
-export async function botChoice(page: Page, label: "Runs on" | "Access", choice: string) {
+/** Template, or a bot that runs on its own service: the choice at the top of New bot. */
+export async function botType(page: Page, type: "Template" | "Devin" | "Grok Bot") {
+  const dialog = newBotDialog(page);
+  await dialog
+    .getByRole("radiogroup", { name: "Bot type" })
+    .getByRole("radio", { name: type === "Template" ? "Create a new bot" : "Connect your bot" })
+    .click();
+  if (type !== "Template") {
+    await dialog
+      .getByRole("group", { name: "Your bot" })
+      .getByRole("button", { name: type, exact: true })
+      .click();
+    // Pressing "Connect your bot" again keeps the bot picked, and its row says it is the one.
+    await dialog.getByRole("radio", { name: "Connect your bot" }).click();
+    await expect(
+      dialog
+        .getByRole("group", { name: "Your bot" })
+        .getByRole("button", { name: type, exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
+  }
+}
+
+export async function botChoice(
+  page: Page,
+  label: "Runs on" | "Access" | "Connection",
+  choice: string,
+) {
   await newBotDialog(page).getByRole("combobox", { name: label, exact: true }).click();
   await page.getByRole("option", { name: choice, exact: true }).click();
 }

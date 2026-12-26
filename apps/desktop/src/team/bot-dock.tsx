@@ -1239,9 +1239,9 @@ function Dock(props: Props & { page: string }) {
     dismiss();
     setCreating(true);
   };
-  const create = (canCreatePersonal || canCreateTeam) && (
-    <NewBot busy={busy} onCreate={createBot} />
-  );
+  const canCreate = canCreatePersonal || canCreateTeam;
+  // With no bot yet, the panel's middle offers the first one, so its header does not as well.
+  const create = canCreate && !!entries.length && <NewBot busy={busy} onCreate={createBot} />;
   const creator = creating && (
     <ConversationDialog
       mode="bot"
@@ -1258,6 +1258,7 @@ function Dock(props: Props & { page: string }) {
       error={error}
       openChat={(entry) => void openChat(entry)}
       scopeOf={scopeOf}
+      onCreate={canCreate ? createBot : undefined}
     />
   );
   const launcher = (

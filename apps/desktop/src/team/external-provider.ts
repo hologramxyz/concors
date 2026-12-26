@@ -7,6 +7,17 @@ import {
 type Config = Extract<TeamCommand, { kind: "connect_bot" }>["connection"];
 export type ExternalProvider = Config["provider"];
 
+/** The provider a stored bot appearance names, if it names one. */
+export function providerMark(
+  appearance: Record<string, unknown> | null | undefined,
+): ExternalProvider | null {
+  const mark = appearance?.["mark"];
+  return mark === "devin" || mark === "grok-bot" ? mark : null;
+}
+
+/** What a connected bot is saved with as its appearance. */
+export const markAppearance = (provider: ExternalProvider) => ({ mark: provider });
+
 // Keep keys in the form until submission. They never join the saved profile or a chat draft.
 export function externalConfig(provider: ExternalProvider, form: FormData): Config {
   const read = (field: string) => String(form.get(field) ?? "").trim();
@@ -45,7 +56,7 @@ export function introduction(
     status?.replyState === "off"
       ? lender
         ? lender + " hasn’t set up replies, so answers won’t show here."
-        : "Set up replies in Bot settings to see answers here."
+        : "Set up replies to see answers here."
       : status?.replyState
         ? "Each run can send one answer here."
         : "Check Grok Bot for results.";
@@ -93,6 +104,50 @@ export function setupSteps(state: BotSetup["state"]) {
       index < reached
         ? ("done" as const)
         : index === reached && state !== "expired" && state !== "manual"
+          ? ("working" as const)
+          : ("pending" as const);
+    return { label: labels[status], status };
+  });
+}
+
+type ReplyState = NonNullable<NonNullable<TeamRoomView["external"]>["replyState"]>;
+const testReply = {
+  done: "Test reply arrived",
+  working: "Send a test message in this chat",
+  pending: "Test reply arrives",
+};
+const replyLabels = [
+  { done: "Prompt copied", working: "Prompt copied", pending: "Prompt copied" },
+  {
+    done: "Bot added the connector",
+    working: "Waiting for the bot to add the connector",
+    pending: "Bot adds the connector",
+  },
+  testReply,
+];
+
+const signInLabels = [
+  { done: "Address copied", working: "Address copied", pending: "Address copied" },
+  {
+    done: "Approved in Concors",
+    working: "Waiting for you to sign in and approve",
+    pending: "Sign in and approve",
+  },
+  testReply,
+];
+
+/** What each step of setting up replies shows. Replies count as ready only once one arrives. */
+export const replySteps = (state: ReplyState) => stepsFor(replyLabels, state);
+/** The same, for a connector added by address and approved on the Concors sign-in page. */
+export const signInSteps = (state: ReplyState) => stepsFor(signInLabels, state);
+
+function stepsFor(labels: typeof replyLabels, state: ReplyState) {
+  const reached = { off: 1, configured: 2, verified: 3 }[state];
+  return labels.map((labels, index) => {
+    const status =
+      index < reached
+        ? ("done" as const)
+        : index === reached
           ? ("working" as const)
           : ("pending" as const);
     return { label: labels[status], status };

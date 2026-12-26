@@ -523,7 +523,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 3
+    "uses": 2
   },
   {
     "name": "Columns2",
@@ -993,7 +993,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 3
+    "uses": 4
   },
   {
     "name": "Link2",
@@ -1410,7 +1410,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 41
+    "uses": 43
   },
   {
     "name": "Puzzle",
@@ -1902,14 +1902,13 @@
   {
     "name": "Zap",
     "sizes": [
-      "14",
-      "inherits"
+      "14"
     ],
     "colors": [
       "inherits",
       "text-status-warning-mark"
     ],
-    "uses": 6
+    "uses": 5
   },
   {
     "name": "ZoomIn",

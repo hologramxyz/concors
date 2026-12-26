@@ -188,6 +188,15 @@ describe("mobile host boundary", () => {
     ])
       expect(MobileApiCallSchema.safeParse(call).success, JSON.stringify(call)).toBe(false);
   });
+  it("lets a phone set up a connected bot's replies, by prompt or by key", () => {
+    const team = "7b0c1c5e-3d7b-4f0e-9a51-6f1f6a1f3c11";
+    const bot = "0f6a2c1d-5b1e-4c57-8f0a-2c9f3a7d4e22";
+    for (const method of ["createBotReplySetup", "issueBotReplyKey"]) {
+      expect(MobileApiCallSchema.safeParse({ method, args: [team, bot] }).success).toBe(true);
+      for (const args of [[team], [team, "bot"], [team, bot, "extra"]])
+        expect(MobileApiCallSchema.safeParse({ method, args }).success).toBe(false);
+    }
+  });
   it("bounds GitHub and machine metadata calls without exposing credentials", () => {
     for (const call of [
       { method: "githubStatus", args: [] },

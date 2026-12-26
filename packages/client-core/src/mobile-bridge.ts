@@ -38,6 +38,9 @@ export const MobileApiCallSchema = z.discriminatedUnion("method", [
   z.object({ method: z.literal("createBotSetup"), args: z.tuple([z.uuid(), botSetupInputSchema]) }),
   z.object({ method: z.literal("botSetup"), args: z.tuple([z.uuid(), id]) }),
   z.object({ method: z.literal("cancelBotSetup"), args: z.tuple([z.uuid(), id]) }),
+  // Reply setup for a connected bot: the copied prompt, and the key made by hand as its backup.
+  z.object({ method: z.literal("createBotReplySetup"), args: z.tuple([z.uuid(), z.uuid()]) }),
+  z.object({ method: z.literal("issueBotReplyKey"), args: z.tuple([z.uuid(), z.uuid()]) }),
   z.object({ method: z.literal("teamKanban"), args: z.tuple([z.uuid(), KanbanInputSchema]) }),
   z.object({ method: z.literal("teamAutomations"), args: z.tuple([z.uuid(), z.uuid()]) }),
   z.object({
