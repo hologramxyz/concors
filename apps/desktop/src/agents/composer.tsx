@@ -1715,24 +1715,27 @@ export function AgentComposer({
                     ) : null}
                   </div>
                 </div>
-                {compact && (
-                  <div className="mobile-composer-utilities" hidden={!expanded}>
-                    {utilityControls}
-                  </div>
-                )}
-                <div className="mobile-composer-primary ml-auto flex shrink-0 items-center gap-1">
-                  {!compact && <div className="agent-composer-utilities">{utilityControls}</div>}
-                  {compact ? (
-                    // One button, whose work changes: the old one fades into the new.
-                    <CrossFade id={showStop ? "stop" : showDictate ? "dictate" : "send"}>
-                      {showStop ? stopButton : showDictate ? microphone(true) : sendButton}
-                    </CrossFade>
-                  ) : (
-                    <>
-                      <RevealInline show={showStop}>{stopButton}</RevealInline>
-                      {sendButton}
-                    </>
+                {/* Utilities and the primary action stay together when a narrow pane wraps the row. */}
+                <div className={compact ? "mobile-composer-trailing" : "contents"}>
+                  {compact && (
+                    <div className="mobile-composer-utilities" hidden={!expanded}>
+                      {utilityControls}
+                    </div>
                   )}
+                  <div className="mobile-composer-primary ml-auto flex shrink-0 items-center gap-1">
+                    {!compact && <div className="agent-composer-utilities">{utilityControls}</div>}
+                    {compact ? (
+                      // One button, whose work changes: the old one fades into the new.
+                      <CrossFade id={showStop ? "stop" : showDictate ? "dictate" : "send"}>
+                        {showStop ? stopButton : showDictate ? microphone(true) : sendButton}
+                      </CrossFade>
+                    ) : (
+                      <>
+                        <RevealInline show={showStop}>{stopButton}</RevealInline>
+                        {sendButton}
+                      </>
+                    )}
+                  </div>
                 </div>
               </div>
             </>
