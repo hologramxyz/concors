@@ -772,6 +772,13 @@ body {
   border-radius: var(--mobile-round-radius);
   color: var(--muted-foreground);
 }
+/* With the change's size beside its icon, the button is as wide as both. */
+.mobile-tab-strip-new[data-sized] {
+  gap: 4px;
+  width: auto;
+  min-width: 44px;
+  padding-inline: 8px;
+}
 .mobile-tab-strip-new svg {
   width: 20px;
   height: 20px;

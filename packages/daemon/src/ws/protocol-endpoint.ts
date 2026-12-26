@@ -40,6 +40,7 @@ import {
   WorkspacePullRequests,
   type GitHubSource,
 } from "../projects/pull-requests.ts";
+import { ChatGit } from "../git/service.ts";
 import { GitHubCredentials } from "../github/credentials.ts";
 import { randomUUID } from "node:crypto";
 import { TerminalManager } from "../terminal/manager.ts";
@@ -189,6 +190,11 @@ export function registerProtocolEndpoint(
         options.gitHub.pullRequest,
       )
     : new WorkspacePullRequests(options.workspace, gitHubCredentials);
+  const chatGit = new ChatGit(options.workspace, {
+    ...(options.gitHub ? { credentials: new GitHubCredentials(options.gitHub.token) } : {}),
+    ...(options.gitHub?.createPullRequest ? { api: options.gitHub.createPullRequest } : {}),
+    created: (repository) => pullRequests.forget(repository),
+  });
   const projects = new ProjectManager(options.workspace, () => {
     for (const target of subscribers) {
       send(target, { type: "workspace.snapshot", snapshot: options.workspace.snapshot() });
@@ -260,7 +266,11 @@ export function registerProtocolEndpoint(
     (event) => {
       if (event.type === "agent.list")
         for (const retired of event.retired ?? []) nextSteps.retire(retired.id);
+      // Deleting a chat sends the new list without naming it, so the list itself is what counts.
+      if (event.type === "agent.list")
+        chatGit.turns.keep(new Set(event.agents.map((agent) => agent.id)));
       if (event.type === "agent.state") {
+        chatGit.turns.observe(event.agent);
         nextSteps.observe(event.agent);
         schedules?.observe(event.agent);
         queueMicrotask(() => triggers?.observe(event.agent));
@@ -387,6 +397,7 @@ export function registerProtocolEndpoint(
   });
   app.addHook("onClose", async () => {
     const closingSchedules = schedules.close();
+    await chatGit.turns.close();
     await triggers.close();
     await automation.close();
     await scheduleTools.close();
@@ -567,6 +578,7 @@ export function registerProtocolEndpoint(
         message.type === "supervisor.request" ||
         message.type === "resource.request" ||
         message.type === "pull-request.request" ||
+        message.type === "git.request" ||
         message.type === "upload.request" ||
         message.type === "upload.chunk"
       ) {
@@ -603,6 +615,8 @@ export function registerProtocolEndpoint(
           void resources.request(message).then((result) => send(socket, result));
         else if (message.type === "pull-request.request")
           void pullRequests.request(message).then((result) => send(socket, result));
+        else if (message.type === "git.request")
+          void chatGit.request(message).then((result) => send(socket, result));
         else if (message.type === "theme.request")
           send(socket, {
             type: "theme.result",

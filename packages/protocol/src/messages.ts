@@ -11,6 +11,7 @@ import { TriggerRequestSchema, TriggerResultSchema, TriggerListSchema } from "./
 import { ThemeRequestSchema, ThemeResultSchema } from "./themes.ts";
 import { ResourceRequestSchema, ResourceResultSchema } from "./resources.ts";
 import { PullRequestRequestSchema, PullRequestResultSchema } from "./pull-requests.ts";
+import { GitRequestSchema, GitResultSchema } from "./git.ts";
 import { ProviderRequestSchema, ProviderResultSchema } from "./providers.ts";
 import { FileRequestSchema, FileResultSchema } from "./files.ts";
 import { WatchRequestSchema, WatchResultSchema } from "./watch.ts";
@@ -88,6 +89,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   SupervisorRequestSchema,
   ResourceRequestSchema,
   PullRequestRequestSchema,
+  GitRequestSchema,
   DictationRequestSchema,
   DictationAudioSchema,
   UploadRequestSchema,
@@ -131,6 +133,7 @@ export const DaemonMessageSchema = z.discriminatedUnion("type", [
   ScheduleListSchema,
   ResourceResultSchema,
   PullRequestResultSchema,
+  GitResultSchema,
   AgentResultSchema,
   WatchResultSchema,
   ...AgentEventSchema.options,

@@ -73,6 +73,8 @@ import { PinnedSubAgents } from "./pinned-sub-agents";
 import { sameTurnFiles, turnFiles } from "./turn-files";
 import { knownSubAgentRows, runningSubAgents } from "./running-sub-agents";
 import { SubAgentViewContext, type SubAgentTarget } from "./sub-agent-context";
+import { ChangesPanel } from "@/changes/changes-panel";
+import { setChangesOpen, useChangesOpen } from "@/changes/open";
 import { SubAgentPanel } from "./sub-agent-view";
 import { EdgeFade } from "@/components/ui/edge-fade";
 import { JumpToLatest } from "@/components/ui/jump-to-latest";
@@ -636,6 +638,7 @@ export function Chat({
   const [installPrompt, setInstallPrompt] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [subAgent, setSubAgent] = useState<SubAgentTarget | null>(null);
+<<<<<<< HEAD
   // The turn whose tasks the reader shut. The dock moves above a question and back, which mounts
   // it again, and the tasks stay as they were left.
   const [tasksShut, setTasksShut] = useState<string | null>(null);
@@ -662,6 +665,10 @@ export function Chat({
       stop.abort();
     };
   }, [asked]);
+||||||| 5f1097e9
+=======
+  const changesOpen = useChangesOpen(sessionId);
+>>>>>>> pr/547
   const root = useRef<HTMLDivElement>(null);
   const { scroll, onScroll, atBottom, latest, jumpToMessage, manualPaging } = useConversationScroll(
     conversation,
@@ -1285,6 +1292,13 @@ export function Chat({
           )}
         </div>
         <SidePanelPresence>
+          {changesOpen && agent && !subAgent && (
+            <ChangesPanel
+              key={`changes:${sessionId}`}
+              agent={agent}
+              onClose={() => setChangesOpen(sessionId, false)}
+            />
+          )}
           {subAgent && (
             <SubAgentPanel
               key={`${subAgent.item.id}:${subAgent.childId}`}

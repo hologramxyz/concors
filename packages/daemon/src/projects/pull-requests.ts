@@ -24,6 +24,7 @@ import {
   commentOnPullRequest,
   mergePullRequest,
 } from "../github/pull-request-actions.ts";
+import type { CreatePullRequestApi } from "../github/create-pull-request.ts";
 import type { WorkspaceStore } from "../workspace/store.ts";
 import { childRepositories, workTreeRoot } from "./repositories.ts";
 import type { PullRequestAutomator } from "./pull-request-automation.ts";
@@ -97,6 +98,7 @@ export interface GitHubSource {
   readonly token: () => Promise<string | null>;
   readonly fetch: Fetcher;
   readonly pullRequest?: PullRequestApi;
+  readonly createPullRequest?: CreatePullRequestApi;
 }
 type Outcome = PullRequestResult["outcome"];
 type List = Extract<PullRequestOperation, { kind: "list" }>;

@@ -196,6 +196,7 @@ export const ICON_GROUPS: Record<string, readonly string[]> = {
     "Cpu",
     "File",
     "FileCode",
+    "FileDiff",
     "FilePlus2",
     "FileText",
     "Folder",

@@ -96,7 +96,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 8
+    "uses": 9
   },
   {
     "name": "ArrowUpRight",
@@ -300,7 +300,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 33
+    "uses": 35
   },
   {
     "name": "ChevronLeft",
@@ -324,7 +324,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 29
+    "uses": 30
   },
   {
     "name": "ChevronsDownUp",
@@ -631,7 +631,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 13
+    "uses": 14
   },
   {
     "name": "ExternalLink",
@@ -691,6 +691,16 @@
       "text-fg-secondary"
     ],
     "uses": 1
+  },
+  {
+    "name": "FileDiff",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 7
   },
   {
     "name": "FilePlus2",
@@ -792,6 +802,7 @@
   {
     "name": "GitBranch",
     "sizes": [
+      "12",
       "14",
       "16",
       "20",
@@ -801,7 +812,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 8
+    "uses": 10
   },
   {
     "name": "GitFork",
@@ -1069,7 +1080,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 32
+    "uses": 37
   },
   {
     "name": "LocateFixed",
@@ -1410,7 +1421,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 43
+    "uses": 44
   },
   {
     "name": "Puzzle",
@@ -1897,7 +1908,7 @@
       "text-fg-secondary",
       "text-status-danger-mark"
     ],
-    "uses": 41
+    "uses": 42
   },
   {
     "name": "Zap",
