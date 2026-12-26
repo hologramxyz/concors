@@ -28,7 +28,17 @@ export const LAST = new Set([
   "vendor",
   "Pods",
   "DerivedData",
+  // A project in the home folder: the system's own trees, far larger than the person's work.
+  "Library",
+  "AppData",
+  "Applications",
 ]);
+/**
+ * Hidden folders wait with the build output. Under a home folder they are tool caches and
+ * toolchains (`.cache`, `.npm`, `.rustup`), which used up the whole search before it reached the
+ * folder the agent had moved into, so a file it named an hour ago read as not found.
+ */
+const searchedLast = (name: string) => LAST.has(name) || name.startsWith(".");
 const MAX_ENTRIES = 200_000;
 const MAX_MS = 3000;
 
@@ -76,7 +86,7 @@ export async function locateProjectFile(
         const full = join(folder, entry.name);
         if (entry.isDirectory()) {
           if (SKIPPED.has(entry.name)) continue;
-          if (deferring && LAST.has(entry.name)) last.push(full);
+          if (deferring && searchedLast(entry.name)) last.push(full);
           else folders.push(full);
         } else if (entry.isFile()) {
           const path = relative(root, full).split(sep).join("/");

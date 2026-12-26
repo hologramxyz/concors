@@ -85,3 +85,18 @@ it("searches build output and caches last, so they cannot use up the search firs
   await file("dist/app.zip");
   expect(await locateProjectFile(root, "app.zip")).toEqual(["dist/app.zip"]);
 });
+
+it("searches hidden and system folders last, so a project in the home folder finds its files", async () => {
+  // A home folder's tool caches met first would end a bounded search before the agent's folder.
+  for (let index = 0; index < 20; index++) {
+    await file(`.npm/_cacache/entry-${index}`);
+    await file(`Library/Caches/entry-${index}`);
+  }
+  await file("repos/app/demos/today-demo.html");
+  expect(await locateProjectFile(root, "today-demo.html", { entries: 12 })).toEqual([
+    "repos/app/demos/today-demo.html",
+  ]);
+  // Last, not never: a file an agent writes into a hidden folder is still found.
+  await file(".notes/plan.md");
+  expect(await locateProjectFile(root, "plan.md")).toEqual([".notes/plan.md"]);
+});
