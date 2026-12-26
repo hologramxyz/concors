@@ -1125,7 +1125,8 @@ body {
   flex: 1 1 0;
   min-height: 0;
   min-width: 0;
-  overflow: hidden;
+  /* Clip, not hidden: a hidden box still scrolls when focus moves to something past its edge. */
+  overflow: clip;
 }
 .mobile-pane[data-pane-columns] {
   flex-direction: row;
@@ -1550,7 +1551,8 @@ body {
   display: none;
 }
 .mobile-composer-toolbar {
-  flex-wrap: nowrap;
+  /* A split pane can be narrower than the controls: they take a second row, never the pane's edge. */
+  flex-wrap: wrap;
   gap: 0;
   padding: 0;
   justify-content: flex-start;
@@ -1564,6 +1566,10 @@ body {
   display: none;
 }
 .mobile-composer-utilities {
+  display: flex;
+  align-items: center;
+}
+.mobile-composer-trailing {
   display: flex;
   align-items: center;
   margin-left: auto;
@@ -1625,7 +1631,7 @@ body {
 .mobile-composer[data-expanded="false"] [data-composer-attachments] {
   grid-area: attachments;
 }
-.mobile-composer[data-expanded="false"] .mobile-composer-toolbar {
+.mobile-composer[data-expanded="false"] :is(.mobile-composer-toolbar, .mobile-composer-trailing) {
   display: contents;
 }
 .mobile-composer[data-expanded="false"] .mobile-composer-attach {
