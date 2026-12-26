@@ -30,25 +30,29 @@ Each webhook includes the submitted `message` and a unique `request_id`. A recei
 
 ## Let Devin work your chats
 
-Chat control is off until you turn it on for one Devin bot. In Bot settings, tick the projects on
-the machine you have open, then create the key and add the MCP URL and Authorization header to that
-Devin bot as a remote MCP server. Its `concors_control` tool can list the shared projects, list and
-read their chats, queue a message in one, and start a new chat. A chat Devin starts is a normal
-chat in that project with the bot as its owner.
+A Devin bot you connect can work your chats in every project, with nothing to pick. In Bot
+settings, **Chat access** shows On with one **Turn off** switch. Its `concors_control` tool can list
+your projects, list and read their chats, queue a message in one, and start a new chat. A chat Devin
+starts is a normal chat in that project with the bot as its owner.
 
-- Requests run through your own Concors app on that machine, so nothing runs while it is closed.
-  Devin never holds a machine credential.
-- The server and the app both check every request against the shared projects. Supervisor and
-  personal bot chats are never listed or reachable.
+- A bot with a reply connector uses that connector, so there is nothing to add. A bot connected
+  with an API key has no connector, so Chat access is On and waiting for a key: **Create key**, then add the MCP URL and
+  Authorization header to that Devin bot as a remote MCP server.
+- Bots connected before chat access existed start Off. Their owner turns it on.
+- Requests run through your own Concors app, so nothing runs on a machine while the app is closed
+  there. Devin never holds a machine credential.
+- The server checks every request against the switch. Supervisor and personal bot chats are never
+  listed or reachable.
 - Devin cannot answer approvals, change settings, edit the layout, interrupt or delete chats.
 - An agent Devin starts or messages works with that project's normal access: it can read and change
-  the project's files and run commands the chat is allowed to run. Share a project only if you would
-  let Devin instruct an agent in it. What a chat replies goes back to Devin.
-- A new key, Turn off, or Disconnect retires the old key at once and drops requests on their way.
+  the project's files and run commands the chat is allowed to run. Turn chat access off if you would
+  not let Devin instruct an agent in any of your projects. What a chat replies goes back to Devin.
+- Turn off or Disconnect stops access at once and drops requests on their way. So does replacing
+  the key.
 
 ## Privacy and recovery
 
-- Only submitted text and delivery metadata go out. The reply connector cannot read conversations, choose a different destination, or access machines or project files. Chat control, when you turn it on, is a separate key limited to the projects you picked. Review the provider’s own access before sharing sensitive work.
+- Only submitted text and delivery metadata go out. The reply connector cannot choose a different destination or hold a machine credential. For a Devin bot with chat access on, the same key can also read, message and start chats in your projects through your open app. Review the provider’s own access before sharing sensitive work.
 - The server encrypts provider credentials. **Bot settings → Disconnect** removes the credentials, revokes the reply key and stops syncing. The conversation remains available. Stop any active work and revoke credentials at the provider separately.
 - If delivery is uncertain, check for a run at the provider first. Concors blocks automatic resubmission to avoid duplicate charges. To change provider credentials, disconnect and create a new bot.
 

@@ -1,12 +1,12 @@
 /**
  * Runs what a connected Devin bot asked of this machine's chats. The server hands a request only
- * to the bot's owner, on the daemon they shared, and names the projects it may touch. This checks
- * again here that the project is one of them and that the chat lives in it, so a chat ID copied
- * from elsewhere reaches nothing. It can list, read, message and start chats. It cannot answer
+ * to the bot's owner, and only while they have chat access on. Any project on this machine may be
+ * named. This checks here that the chat lives in the project named, and never offers Supervisor's
+ * or a personal bot's chats. It can list, read, message and start chats. It cannot answer
  * approvals, change settings or delete, and a chat it starts is a normal chat owned by that bot.
  */
 import { chatName } from "@/agents/chat-actions";
-import type { ControlClaim, TeamRoomView } from "@concors/api-client";
+import type { ControlClaim, ControlOperation } from "@concors/api-client";
 import type { DaemonConnection } from "@concors/daemon-client";
 import {
   TEAM_DISCOVERY_CAPABILITY,
@@ -25,18 +25,26 @@ type Connection = Pick<
 const chats = (c: Connection, projectId: string) =>
   c.agents.filter((a) => a.projectId === projectId && !a.supervisor && !isPersonalBotChat(a));
 
-export async function runControl(claim: ControlClaim, userId: string, c: Connection) {
+/** Said with every project list: one machine answers, and the bot cannot tell otherwise. */
+export const ONE_MACHINE =
+  "Only the machine the owner has open in Concors is listed. Their other machines may hold more projects; ask the owner to open one to work there.";
+
+export async function runControl(claim: ControlClaim, userId: string, c: Connection, machine = "") {
   const workspace = c.workspace;
   if (c.state.status !== "ready" || !workspace) throw new Error("The machine is not connected.");
-  const shared = workspace.projects.filter((p) => claim.projects.includes(p.id));
+  const shared = workspace.projects;
   const op = claim.operation;
   // A message that reads as a command would run it: /clear resets a chat. Only words go through.
   if ("text" in op && parseAgentCommand(op.text))
     throw new Error("Commands cannot be sent. Write the instruction in words.");
   if (op.kind === "workspaces")
-    return JSON.stringify({ workspaces: shared.map(({ id, name }) => ({ id, name })) });
+    return JSON.stringify({
+      machine,
+      note: ONE_MACHINE,
+      workspaces: shared.map(({ id, name }) => ({ id, name })),
+    });
   const project = shared.find((p) => p.id === op.projectId);
-  if (!project) throw new Error("That project is not shared with this bot.");
+  if (!project) throw new Error("That project is not on this machine.");
   const epoch = workspace.epoch;
   const current = () => {
     const p = c.workspace?.projects.find((p) => p.id === project.id);
@@ -115,7 +123,7 @@ export async function runControl(claim: ControlClaim, userId: string, c: Connect
     return JSON.stringify({ sessionId: started.agent.id, name: op.name, project: project.name });
   }
   const session = chats(c, project.id).find((a) => a.id === op.sessionId);
-  if (!session) throw new Error("This chat does not belong to a project shared with this bot.");
+  if (!session) throw new Error("This chat is not in that project.");
   if (op.kind === "send") {
     await agent({ kind: "queue-add", sessionId: session.id, text: op.text });
     return JSON.stringify({ sessionId: session.id, queued: true, status: session.status });
@@ -145,26 +153,19 @@ export async function runControl(claim: ControlClaim, userId: string, c: Connect
   });
 }
 
-export type ControlScope = NonNullable<NonNullable<TeamRoomView["external"]>["controlScope"]>;
+/** Whether this machine is the one to take a request: it has the project named, or none is. */
+export const takes = (operation: ControlOperation, projects: readonly { id: string }[]) =>
+  !("projectId" in operation) || projects.some((p) => p.id === operation.projectId);
 
-/** Whether the picked projects differ from what the bot already reaches. */
-export function scopeChanged(
-  scope: ControlScope | null | undefined,
-  daemonId: string,
-  picked: string[],
-) {
-  if (scope?.daemonId !== daemonId) return true;
-  return (
-    scope.projects.length !== picked.length || picked.some((id) => !scope.projects.includes(id))
-  );
-}
-
-const QUIET_MS = 60_000;
+// Shorter than the server waits for an answer, so the first request after access starts is
+// still picked up.
+const QUIET_MS = 10_000;
 const ACTIVE_MS = 2_000;
 
 /**
- * Checks for requests while this app is open on the machine, often only once something is shared
- * from this daemon. Each request is claimed before it runs, so two open apps never both run it.
+ * Checks for requests while this app is open on the machine, often only while one of the owner's
+ * Devin bots has chat access on. A request for a project on another machine is left for the app
+ * open there. Each request is claimed before it runs, so two open apps never both run it.
  */
 export function watchControl(userId: string, machine: string, c: Connection) {
   const seen = new Set<string>();
@@ -183,7 +184,7 @@ export function watchControl(userId: string, machine: string, c: Connection) {
       return;
     }
     try {
-      await api.settleControlAction(id, "done", await runControl(claim, userId, c));
+      await api.settleControlAction(id, "done", await runControl(claim, userId, c, machine));
     } catch (error) {
       const reason = error instanceof Error ? error.message : "The request failed.";
       await api.settleControlAction(id, "failed", reason.slice(0, 500)).catch(() => undefined);
@@ -196,8 +197,8 @@ export function watchControl(userId: string, machine: string, c: Connection) {
       if (daemonId) {
         const pending = await api.controlActions(machine, daemonId);
         active = pending.active;
-        for (const { id } of pending.actions) {
-          if (seen.has(id)) continue;
+        for (const { id, operation } of pending.actions) {
+          if (seen.has(id) || !takes(operation, c.workspace?.projects ?? [])) continue;
           seen.add(id);
           queue = queue.then(() => run(id));
         }

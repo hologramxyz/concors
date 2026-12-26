@@ -18,6 +18,7 @@ export function ExternalReplies({
   pending = false,
   prompt: canPrompt = false,
   signIn,
+  chatAccess = false,
   refresh,
 }: {
   teamId: string;
@@ -30,6 +31,8 @@ export function ExternalReplies({
   prompt?: boolean;
   /** The connector's address when adding it ends in Concors sign-in, so nothing else is pasted. */
   signIn?: string | undefined;
+  /** A Devin bot whose chat access is not off: this key carries that too, so say so here. */
+  chatAccess?: boolean;
   refresh: () => Promise<unknown>;
 }) {
   // This component lives inside the settings dialog. Closing it discards the only copy of the key.
@@ -108,7 +111,12 @@ export function ExternalReplies({
       <h4 className="font-medium">Replies via MCP</h4>
       <p className="text-fg-secondary">
         {state === "verified" ? "A reply has arrived in this chat. " : null}
-        This connector can answer each new message once within 24 hours. It can’t read your chats.
+        This connector can answer each new message once within 24 hours.
+        {devin
+          ? chatAccess
+            ? " With chat access on, this key also lets Devin read, message and start chats in all your projects."
+            : null
+          : " It can’t read your chats."}
       </p>
       {signIn && !byPrompt && (
         <>

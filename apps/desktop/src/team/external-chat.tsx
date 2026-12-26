@@ -174,16 +174,19 @@ export function ExternalSettings({
                   // The bot's own address names it on the approval page; the shared one makes the
                   // person pick, and is all an older server has.
                   signIn={status.replySignIn ?? home.data?.externalReplySignIn}
+                  chatAccess={
+                    control && bot.externalProvider === "devin" && status.control !== "off"
+                  }
                   refresh={refresh}
                 />
               )}
-              {control && bot.externalProvider === "devin" && (
+              {control && bot.externalProvider === "devin" && status.control && (
                 <ExternalControl
                   key={bot.id + "-control"}
                   teamId={teamId}
                   botId={bot.id}
-                  scope={status.controlScope}
-                  first={!status.replyState}
+                  state={status.control}
+                  replies={!!status.replyState}
                   refresh={refresh}
                 />
               )}

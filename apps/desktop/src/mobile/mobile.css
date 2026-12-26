@@ -1985,6 +1985,10 @@ body {
 [role="dialog"] select {
   font-size: 16px;
 }
+/* The larger size needs its own line height, or a small-text field clips its descenders. */
+[role="dialog"] textarea {
+  line-height: 1.375;
+}
 [role="dialog"] button,
 [role="menuitem"],
 [role="menuitemradio"] {

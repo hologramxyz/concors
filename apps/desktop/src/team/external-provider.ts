@@ -47,7 +47,10 @@ export function introduction(
   const whose = lender ? lender + "’s" : "your";
   if (provider === "devin" && !status?.replyState)
     return (
-      "Start a private Devin session. Only the text you send here goes to Devin. " +
+      "Start a private Devin session. " +
+      (status?.control === "on"
+        ? "Chat access is on, so Devin can also read and work the chats in " + whose + " projects. "
+        : "Only the text you send here goes to Devin. ") +
       (lender ? whose : "Your") +
       " Devin organization pays for this session."
     );
