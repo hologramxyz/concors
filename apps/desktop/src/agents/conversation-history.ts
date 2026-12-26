@@ -96,12 +96,18 @@ export class ConversationHistory {
     return (direction === "earlier" ? items[kept] : items.at(-kept - 1))?.position;
   }
   private window(items: AgentItem[], hasEarlier: boolean, hasNewer: boolean, trim: Edge) {
+    let { behind } = this.snapshot;
     if (this.bidirectional && items.length > HISTORY_WINDOW) {
       const pages = this.cache[trim];
       if (trim === "newer") {
         pages.push({ items: items.slice(HISTORY_WINDOW), more: hasNewer });
         items = items.slice(0, HISTORY_WINDOW);
         hasNewer = true;
+        // The hole left the window with those rows, so paging forward reads them all again.
+        if (behind !== null && (items.at(-1)?.position ?? -1) <= behind) {
+          behind = null;
+          pages.length = 0;
+        }
       } else {
         pages.push({ items: items.slice(0, -HISTORY_WINDOW), more: hasEarlier });
         items = items.slice(-HISTORY_WINDOW);
@@ -109,7 +115,7 @@ export class ConversationHistory {
       }
       if (pages.length > KEPT_PAGES) pages.shift();
     }
-    return { items, hasEarlier, hasNewer };
+    return { items, hasEarlier, hasNewer, behind };
   }
   cancel = () => {
     // After a disconnect, discarded events could have revised any cached item.
@@ -202,6 +208,7 @@ export class ConversationHistory {
         );
         this.update({
           items,
+          behind: null,
           hasEarlier: page.hasMore,
           hasNewer: !!(newer ?? page).hasNewer || (items.at(-1)?.position ?? -1) < this.newest,
         });
@@ -320,10 +327,11 @@ export class ConversationHistory {
       const live = this.snapshot;
       const preserveReading = resuming && !this.following && !reset;
       // A backward-only daemon returns a whole tail. Keep the old pages only if the tail overlaps.
-      const overlaps =
-        (page.items[0]?.position ?? Infinity) <= (live.behind ?? live.items.at(-1)?.position ?? -1);
+      const held = Math.min(live.behind ?? Infinity, live.items.at(-1)?.position ?? -1);
+      const overlaps = (page.items[0]?.position ?? Infinity) <= held;
       const replace = direction === "latest" && !(preserveReading && overlaps);
       if (replace) this.cache = { earlier: [], newer: [] };
+      else if (direction === "latest") this.cache.newer = [];
       const items = mergeItems(
         replace
           ? reset
@@ -358,7 +366,7 @@ export class ConversationHistory {
         ready: true,
         loading: null,
         error: null,
-        behind: direction === "latest" ? null : live.behind,
+        ...(direction === "latest" ? { behind: null } : {}),
         reset: live.reset + (replace ? 1 : 0),
       });
     } catch (cause) {

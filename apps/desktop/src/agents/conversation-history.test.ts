@@ -303,6 +303,31 @@ it("fills a failed catch-up on the next reconnect", async () => {
   expect(history.getSnapshot().error).toBeNull();
   expect(history.getSnapshot().items).toEqual(all.slice(-80));
 });
+it.each(["jumping to an old message", "paging back"])(
+  "pages forward without a hole after a failed catch-up and %s",
+  async (away) => {
+    const { history, read, all } = fixture();
+    await history.load("latest");
+    for (let position = 800; position < 805; position++) all.push(item(position));
+    read.mockRejectedValueOnce(new Error("The machine didn’t answer"));
+    await history.resume();
+    all.push(item(805));
+    history.receive(item(805));
+    history.setFollowing(false);
+    if (away === "paging back") for (let i = 0; i < 5; i++) await history.load("earlier");
+    else await history.reveal(100);
+    const from = history.getSnapshot().items[0]!.position;
+    expect(history.getSnapshot().items.at(-1)!.position).toBeLessThan(799);
+    for (let i = 0; i < 12 && history.getSnapshot().hasNewer; i++) {
+      await history.load("newer");
+      const { items } = history.getSnapshot();
+      expect(items).toEqual(all.slice(items[0]!.position, items.at(-1)!.position + 1));
+      // The next page, not a leap to the end.
+      if (i === 0) expect(items[0]!.position).toBeLessThanOrEqual(from + 80);
+    }
+    expect(history.getSnapshot().items.at(-1)).toEqual(item(805));
+  },
+);
 it("ignores responses after cancellation or after jumping to latest", async () => {
   const { history, read, page } = fixture();
   await history.load("latest");
