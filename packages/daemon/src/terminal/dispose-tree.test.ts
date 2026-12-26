@@ -58,7 +58,7 @@ setInterval(() => {}, 1000);`,
         () => undefined,
       );
       await sleep(delay);
-      runtime.dispose();
+      await runtime.dispose();
       // Long enough for a program that outlived the terminal to have started and said so.
       await sleep(1500);
       const pid = existsSync(pidFile) ? Number(readFileSync(pidFile, "utf8")) : 0;

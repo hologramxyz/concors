@@ -6,7 +6,8 @@ import headless from "@xterm/headless";
 import serialize from "@xterm/addon-serialize";
 import type { TerminalEvent, TerminalInfo } from "@concors/protocol";
 import { TerminalOutputCoalescer } from "./output-coalescer.ts";
-import { execFile, execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
+import { setTimeout as sleep } from "node:timers/promises";
 import { treeKillCommand } from "../host/kill-tree.ts";
 
 export interface TerminalViewer {
@@ -19,6 +20,8 @@ export interface TerminalViewer {
 /** How long a stopped terminal gets to exit on the hang-up before it is killed. */
 const STOP_GRACE_MS = 2000;
 const STOP_FORCE_MS = 3000;
+/** How long closing waits for a just-started Windows terminal to have a process to end. */
+const PID_WAIT_MS = 10_000;
 
 export class TerminalRuntime {
   info: TerminalInfo;
@@ -33,6 +36,8 @@ export class TerminalRuntime {
   #queuedBytes = 0;
   #paused = false;
   #stopped = false;
+  #exited = false;
+  #gone: Promise<void> = Promise.resolve();
   #stopping: Promise<void> | undefined;
   #title = "";
   #agentTurnActive = false;
@@ -121,6 +126,7 @@ export class TerminalRuntime {
       });
     });
     this.#pty.onExit(({ exitCode }) => {
+      this.#exited = true;
       if (this.#disposed) return;
       this.#screen.write("", () => {
         if (this.#disposed) return;
@@ -279,24 +285,30 @@ export class TerminalRuntime {
   }
 
   /**
-   * The command that ends everything the terminal started, on Windows only. Closing the
-   * pseudoconsole there ends the shell, but a program the shell is only just launching (an agent
-   * CLI behind its `.cmd` shim) can come up afterwards with a console of its own and run on with
-   * nothing left to stop it. So the tree is ended first, while the shell still leads to it.
+   * Ends everything the terminal started, on Windows only. Closing the pseudoconsole there ends
+   * the shell, but a program the shell is still launching (an agent CLI behind its `.cmd` shim)
+   * can come up afterwards and run on in the project folder with nothing left to stop it. So the
+   * whole tree is ended first, while the shell still leads to it. A terminal closed straight after
+   * it was started has no process yet, and node-pty holds its own kill back until the first
+   * output, so this waits for the process to exist rather than skipping it.
    */
-  #treeKill(): { command: string; args: string[] } | undefined {
-    // No pid yet means no process yet, and the kill that follows keeps one from starting.
-    return treeKillCommand(this.#pty.pid || undefined, process.platform);
+  async #endTree(): Promise<void> {
+    if (process.platform !== "win32") return;
+    const deadline = Date.now() + PID_WAIT_MS;
+    while (!this.#pty.pid && !this.#exited && Date.now() < deadline) await sleep(10);
+    const tree = this.#exited ? undefined : treeKillCommand(this.#pty.pid || undefined, "win32");
+    if (!tree) return;
+    await new Promise<void>((resolve) => {
+      // A failure means it was already gone, or there is no taskkill: closing the pseudoconsole,
+      // which every caller does next, is what is left.
+      execFile(tree.command, tree.args, { windowsHide: true, timeout: 5000 }, () => resolve());
+    });
   }
 
   async #escalate(): Promise<void> {
     this.#stopped = true;
-    const tree = this.#treeKill();
-    if (tree)
-      await new Promise<void>((resolve) => {
-        execFile(tree.command, tree.args, { windowsHide: true, timeout: 5000 }, () => resolve());
-      });
-    // Disposed while the tree was being ended: the pseudoconsole is already closed.
+    await this.#endTree();
+    // Disposed meanwhile: closing the pseudoconsole is the dispose's to do.
     if (this.#disposed) return;
     this.#pty.kill();
     if (await this.#exitsWithin(STOP_GRACE_MS)) return;
@@ -320,25 +332,14 @@ export class TerminalRuntime {
     }
   }
 
-  dispose(): void {
-    if (this.#disposed) return;
+  /** Resolves once what the terminal was running has been ended, which on Windows takes a moment. */
+  dispose(): Promise<void> {
+    if (this.#disposed) return this.#gone;
     this.#disposed = true;
     this.#coalescer.dispose();
     if (this.info.status === "running") {
-      const tree = this.#treeKill();
-      // Waited for: the daemon may exit as soon as this returns, and the shell must still be there
-      // to be followed to what it started.
-      if (tree)
-        try {
-          execFileSync(tree.command, tree.args, {
-            windowsHide: true,
-            stdio: "ignore",
-            timeout: 5000,
-          });
-        } catch {
-          // Already gone, or no taskkill: closing the pseudoconsole below is what is left.
-        }
-      this.#pty.kill();
+      if (process.platform === "win32") this.#gone = this.#endTree().then(() => this.#pty.kill());
+      else this.#pty.kill();
       this.info = {
         ...this.info,
         status: "interrupted",
@@ -349,6 +350,7 @@ export class TerminalRuntime {
     this.#resolveExit();
     this.#viewers.clear();
     this.#screen.dispose();
+    return this.#gone;
   }
 
   private emit(event: TerminalEvent): void {

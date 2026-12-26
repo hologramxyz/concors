@@ -329,11 +329,12 @@ export class TerminalManager {
   detach(viewerId: string): void {
     for (const runtime of this.#runtimes.values()) runtime.detach(viewerId);
   }
-  close(): void {
+  async close(): Promise<void> {
     this.#closed = true;
     clearInterval(this.#agentPoll);
     clearInterval(this.#directoryPoll);
-    for (const runtime of this.#runtimes.values()) runtime.dispose();
+    const gone = [...this.#runtimes.values()].map((runtime) => runtime.dispose());
     this.#runtimes.clear();
+    await Promise.all(gone);
   }
 }
