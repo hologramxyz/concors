@@ -70,6 +70,7 @@ import { hasConversation } from "./provider-switch";
 import { timelineView, type TimelineEntry } from "./thinking";
 import { keep, sameList, sameMap, sameSet } from "./stable-rows";
 import { PinnedSubAgents } from "./pinned-sub-agents";
+import { sameTurnFiles, turnFiles } from "./turn-files";
 import { knownSubAgentRows, runningSubAgents } from "./running-sub-agents";
 import { SubAgentViewContext, type SubAgentTarget } from "./sub-agent-context";
 import { SubAgentPanel } from "./sub-agent-view";
@@ -676,6 +677,10 @@ export function Chat({
       ),
     [conversation.history, conversation.items, activityByTurn],
   );
+  const edited = useMemo(
+    () => keep(conversation.history, "turnFiles", turnFiles(conversation.items), sameTurnFiles),
+    [conversation.history, conversation.items],
+  );
   // A bot's conversation is bubble chat: where each row sits among the bubbles.
   const bubbles = !!bot;
   const spots = useMemo(
@@ -959,6 +964,7 @@ export function Chat({
                 : undefined
             }
             forkDisabled={!forkReady}
+            files={replies.has(item.id) ? edited.get(item.turnId) : undefined}
           />
         </div>
       );
@@ -971,7 +977,7 @@ export function Chat({
         row
       );
     },
-    [footers, spots, active, agent, forkShown, forkReady, replies, latestReply, forkFrom],
+    [footers, spots, active, agent, forkShown, forkReady, replies, latestReply, forkFrom, edited],
   );
   const timeline = (
     <>
@@ -1006,7 +1012,7 @@ export function Chat({
           aria-busy="true"
           className={cn(
             !bot &&
-              "mobile-user-bubble ml-auto max-w-[90%] rounded-2xl bg-raised-fill px-4 py-3 opacity-70",
+              "mobile-user-bubble ml-auto w-fit max-w-[90%] rounded-2xl bg-raised-fill px-4 py-2 opacity-70",
           )}
         >
           {bot ? (
