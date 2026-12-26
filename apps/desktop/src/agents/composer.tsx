@@ -1139,7 +1139,8 @@ export function AgentComposer({
   const durableRows = agent.queue?.map((entry, i, all) => (
     <div
       key={entry.id}
-      className="mobile-queue-row flex items-center gap-2 rounded-lg border bg-muted/50 px-3 py-2 text-xs"
+      // On desktop the rows share the dock's surface; the phone draws each as its own card.
+      className={`mobile-queue-row flex items-center gap-2 text-xs ${compact ? "rounded-lg border bg-muted/50 px-3 py-2" : "py-ds-1"}`}
     >
       <span className="text-muted-foreground">Queued</span>
       <span className="min-w-0 flex-1 truncate">
@@ -1236,21 +1237,18 @@ export function AgentComposer({
   return (
     <ComposerSurfaceContext value={owner}>
       <div className="space-y-2">
-        {!dictation.active && !compact && active && canSteer(draft, attachments.length) && (
-          <p data-follow-up-hint className="px-2 text-xs text-muted-foreground">
-            {followUps === "steer"
-              ? "Enter steers the current turn. "
-              : "Enter queues it for after this turn. "}
-            <ShortcutKeys text={`${MOD_KEY}+Enter`} plain />
-            {followUps === "steer" ? " queues it for after" : " steers the current turn"}
-          </p>
-        )}
         {durableQueue && !!agent.queue?.length && (
           <div
             data-composer-queue
-            className={compact ? "space-y-2" : "max-h-28 space-y-2 overflow-y-auto"}
+            className={
+              compact
+                ? "space-y-2"
+                : "max-h-28 overflow-y-auto rounded-ds-md bg-surface-raised px-ds-3 py-ds-1"
+            }
           >
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
+            <div
+              className={`flex items-center justify-between text-xs text-muted-foreground ${compact ? "" : "py-ds-1"}`}
+            >
               <span>{agent.queuePaused ? "Queue paused" : "Follow-ups run on this machine"}</span>
               <button
                 type="button"
@@ -1321,6 +1319,15 @@ export function AgentComposer({
               </div>
             ))}
           </div>
+        )}
+        {!dictation.active && !compact && active && canSteer(draft, attachments.length) && (
+          <p data-follow-up-hint className="px-2 text-xs text-muted-foreground">
+            {followUps === "steer"
+              ? "Enter steers the current turn. "
+              : "Enter queues it for after this turn. "}
+            <ShortcutKeys text={`${MOD_KEY}+Enter`} plain />
+            {followUps === "steer" ? " queues it for after" : " steers the current turn"}
+          </p>
         )}
         {(error || dictation.error || nativeModels.error || failedUpload) && (
           <p role="alert" className="text-xs text-destructive">

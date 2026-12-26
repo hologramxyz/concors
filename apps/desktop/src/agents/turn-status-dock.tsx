@@ -35,7 +35,10 @@ export function TurnStatusDock({
           </div>
         )}
       </Reveal>
-      <div data-live-line className="flex items-center gap-2 px-1 text-sm text-muted-foreground">
+      <div
+        data-live-line
+        className="flex items-center gap-2 px-3 py-1 text-sm text-muted-foreground"
+      >
         {waiting ? (
           <Clock3 aria-hidden="true" className="size-ds-icon-sm shrink-0" />
         ) : (

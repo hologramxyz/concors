@@ -812,19 +812,52 @@ export function Chat({
       )}
     </>
   );
+  // The turn has said something, so the avatar is beside that bubble.
+  const answering = conversation.items.some(
+    (item) => item.kind === "assistant" && item.turnId === agent?.turnId,
+  );
+  const waitingFor = !active
+    ? undefined
+    : agent.status !== "needs_input"
+      ? undefined
+      : agent.pending.some((pending) => pending.kind === "approval")
+        ? "Waiting for your approval"
+        : "Waiting for your input";
+  const needsYou = !!agent?.pending.length;
+  const docked = (!!active && !landing) || pinnedAgents.length > 0;
+  // One block for what the chat is doing now: its working sub-agents, the turn's tasks and its
+  // live line. It waits for the composer to reach the foot of the pane, so a first message moves
+  // one thing.
+  const statusDock = (
+    <Reveal show={docked}>
+      <div data-chat-dock-space className={compact ? "pb-3" : "pb-2"}>
+        <div data-chat-dock className="overflow-hidden rounded-ds-md bg-surface-raised">
+          <Reveal show={pinnedAgents.length > 0}>
+            <PinnedSubAgents
+              agents={pinnedAgents}
+              open={subAgent}
+              onOpen={(target) => setSubAgent(target)}
+              onClose={() => setSubAgent(null)}
+            />
+          </Reveal>
+          {active && !landing && (
+            <div className={`py-ds-1 ${pinnedAgents.length ? "border-t" : ""}`}>
+              <TurnStatusDock
+                key={agent.turnId}
+                plan={activeTurnPlan(conversation.turnStatus, agent.turnId)}
+                tool={currentToolLabel(conversation.turnStatus, agent.turnId)}
+                waiting={waitingFor}
+                startedAt={agent.turnStartedAt}
+                compact={compact}
+              />
+            </div>
+          )}
+        </div>
+      </div>
+    </Reveal>
+  );
   const prompts = (
     <>
-      {!compact && feedback}
-      <Reveal show={pinnedAgents.length > 0}>
-        <div className="pb-2">
-          <PinnedSubAgents
-            agents={pinnedAgents}
-            open={subAgent}
-            onOpen={(target) => setSubAgent(target)}
-            onClose={() => setSubAgent(null)}
-          />
-        </div>
-      </Reveal>
       {/* A plan that comes with the chat's history is there already; only a new one lands. */}
       <Reveal key={`plan:${conversation.ready}`} show={!active && !!latestPlan}>
         {latestPlan && (
@@ -868,6 +901,9 @@ export function Chat({
           <AgentLimitPrompt agent={agent} canEdit={reachable} />
         </div>
       )}
+      {/* A question sits on the composer, below any notice, with what the turn is doing above it. */}
+      {!compact && needsYou && statusDock}
+      {!compact && feedback}
     </>
   );
   const composer = agent && (
@@ -891,34 +927,6 @@ export function Chat({
       }
       history={sent}
     />
-  );
-  // The turn has said something, so the avatar is beside that bubble.
-  const answering = conversation.items.some(
-    (item) => item.kind === "assistant" && item.turnId === agent?.turnId,
-  );
-  const waitingFor = !active
-    ? undefined
-    : agent.status !== "needs_input"
-      ? undefined
-      : agent.pending.some((pending) => pending.kind === "approval")
-        ? "Waiting for your approval"
-        : "Waiting for your input";
-  // Waits for the composer to reach the foot of the pane, so a first message moves one thing.
-  const statusDock = (
-    <Reveal show={!!active && !landing}>
-      {active && (
-        <div className={compact ? "pb-3" : "pb-2"}>
-          <TurnStatusDock
-            key={agent.turnId}
-            plan={activeTurnPlan(conversation.turnStatus, agent.turnId)}
-            tool={currentToolLabel(conversation.turnStatus, agent.turnId)}
-            waiting={waitingFor}
-            startedAt={agent.turnStartedAt}
-            compact={compact}
-          />
-        </div>
-      )}
-    </Reveal>
   );
   const forkReady = connected && !busy && !!agent && canFork(agent);
   // A quick workspace save leaves the fork button in place, unusable, rather than hiding it.
@@ -1200,7 +1208,7 @@ export function Chat({
                 className="agent-composer-dock sticky bottom-0 z-10 shrink-0 bg-background px-[24px] pb-3"
               >
                 <div className="dock-aware-composer mx-auto max-w-chat">
-                  {statusDock}
+                  {!needsYou && statusDock}
                   {composer}
                 </div>
               </div>
