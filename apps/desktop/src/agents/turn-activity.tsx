@@ -92,8 +92,9 @@ function TurnActivityGroup({
         data-message-position={item.position}
         className={cn(spot && AVATAR_COLUMN)}
       >
-        {/* Nothing done yet, so nothing to open: the header waits for the first call. */}
-        {(label || failure) && (
+        {/* Nothing done yet, so nothing to open: the header waits for the first call. A stopped
+            turn whose only calls were edits has no sentence, and still opens to them. */}
+        {(label || failure || (interrupted && sections.some((section) => section.folded))) && (
           <button
             type="button"
             aria-expanded={open}
