@@ -67,6 +67,10 @@ import {
   PULL_REQUESTS_CAPABILITY,
   PULL_REQUEST_ACTIONS_CAPABILITY,
   PULL_REQUEST_STATES_CAPABILITY,
+  GIT_REVIEW_CAPABILITY,
+  GitRequestSchema,
+  type GitOperation,
+  type GitResult,
   PullRequestRequestSchema,
   type PullRequestOperation,
   type PullRequestResult,
@@ -244,6 +248,50 @@ export class DaemonConnection {
       } catch (error) {
         clearTimeout(timer);
         this.#resourceRequests.delete(requestId);
+        reject(error instanceof Error ? error : new Error(String(error)));
+      }
+    });
+  }
+  readonly #gitRequests = new Map<
+    string,
+    {
+      resolve: (result: GitResult) => void;
+      reject: (error: Error) => void;
+      timer: ReturnType<typeof setTimeout>;
+    }
+  >();
+
+  /** A folder's Git state and changes, and commit, push and create pull request. */
+  requestGit(operation: GitOperation, requestId: string): Promise<GitResult> {
+    if (this.#state.status !== "ready" || !this.#workspace)
+      return Promise.reject(new Error("Workspace is disconnected"));
+    if (!this.#state.daemon.capabilities?.includes(GIT_REVIEW_CAPABILITY))
+      return Promise.reject(new Error("Update the machine daemon to review and ship changes."));
+    if (this.#gitRequests.has(requestId))
+      return Promise.reject(new Error("Request is already pending"));
+    const request = GitRequestSchema.parse({ type: "git.request", requestId, operation });
+    const changing = ["commit", "push", "create-pull-request"].includes(operation.kind);
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(
+        () => {
+          this.#gitRequests.delete(requestId);
+          reject(
+            new Error(
+              changing
+                ? "The machine took too long to answer. Refresh to see whether the change was applied."
+                : "The machine took too long to read the changes. Try again.",
+            ),
+          );
+        },
+        // Commit hooks and a push may each take the two minutes the daemon allows them.
+        changing ? 150_000 : 60_000,
+      );
+      this.#gitRequests.set(requestId, { resolve, reject, timer });
+      try {
+        this.#socket?.send(JSON.stringify(request));
+      } catch (error) {
+        clearTimeout(timer);
+        this.#gitRequests.delete(requestId);
         reject(error instanceof Error ? error : new Error(String(error)));
       }
     });
@@ -1641,6 +1689,15 @@ export class DaemonConnection {
             }
             break;
           }
+          case "git.result": {
+            const pending = this.#gitRequests.get(message.requestId);
+            if (pending) {
+              clearTimeout(pending.timer);
+              this.#gitRequests.delete(message.requestId);
+              pending.resolve(message);
+            }
+            break;
+          }
           case "pull-request.result": {
             const pending = this.#pullRequestRequests.get(message.requestId);
             if (pending) {
@@ -1956,6 +2013,15 @@ export class DaemonConnection {
         );
       }
       this.#resourceRequests.clear();
+      for (const pending of this.#gitRequests.values()) {
+        clearTimeout(pending.timer);
+        pending.reject(
+          new Error(
+            "Connection lost. Refresh after reconnecting; a commit, push or pull request may have completed.",
+          ),
+        );
+      }
+      this.#gitRequests.clear();
       for (const pending of this.#pullRequestRequests.values()) {
         clearTimeout(pending.timer);
         pending.reject(

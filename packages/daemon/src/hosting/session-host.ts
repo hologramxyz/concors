@@ -288,7 +288,9 @@ export async function stopSessionHost(directory: string): Promise<void> {
   // database until it has closed it and released its lock. A host started before then finds the
   // lock held by a live process and quietly gives way, so the caller would wait for one that never
   // comes. Stopped means released: the lock is gone, or its owner has exited and it can be reaped.
-  const deadline = Date.now() + 10000;
+  // Longer than the host gives a commit or push to finish before it closes, and short enough
+  // that starting its replacement still fits in the desktop app's wait for the gateway.
+  const deadline = Date.now() + 35000;
   while (Date.now() < deadline) {
     if (!alive(host.pid) || !(await exists(hostDirectory(resolved)))) return;
     await delay(50);
