@@ -172,11 +172,11 @@ for (const native of [false, true]) {
     await expect(trigger).toBeVisible();
     await expect(trigger).toHaveCSS("backdrop-filter", native ? "none" : /blur\(24px\)/);
     // The chat scrolls under the header and is gone there: from the top of the status bar to the end
-    // of the tab strip under the header's controls. It fades out over the 48 below that.
+    // of the tab strip under the header's controls. It fades out over the 32 below that.
     expect(
       await chat.evaluate((el) => getComputedStyle(el).getPropertyValue("--edge-inset-start")),
     ).toBe("171px");
-    await expect(chat).toHaveAttribute("data-edge-fade", "large");
+    await expect(chat).toHaveAttribute("data-edge-fade", "small");
     const log = ui.getByRole("log", { name: "Chat timeline" });
     await log.evaluate(
       (el) => (el.scrollTop = Math.min(160, el.scrollHeight - el.clientHeight - 20)),
