@@ -35,6 +35,7 @@ export * from "./agent-controls.ts";
 export * from "./agent-usage.ts";
 
 export * from "./files.ts";
+export * from "./file-mentions.ts";
 export * from "./heartbeat.ts";
 
 export * from "./providers.ts";

@@ -1,0 +1,120 @@
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { afterEach, beforeEach, expect, it } from "vitest";
+import { MAX_ATTACHMENT_READ_BYTES } from "@concors/protocol";
+import { locateProjectFile } from "../files/locate.ts";
+import { safeFileName } from "./attachments.ts";
+import { isSecretPath, keepNamedFiles, namedFiles } from "./named-files.ts";
+
+let root: string;
+let outside: string;
+let destination: string;
+
+beforeEach(() => {
+  root = realpathSync(mkdtempSync(join(tmpdir(), "concors-named-")));
+  outside = realpathSync(mkdtempSync(join(tmpdir(), "concors-named-outside-")));
+  destination = mkdtempSync(join(tmpdir(), "concors-named-kept-"));
+});
+afterEach(() => {
+  for (const path of [root, outside, destination]) rmSync(path, { recursive: true, force: true });
+});
+
+function file(path: string, text = "content") {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, text);
+}
+const keep = (markdown: string, edited: string[] = [], count = 8) =>
+  keepNamedFiles(markdown, {
+    directory: root,
+    destination,
+    count,
+    edited,
+    locate: (from, path, ms) => locateProjectFile(from, path, { ms }),
+  });
+const kept = ({ attachment }: Awaited<ReturnType<typeof keep>>[number]) =>
+  readFileSync(join(destination, attachment.uploadId, safeFileName(attachment.name)), "utf8");
+
+it("finds the files a reply names the way the chat links them", () => {
+  expect(
+    namedFiles(
+      [
+        "Saved to docs/plan.md:12 and `today-demo.html`, see [the notes](./notes/a.md).",
+        "Not files: `pnpm test`, https://example.com/index.html, [docs](https://x.dev/a.md),",
+        "[demo](attachment:demo.html), ![shot](shot.png), Node.js.",
+        "```sh\ncat hidden.txt\n```",
+      ].join("\n"),
+    ),
+  ).toEqual(["today-demo.html", "notes/a.md", "docs/plan.md"]);
+});
+
+it("keeps a named file as it was, so the link outlives the original", async () => {
+  file(join(root, "docs/plan.md"), "first");
+  const [copy] = await keep("Wrote docs/plan.md:3.");
+  expect(copy).toMatchObject({ source: "file:docs/plan.md", attachment: { name: "plan.md" } });
+  rmSync(join(root, "docs"), { recursive: true });
+  expect(kept(copy!)).toBe("first");
+});
+
+it("keeps a bare name found deeper in the agent's folder, as opening its link would", async () => {
+  file(join(root, "repos/app/demos/today-demo.html"), "<p>demo</p>");
+  const [copy] = await keep("The demo is `today-demo.html`.");
+  expect(copy).toMatchObject({
+    source: "file:today-demo.html",
+    attachment: { name: "today-demo.html", mime: "text/html" },
+  });
+  expect(kept(copy!)).toBe("<p>demo</p>");
+});
+
+it("keeps a file outside the agent's folder only when the agent's edit tool wrote it this turn", async () => {
+  const report = join(outside, "report.html");
+  file(report, "report");
+  expect(await keep(`Saved ${report}.`)).toEqual([]);
+  const [copy] = await keep(`Saved ${report}.`, [report]);
+  expect(copy?.source).toBe(`file:${report}`);
+  expect(kept(copy!)).toBe("report");
+});
+
+it("does not follow a link out of the agent's folder", async () => {
+  file(join(outside, "private.md"), "private");
+  symlinkSync(join(outside, "private.md"), join(root, "notes.md"));
+  symlinkSync(outside, join(root, "linked"));
+  expect(await keep("See notes.md and linked/private.md and ../escape.md.")).toEqual([]);
+});
+
+it("never keeps what looks like a secret", async () => {
+  for (const name of [
+    ".env",
+    ".env.local",
+    "deploy.pem",
+    "id_rsa",
+    ".ssh/config.txt",
+    "aws-credentials.json",
+  ])
+    file(join(root, name));
+  expect(
+    await keep("Updated .env.local, deploy.pem, .ssh/config.txt and aws-credentials.json.", [
+      join(root, ".env"),
+      join(root, "id_rsa"),
+    ]),
+  ).toEqual([]);
+  expect(isSecretPath("/home/me/.aws/config")).toBe(true);
+  expect(isSecretPath("src/token-list.ts")).toBe(true);
+  expect(isSecretPath("src/environment.ts")).toBe(false);
+  expect(isSecretPath("docs/keynote.md")).toBe(false);
+});
+
+it("stays within the size and count limits attachments have", async () => {
+  file(join(root, "huge.log"), "x".repeat(MAX_ATTACHMENT_READ_BYTES + 1));
+  for (const name of ["a.md", "b.md", "c.md"]) file(join(root, name));
+  const copies = await keep("huge.log a.md b.md c.md", [], 2);
+  expect(copies.map(({ source }) => source)).toEqual(["file:a.md", "file:b.md"]);
+});

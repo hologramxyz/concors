@@ -1,4 +1,4 @@
-import { lazy, Suspense, useContext, useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useSave } from "./use-save";
 import type { FileToSave } from "@/tauri";
 import {
@@ -272,11 +272,14 @@ export function AttachmentPreview({
   attachment,
   index,
   label,
+  autoOpen,
 }: {
   item: AgentItem;
   attachment: { name: string; mime: string };
   index: number;
   label?: ReactNode;
+  /** Opens as soon as it appears: it took the place of a link the person just clicked. */
+  autoOpen?: boolean;
 }) {
   const htmlPreview = item.kind === "assistant" && attachment.mime === "text/html";
   const connection = useContext(TerminalConnectionContext);
@@ -371,6 +374,17 @@ export function AttachmentPreview({
       setError(error instanceof Error ? error.message : "Could not load attachment");
     }
   };
+  const opened = useRef(false);
+  useEffect(() => {
+    if (!autoOpen || opened.current) return;
+    opened.current = true;
+    // After this render, as the click it stands in for would have been.
+    queueMicrotask(() => {
+      if (htmlPreview) return void showDemo();
+      setOpen(true);
+      void show();
+    });
+  });
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>

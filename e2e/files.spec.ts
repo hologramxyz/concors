@@ -492,6 +492,12 @@ test("files an agent names in plain text open like links", async ({ page }) => {
     // A bare name is looked for, as a link written from another folder is.
     await page.getByRole("link", { name: "todo.md", exact: true }).click();
     await expect(page.getByRole("region", { name: "File notes/todo.md" })).toBeVisible();
+    await tab(page, 1).click();
+    // Once the file is gone, its link opens the copy kept when the reply completed.
+    rmSync(join(root, "notes", "todo.md"));
+    await page.getByRole("link", { name: "todo.md", exact: true }).click();
+    const kept = page.getByRole("dialog", { name: "todo.md" });
+    await expect(kept).toContainText("# Todo");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

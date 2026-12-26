@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { AgentItem } from "@concors/protocol";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { FileLinkContext } from "@/files/context";
 import { MessageAttachments } from "./attachment-preview";
 import { AgentMarkdown } from "./markdown";
 
@@ -153,4 +154,27 @@ it("opens an agent's HTML attachment directly from a file row and keeps uploads 
   expect(row("assistant")).toContain('aria-label="Download report.html"');
   expect(row("assistant")).not.toContain('aria-haspopup="dialog"');
   expect(row("user")).toContain('aria-haspopup="dialog"');
+});
+
+it("opens the kept copy of a named file the chat cannot open itself", () => {
+  const reply = "Saved /tmp/out/report.md and `notes.md`.";
+  // A project whose chat can open neither name: both are outside it.
+  const render = (attachments?: AgentItem["attachments"]) =>
+    renderToStaticMarkup(
+      createElement(
+        TooltipProvider,
+        null,
+        createElement(
+          FileLinkContext,
+          { value: () => null },
+          createElement(AgentMarkdown, { item: { ...item, attachments }, children: reply }),
+        ),
+      ),
+    );
+  expect(render()).not.toContain("<button");
+  const html = render([
+    { name: "report.md", mime: "application/octet-stream", source: "file:/tmp/out/report.md" },
+  ]);
+  expect(html).toMatch(/<button[^>]*aria-haspopup="dialog"[^>]*>\/tmp\/out\/report\.md<\/button>/);
+  expect(html).not.toMatch(/<button[^>]*>(<code[^>]*>)?notes\.md/);
 });

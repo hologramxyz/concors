@@ -27,3 +27,28 @@ export async function locateFileTarget(
     return target;
   }
 }
+
+/**
+ * Whether the file a link names is gone from the machine: not where it was written, and not found
+ * anywhere in the project. Only a clear answer counts, so anything short of one reads as not gone
+ * and the link opens the usual way.
+ */
+export async function fileTargetMissing(
+  connection: DaemonConnection,
+  target: FileLinkTarget,
+): Promise<boolean> {
+  if (
+    connection.state.status !== "ready" ||
+    !connection.state.daemon.capabilities?.includes(FILE_LOCATE_CAPABILITY)
+  )
+    return false;
+  try {
+    const { outcome } = await connection.requestFile(
+      { kind: "locate", ...target },
+      crypto.randomUUID(),
+    );
+    return outcome.status === "located" && !outcome.paths.length;
+  } catch {
+    return false;
+  }
+}
