@@ -22,6 +22,10 @@ for (const native of [false, true]) {
   test(`mobile ${native ? "native bridge" : "web composer"} switches providers without losing prior chats`, async ({
     page,
   }) => {
+    // The web composer is driven through the project frame, and the frame holds the whole UI in
+    // one attribute, which Playwright reads again on each step: about half a second per look-up
+    // and two seconds per click on a CI runner. Its fifty or so clicks alone fill the usual limit.
+    test.slow(!native);
     const directory = await mkdtemp(join(tmpdir(), "concors-mobile-provider-"));
     const desktop = new DaemonConnection({
       endpoint: describeDaemonEndpoint(mobileDesktopSocket),
