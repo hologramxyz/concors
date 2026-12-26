@@ -16,6 +16,8 @@ export async function mockChatHistory(
   let client: WebSocketRoute | undefined;
   let paused: { direction: string; promise: Promise<void>; release: () => void } | undefined;
   let failure: string | undefined;
+  let losing: string | undefined;
+  let lost = 0;
   const requests: { before?: number; after?: number }[] = [];
   const item = (position: number): AgentItem =>
     present({
@@ -89,6 +91,10 @@ export async function mockChatHistory(
         };
         const direction =
           cursor.before !== undefined ? "earlier" : cursor.after !== undefined ? "newer" : "latest";
+        if (losing === direction) {
+          lost++;
+          return;
+        }
         if (failure === direction) {
           failure = undefined;
           message.outcome = { status: "error", message: "History temporarily unavailable" };
@@ -114,6 +120,15 @@ export async function mockChatHistory(
     },
     failNext(direction: "earlier" | "newer") {
       failure = direction;
+    },
+    /** Loses the machine's answers to these reads, on a socket that stays up. */
+    lose(direction: "latest" | "earlier" | "newer" | undefined) {
+      losing = direction;
+    },
+    lostCount: () => lost,
+    /** Messages the page is not told about, as when its connection was away. */
+    appendUnseen(messages: number) {
+      count += messages;
     },
     pauseNext(direction: "latest" | "earlier" | "newer") {
       let release!: () => void;

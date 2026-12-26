@@ -33,6 +33,12 @@ export interface HistorySnapshot {
   ready: boolean;
   loading: HistoryDirection | "jump" | null;
   error: { direction: HistoryDirection; message: string } | null;
+  /**
+   * The last row held when a catch-up failed: rows may be missing after it, and live replies may
+   * already sit past them. Only the latest page closes that hole; paging on from the last row
+   * would skip it.
+   */
+  behind: number | null;
   reset: number;
 }
 
@@ -47,6 +53,7 @@ export class ConversationHistory {
     ready: false,
     loading: null,
     error: null,
+    behind: null,
     reset: 0,
   };
   private listeners = new Set<() => void>();
@@ -223,6 +230,10 @@ export class ConversationHistory {
   };
   load = async (direction: HistoryDirection, stillWanted?: () => boolean): Promise<void> => {
     const current = this.snapshot;
+    if (direction === "newer" && current.behind !== null) {
+      if (!current.loading) await this.fetch("latest", true, stillWanted);
+      return;
+    }
     if (direction !== "latest") {
       if (!current.ready || this.stale || !current.items.length) return;
       const earlier = direction === "earlier";
@@ -259,6 +270,7 @@ export class ConversationHistory {
   resume = async (): Promise<void> => {
     const current = this.snapshot;
     if (!current.ready || !current.items.length || this.stale) return this.load("latest");
+    if (current.behind !== null) return this.fetch("latest", true);
     // A reader paged away from the tail keeps paging forward from where they are.
     if (this.bidirectional && current.hasNewer) return;
     return this.fetch(this.bidirectional ? "newer" : "latest", true);
@@ -278,7 +290,9 @@ export class ConversationHistory {
         : direction === "newer" && last
           ? { after: last.position }
           : {};
-    this.update({ loading: direction, error: null });
+    // What a failed catch-up missed is at the end, so that is where loading it or failing to shows.
+    const shown = resuming && current.behind !== null ? "newer" : direction;
+    this.update({ loading: shown, error: null });
     try {
       const page = await this.read(cursor);
       if (generation !== this.generation) return;
@@ -306,7 +320,8 @@ export class ConversationHistory {
       const live = this.snapshot;
       const preserveReading = resuming && !this.following && !reset;
       // A backward-only daemon returns a whole tail. Keep the old pages only if the tail overlaps.
-      const overlaps = (page.items[0]?.position ?? Infinity) <= (live.items.at(-1)?.position ?? -1);
+      const overlaps =
+        (page.items[0]?.position ?? Infinity) <= (live.behind ?? live.items.at(-1)?.position ?? -1);
       const replace = direction === "latest" && !(preserveReading && overlaps);
       if (replace) this.cache = { earlier: [], newer: [] };
       const items = mergeItems(
@@ -343,17 +358,19 @@ export class ConversationHistory {
         ready: true,
         loading: null,
         error: null,
+        behind: direction === "latest" ? null : live.behind,
         reset: live.reset + (replace ? 1 : 0),
       });
     } catch (cause) {
       if (generation === this.generation)
         this.update({
           loading: null,
+          behind: resuming ? (current.behind ?? last?.position ?? null) : this.snapshot.behind,
           error:
             stillWanted && !stillWanted()
               ? null
               : {
-                  direction,
+                  direction: resuming ? "newer" : direction,
                   message: cause instanceof Error ? cause.message : "Could not load messages",
                 },
         });
