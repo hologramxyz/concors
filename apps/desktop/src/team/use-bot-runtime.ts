@@ -75,7 +75,7 @@ export function useBotRuntime(personal: BotMachine | undefined) {
       (!catalog
         ? "Loading agents…"
         : !installed.length
-          ? "Install an agent in Settings → Providers, or use Concors Cloud."
+          ? "Install Codex, Claude Code or OpenCode on this machine to use your own agent."
           : "");
   const create = async (profile: PersonalBotProfile) => {
     if (!connected || !selected || !connection || !epoch || connection.workspace?.epoch !== epoch)
