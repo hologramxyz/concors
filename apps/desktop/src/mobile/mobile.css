@@ -2040,6 +2040,13 @@ body {
   padding-top: calc(var(--mobile-header-height) + var(--mobile-strip-height) + 52px);
   scroll-padding-top: calc(var(--mobile-header-height) + var(--mobile-strip-height) + 52px);
 }
+/* The native composer's footer floats over the timeline, outside its layout, so its height is held
+   here: to the chat's own on the shortest screens, where it scrolls rather than run off the top. */
+.mobile-pane
+  [aria-label="Agent conversation"]:has([data-native-composer="true"])
+  [data-chat-footer] {
+  max-height: 100%;
+}
 /* A question above the composer may take the chat's room, but not the floating header's or the row
    under it that holds message navigation: the timeline keeps that much, and the footer scrolls in
    what is left. A screen too short for both, as with a keyboard in landscape, is the footer's. */
@@ -2050,7 +2057,6 @@ body {
   .mobile-main:has(.mobile-notice) .mobile-pane .chat-timeline-shell {
     min-height: 56px;
   }
-  /* The native composer's footer floats over the timeline, so it is held to the same room. */
   .mobile-pane
     [aria-label="Agent conversation"]:has([data-native-composer="true"])
     [data-chat-footer] {
