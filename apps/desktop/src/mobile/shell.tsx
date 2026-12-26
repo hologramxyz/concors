@@ -494,7 +494,12 @@ function MobileWorkspaceContent({
       return;
     }
     handledTarget.current = targetKey;
-    if (host.machineId !== target.machineId)
+    // A linked machine that is off is not an error to dismiss: with no machine open the screen
+    // says so itself, and opens it once it is back.
+    const linked = host.machines.find((machine) => machine.id === target.machineId);
+    const waits =
+      !host.direct && !host.machineId && !!linked && machineAvailability(linked) !== "connectable";
+    if (host.machineId !== target.machineId && !waits)
       void hostAction({ kind: "select-machine", machineId: target.machineId }).catch(
         (cause: unknown) =>
           setError(cause instanceof Error ? cause.message : "Could not open session"),
@@ -512,11 +517,47 @@ function MobileWorkspaceContent({
   // An initial project editor needs one foreground relay. Others stay indexed.
   // With no machine picked yet, the first one that can be reached is opened. Until it is, the
   // screen is loading, not empty: its projects are still to come.
+  // A link names its machine, so only that one is opened for it: at once by the effect above, or
+  // here when it was off at the time and has since come back.
   const firstMachine =
-    !host.machineId && host.capabilities.remoteAccess && !host.target.machineId
-      ? (host.machines.find((m) => machineAvailability(m) === "connectable") ?? null)
+    !host.machineId && host.capabilities.remoteAccess
+      ? (host.machines.find(
+          (m) =>
+            (!host.target.machineId || m.id === host.target.machineId) &&
+            machineAvailability(m) === "connectable",
+        ) ?? null)
       : null;
   const firstMachineId = firstMachine?.id;
+  // Machines are listed and none can be opened. That is not an empty phone either: its projects
+  // are on a machine that is off, so say which, not "Open a project". The list is read again every
+  // few seconds, and a machine that is back is opened by the effect below without a tap.
+  // A link to a machine that is off says so too, even with another machine online: that one is
+  // offered, never opened in the link's place.
+  const online = host.machines.find((machine) => machineAvailability(machine) === "connectable");
+  const linked = host.machines.find((machine) => machine.id === host.target.machineId);
+  const linkedDown = linked && linked !== online && machineAvailability(linked) !== "connectable";
+  const downMachine = linkedDown
+    ? linked
+    : host.machines.length === 1
+      ? host.machines[0]
+      : undefined;
+  const starting = !!downMachine && machineAvailability(downMachine) === "provisioning";
+  const unavailable =
+    !host.direct &&
+    !host.machineId &&
+    host.capabilities.remoteAccess &&
+    host.machines.length > 0 &&
+    (linkedDown || !online) &&
+    !workspace
+      ? downMachine
+        ? `${downMachine.name} is ${starting ? "starting up" : "offline"}`
+        : "No machine is online"
+      : null;
+  // One other machine online is opened by name; with several, the person picks in Settings.
+  const others = linkedDown
+    ? host.machines.filter((machine) => machineAvailability(machine) === "connectable")
+    : [];
+  const otherMachine = others.length === 1 ? others[0] : undefined;
   useEffect(() => {
     if (firstMachineId)
       void hostAction({ kind: "select-machine", machineId: firstMachineId }).catch(() => undefined);
@@ -755,6 +796,19 @@ function MobileWorkspaceContent({
       setError(cause instanceof Error ? cause.message : "Request failed"),
     );
   };
+  const checkAgain = (variant: "default" | "ghost") => (
+    <Button
+      size="xl"
+      variant={variant}
+      disabled={retrying}
+      onClick={() => {
+        setRetrying(true);
+        runHost({ kind: "refresh" });
+      }}
+    >
+      {retrying ? "Checking…" : "Check again"}
+    </Button>
+  );
   const openSettings = (page: SettingsPage = host.direct ? "appearance" : "account") => {
     setSidebarOpen(false);
     // Schedules and Webhooks are listed in Settings but open as pages of their own.
@@ -1359,6 +1413,53 @@ function MobileWorkspaceContent({
                                       >
                                         {retrying ? "Retrying…" : "Retry"}
                                       </Button>
+                                    }
+                                  />
+                                ) : unavailable ? (
+                                  <EmptyState
+                                    titleAs="h1"
+                                    icon={<CircleAlert />}
+                                    role="alert"
+                                    title={unavailable}
+                                    description={
+                                      starting
+                                        ? "It opens here once it is ready."
+                                        : `Turn ${downMachine ? "it" : "one"} on and check its connection. It opens here once it is back.`
+                                    }
+                                    action={
+                                      otherMachine ? (
+                                        <Button
+                                          size="xl"
+                                          className="max-w-full"
+                                          onClick={() =>
+                                            runHost({
+                                              kind: "select-machine",
+                                              machineId: otherMachine.id,
+                                            })
+                                          }
+                                        >
+                                          <span className="truncate">Open {otherMachine.name}</span>
+                                        </Button>
+                                      ) : others.length ? (
+                                        <Button size="xl" onClick={() => openSettings("machines")}>
+                                          Choose a machine
+                                        </Button>
+                                      ) : (
+                                        checkAgain("default")
+                                      )
+                                    }
+                                    secondary={
+                                      others.length ? (
+                                        checkAgain("ghost")
+                                      ) : (
+                                        <Button
+                                          size="xl"
+                                          variant="ghost"
+                                          onClick={() => openSettings("machines")}
+                                        >
+                                          Manage machines
+                                        </Button>
+                                      )
                                     }
                                   />
                                 ) : stopped ? (
