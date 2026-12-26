@@ -1,0 +1,177 @@
+/**
+ * Runs what a connected Devin bot asked of this machine's chats. The server hands a request only
+ * to the bot's owner, on the daemon they shared, and names the projects it may touch. This checks
+ * again here that the project is one of them and that the chat lives in it, so a chat ID copied
+ * from elsewhere reaches nothing. It can list, read, message and start chats. It cannot answer
+ * approvals, change settings or delete, and a chat it starts is a normal chat owned by that bot.
+ */
+import type { ControlClaim, TeamRoomView } from "@concors/api-client";
+import type { DaemonConnection } from "@concors/daemon-client";
+import {
+  TEAM_DISCOVERY_CAPABILITY,
+  isPersonalBotChat,
+  type AgentOperation,
+} from "@concors/protocol";
+import { api } from "@/auth/api";
+
+type Connection = Pick<
+  DaemonConnection,
+  "state" | "workspace" | "agents" | "requestAgent" | "executeWorkspace" | "requestSupervisor"
+>;
+
+/** The chats a bot may see: the project's own, never Supervisor's or a personal bot's. */
+const chats = (c: Connection, projectId: string) =>
+  c.agents.filter((a) => a.projectId === projectId && !a.supervisor && !isPersonalBotChat(a));
+
+export async function runControl(claim: ControlClaim, userId: string, c: Connection) {
+  const workspace = c.workspace;
+  if (c.state.status !== "ready" || !workspace) throw new Error("The machine is not connected.");
+  const shared = workspace.projects.filter((p) => claim.projects.includes(p.id));
+  const op = claim.operation;
+  if (op.kind === "workspaces")
+    return JSON.stringify({ workspaces: shared.map(({ id, name }) => ({ id, name })) });
+  const project = shared.find((p) => p.id === op.projectId);
+  if (!project) throw new Error("That project is not shared with this bot.");
+  const epoch = workspace.epoch;
+  const current = () => {
+    const p = c.workspace?.projects.find((p) => p.id === project.id);
+    if (!p || c.workspace?.epoch !== epoch || c.state.status !== "ready")
+      throw new Error("The project connection changed.");
+    return p;
+  };
+  const agent = async (operation: AgentOperation) => {
+    current();
+    const result = await c.requestAgent(operation, crypto.randomUUID());
+    if (result.outcome.status === "error") throw new Error(result.outcome.message);
+    return result.outcome.conversation;
+  };
+  if (op.kind === "sessions") {
+    if (c.state.daemon.capabilities?.includes(TEAM_DISCOVERY_CAPABILITY)) {
+      const { outcome } = await c.requestSupervisor(
+        { kind: "team-discovery", operation: op },
+        crypto.randomUUID(),
+      );
+      if (outcome.status === "error") throw new Error(outcome.message);
+      if (outcome.discovery) return outcome.discovery;
+    }
+    return JSON.stringify({
+      sessions: chats(c, project.id).map(({ id, name, status, provider }) => ({
+        id,
+        name,
+        status,
+        provider,
+      })),
+    });
+  }
+  if (op.kind === "start") {
+    const tabId = crypto.randomUUID();
+    const paneId = crypto.randomUUID();
+    const target = { projectId: project.id, tabId, paneId };
+    const made = await c.executeWorkspace({
+      type: "workspace.command",
+      commandId: crypto.randomUUID(),
+      epoch,
+      operation: {
+        kind: "tab.create",
+        ...target,
+        expectedVersion: current().version,
+        name: op.name,
+        profile: "chat",
+      },
+    });
+    if (made.outcome.status === "rejected") throw new Error(made.outcome.message);
+    const started = await agent({
+      kind: "start",
+      epoch,
+      ...target,
+      expectedVersion: current().version,
+      provider: op.provider,
+      // The bot is the chat's owner, as for any chat a bot starts.
+      botStart: { actionId: claim.id, teamId: claim.bot.teamId, userId, botId: claim.bot.id },
+    });
+    await agent({ kind: "queue-add", sessionId: started.agent.id, text: op.text });
+    return JSON.stringify({ sessionId: started.agent.id, name: op.name, project: project.name });
+  }
+  const session = chats(c, project.id).find((a) => a.id === op.sessionId);
+  if (!session) throw new Error("This chat does not belong to a project shared with this bot.");
+  if (op.kind === "send") {
+    await agent({ kind: "queue-add", sessionId: session.id, text: op.text });
+    return JSON.stringify({ sessionId: session.id, queued: true, status: session.status });
+  }
+  const transcript = await agent({ kind: "read", sessionId: session.id });
+  return JSON.stringify({
+    sessionId: session.id,
+    name: session.name,
+    status: session.status,
+    replies: transcript.items
+      .filter((i) => i.kind === "assistant" && i.text)
+      .slice(-3)
+      .map((i) => ("text" in i ? i.text : ""))
+      .join("\n\n")
+      .slice(-8000),
+  });
+}
+
+export type ControlScope = NonNullable<NonNullable<TeamRoomView["external"]>["controlScope"]>;
+
+/** Whether the picked projects differ from what the bot already reaches. */
+export function scopeChanged(
+  scope: ControlScope | null | undefined,
+  daemonId: string,
+  picked: string[],
+) {
+  if (scope?.daemonId !== daemonId) return true;
+  return (
+    scope.projects.length !== picked.length || picked.some((id) => !scope.projects.includes(id))
+  );
+}
+
+const QUIET_MS = 60_000;
+const ACTIVE_MS = 2_000;
+
+/**
+ * Checks for requests while this app is open on the machine, often only once something is shared
+ * from this daemon. Each request is claimed before it runs, so two open apps never both run it.
+ */
+export function watchControl(userId: string, machine: string, c: Connection) {
+  const seen = new Set<string>();
+  let stopped = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const run = async (id: string) => {
+    let claim: ControlClaim;
+    try {
+      claim = await api.claimControlAction(id);
+    } catch {
+      return;
+    }
+    try {
+      await api.settleControlAction(id, "done", await runControl(claim, userId, c));
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : "The request failed.";
+      await api.settleControlAction(id, "failed", reason.slice(0, 500)).catch(() => undefined);
+    }
+  };
+  const tick = async () => {
+    let active = false;
+    try {
+      const daemonId = c.state.status === "ready" ? c.workspace?.machineId : undefined;
+      if (daemonId) {
+        const pending = await api.controlActions(machine, daemonId);
+        active = pending.active;
+        for (const { id } of pending.actions) {
+          if (seen.has(id)) continue;
+          seen.add(id);
+          void run(id);
+        }
+      }
+    } catch {
+      // Offline or signed out. The next check tries again.
+    }
+    if (!stopped) timer = setTimeout(() => void tick(), active ? ACTIVE_MS : QUIET_MS);
+  };
+  void tick();
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+  };
+}

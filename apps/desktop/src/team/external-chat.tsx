@@ -5,6 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { openExternal } from "@/tauri";
 import { ExternalReplies } from "./external-replies";
+import { ExternalControl } from "./external-control";
+import { useTeam } from "./state";
 import { BotSettingsPanel } from "./bot-settings-panel";
 import type { ExternalProvider } from "./external-provider";
 
@@ -71,6 +73,7 @@ export function ExternalSettings({
   status: Status;
   refresh: () => Promise<unknown>;
 }) {
+  const control = !!useTeam().home.data?.devinControl;
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -117,6 +120,16 @@ export function ExternalSettings({
                   botId={bot.id}
                   provider={bot.externalProvider}
                   state={status.replyState}
+                  refresh={refresh}
+                />
+              )}
+              {control && bot.externalProvider === "devin" && (
+                <ExternalControl
+                  key={bot.id + "-control"}
+                  teamId={teamId}
+                  botId={bot.id}
+                  scope={status.controlScope}
+                  first={!status.replyState}
                   refresh={refresh}
                 />
               )}
