@@ -119,6 +119,18 @@ export function MachinesView({
   const [cancelling, setCancelling] = useState<Machine | null>(null);
   const [resuming, setResuming] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  // A retry that fails at once would look like a tap that did nothing, so it shows for a moment.
+  const [retrying, setRetrying] = useState(false);
+  useEffect(() => {
+    if (!retrying) return;
+    const timer = setTimeout(() => setRetrying(false), 1_500);
+    return () => clearTimeout(timer);
+  }, [retrying]);
+  // Asking again clears the error until the answer arrives. The notice stays through that, saying
+  // it is retrying, so the old list below it is not taken for the new one.
+  const [unloaded, setUnloaded] = useState<string | null>(null);
+  const listError = state.error ?? (state.loading || retrying ? unloaded : null);
+  if (listError !== unloaded) setUnloaded(listError);
   /** The own-server dialog: the machine it connects once added, and its command when known. */
   const [opening, setOpening] = useState<string | null>(null);
   const [connecting, setConnecting] = useState<{
@@ -249,17 +261,33 @@ export function MachinesView({
           )
         }
       />
-      {(state.error ?? actionError) && (
+      {(listError ?? actionError) && (
         <Notice
           tone="danger"
           className="mb-4 items-center"
           action={
-            <Button type="button" variant="ghost" onClick={() => setActionError(null)}>
-              Dismiss
-            </Button>
+            // A failed action is over and can be dismissed. A list that did not load is still not
+            // loaded, so the way past it is to ask again.
+            actionError ? (
+              <Button type="button" variant="ghost" onClick={() => setActionError(null)}>
+                Dismiss
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={retrying || state.loading}
+                onClick={() => {
+                  setRetrying(true);
+                  state.reload();
+                }}
+              >
+                {retrying || state.loading ? "Retrying…" : "Retry"}
+              </Button>
+            )
           }
         >
-          {actionError ?? state.error}
+          {actionError ?? listError}
         </Notice>
       )}
 
@@ -315,7 +343,7 @@ export function MachinesView({
             }
           >
             {state.machines === null ? (
-              !state.error && (
+              !listError && (
                 <p role="status" className="text-sm text-muted-foreground">
                   Loading machines…
                 </p>
