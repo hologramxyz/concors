@@ -30,7 +30,11 @@ fi
 # `tauri dev` reads the runtime from beside the debug binary. It is rebuilt on every start, because
 # the app would otherwise run this branch's interface against another branch's runtime.
 pnpm "$package"
-runtime="${CARGO_TARGET_DIR:-apps/desktop/src-tauri/target}/debug/daemon"
+# Always this checkout's own target folder, whatever the shell exports. Tauri only reads resources
+# from beside the debug binary when that sits in a folder named `target`, and a folder shared with
+# other checkouts holds the runtime `pnpm desktop:dev` starts there, which staging would replace.
+export CARGO_TARGET_DIR="$PWD/apps/desktop/src-tauri/target"
+runtime="$CARGO_TARGET_DIR/debug/daemon"
 rm -rf "$runtime"
 mkdir -p "$runtime"
 tar -xzf "packages/daemon/dist/release/concors-daemon-$archive.tar.gz" -C "$runtime" --strip-components 1
