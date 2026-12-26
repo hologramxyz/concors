@@ -91,6 +91,7 @@ import {
   useShortScreen,
   type PaneRow,
 } from "./docked";
+import { useTabsAwayWhileReading } from "./reading";
 import { useSidebarGesture } from "./sidebar-gesture";
 import { SettingsDrawer } from "./settings-drawer";
 import { MobileTabStrip } from "./tab-strip";
@@ -627,6 +628,7 @@ function MobileWorkspaceContent({
   // on the web page does not: the native composer, which takes its taps itself and only marks its
   // form expanded or reports a control pressed, and a shortcut that selects a shown pane while the keyboard is in another.
   const [panesElement, setPanesElement] = useState<HTMLElement | null>(null);
+  useTabsAwayWhileReading(panesElement, !page, `${tab?.id}:${pane?.id}`);
   const projectId = project?.id;
   const selectedPaneId = pane?.id;
   const selectPane = useEffectEvent((paneId: string) => {
