@@ -59,7 +59,7 @@ for (const native of [false, true]) {
       await frame.evaluate((message) => (window as TestWindow).concorsMobileReceive?.(message), {
         type: "native-event",
         scope: state.scope,
-        connectionId: state.connectionId,
+        machineId: state.machineId,
         surfaceId: target.id,
         event,
       } satisfies MobileHostMessage);

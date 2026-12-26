@@ -26,6 +26,7 @@ export function MobileTabStrip({
   project,
   tab,
   pane,
+  shown,
   canEdit,
   keyboard,
   execute,
@@ -36,6 +37,8 @@ export function MobileTabStrip({
   project: WorkspaceProject;
   tab: WorkspaceTab | null;
   pane: PaneNode | null;
+  /** The panes on screen side by side. The ones beside the selected pane are marked too. */
+  shown: string[];
   canEdit: boolean;
   keyboard: boolean;
   execute(operation: WorkspaceOperation): Promise<void>;
@@ -89,11 +92,14 @@ export function MobileTabStrip({
   const tabOf = ({ tab: item, pane: node, label }: (typeof entries)[number]) => {
     const key = paneKey(item.id, node.id);
     const selected = key === active;
+    // On screen beside the selected pane: filled like it, as the strip says what is on screen.
+    const beside = !selected && shown.includes(node.id);
     return (
       <div
         key={key}
         data-tab-id={key}
         data-active-tab={selected ? "" : undefined}
+        data-shown-tab={beside ? "" : undefined}
         // The whole 44pt box takes the tap; the selected fill is drawn smaller inside it,
         // in the phone's corner style (mobile.css).
         className="mobile-tab-strip-tab flex shrink-0 items-center"
@@ -103,6 +109,7 @@ export function MobileTabStrip({
           pane={node}
           label={label}
           selected={selected}
+          aria-description={beside ? "On screen" : undefined}
           data-pane-choice
           data-value={key}
           className="mobile-tab-strip-item"

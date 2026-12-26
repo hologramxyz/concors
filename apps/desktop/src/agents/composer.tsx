@@ -72,7 +72,11 @@ import { useDictation } from "./dictation";
 import { appendDictation } from "./dictation-session";
 import { DictationRecording } from "./dictation-recording";
 import { TabVisibility } from "@/workspace/tab-visibility";
-import { CompactLayoutContext } from "@/components/compact-layout";
+import {
+  CompactLayoutContext,
+  PANE_TOUCH_EVENT,
+  PaneAsideContext,
+} from "@/components/compact-layout";
 import { ComposerSurfaceContext, useComposerExpansion } from "./composer-expansion";
 import { useComposerMotion } from "./composer-motion";
 import { NativeSurfaceContext, useNativeSurface } from "@/components/native-surface";
@@ -155,6 +159,7 @@ export function AgentComposer({
   const visible = useContext(TabVisibility);
   const nativeHost = useContext(NativeSurfaceContext);
   const native = compact && !!nativeHost;
+  const aside = useContext(PaneAsideContext);
   const { owner, expanded: webExpanded, expand } = useComposerExpansion(compact && !native);
   const [nativeExpanded, setNativeExpanded] = useState(false);
   const [nativeHeight, setNativeHeight] = useState(66);
@@ -758,15 +763,19 @@ export function AgentComposer({
     "paths",
   );
   // One value for the textarea, collapsed or expanded, and the native composer.
-  const prompt = looksActive
-    ? followUps === "steer" && canSteer("steer", 0)
-      ? "Steer the current turn…"
-      : "Add a follow-up to the queue…"
-    : (placeholder ?? "Reply…");
+  // Said where the person is about to type: sending waits, the draft does not.
+  const prompt = !reachable
+    ? "Reconnecting…"
+    : looksActive
+      ? followUps === "steer" && canSteer("steer", 0)
+        ? "Steer the current turn…"
+        : "Add a follow-up to the queue…"
+      : (placeholder ?? "Reply…");
   useNativeSurface(
     nativeField,
     {
       kind: "composer",
+      aside,
       draft,
       editAck,
       expanded,
@@ -849,6 +858,10 @@ export function AgentComposer({
           setError(`Each file can be at most 1 MB. ${UPDATE_FOR_MORE}`);
         else setAttachments((value) => [...value, ...event.attachments].slice(0, 3));
       } else if (event.kind === "press") {
+        // A native control takes its tap itself, so the pane hears of it here: pressing one in
+        // the composer beside the selected pane selects this one, as a touch on the page does.
+        if (aside)
+          nativeField.current?.dispatchEvent(new CustomEvent(PANE_TOUCH_EVENT, { bubbles: true }));
         if (event.control === "send") {
           // Carry the native field's current value: a final keystroke can race a React render.
           if (!uncertain) void followUp({ message: event.text ?? draft, attachments });
@@ -1185,7 +1198,13 @@ export function AgentComposer({
         aria-label="Interrupt agent"
         disabled={!connected || !agent.turnId || agent.turnId.startsWith("pending:")}
         onClick={onInterrupt}
-        className="rounded-lg border p-2"
+        // A phone's composer has one button whose work changes, so Stop is filled like Send
+        // there, as the native composer draws it.
+        className={
+          compact
+            ? "rounded-lg bg-primary p-2 text-primary-foreground disabled:bg-surface-disabled disabled:text-fg-disabled"
+            : "rounded-lg border p-2"
+        }
       >
         <Square className="size-ds-icon-sm" />
       </button>
@@ -1398,6 +1417,7 @@ export function AgentComposer({
         <form
           ref={form}
           data-native-composer={native || undefined}
+          data-aside={aside || undefined}
           data-composer-surface={owner}
           data-new-chat-starting={preparing || undefined}
           data-expanded={compact ? expanded : undefined}
@@ -1464,6 +1484,15 @@ export function AgentComposer({
                 ]}
               </RevealList>
             </div>
+          </Reveal>
+          {/* A draft covers the placeholder, so with one the wait for Send is said beside it. */}
+          <Reveal show={!reachable && !!draft}>
+            <p
+              role="status"
+              className={`pb-1 text-xs text-muted-foreground ${compact ? "px-3" : "px-2"}`}
+            >
+              Reconnecting…
+            </p>
           </Reveal>
           {dictation.active ? (
             <DictationRecording

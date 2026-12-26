@@ -180,6 +180,8 @@ export const MobileStateSchema = z.object({
   machineId: id.nullable(),
   connectionId: id.nullable(),
   phase: z.enum(["idle", "connecting", "ready", "reconnecting", "paused", "error"]),
+  /** Back from the background on a quiet socket that has yet to answer: ready, but unproven. */
+  verifying: z.boolean().optional(),
   message: z.string().nullable(),
   capabilities: MobileCapabilitiesSchema,
   demo: z.boolean(),
@@ -261,7 +263,9 @@ export const MobileRendererMessageSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("native-surfaces"),
     scope: id,
-    connectionId: id.nullable(),
+    // Controls belong to the machine on screen, not to one of its sockets: they stay, with the
+    // keyboard, while the machine reconnects.
+    machineId: id.nullable(),
     surfaces: z.array(NativeSurfaceSchema).max(8),
     viewport: z.object({
       width: z.number().positive().max(10000),
@@ -283,7 +287,7 @@ export const MobileHostMessageSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("native-event"),
     scope: id,
-    connectionId: id.nullable(),
+    machineId: id.nullable(),
     surfaceId: id,
     event: NativeSurfaceEventSchema,
   }),

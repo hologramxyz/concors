@@ -134,6 +134,14 @@ test("an unfolded iPhone Duo on its side shows the project's panes side by side"
   await columns.nth(1).click({ position: { x: 40, y: 300 } });
   await expect(tabs.nth(1)).toHaveAttribute("aria-pressed", "true");
   await expect(columns).toHaveCount(2);
+  // The strip marks both panes on screen: the selected one, and the one beside it.
+  const marks = ui.locator(".mobile-tab-strip-tab");
+  await expect(marks.nth(1)).toHaveAttribute("data-active-tab", "");
+  await expect(marks.nth(0)).toHaveAttribute("data-shown-tab", "");
+  await expect(tabs.nth(0)).toHaveAttribute("aria-description", /^On screen/);
+  const fill = (index: number) =>
+    marks.nth(index).evaluate((tab) => getComputedStyle(tab, "::before").backgroundColor);
+  expect(await fill(0)).toBe(await fill(1));
   expect((await columns.nth(0).boundingBox())?.x).toBe(256);
   await tabs.nth(0).click();
   await expect(tabs.nth(0)).toHaveAttribute("aria-pressed", "true");
@@ -153,6 +161,31 @@ test("an unfolded iPhone Duo on its side shows the project's panes side by side"
   await expect.poll(profiles).toEqual(["chat", "chat"]);
   await expect(columns.nth(0).locator("form")).toBeVisible();
   await expect(columns.nth(1).locator("form")).toBeVisible();
+  // The panes say which side the next tab takes: the other chat's composer steps back, and a
+  // touch on its side swaps them.
+  const faded = () =>
+    columns.evaluateAll((panes) =>
+      panes.map((pane) => getComputedStyle(pane.querySelector("form") ?? pane).opacity),
+    );
+  const sides = await faded();
+  expect([...sides].sort()).toEqual(["0.72", "1"]);
+  // Only the selected side's composer has a filled button, whatever that button does.
+  const faces = await columns.evaluateAll((panes) =>
+    panes.map(
+      (pane) =>
+        getComputedStyle(pane.querySelector(".mobile-composer-primary button") ?? pane)
+          .backgroundColor,
+    ),
+  );
+  expect(faces[0]).not.toBe(faces[1]);
+  await columns.nth(sides.indexOf("0.72")).click({ position: { x: 40, y: 300 } });
+  await expect.poll(faded).toEqual([...sides].reverse());
+  await columns.nth(sides.indexOf("1")).click({ position: { x: 40, y: 300 } });
+  await expect.poll(faded).toEqual(sides);
+  // The terminal is not on screen, so its tab has no mark.
+  await expect(marks.nth(0)).toHaveAttribute("data-shown-tab", "");
+  await expect(marks.nth(1)).not.toHaveAttribute("data-shown-tab");
+  await expect(marks.nth(1)).not.toHaveAttribute("data-active-tab");
   await page.screenshot({ path: test.info().outputPath("duo-chat-per-side.png") });
 
   // Its tab shows the terminal in the selected chat's place, beside the other chat, and going
@@ -176,6 +209,27 @@ test("an unfolded iPhone Duo on its side shows the project's panes side by side"
 test("an unfolded iPhone Duo upright shows one pane beside the sidebar", async ({ page }) => {
   const ui = await openDuo(page, duo.unfoldedPortrait);
   await expect(ui.locator(".mobile-pane-column")).toHaveCount(1);
+});
+
+test("an unfolded iPhone Duo held upright puts the header's controls beside the clock", async ({
+  page,
+}) => {
+  const pose = duo.unfoldedPortrait;
+  const ui = await openDuo(page, pose);
+  const row = await ui.locator(".mobile-header-row").boundingBox();
+  const picker = await ui.locator(".mobile-header-row > :last-child").boundingBox();
+  const strip = await ui.locator(".mobile-header .mobile-tab-strip").boundingBox();
+  const head = await ui.locator(".mobile-sidebar-head > :first-child").boundingBox();
+  if (!row || !picker || !strip || !head) throw new Error("Missing header");
+  // The controls end where the status bar's strip does, level with the sidebar's.
+  expect(row.y + row.height).toBeLessThanOrEqual(pose.safe.top);
+  expect(row.y).toBeGreaterThanOrEqual(12);
+  expect(head.y + head.height).toBeLessThanOrEqual(pose.safe.top);
+  // They stop short of the clock in the corner; the tabs under them run the full width.
+  expect(picker.x + picker.width).toBeLessThanOrEqual(pose.width - 132);
+  expect(strip.y).toBeGreaterThanOrEqual(row.y + row.height);
+  expect(strip.x + strip.width).toBeGreaterThan(pose.width - 132);
+  await page.screenshot({ path: test.info().outputPath("duo-upright-header.png") });
 });
 
 for (const [name, pose] of [

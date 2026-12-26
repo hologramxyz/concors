@@ -178,6 +178,12 @@ export interface DaemonConnectionOptions {
   readonly previewUrl?: (preview: ProcessPreview) => string | null;
   /** How long to wait for `daemon.ready` after the socket opens. */
   readonly handshakeTimeoutMs?: number;
+  /**
+   * False for a replica that speaks through another connection in the same process. That one
+   * hears the heartbeats and replaces a dead socket; this one hears none of them, and giving up on
+   * its own would leave it disconnected beside a socket that is fine, with nothing to bring it back.
+   */
+  readonly watchesSilence?: boolean;
   /** Override the WebSocket implementation (tests, custom transports). */
   readonly webSocketFactory?: WebSocketFactory;
 }
@@ -737,6 +743,7 @@ export class DaemonConnection {
   readonly #client: ClientInfo;
   readonly #protocolVersion: ProtocolVersion;
   readonly #handshakeTimeoutMs: number;
+  readonly #watchesSilence: boolean;
   #protocols: string | string[] | undefined;
   readonly #previewUrl: ((preview: ProcessPreview) => string | null) | undefined;
   readonly #createSocket: WebSocketFactory;
@@ -746,6 +753,7 @@ export class DaemonConnection {
     this.#client = options.client;
     this.#protocolVersion = options.protocolVersion ?? PROTOCOL_VERSION;
     this.#handshakeTimeoutMs = options.handshakeTimeoutMs ?? DEFAULT_HANDSHAKE_TIMEOUT_MS;
+    this.#watchesSilence = options.watchesSilence ?? true;
     this.#protocols =
       typeof options.protocols === "string"
         ? options.protocols
@@ -937,8 +945,9 @@ export class DaemonConnection {
     pending.probe = undefined;
     // A daemon that sends heartbeats is watched by the watchdog: a slow answer is not a dead socket.
     if (
-      this.#state.status === "ready" &&
-      this.#state.daemon.capabilities?.includes(HEARTBEAT_CAPABILITY)
+      !this.#watchesSilence ||
+      (this.#state.status === "ready" &&
+        this.#state.daemon.capabilities?.includes(HEARTBEAT_CAPABILITY))
     )
       return;
     const received = this.#received;
@@ -1467,7 +1476,7 @@ export class DaemonConnection {
               ...(message.capabilities ? { capabilities: message.capabilities } : {}),
             };
             this.#setState({ status: "ready", daemon });
-            if (daemon.capabilities?.includes(HEARTBEAT_CAPABILITY)) {
+            if (this.#watchesSilence && daemon.capabilities?.includes(HEARTBEAT_CAPABILITY)) {
               // Timers held back by sleep fire on wake: a socket silent since then is abandoned.
               clearInterval(this.#watchdog);
               this.#watchdog = setInterval(() => {
