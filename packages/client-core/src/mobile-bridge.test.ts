@@ -212,3 +212,25 @@ describe("folded workspaces in mobile preferences", () => {
     ).toBe(false);
   });
 });
+
+describe("an unfolded phone's sides in mobile preferences", () => {
+  const preferences = { theme: "dark", corners: "subtle", sound: true, collapsedWorkspaces: [] };
+
+  it("loads preferences saved before they were kept", () => {
+    expect(MobilePreferencesSchema.parse(preferences).paneSides).toBeUndefined();
+  });
+
+  it("keeps each project's sides and the panes placed on them", () => {
+    const paneSides = { "project-1": { shown: ["pane-b", "pane-a"], placed: ["pane-b"] } };
+    expect(MobilePreferencesSchema.parse({ ...preferences, paneSides })).toEqual({
+      ...preferences,
+      paneSides,
+    });
+    expect(
+      MobilePreferencesSchema.parse({
+        ...preferences,
+        paneSides: { "project-1": { shown: ["pane-a"] } },
+      }).paneSides,
+    ).toEqual({ "project-1": { shown: ["pane-a"], placed: [] } });
+  });
+});
