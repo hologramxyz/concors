@@ -595,6 +595,8 @@ export class TestAgentProvider implements AgentProvider {
       });
       this.reply(this.turnId, "The step-groups test failed; I will look at it.");
     } else if (text.includes("approve")) {
+      // "limit-reached" has the account run out while the turn waits, as Claude reports it.
+      if (text.includes("limit-reached")) this.emit("account/limitReached", { resetsAt: null });
       const file = fileRequest(text, this.cwd);
       if (!file)
         this.emit("item/started", {
