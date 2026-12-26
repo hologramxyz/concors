@@ -12,7 +12,7 @@ import {
 } from "react";
 import Markdown, { defaultUrlTransform, type Components, type ExtraProps } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { Check, Copy, ImageOff } from "lucide-react";
+import { Check, Copy, GitPullRequest, ImageOff, WrapText } from "lucide-react";
 import type { AgentItem } from "@concors/protocol";
 import { downloadProjectFile } from "@/files/download";
 import { locateFileTarget } from "@/files/locate";
@@ -30,6 +30,7 @@ import { AttachmentPreview, InlineImage } from "./attachment-preview";
 import { messageImageIndex } from "./message-images";
 import { QUOTE_COPY_SOURCE, quotedSource } from "./markdown-quote";
 import { linkedSession } from "./linked-session";
+import { pullRequestLink } from "./pull-request-link";
 import { SessionLink } from "./session-link";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 const HighlightedCode = lazy(() => import("./highlighted-code"));
@@ -81,16 +82,31 @@ function CodeBlock({ children }: { children?: ReactNode }) {
   const language = isValidElement<{ className?: string }>(child)
     ? child.props.className?.replace("language-", "")
     : undefined;
+  const [wrap, setWrap] = useState(false);
   return (
     <div data-panel className="my-4 overflow-hidden rounded-xl border bg-muted/50">
       <div
         data-code-header
-        className="flex items-center justify-between border-b px-3 py-1 text-xs text-muted-foreground"
+        className="flex items-center gap-1 py-1 pr-2 pl-3 text-xs text-muted-foreground"
       >
-        <span>{language ?? "Code"}</span>
+        <span className="mr-auto">{language ?? "Code"}</span>
+        <SidebarTooltip place="above" content={wrap ? "Scroll long lines" : "Wrap long lines"}>
+          <button
+            type="button"
+            aria-label="Wrap long lines"
+            aria-pressed={wrap}
+            className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground aria-pressed:bg-muted aria-pressed:text-foreground"
+            onClick={() => setWrap((value) => !value)}
+          >
+            <WrapText className="size-ds-icon-xs" />
+          </button>
+        </SidebarTooltip>
         <CopyButton text={codeText(children).replace(/\n$/, "")} label="Copy code" />
       </div>
-      <pre className="chat-scroll m-0! rounded-none! bg-transparent!">
+      <pre
+        data-wrap={wrap || undefined}
+        className="chat-scroll m-0! rounded-none! bg-transparent! pt-1!"
+      >
         <Suspense fallback={children}>
           <HighlightedCode
             code={codeText(children).replace(/\n$/, "")}
@@ -218,6 +234,34 @@ function MarkdownLink({ children: content, href, node: _node, ...props }: LinkPr
         {content}
       </span>
     );
+  const pullRequest = open ? null : pullRequestLink(href);
+  if (pullRequest) {
+    const name = `${pullRequest.repository} #${pullRequest.number}`;
+    const said = codeText(content).trim();
+    // The agent's own words for the link stay beside the name, unless they are the address itself.
+    const title = said && said !== href && said !== name && said !== `#${pullRequest.number}`;
+    return (
+      <LinkMenu
+        open={() => void openExternal(href).catch(() => undefined)}
+        openLabel="Open in browser"
+        copy={href}
+        copyLabel="Copy link"
+      >
+        <a
+          {...props}
+          href={href}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="chat-pull-request"
+          aria-label={title ? `Pull request ${name}: ${said}` : `Pull request ${name}`}
+        >
+          <GitPullRequest className="size-ds-icon-xs shrink-0" aria-hidden="true" />
+          <span>{name}</span>
+          {title && <span className="text-fg-secondary">{content}</span>}
+        </a>
+      </LinkMenu>
+    );
+  }
   const target = open && fileTarget ? fileTarget(href, sourcePath) : null;
   const download =
     target && connection && canSaveFiles
@@ -272,7 +316,17 @@ type LinkProps = ComponentProps<"a"> & { node?: unknown };
 // Fixed components that read their message from MarkdownScope. Components built per render would
 // be new element types each time, remounting every image and closing its viewer whenever the chat
 // re-renders, which it does every second while an agent works.
+/** A table as wide as the reply; one too wide for it scrolls sideways inside its own box. */
+function MarkdownTable({ children, node: _node, ...props }: ComponentProps<"table"> & ExtraProps) {
+  return (
+    <div className="chat-table chat-scroll">
+      <table {...props}>{children}</table>
+    </div>
+  );
+}
+
 const components: Components = {
+  table: MarkdownTable,
   pre: CodeBlock,
   img: MarkdownImage,
   a: MarkdownLink,
