@@ -517,6 +517,22 @@ function MobileWorkspaceContent({
       ? (host.machines.find((m) => machineAvailability(m) === "connectable") ?? null)
       : null;
   const firstMachineId = firstMachine?.id;
+  // Machines are listed and none can be opened. That is not an empty phone either: its projects
+  // are on a machine that is off, so say which, not "Open a project".
+  const onlyMachine = host.machines.length === 1 ? host.machines[0] : undefined;
+  const unavailable =
+    !host.direct &&
+    !host.machineId &&
+    host.capabilities.remoteAccess &&
+    host.machines.length > 0 &&
+    !firstMachine &&
+    !workspace
+      ? onlyMachine
+        ? `${onlyMachine.name} is ${
+            machineAvailability(onlyMachine) === "provisioning" ? "starting up" : "offline"
+          }`
+        : "No machine is online"
+      : null;
   useEffect(() => {
     if (firstMachineId)
       void hostAction({ kind: "select-machine", machineId: firstMachineId }).catch(() => undefined);
@@ -1358,6 +1374,27 @@ function MobileWorkspaceContent({
                                         }}
                                       >
                                         {retrying ? "Retrying…" : "Retry"}
+                                      </Button>
+                                    }
+                                  />
+                                ) : unavailable ? (
+                                  // The machine list is only read again when asked, so the way
+                                  // forward is to ask: a machine that is back is opened at once.
+                                  <EmptyState
+                                    titleAs="h1"
+                                    icon={<CircleAlert />}
+                                    role="alert"
+                                    title={unavailable}
+                                    action={
+                                      <Button
+                                        size="xl"
+                                        disabled={retrying}
+                                        onClick={() => {
+                                          setRetrying(true);
+                                          runHost({ kind: "refresh" });
+                                        }}
+                                      >
+                                        {retrying ? "Checking…" : "Check again"}
                                       </Button>
                                     }
                                   />

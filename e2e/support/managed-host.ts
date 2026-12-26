@@ -11,6 +11,7 @@ export async function managedHost(
   let processes: MachineProcess[] | undefined;
   let losing: string | undefined;
   let lost = 0;
+  let offline = false;
   await page.route("**/api/v1/machines**", async (route) => {
     const request = route.request();
     const headers = {
@@ -45,7 +46,7 @@ export async function managedHost(
       updatedAt: new Date().toISOString(),
       deletedAt: null,
       hostname: "second.example",
-      agentSeenAt: new Date().toISOString(),
+      agentSeenAt: new Date(offline ? Date.now() - 120_000 : Date.now()).toISOString(),
       agentVersion: "0.2.0",
     };
     await route.fulfill({
@@ -130,6 +131,10 @@ export async function managedHost(
       losing = type;
     },
     lostCount: () => lost,
+    /** Lists the machine as offline (its heartbeat has stopped) or as running again. */
+    setOffline: (value: boolean) => {
+      offline = value;
+    },
     setProcesses: (items: MachineProcess[]) => {
       processes = items;
     },

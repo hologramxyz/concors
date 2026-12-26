@@ -104,3 +104,51 @@ test("a phone with no project still shows Open a project after a reload", async 
     await context.close();
   }
 });
+
+test("a phone whose only machine is offline says so, and opens it once it is back", async ({
+  page: desktop,
+  browser,
+}) => {
+  const directory = await mkdtemp(join(tmpdir(), "concors-phone-offline-"));
+  const shots = process.env["CONCORS_OFFLINE_SHOTS"];
+  try {
+    await signedIn(desktop);
+    await managedHost(desktop);
+    await desktop.goto("/");
+    await seedProject(desktop, "Phone offline", directory, {
+      url: "ws://127.0.0.1:7430/ws",
+      initialPane: "default",
+    });
+    await desktop.close();
+    for (const colorScheme of ["light", "dark"] as const) {
+      const context = await browser.newContext({ ...phoneContext, colorScheme });
+      try {
+        const phone = await context.newPage();
+        await signedIn(phone);
+        const machine = await managedHost(phone);
+        machine.setOffline(true);
+        await phone.goto("http://localhost:8088/?view=workspaces");
+        const ui = phone.frameLocator('iframe[title="Concors project"]');
+        const notice = ui.getByRole("heading", { name: "Second machine is offline", exact: true });
+        await expect(notice).toBeVisible({ timeout: 60_000 });
+        await expect(ui.getByRole("heading", { name: "Open a project" })).toHaveCount(0);
+        if (shots) await phone.screenshot({ path: join(shots, `offline-${colorScheme}.png`) });
+        // Still offline: the notice stays, and the tap is answered.
+        await ui.getByRole("button", { name: "Check again" }).click();
+        await expect(ui.getByRole("button", { name: "Checking…" })).toBeDisabled();
+        await expect(ui.getByRole("button", { name: "Check again" })).toBeEnabled();
+        await expect(notice).toBeVisible();
+        machine.setOffline(false);
+        await ui.getByRole("button", { name: "Check again" }).click();
+        await expect(ui.getByRole("button", { name: "Phone offline" }).first()).toBeVisible({
+          timeout: 60_000,
+        });
+        await expect(notice).toHaveCount(0);
+      } finally {
+        await context.close();
+      }
+    }
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
