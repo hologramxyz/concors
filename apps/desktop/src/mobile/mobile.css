@@ -2222,3 +2222,9 @@ body {
   position: absolute;
   inset: min(0px, calc(50% - 22px));
 }
+
+/* The phone's header and tab strip (30) float over the page, and its Bots launcher is in that
+   header, not in a corner: Changes covers them all, as a sub-agent's panel does. */
+.mobile-shell .changes-panel {
+  z-index: 30;
+}
