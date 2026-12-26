@@ -53,6 +53,7 @@ import {
 } from "react";
 
 import { api } from "@/auth/api";
+import type { PhoneReport } from "@/notifications/phone";
 import { AuthScreen } from "@/auth/auth-screen";
 import { activeOrganization, describeAuthError } from "@/auth/auth-state";
 import { GUEST_PROFILE_USER } from "@concors/protocol";
@@ -119,6 +120,7 @@ import { holdLookForSave, useSteadyLook } from "@/workspace/steady-save";
 
 const subscribeToNothing = () => () => undefined;
 const noPendingChunk = () => true;
+const reportOwnAttention = (report: PhoneReport) => api.reportOwnAttention(report);
 
 function initialView(): View {
   if (window.location.pathname === "/settings/billing") return "settings";
@@ -856,7 +858,16 @@ function AppContent() {
                   else startTransition(open);
                 }}
               >
-                <NotificationProvider connection={connection.transport} onOpen={openAgent}>
+                <NotificationProvider
+                  connection={connection.transport}
+                  onOpen={openAgent}
+                  reportToPhone={
+                    // Chats on this computer have no machine to tell the phone about them.
+                    isTauri() && account && selectedHost.machineId === "local"
+                      ? reportOwnAttention
+                      : undefined
+                  }
+                >
                   <AgentsProvider connection={connection.transport} onStarted={openAgent}>
                     <FleetProvider
                       key={hostScope}
