@@ -3,6 +3,7 @@
  * reused by the settings sections.
  */
 import type { Machine, MachineSize, MachineStatus, Money } from "@concors/api-client";
+import { machineAvailability } from "@concors/client-core";
 
 /** Same rule as the server's `machineNameSchema`: lowercase DNS label, up to 63 characters. */
 export const MACHINE_NAME_PATTERN = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/;
@@ -69,6 +70,26 @@ export function setupProblem(
   return machine.agentError ?? machine.certificateError ?? null;
 }
 
+/**
+ * A server that is up and set up, but whose Concors has stopped reporting in: it cannot be opened,
+ * and the phone and the machine switcher call it offline, so the badge does too. A machine that
+ * has never reported is left to `isSettingUp`.
+ */
+export function isUnreachable(
+  machine: Pick<Machine, "provider" | "status" | "agentInstalledAt" | "hostname" | "agentSeenAt">,
+  now = Date.now(),
+): boolean {
+  return (
+    machine.status === "running" &&
+    !isSettingUp(machine) &&
+    !!machine.agentSeenAt &&
+    machineAvailability(
+      { status: machine.status, hostname: machine.hostname, agentSeenAt: machine.agentSeenAt },
+      now,
+    ) === "offline"
+  );
+}
+
 export type StatusTone = "neutral" | "pending" | "success" | "danger";
 
 export const STATUS_TONE: Record<MachineStatus, StatusTone> = {
@@ -83,15 +104,28 @@ export const STATUS_TONE: Record<MachineStatus, StatusTone> = {
 
 /** Like `STATUS_TONE`, but an own server still being set up is not shown as ready yet. */
 export function statusTone(
-  machine: Pick<Machine, "provider" | "status" | "agentInstalledAt">,
+  machine: Pick<Machine, "provider" | "status" | "agentInstalledAt" | "hostname" | "agentSeenAt">,
+  now = Date.now(),
 ): StatusTone {
+  if (isUnreachable(machine, now)) return "neutral";
   return isSettingUp(machine) ? "pending" : STATUS_TONE[machine.status];
 }
 
 /** Short, human status. `provisioning` is refined with what the server is waiting on. */
 export function describeStatus(
-  machine: Pick<Machine, "status" | "ovhState" | "serviceName" | "provider" | "agentInstalledAt">,
+  machine: Pick<
+    Machine,
+    | "status"
+    | "ovhState"
+    | "serviceName"
+    | "provider"
+    | "agentInstalledAt"
+    | "hostname"
+    | "agentSeenAt"
+  >,
+  now = Date.now(),
 ) {
+  if (isUnreachable(machine, now)) return "Offline";
   switch (machine.status) {
     case "provisioning":
       if (isExternal(machine)) return "Waiting for server";
