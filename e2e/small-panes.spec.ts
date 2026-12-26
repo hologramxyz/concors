@@ -268,6 +268,9 @@ test("the agent chips show with their words, then as their marks alone, then not
       if (step === 8) break;
       // Each key commits five percent through the daemon. Wait for that split before sampling
       // its layout, even if starting the other pane took focus back.
+      // The handle shows the new size before the save lands and stays off until it does, so a
+      // key pressed in between is dropped.
+      await expect(handle).toHaveAttribute("aria-disabled", "false");
       await handle.press("ArrowLeft");
       await expect(handle).toHaveAttribute("aria-valuenow", String(50 - (step + 1) * 5));
       await expect(page.locator("[data-panes-moving]")).toHaveCount(0);
