@@ -253,40 +253,50 @@ test("an unfolded iPhone Duo held upright puts the header's controls beside the 
   await page.screenshot({ path: test.info().outputPath("duo-upright-header.png") });
 });
 
-test("an unfolded iPhone Duo held upright with its sidebar collapsed has a one row header", async ({
+test("an unfolded iPhone Duo held upright puts the tabs away while a chat is read", async ({
   page,
 }) => {
   const pose = duo.unfoldedPortrait;
   const ui = await openDuo(page, pose);
-  const box = async (selector: string) => {
-    const found = await ui.locator(selector).boundingBox();
-    if (!found) throw new Error(`Missing ${selector}`);
-    return found;
-  };
-  // Beside the sidebar the row has no room for the tabs, so they keep their own.
-  expect((await box(".mobile-header")).height).toBe(pose.safe.top + 44);
   await ui.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
-  await expect.poll(async () => (await box(".mobile-header")).height).toBe(pose.safe.top);
-  const [picker, strip, files] = await Promise.all([
-    box(".mobile-header .mobile-picker"),
-    box(".mobile-header .mobile-tab-strip"),
-    box("#mobile-files-toggle"),
-  ]);
-  // The tabs sit between the project and the files button, which stops short of the clock.
-  expect(strip.y).toBe(picker.y);
-  expect(strip.y + strip.height).toBeLessThanOrEqual(pose.safe.top);
-  expect(strip.x).toBeGreaterThanOrEqual(picker.x + picker.width);
-  expect(strip.x + strip.width).toBeLessThanOrEqual(files.x);
-  expect(files.x + files.width).toBeLessThanOrEqual(pose.width - 132);
-  expect(strip.width).toBeGreaterThanOrEqual(200);
-  await ui.locator(".mobile-tab-strip [data-pane-choice]").nth(1).click();
-  await expect(ui.locator(".mobile-tab-strip [data-pane-choice]").nth(1)).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
-  await page.screenshot({ path: test.info().outputPath("duo-upright-one-row.png") });
-  await ui.getByRole("button", { name: "Expand sidebar", exact: true }).click();
-  await expect.poll(async () => (await box(".mobile-header")).height).toBe(pose.safe.top + 44);
+  const header = ui.locator(".mobile-header");
+  const strip = ui.locator(".mobile-header .mobile-tab-strip");
+  const log = ui.getByRole("log", { name: "Chat timeline" });
+  const height = async () => (await header.boundingBox())?.height;
+  const wheel = async (delta: number) => {
+    await page.mouse.move(pose.width / 2, pose.height / 2);
+    await page.mouse.wheel(0, delta);
+  };
+  await expect(log).toBeVisible();
+  await expect.poll(height).toBe(pose.safe.top + 44);
+  // Reading down takes the tabs' row away; the controls stay beside the clock.
+  await wheel(-200);
+  await page.waitForTimeout(500);
+  await wheel(120);
+  await expect.poll(height).toBe(pose.safe.top);
+  await expect(strip).toHaveCSS("opacity", "0");
+  await expect(ui.locator("#mobile-files-toggle")).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("duo-upright-reading.png") });
+  // The chat scrolling itself, as it does while an answer arrives, leaves them away.
+  await page.waitForTimeout(1600);
+  await log.evaluate((element) => (element.scrollTop -= 40));
+  await page.waitForTimeout(400);
+  expect(await height()).toBe(pose.safe.top);
+  // Scrolling back up returns them, all of them.
+  await wheel(-40);
+  await expect.poll(height).toBe(pose.safe.top + 44);
+  await expect(strip).toHaveCSS("opacity", "1");
+});
+
+test("iPad keeps its tabs while a chat is read", async ({ page }) => {
+  const ui = await openDemoProject(page);
+  const header = ui.locator(".mobile-header");
+  const before = (await header.boundingBox())?.height;
+  await page.mouse.move(700, 400);
+  await page.mouse.wheel(0, 200);
+  await page.waitForTimeout(500);
+  await expect(ui.locator(".mobile-header .mobile-tab-strip")).toBeVisible();
+  expect((await header.boundingBox())?.height).toBe(before);
 });
 
 for (const [name, pose] of [

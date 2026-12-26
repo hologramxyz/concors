@@ -38,19 +38,16 @@
 :root:has(.mobile-header .mobile-tab-strip):has(.mobile-pane form[data-expanded="true"]) {
   --mobile-strip-height: 0px;
 }
+/* On an unfolded phone held upright the strip is a second row over the chat: it slides away the
+   same way while the chat is read downward, and comes back on a scroll up. */
+:root[data-status-corner][data-tabs-away]:has(.mobile-header .mobile-tab-strip) {
+  --mobile-strip-height: 0px;
+}
 /* Side by side on a short screen, an unfolded phone on its side: the tabs sit in the header's one
    row, between the project and its buttons, and the panes get the strip's height. A tablet has
    the height to keep the strip's own row. */
 :root:has(.mobile-header .mobile-tab-strip):has(
     .mobile-pane[data-pane-columns][data-short-screen]
-  ) {
-  --mobile-strip-height: 0px;
-}
-/* The same one row on an unfolded phone held upright with its sidebar collapsed: the chat has the
-   whole width, so the tabs fit between the project and its buttons. With the sidebar beside it the
-   row is too narrow for them, and they keep their own. */
-:root[data-status-corner]:has(.mobile-header .mobile-tab-strip):has(
-    .mobile-shell[data-sidebar-docked="false"]
   ) {
   --mobile-strip-height: 0px;
 }
@@ -737,7 +734,8 @@ body {
     translate 260ms cubic-bezier(0.2, 0.8, 0.2, 1),
     visibility 0s;
 }
-:root:has(.mobile-pane form[data-expanded="true"]) .mobile-tab-strip {
+:root:has(.mobile-pane form[data-expanded="true"]) .mobile-tab-strip,
+:root[data-status-corner][data-tabs-away] .mobile-tab-strip {
   opacity: 0;
   translate: 0 -12px;
   visibility: hidden;
@@ -747,55 +745,34 @@ body {
     translate 260ms cubic-bezier(0.2, 0.8, 0.2, 1),
     visibility 0s 260ms;
 }
-.mobile-main:is(
-    :has(.mobile-pane[data-pane-columns][data-short-screen]),
-    :root[data-status-corner] .mobile-shell[data-sidebar-docked="false"] *
-  )
+.mobile-main:has(.mobile-pane[data-pane-columns][data-short-screen])
   .mobile-header:has(.mobile-tab-strip) {
   flex-direction: row;
   align-items: center;
   gap: 10px;
   padding-bottom: 12px;
 }
-/* The row itself is gone, so the header leaves the clock's corner free in its place. */
-:root[data-status-corner]
-  .mobile-shell[data-sidebar-docked="false"]
-  .mobile-header:has(.mobile-tab-strip) {
-  padding-right: max(12px, var(--mobile-safe-right), var(--mobile-status-corner));
-}
-.mobile-main:is(
-    :has(.mobile-pane[data-pane-columns][data-short-screen]),
-    :root[data-status-corner] .mobile-shell[data-sidebar-docked="false"] *
-  )
+.mobile-main:has(.mobile-pane[data-pane-columns][data-short-screen])
   .mobile-header:has(.mobile-tab-strip)
   .mobile-header-row {
   display: contents;
 }
 /* The project keeps its name's width, so the tabs get the rest. */
-.mobile-main:is(
-    :has(.mobile-pane[data-pane-columns][data-short-screen]),
-    :root[data-status-corner] .mobile-shell[data-sidebar-docked="false"] *
-  )
+.mobile-main:has(.mobile-pane[data-pane-columns][data-short-screen])
   .mobile-header:has(.mobile-tab-strip)
   .mobile-picker {
   flex: 0 1 auto;
   width: auto;
   max-width: 30%;
 }
-.mobile-main:is(
-    :has(.mobile-pane[data-pane-columns][data-short-screen]),
-    :root[data-status-corner] .mobile-shell[data-sidebar-docked="false"] *
-  )
+.mobile-main:has(.mobile-pane[data-pane-columns][data-short-screen])
   .mobile-header:has(.mobile-tab-strip)
   .mobile-picker
   ~ * {
   order: 2;
 }
 /* The keyboard takes no row from a header that has only one. */
-.mobile-main:is(
-    :has(.mobile-pane[data-pane-columns][data-short-screen]),
-    :root[data-status-corner] .mobile-shell[data-sidebar-docked="false"] *
-  )
+.mobile-main:has(.mobile-pane[data-pane-columns][data-short-screen])
   .mobile-header:has(.mobile-tab-strip)
   .mobile-tab-strip {
   order: 1;
@@ -2026,6 +2003,7 @@ body {
   :root,
   .mobile-tab-strip,
   :root:has(.mobile-pane form[data-expanded="true"]) .mobile-tab-strip,
+  :root[data-status-corner][data-tabs-away] .mobile-tab-strip,
   .mobile-workspace,
   .mobile-workspace::before,
   .mobile-main,
