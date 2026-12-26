@@ -131,7 +131,8 @@ export function rowsShownPinned(
   for (const { row, children, held } of calls) {
     for (const child of children) {
       if (held) latest.set(key(row, child.id), row.id);
-      else whole.add(key(row, child.id));
+      // A call the daemon no longer updates may not have heard how it ended.
+      else if (!LIVE_SUB_AGENT.includes(child.status)) whole.add(key(row, child.id));
     }
   }
   const pinned = new Map<string, readonly string[]>();
