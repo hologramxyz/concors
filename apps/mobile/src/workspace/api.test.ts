@@ -38,6 +38,7 @@ it("dispatches the explicit team, GitHub and machine metadata methods", async ()
     { method: "changeTeamAutomation", args: ["team", "room", { kind: "rotate", id: "hook" }] },
     { method: "teamRoom", args: ["team", "room"] },
     { method: "teamKanban", args: ["team", { action: "list" }] },
+    { method: "devinSessions", args: ["team"] },
     {
       method: "sendTeamMessage",
       args: ["team", "room", { id: "id", text: "hello", binding: null }],

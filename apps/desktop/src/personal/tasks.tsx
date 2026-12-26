@@ -20,11 +20,12 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { AgentStartedContext, useAgents } from "@/agents/context";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { Button } from "@/components/ui/button";
+import { Notice } from "@/components/ui/notice";
 import { TeamHeader } from "@/team/parts";
 import { useTeam } from "@/team/state";
 import { TaskCard } from "./task-card";
 import { DevinTaskCard } from "./devin-task-card";
-import { useDevinTasks } from "./devin-tasks";
+import { devinDoneInView, useDevinTasks } from "./devin-tasks";
 import { usePref, readPref, writePref } from "./task-prefs";
 import { activityKey, changeDismissal, readDismissals } from "./dismissed-tasks";
 import { Toast } from "@/components/ui/toast";
@@ -167,7 +168,7 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
   const { user } = useTeam();
   const agents = useAgents();
   const pendingDeletes = usePendingDeletions();
-  const sessions = useDevinTasks(now);
+  const { tasks: sessions, blocked } = useDevinTasks(now);
   const sources: (Source | undefined)[] = fleet?.sources ?? [undefined];
   const multiple = sources.length > 1;
   // Which repositories each project has, as the Pull requests page knows them.
@@ -407,6 +408,7 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
           }
         />
       </div>
+      {blocked && <Notice className="mx-ds-gutter mt-ds-group shrink-0">{blocked}</Notice>}
       {!rows.length && !devin.length && hidden.length ? (
         <EmptyState
           icon={<ArchiveRestore />}
@@ -441,8 +443,10 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
               : earlier && !showEarlier
                 ? tasks.slice(0, -earlier)
                 : tasks;
-            // Finished Devin sessions fold away with the earlier chats.
-            const older = stage === "Done" ? Math.max(0, sessions.length - 5) : 0;
+            // Finished Devin sessions fold away with the earlier chats: five rows in view in all.
+            const inView =
+              stage === "Done" ? devinDoneInView(visible.length, sessions.length) : sessions.length;
+            const older = sessions.length - inView;
             const folded = list && !!collapsed[stage];
             const heading = (
               <>
@@ -533,7 +537,7 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
                         />
                       </MachineScope>
                     ))}
-                    {(older && !showEarlier ? sessions.slice(0, 5) : sessions).map((session) => (
+                    {(showEarlier ? sessions : sessions.slice(0, inView)).map((session) => (
                       <DevinTaskCard key={session.id} task={session} list={list} now={now} />
                     ))}
                     {earlier + older > 0 && (

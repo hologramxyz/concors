@@ -3,6 +3,8 @@ const id = z.string().min(1);
 const entry = z.object({ id, name: z.string() });
 /** Sessions of the Devin organizations connected to the person's own bots. No credential is included. */
 export const devinSessions = z.object({
+  // Bots whose key Devin refused. Older servers omit it.
+  blocked: z.array(id).default([]),
   sessions: z.array(
     z.object({
       id,

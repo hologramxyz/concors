@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { devinSessions, type TeamView } from "@concors/api-client";
-import { devinSummary, devinTasks } from "./devin-tasks";
+import { devinBlockedLine, devinDoneInView, devinSummary, devinTasks } from "./devin-tasks";
 
 const session = {
   id: "devin-a",
@@ -32,4 +32,24 @@ it("rejects a stage the board has no column for and a link that is not a URL", (
   expect(devinSessions.safeParse({ sessions: [{ ...session, url: "sessions/a" }] }).success).toBe(
     false,
   );
+});
+
+it("keeps five finished rows in view across chats and Devin sessions", () => {
+  expect(devinDoneInView(0, 8)).toBe(5);
+  expect(devinDoneInView(1, 7)).toBe(4);
+  expect(devinDoneInView(5, 3)).toBe(0);
+  expect(devinDoneInView(7, 3)).toBe(0);
+  expect(devinDoneInView(2, 1)).toBe(1);
+});
+
+it("says which key Devin refused, and nothing when none was", () => {
+  const bots = [{ id: "bot-1", name: "reviewer", appearance: null }] as unknown as TeamView["bots"];
+  expect(devinBlockedLine([], bots)).toBe("");
+  expect(devinBlockedLine(["bot-1"], bots)).toContain("reviewer’s Devin key can’t list sessions");
+  expect(devinBlockedLine(["bot-1"], bots)).toContain("ViewOrgSessions");
+  expect(devinBlockedLine(["gone"], bots)).toMatch(/^A connected Devin key/);
+});
+
+it("reads a server that does not report refused keys", () => {
+  expect(devinSessions.parse({ sessions: [] })).toEqual({ blocked: [], sessions: [] });
 });

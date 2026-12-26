@@ -748,7 +748,7 @@ export class ApiClient {
       await this.#request("GET", "/api/v1/team/" + encodeURIComponent(team) + "/devin-sessions", {
         schema: devinSessions,
       })
-    ).data.sessions;
+    ).data;
   }
   async botJobs(team: string) {
     return (
