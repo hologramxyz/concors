@@ -124,15 +124,15 @@ for (const scheme of ["light", "dark"] as const)
     await dialog.getByRole("button", { name: "Devin", exact: true }).click();
     await expect(dialog.getByRole("combobox", { name: "Runs on" })).toHaveCount(0);
     await expect(dialog.getByRole("radio", { name: "Copy a prompt" })).toBeChecked();
-    // No template to pick: an avatar alone is enough.
+    // No template and no avatar to pick: a connected bot wears its provider's mark.
     await expect(ui.getByRole("group", { name: "Templates" })).toHaveCount(0);
-    await button("Use this avatar").click();
+    await expect(button("Use this avatar")).toHaveCount(0);
     await dialog.getByRole("button", { name: "Copy prompt", exact: true }).click();
     const steps = dialog.getByRole("list", { name: "Connection progress" });
     await expect(steps.getByRole("listitem").nth(1)).toHaveText(
       "Waiting for the bot to open the link",
     );
-    expect(started).toEqual([{ provider: "devin", name: "devin", appearance: expect.any(Object) }]);
+    expect(started).toEqual([{ provider: "devin", name: "devin", appearance: { mark: "devin" } }]);
     await expect(dialog.getByLabel("Prompt", { exact: true })).toHaveValue(prompt);
     await expect(
       dialog.getByRole("button", { name: "Replace with a new prompt", exact: true }),
