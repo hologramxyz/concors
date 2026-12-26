@@ -40,8 +40,9 @@ export function SubAgentCard({
     (step) => !ended || (!!step.childId && ended.includes(step.childId)),
   );
   const children = shown.map(({ child }) => child);
-  // With siblings still working the call has not ended, so those shown speak for themselves.
-  const endedBadly = !!ended && shown.some(({ child }) => FAILED_SUB_AGENT.test(child.status));
+  // A call that waited to the end completed, whatever became of those it waited on, and one with
+  // siblings still working has not ended: the sub-agents shown say how they ended themselves.
+  const endedBadly = shown.some(({ child }) => FAILED_SUB_AGENT.test(child.status));
   const failed = item.status === "failed" || endedBadly;
   const elapsed = useElapsed(item.createdAt, running);
   const current = running ? steps.findLast((step) => step.status === "running") : undefined;

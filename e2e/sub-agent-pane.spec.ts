@@ -268,3 +268,45 @@ test("sub-agents Codex starts in one call and waits on in another report once wh
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test("a sub-agent that failed keeps its row marked failed once its sibling finishes", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const directory = await mkdtemp(join(tmpdir(), "concors-failed-sub-agent-"));
+  try {
+    await signedIn(page);
+    await page.goto("/");
+    await seedProject(page, "Failed sub-agent", directory);
+    await page.getByRole("button", { name: "New tab options", exact: true }).click();
+    await page.getByRole("menuitem", { name: "New chat", exact: true }).click();
+    await chooseProvider(page);
+    const composer = page.getByRole("textbox", { name: "Message Codex" });
+    await expect(composer).toBeEnabled();
+    await composer.fill("siblings-end error hold");
+    await page.getByRole("button", { name: "Send message", exact: true }).click();
+
+    // Marked while the sibling works on, as its own row.
+    const pinned = page.getByRole("region", { name: "Sub-agents" }).getByRole("button");
+    const card = page.getByLabel("Sub-agent activity");
+    const badge = card.locator("[data-sub-agent-badge]");
+    const header = card.getByRole("button", { name: /Check coverage and lint/ });
+    await expect(pinned).toHaveCount(1);
+    await expect(header).toContainText("failed");
+    await expect(badge).toContainClass("bg-destructive");
+
+    // The call completed, having waited for both; the one that failed still marks the row.
+    await expect(pinned).toHaveCount(0);
+    await expect(card).toHaveAttribute("data-tool-status", "completed");
+    await expect(card).toHaveCount(1);
+    await expect(header).toContainText("failed");
+    await expect(badge).toContainClass("bg-destructive");
+    await header.click();
+    await expect(card.getByRole("region", { name: "Sub-agent 1" })).toContainText("failed");
+    await expect(card.getByRole("region", { name: "Sub-agent 2" })).toContainText("Lint passed.");
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: test.info().outputPath("failed-after-sibling.png") });
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});

@@ -738,7 +738,7 @@ export class TestAgentProvider implements AgentProvider {
       }
       if (text.includes("siblings")) {
         // One call that starts two sub-agents: the first ends (or fails) while the second works on.
-        const first = text.includes("siblings-error")
+        const first = text.includes("error")
           ? { status: "failed", message: "No access to the repository." }
           : { status: "completed", message: "Coverage is 82%." };
         const row = (one: { status: string; message: string | null }) => ({
@@ -754,6 +754,20 @@ export class TestAgentProvider implements AgentProvider {
         });
         this.emit("item/started", { item: row({ status: "running", message: null }) });
         setTimeout(() => this.emit("item/started", { item: row(first) }), 1500);
+        // "siblings-end": the second then finishes, and the call and its turn with it.
+        if (text.includes("siblings-end"))
+          setTimeout(() => {
+            this.emit("item/completed", {
+              item: {
+                ...row(first),
+                agentsStates: {
+                  "first-thread": first,
+                  "second-thread": { status: "completed", message: "Lint passed." },
+                },
+              },
+            });
+            this.finish();
+          }, 3500);
       }
       if (text.includes("spawn-wait")) {
         // As Codex runs two sub-agents: a spawn call that never hears how they ended, then a wait
