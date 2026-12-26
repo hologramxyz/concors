@@ -635,6 +635,9 @@ export function Chat({
   const [installPrompt, setInstallPrompt] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [subAgent, setSubAgent] = useState<SubAgentTarget | null>(null);
+  // The turn whose tasks the reader shut. The dock moves above a question and back, which mounts
+  // it again, and the tasks stay as they were left.
+  const [tasksShut, setTasksShut] = useState<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const { scroll, onScroll, atBottom, latest, jumpToMessage, manualPaging } = useConversationScroll(
     conversation,
@@ -850,6 +853,8 @@ export function Chat({
                 plan={activeTurnPlan(conversation.turnStatus, agent.turnId)}
                 tool={currentToolLabel(conversation.turnStatus, agent.turnId)}
                 waiting={waitingFor}
+                tasksOpen={tasksShut === agent.turnId ? false : undefined}
+                onTasksOpen={(open) => setTasksShut(open ? null : agent.turnId)}
                 startedAt={agent.turnStartedAt}
                 compact={compact}
               />

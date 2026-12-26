@@ -11,12 +11,17 @@ export function TurnStatusDock({
   tool,
   startedAt,
   compact,
+  tasksOpen,
+  onTasksOpen,
 }: {
   plan: AgentItem | undefined;
   waiting: string | undefined;
   tool: string | undefined;
   startedAt: string | null;
   compact: boolean;
+  /** How the reader left the tasks; unset, they open as the pane's size has them. */
+  tasksOpen?: boolean | undefined;
+  onTasksOpen?: (open: boolean) => void;
 }) {
   const voice = useLiveVoice(!waiting && !tool);
   const label = waiting ?? tool;
@@ -31,6 +36,8 @@ export function TurnStatusDock({
               compact={compact}
               docked
               animate={!waiting}
+              open={tasksOpen}
+              onOpenChange={onTasksOpen}
             />
           </div>
         )}
