@@ -58,8 +58,9 @@ export function useTabsAwayWhileReading(
       const before = tops.get(target);
       tops.set(target, target.scrollTop);
       const now = performance.now();
-      // The top always shows the strip, however the chat got there.
-      if (state.away && target.scrollTop <= 0) {
+      // Arriving at the top always shows the strip, however the chat got there; a table scrolled
+      // sideways has not moved down its length.
+      if (state.away && before !== undefined && before > 0 && target.scrollTop <= 0) {
         state = { away: false, travel: 0 };
         html.removeAttribute("data-tabs-away");
         quietUntil = now + SLIDE_MS;
@@ -72,7 +73,7 @@ export function useTabsAwayWhileReading(
       if (target.scrollHeight <= target.clientHeight) return;
       let next = readingAfter(state, target.scrollTop - before, target.scrollTop);
       // Putting the strip away must leave the chat able to scroll back, or nothing returns it.
-      if (next.away && target.scrollHeight - target.clientHeight < STRIP_ROOM)
+      if (!state.away && next.away && target.scrollHeight - target.clientHeight < STRIP_ROOM)
         next = { away: false, travel: 0 };
       if (next.away !== state.away) {
         html.toggleAttribute("data-tabs-away", next.away);
