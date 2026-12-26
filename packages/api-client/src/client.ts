@@ -13,6 +13,7 @@ import {
   type TeamAutomationCommand,
   teamView,
   controlClaim,
+  controlOperation,
   replyFrame,
   type replySnapshot,
   roomView,
@@ -922,21 +923,21 @@ export class ApiClient {
       "/api/v1/team/" + encodeURIComponent(team) + "/bot-setups/" + encodeURIComponent(id);
     await this.#request("DELETE", path, { schema: null });
   }
-  /** Turns chat control on for a Devin bot, or replaces its key and shared projects. */
-  async issueBotControlKey(
-    team: string,
-    bot: string,
-    scope: { machine: string; daemonId: string; projects: string[] },
-  ) {
+  /** A key for a Devin bot that has no reply connector to carry chat access. Turns it on. */
+  async issueBotControlKey(team: string, bot: string) {
     return (
       await this.#request("POST", controlPath(team, bot), {
-        body: scope,
+        body: {},
         schema: z.object({ url: z.url(), token: z.string().regex(/^[A-Za-z0-9_-]{43}$/) }),
       })
     ).data;
   }
-  async revokeBotControl(team: string, bot: string) {
-    await this.#request("DELETE", controlPath(team, bot), { schema: z.object({ id: z.string() }) });
+  /** The owner's switch for a Devin bot's chat access. */
+  async setBotControl(team: string, bot: string, on: boolean) {
+    await this.#request("PUT", controlPath(team, bot), {
+      body: { on },
+      schema: z.object({ id: z.string() }),
+    });
   }
   async controlActions(machine: string, daemonId: string) {
     const query = new URLSearchParams({ machine, daemonId });
@@ -944,7 +945,7 @@ export class ApiClient {
       await this.#request("GET", "/api/v1/team/control-actions?" + query.toString(), {
         schema: z.object({
           active: z.boolean(),
-          actions: z.array(z.object({ id: z.string() })),
+          actions: z.array(z.object({ id: z.string(), operation: controlOperation })),
         }),
       })
     ).data;

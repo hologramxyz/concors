@@ -52,7 +52,7 @@ export async function readClipboardImage(): Promise<ImageBitmap | null> {
   );
 }
 
-// Chat control runs on the machine's own app, so its settings stay there too.
+// Chat access runs through the desktop app, so its switch stays there too.
 export const canSetChatControl = false;
 
 // Arbitrary project file downloads can exceed the attachment size limit.
