@@ -39,7 +39,6 @@ export function CreateBotDialog({
 }) {
   const { user, team, data, home, go, activeTeam, solo, soloData, goSolo } = useTeam();
   const fleet = useFleet();
-  const runtime = useBotRuntime(personalBot);
   const model = home.data?.models[0];
   const privateCloud =
     !!personalBot &&
@@ -53,6 +52,7 @@ export function CreateBotDialog({
   if (privateCloud || canShare) options.push("cloud");
   if (personalBot) options.push("local");
   if (canConnect) options.push("grok-bot", "devin");
+  const runtime = useBotRuntime(personalBot, options.includes("cloud"));
 
   // Only remember the runtime, never access, connection fields or credentials.
   const preference = "concors:bot-runner:" + (user ?? "local");
