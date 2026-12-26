@@ -1,6 +1,10 @@
 import { expect, it } from "vitest";
 import { parseClientMessage, parseDaemonMessage } from "./messages.ts";
-import { MAX_PULL_REQUESTS_PER_REPOSITORY, PullRequestResultSchema } from "./pull-requests.ts";
+import {
+  MAX_PULL_REQUESTS_PER_REPOSITORY,
+  PullRequestAutomationSchema,
+  PullRequestResultSchema,
+} from "./pull-requests.ts";
 
 const requestId = "11111111-1111-4111-8111-111111111111";
 const projectId = "22222222-2222-4222-8222-222222222222";
@@ -149,4 +153,28 @@ it("validates merge, close and comment requests before they reach GitHub", () =>
   expect(valid({ kind: "comment", ...target, body: "x".repeat(65_537) })).toBe(false);
   for (const repository of ["concors", "a/b/c", "../etc", "owner/na me"])
     expect(valid({ kind: "detail", ...target, repository })).toBe(false);
+});
+
+it("accepts turning either switch on or off, and a detail that says what the machine is doing", () => {
+  const target = { epoch: requestId, projectId, repository: "hologramxyz/concors", number: 7 };
+  const request = (operation: Record<string, unknown>) =>
+    parseClientMessage({ type: "pull-request.request", requestId, operation }).success;
+  expect(request({ kind: "automate", ...target, fixChecks: true })).toBe(true);
+  expect(request({ kind: "automate", ...target, mergeWhenReady: false })).toBe(true);
+  expect(request({ kind: "automate", ...target, fixChecks: "yes" })).toBe(false);
+  const automation = {
+    chat: { sessionId: requestId, name: "Tidy the checkout copy" },
+    fixChecks: true,
+    fixing: {
+      state: "fixing",
+      check: "Browser acceptance (3/4)",
+      startedAt: "2026-09-18T11:00:00.000Z",
+    },
+    mergeWhenReady: false,
+    message: null,
+  };
+  expect(PullRequestAutomationSchema.safeParse(automation).success).toBe(true);
+  expect(
+    PullRequestAutomationSchema.safeParse({ ...automation, fixing: { state: "retrying" } }).success,
+  ).toBe(false);
 });

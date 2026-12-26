@@ -198,7 +198,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 10
+    "uses": 11
   },
   {
     "name": "Box",
@@ -300,7 +300,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 32
+    "uses": 33
   },
   {
     "name": "ChevronLeft",
@@ -825,7 +825,7 @@
       "inherits",
       "text-status-success-mark"
     ],
-    "uses": 4
+    "uses": 5
   },
   {
     "name": "GitPullRequest",
