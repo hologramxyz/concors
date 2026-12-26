@@ -268,6 +268,15 @@ it("keeps a working sub-agent's row out of the timeline, and returns it when it 
     ["spawn", []],
     ["both", ["one"]],
   ]);
+  // Codex spawns each on its own, then waits on both: the one that ended shows in its own call.
+  const own = row("own", {
+    status: "completed",
+    presentation: {
+      type: "sub_agent",
+      children: [{ id: "one", status: "completed", message: "Done" }],
+    },
+  });
+  expect([...held([own, both], working)]).toEqual([["both", []]]);
   // An earlier turn's wait keeps its reports in the timeline when a later turn reuses its child.
   expect(shown([{ ...both, turnId: "earlier" }, last], working)).toEqual(["last"]);
   // Other rows, and sub-agents of an earlier turn, stay where they are.
