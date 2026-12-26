@@ -56,6 +56,7 @@ import { DEFAULT_TERMINAL_PROFILES } from "@concors/protocol";
 import { AgentsProvider } from "@/agents/state";
 import {
   CompactLayoutContext,
+  PANE_TOUCH_EVENT,
   PaneAsideContext,
   PaneVisibilityContext,
 } from "@/components/compact-layout";
@@ -524,7 +525,7 @@ function MobileWorkspaceContent({
   };
   // The selected pane is the one being typed in. A touch selects it below; these cover what a touch
   // on the web page does not: the native composer, which takes its taps itself and only marks its
-  // form expanded, and a shortcut that selects a shown pane while the keyboard is in another.
+  // form expanded or reports a control pressed, and a shortcut that selects a shown pane while the keyboard is in another.
   const [panesElement, setPanesElement] = useState<HTMLElement | null>(null);
   const projectId = project?.id;
   const selectedPaneId = pane?.id;
@@ -547,7 +548,12 @@ function MobileWorkspaceContent({
           typedIn(record.target);
     });
     observer.observe(root, { subtree: true, attributeFilter: ["data-expanded"] });
-    return () => observer.disconnect();
+    const touched = (event: Event) => typedIn(event.target as Node | null);
+    root.addEventListener(PANE_TOUCH_EVENT, touched);
+    return () => {
+      observer.disconnect();
+      root.removeEventListener(PANE_TOUCH_EVENT, touched);
+    };
   }, [panesElement]);
   // Which pane the keyboard was last in. Picking a tab moves focus to the tab's button, so the
   // pane it left is remembered until focus goes somewhere that is neither a pane nor the tabs.

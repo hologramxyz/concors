@@ -531,3 +531,42 @@ test("the native context sheet reads plan usage when it opens", async ({ page })
     });
   expect(errors).toEqual([]);
 });
+
+test("a native composer beside the selected pane is drawn aside until one of its controls is pressed", async ({
+  page,
+}) => {
+  // An unfolded phone on its side: two chats side by side, each with its native composer.
+  await page.setViewportSize({ width: 951, height: 669 });
+  const ui = await openNativeDemo(page);
+  await ui
+    .locator(".mobile-tab-strip")
+    .getByRole("button", { name: "New tab", exact: true })
+    .click();
+  await ui
+    .getByRole("dialog", { name: "New tab", exact: true })
+    .getByRole("button", { name: "New chat", exact: true })
+    .click();
+  const composers = async () =>
+    ((await snapshot(page))?.surfaces ?? []).flatMap((item) =>
+      item.content.kind === "composer" ? [{ id: item.id, aside: !!item.content.aside }] : [],
+    );
+  const asides = async () => (await composers()).map((item) => item.aside);
+  await expect.poll(async () => (await asides()).sort()).toEqual([false, true]);
+  const before = await composers();
+  const aside = before.find((item) => item.aside);
+  const state = await snapshot(page);
+  const frame = page.frames().find((item) => item !== page.mainFrame());
+  if (!aside || !state || !frame) throw new Error("Missing the composer beside the selected pane");
+  // The page never sees a tap on a native control, so the press itself selects the pane.
+  await frame.evaluate((message) => (window as TestWindow).concorsMobileReceive?.(message), {
+    type: "native-event",
+    scope: state.scope,
+    connectionId: state.connectionId,
+    surfaceId: aside.id,
+    event: { kind: "press", control: "context" },
+  } satisfies MobileHostMessage);
+  await expect
+    .poll(async () => (await composers()).find((item) => item.id === aside.id)?.aside)
+    .toBe(false);
+  expect((await asides()).sort()).toEqual([false, true]);
+});

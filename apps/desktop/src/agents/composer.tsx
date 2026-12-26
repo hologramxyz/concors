@@ -72,7 +72,11 @@ import { useDictation } from "./dictation";
 import { appendDictation } from "./dictation-session";
 import { DictationRecording } from "./dictation-recording";
 import { TabVisibility } from "@/workspace/tab-visibility";
-import { CompactLayoutContext, PaneAsideContext } from "@/components/compact-layout";
+import {
+  CompactLayoutContext,
+  PANE_TOUCH_EVENT,
+  PaneAsideContext,
+} from "@/components/compact-layout";
 import { ComposerSurfaceContext, useComposerExpansion } from "./composer-expansion";
 import { useComposerMotion } from "./composer-motion";
 import { NativeSurfaceContext, useNativeSurface } from "@/components/native-surface";
@@ -851,6 +855,10 @@ export function AgentComposer({
           setError(`Each file can be at most 1 MB. ${UPDATE_FOR_MORE}`);
         else setAttachments((value) => [...value, ...event.attachments].slice(0, 3));
       } else if (event.kind === "press") {
+        // A native control takes its tap itself, so the pane hears of it here: pressing one in
+        // the composer beside the selected pane selects this one, as a touch on the page does.
+        if (aside)
+          nativeField.current?.dispatchEvent(new CustomEvent(PANE_TOUCH_EVENT, { bubbles: true }));
         if (event.control === "send") {
           // Carry the native field's current value: a final keystroke can race a React render.
           if (!uncertain) void followUp({ message: event.text ?? draft, attachments });
