@@ -186,3 +186,12 @@ it("keeps the first files named when there are more than the count limit", async
   });
   expect(copies.map(kept)).toEqual(["late", "a"]);
 });
+
+it("keeps an image as an image, so the chat can draw it", async () => {
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]);
+  mkdirSync(join(root, "shots"), { recursive: true });
+  writeFileSync(join(root, "shots/home.png"), png);
+  writeFileSync(join(root, "shots/photo.jpg"), Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0]));
+  const copies = await keep("See shots/home.png and shots/photo.jpg.");
+  expect(copies.map(({ attachment }) => attachment.mime)).toEqual(["image/png", "image/jpeg"]);
+});

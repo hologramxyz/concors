@@ -472,6 +472,13 @@ test("files an agent names in plain text open like links", async ({ page }) => {
   mkdirSync(join(root, "notes"), { recursive: true });
   writeFileSync(join(root, "notes", "plan.md"), "# Plan\n");
   writeFileSync(join(root, "notes", "todo.md"), "# Todo\n");
+  writeFileSync(
+    join(root, "notes", "shot.png"),
+    Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+      "base64",
+    ),
+  );
   try {
     await page.getByRole("button", { name: "New tab options", exact: true }).click();
     await page.getByRole("menuitem", { name: "New chat", exact: true }).click();
@@ -498,6 +505,15 @@ test("files an agent names in plain text open like links", async ({ page }) => {
     await page.getByRole("link", { name: "todo.md", exact: true }).click();
     const kept = page.getByRole("dialog", { name: "todo.md" });
     await expect(kept).toContainText("# Todo");
+    await page.keyboard.press("Escape");
+    // A kept image is drawn, not only offered as a download.
+    rmSync(join(root, "notes", "shot.png"));
+    await page.getByRole("link", { name: "notes/shot.png", exact: true }).click();
+    const image = page
+      .getByRole("dialog", { name: "shot.png" })
+      .getByRole("img", { name: "shot.png" });
+    await expect(image).toBeVisible();
+    expect(await image.evaluate((node: HTMLImageElement) => node.naturalWidth)).toBe(1);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

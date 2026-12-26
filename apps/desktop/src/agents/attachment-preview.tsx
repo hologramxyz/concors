@@ -481,6 +481,12 @@ export function AttachmentPreview({
                 </Suspense>
               </div>
             </div>
+          ) : isPreviewableImage(value.mime) ? (
+            <img
+              className="mx-auto block max-h-[calc(100dvh-9rem)] max-w-full object-contain"
+              src={`data:${value.mime};base64,${value.data}`}
+              alt={attachment.name}
+            />
           ) : text !== null ? (
             <pre className="text-sm break-words whitespace-pre-wrap">{text}</pre>
           ) : (

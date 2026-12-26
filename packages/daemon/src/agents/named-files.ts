@@ -20,6 +20,7 @@ import {
   type AgentUpload,
 } from "@concors/protocol";
 import { readRegularFile, saveKeptFile } from "./deliverables.ts";
+import { imageMime } from "./images.ts";
 
 /** How many mentions of one reply are looked at: a long listing of files is not a hand-over. */
 const MAX_MENTIONS = 24;
@@ -152,7 +153,10 @@ export async function keepNamedFiles(
       destination,
       copy.name,
       copy.bytes,
-      /\.html?$/i.test(copy.name) ? "text/html" : isText(copy.bytes) ? "text/plain" : undefined,
+      // Told from the bytes, as uploads are: the chat draws an image only when the type says so.
+      /\.html?$/i.test(copy.name)
+        ? "text/html"
+        : (imageMime(copy.bytes) ?? (isText(copy.bytes) ? "text/plain" : undefined)),
     );
     if (!attachment) continue;
     files.push({ source: namedFileSource(name), attachment });
