@@ -264,6 +264,18 @@ export const Empty: Story = {
   },
 };
 
+/** An edit staged and then undone on disk: Git counts it, no row shows it, Commit leaves it. */
+export const StagedOnly: Story = {
+  args: { review: review({ files: [], state: state({ uncommitted: 1 }) }) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("Nothing to commit")).toBeVisible();
+    await expect(canvas.getByText(/stays staged/)).toBeVisible();
+    await expect(canvas.getByRole("radio", { name: /Uncommitted 0/ })).toBeChecked();
+    await expect(canvas.getByRole("button", { name: "Commit" })).toBeDisabled();
+  },
+};
+
 export const EmptyLastTurn: Story = {
   args: { review: review({ files: [] }), scope: "last-turn" },
   play: async ({ canvasElement }) => {
