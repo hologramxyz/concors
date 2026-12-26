@@ -312,6 +312,13 @@ test("a sub-agent that failed keeps its row marked failed once its sibling finis
     await expect(card.getByRole("region", { name: "Sub-agent 1" })).toContainText("failed");
     await expect(card.getByRole("region", { name: "Sub-agent 2" })).toContainText("Lint passed.");
     await page.waitForTimeout(500);
+    // Its details say the same as its row.
+    const first = card.getByRole("region", { name: "Sub-agent 1" });
+    if (!(await first.isVisible())) await header.click();
+    await first.getByRole("button", { name: "Open agent 1 details" }).click();
+    await expect(
+      page.getByRole("group", { name: "Sub-agent details" }).getByRole("status"),
+    ).toHaveText("Failed");
     await page.screenshot({ path: test.info().outputPath("failed-after-sibling.png") });
   } finally {
     await rm(directory, { recursive: true, force: true });
@@ -348,6 +355,14 @@ test("a sub-agent that was interrupted is not marked failed once its sibling fin
     await expect(header).toContainText("interrupted");
     await expect(header).not.toContainText("failed");
     await expect(badge).not.toContainClass("bg-destructive");
+
+    // Its details say the same as its row.
+    const first = card.getByRole("region", { name: "Sub-agent 1" });
+    if (!(await first.isVisible())) await header.click();
+    await first.getByRole("button", { name: "Open agent 1 details" }).click();
+    await expect(
+      page.getByRole("group", { name: "Sub-agent details" }).getByRole("status"),
+    ).toHaveText("Interrupted");
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
