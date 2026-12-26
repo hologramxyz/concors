@@ -172,3 +172,33 @@ test("a long question stays below the header on an unfolded phone held sideways"
     { top: 0, bottom: 34, left: 0, right: 84 },
   );
 });
+
+test("a follow-up on its way into the queue never comes between a question and the composer", async ({
+  page,
+}) => {
+  await chat(page, async (ui) => {
+    const input = ui.getByRole("textbox", { name: "Message Codex" });
+    await input.fill("approve command");
+    await ui.getByRole("button", { name: "Send message", exact: true }).click();
+    await expect(ui.getByRole("button", { name: "Allow once", exact: true })).toBeVisible();
+    await input.fill("/later");
+    await input.evaluate((input) => {
+      const edge = (of: Element | null, side: "top" | "bottom") =>
+        of?.getBoundingClientRect()[side] ?? Number.NaN;
+      const gap = () =>
+        edge(input, "top") - edge(document.querySelector("[data-pending-input]"), "bottom");
+      const held = ((window as unknown as { questionGap: number[] }).questionGap = [gap()]);
+      const watch = () => {
+        held.push(gap());
+        if (held.length < 120) requestAnimationFrame(watch);
+      };
+      requestAnimationFrame(watch);
+    });
+    await ui.getByRole("button", { name: "Queue message", exact: true }).click();
+    await expect(ui.locator("[data-composer-queue]")).toContainText("/later");
+    const gaps = await input.evaluate(
+      () => (window as unknown as { questionGap: number[] }).questionGap,
+    );
+    expect(Math.max(...gaps)).toBe(gaps[0]);
+  });
+});
