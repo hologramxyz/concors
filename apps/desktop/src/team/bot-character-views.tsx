@@ -12,19 +12,11 @@ import {
   useRef,
   useState,
   type FormEvent,
+  type ComponentType,
   type ReactNode,
 } from "react";
 import { cn } from "cn";
-import {
-  Check,
-  Code,
-  GitPullRequest,
-  Palette,
-  Pencil,
-  Search,
-  Sparkles,
-  type LucideIcon,
-} from "lucide-react";
+import { Check, Code, GitPullRequest, Palette, Pencil, Search, Sparkles } from "lucide-react";
 import {
   SupervisorCharacter,
   DEFAULT_APPEARANCE,
@@ -798,14 +790,18 @@ function AvatarBuilder({
   disabled,
   stacked,
   choose,
+  overrides,
+  setOverrides,
 }: {
   chosen: CharacterAppearance | null;
   disabled: boolean;
   stacked: boolean;
   choose: (appearance: CharacterAppearance) => void;
+  /** The colour, face and material picked by hand; the caller holds them so they outlive the grid. */
+  overrides: Partial<CharacterAppearance>;
+  setOverrides: (overrides: Partial<CharacterAppearance>) => void;
 }) {
   const [tab, setTab] = useState("Shape");
-  const [overrides, setOverrides] = useState<Partial<CharacterAppearance>>({});
   const look = chosen ?? LOOKS[0] ?? DEFAULT_APPEARANCE;
   const patch = (changes: Partial<CharacterAppearance>) => {
     setOverrides({ ...overrides, ...changes });
@@ -938,7 +934,7 @@ function ChoiceRow({
   onSelect,
 }: {
   name: string;
-  icon: LucideIcon;
+  icon: ComponentType<{ className?: string }>;
   summary: string;
   summaryId: string;
   selected: boolean;
@@ -1017,7 +1013,13 @@ export function NewBotStudio({
   kind?: ReactNode;
   /** The bots that can be connected, listed where the templates are. */
   providers?:
-    | { value: string; label: string; icon: LucideIcon; summary: string; selected: boolean }[]
+    | {
+        value: string;
+        label: string;
+        icon: ComponentType<{ className?: string }>;
+        summary: string;
+        selected: boolean;
+      }[]
     | undefined;
   onProvider?: ((value: string) => void) | undefined;
   setup: ReactNode;
@@ -1033,6 +1035,7 @@ export function NewBotStudio({
   const [template, setTemplate] = useState("");
   // It opens on the first avatar, chosen, as the preview shows it; only the template is left to pick.
   const [chosen, setChosen] = useState<CharacterAppearance | null>(() => FIRST_LOOK);
+  const [overrides, setOverrides] = useState<Partial<CharacterAppearance>>({});
   const announce = useRef(onAppearance);
   useEffect(() => {
     if (FIRST_LOOK) announce.current({ ...FIRST_LOOK });
@@ -1113,6 +1116,8 @@ export function NewBotStudio({
                 chosen={chosen}
                 disabled={busy}
                 stacked={stacked}
+                overrides={overrides}
+                setOverrides={setOverrides}
                 choose={(look) => {
                   setChosen(look);
                   onAppearance({ ...look });

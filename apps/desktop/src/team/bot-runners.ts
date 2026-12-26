@@ -1,4 +1,5 @@
-import { Cloud, Laptop, Code, Zap } from "lucide-react";
+import { Cloud, Laptop } from "lucide-react";
+import { DevinIcon, GrokIcon } from "./provider-mark";
 
 export const runners = {
   cloud: {
@@ -12,10 +13,10 @@ export const runners = {
     description: "Uses your agent subscription or API key.",
   },
   "grok-bot": {
-    icon: Zap,
+    icon: GrokIcon,
     label: "Grok Bot",
     description: "Connect an existing Grok Bot routine.",
   },
-  devin: { icon: Code, label: "Devin", description: "Connect your Devin account." },
+  devin: { icon: DevinIcon, label: "Devin", description: "Connect your Devin account." },
 } as const;
 export type Runner = keyof typeof runners;
