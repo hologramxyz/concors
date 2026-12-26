@@ -293,9 +293,18 @@ test("hovering the launcher moves nothing and plays each face's expression once"
   // The eyes changed while it looked, and then it stopped again, still under the pointer.
   expect(looked).toBeGreaterThan(4);
   await page.waitForTimeout(1500);
-  const settled = await face.screenshot();
+  // What the face draws, not a screenshot of it: the character writes its face again on every
+  // frame even when it is held, and Chrome does not always paint the same edge pixels for the
+  // same drawing, so two screenshots of a face that has stopped can differ by a few pixels.
+  const drawn = () =>
+    face.evaluate((el) => [
+      el.querySelector("svg")?.outerHTML,
+      el.querySelector("canvas")?.toDataURL(),
+    ]);
+  const settled = await drawn();
+  expect(settled[0]).toBeTruthy();
   await page.waitForTimeout(600);
-  expect(await changed(page, settled, await face.screenshot())).toBe(0);
+  expect(await drawn()).toEqual(settled);
   expect(await stackBoxes(page)).toEqual(before);
 });
 
