@@ -4,6 +4,8 @@ import {
   Children,
   createContext,
   isValidElement,
+  useEffect,
+  useRef,
   useState,
   lazy,
   Suspense,
@@ -168,6 +170,16 @@ function MarkdownLink({ children: content, href, node: _node, ...props }: LinkPr
   // Asked for from the link's menu while the file is still there; the link returns afterwards.
   const [copyOpen, setCopyOpen] = useState(false);
   const [note, setNote] = useState(false);
+  // Closing the copy puts the link back as a new element, so focus is returned to it by hand.
+  const link = useRef<HTMLAnchorElement>(null);
+  const refocus = useRef(false);
+  useEffect(() => {
+    if (copyOpen || !refocus.current) return;
+    refocus.current = false;
+    // After the dialog has finished handing focus back to where it came from.
+    const frame = requestAnimationFrame(() => link.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [copyOpen]);
   const preview = href && connection ? localPreviewLink(href) : null;
   const previewUrl =
     preview && connection?.endpoint.kind === "remote"
@@ -231,7 +243,13 @@ function MarkdownLink({ children: content, href, node: _node, ...props }: LinkPr
         index={keptIndex}
         label={content}
         autoOpen={gone || copyOpen}
-        {...(copyOpen && !gone && { onDone: () => setCopyOpen(false) })}
+        {...(copyOpen &&
+          !gone && {
+            onDone: () => {
+              refocus.current = true;
+              setCopyOpen(false);
+            },
+          })}
       />
     );
   // Named in the reply but stopped by a limit: once the file is gone, the link says why.
@@ -311,6 +329,7 @@ function MarkdownLink({ children: content, href, node: _node, ...props }: LinkPr
         <PopoverAnchor asChild>
           <a
             {...props}
+            ref={link}
             href={href}
             target="_blank"
             rel="noopener noreferrer"
@@ -336,7 +355,7 @@ type LinkProps = ComponentProps<"a"> & { node?: unknown };
 
 /** Why a file that is gone has no copy to open instead. The numbers are the daemon's limits. */
 const UNKEPT: Record<UnkeptReason, string> = {
-  size: `This file is gone. No copy was kept: it was over ${Math.round(MAX_ATTACHMENT_READ_BYTES / 1024 / 1024)} MB.`,
+  size: `This file is gone. No copy was kept: a reply keeps ${Math.round(MAX_ATTACHMENT_READ_BYTES / 1024 / 1024)} MB of files.`,
   count: `This file is gone. No copy was kept: a reply keeps ${MAX_MESSAGE_IMAGES} files.`,
 };
 

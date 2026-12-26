@@ -529,12 +529,13 @@ test("files an agent names in plain text open like links", async ({ page }) => {
     await expect(copy.getByRole("heading", { name: "Plan", exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(copy).toHaveCount(0);
-    await expect(plan).toBeVisible();
+    // The link is a new element after the copy closes: the keyboard is put back on it.
+    await expect(plan).toBeFocused();
     // A file too large to keep says so once it is gone, rather than only "Not found".
     rmSync(join(root, "notes", "big.log"));
     await page.getByRole("link", { name: "notes/big.log", exact: true }).click();
     await expect(page.locator("[data-link-note]")).toHaveText(
-      "This file is gone. No copy was kept: it was over 20 MB.",
+      "This file is gone. No copy was kept: a reply keeps 20 MB of files.",
     );
     await page.keyboard.press("Escape");
     // A kept image is drawn, not only offered as a download.
