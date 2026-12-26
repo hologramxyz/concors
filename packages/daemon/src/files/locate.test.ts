@@ -93,10 +93,16 @@ it("searches hidden and system folders last, so a project in the home folder fin
     await file(`Library/Caches/entry-${index}`);
   }
   await file("repos/app/demos/today-demo.html");
-  expect(await locateProjectFile(root, "today-demo.html", { entries: 12 })).toEqual([
+  expect(await locateProjectFile(root, "today-demo.html", { entries: 12, home: root })).toEqual([
     "repos/app/demos/today-demo.html",
   ]);
   // Last, not never: a file an agent writes into a hidden folder is still found.
   await file(".notes/plan.md");
-  expect(await locateProjectFile(root, "plan.md")).toEqual([".notes/plan.md"]);
+  expect(await locateProjectFile(root, "plan.md", { home: root })).toEqual([".notes/plan.md"]);
+  // Only in home: a repository's hidden folders keep their place in the search.
+  await file(".github/workflows/ci.yml");
+  for (let index = 0; index < 20; index++) await file(`src/deep/module-${index}/index.ts`);
+  expect(await locateProjectFile(root, "ci.yml", { entries: 30 })).toEqual([
+    ".github/workflows/ci.yml",
+  ]);
 });

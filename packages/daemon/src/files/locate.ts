@@ -1,4 +1,5 @@
 import { lstat, opendir, stat } from "node:fs/promises";
+import { homedir } from "node:os";
 import { join, relative, sep } from "node:path";
 import { MAX_LOCATED_FILES } from "@concors/protocol";
 import { projectPath } from "./paths.ts";
@@ -28,17 +29,14 @@ export const LAST = new Set([
   "vendor",
   "Pods",
   "DerivedData",
-  // A project in the home folder: the system's own trees, far larger than the person's work.
-  "Library",
-  "AppData",
-  "Applications",
 ]);
 /**
- * Hidden folders wait with the build output. Under a home folder they are tool caches and
- * toolchains (`.cache`, `.npm`, `.rustup`), which used up the whole search before it reached the
- * folder the agent had moved into, so a file it named an hour ago read as not found.
+ * A project in the home folder also leaves hidden folders and the system's own trees for last.
+ * There they are tool caches and toolchains (`.cache`, `.npm`, `.rustup`, `Library`), which used
+ * up the whole search before it reached the folder the agent had moved into, so a file it named
+ * read as not found. Only in home: a repository's `.github` is small and part of the work.
  */
-const searchedLast = (name: string) => LAST.has(name) || name.startsWith(".");
+const HOME_LAST = new Set(["Library", "AppData", "Applications"]);
 const MAX_ENTRIES = 200_000;
 const MAX_MS = 3000;
 
@@ -53,8 +51,11 @@ const MAX_MS = 3000;
 export async function locateProjectFile(
   root: string,
   path: string,
-  limits: { entries?: number; ms?: number } = {},
+  limits: { entries?: number; ms?: number; home?: string } = {},
 ): Promise<string[]> {
+  const inHome = root === (limits.home ?? homedir());
+  const searchedLast = (name: string) =>
+    LAST.has(name) || (inHome && (HOME_LAST.has(name) || name.startsWith(".")));
   const candidate = projectPath(root, path);
   const missing = await lstat(candidate).then(
     () => false,
