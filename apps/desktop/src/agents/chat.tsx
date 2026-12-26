@@ -824,7 +824,17 @@ export function Chat({
         ? "Waiting for your approval"
         : "Waiting for your input";
   const needsYou = !!agent?.pending.length;
-  const docked = (!!active && !landing) || pinnedAgents.length > 0;
+  // The phone keeps its sub-agents with the prompts, which scroll, so a long list never pushes the
+  // composer out of a short screen.
+  const docked = (!!active && !landing) || (!compact && pinnedAgents.length > 0);
+  const pinnedSubAgents = (
+    <PinnedSubAgents
+      agents={pinnedAgents}
+      open={subAgent}
+      onOpen={(target) => setSubAgent(target)}
+      onClose={() => setSubAgent(null)}
+    />
+  );
   // One block for what the chat is doing now: its working sub-agents, the turn's tasks and its
   // live line. It waits for the composer to reach the foot of the pane, so a first message moves
   // one thing.
@@ -832,16 +842,9 @@ export function Chat({
     <Reveal show={docked}>
       <div data-chat-dock-space className={compact ? "pb-3" : "pb-2"}>
         <div data-chat-dock className="overflow-hidden rounded-ds-md bg-surface-raised">
-          <Reveal show={pinnedAgents.length > 0}>
-            <PinnedSubAgents
-              agents={pinnedAgents}
-              open={subAgent}
-              onOpen={(target) => setSubAgent(target)}
-              onClose={() => setSubAgent(null)}
-            />
-          </Reveal>
+          <Reveal show={!compact && pinnedAgents.length > 0}>{pinnedSubAgents}</Reveal>
           {active && !landing && (
-            <div className={`py-ds-1 ${pinnedAgents.length ? "border-t" : ""}`}>
+            <div className={`py-ds-1 ${!compact && pinnedAgents.length ? "border-t" : ""}`}>
               <TurnStatusDock
                 key={agent.turnId}
                 plan={activeTurnPlan(conversation.turnStatus, agent.turnId)}
@@ -858,6 +861,9 @@ export function Chat({
   );
   const prompts = (
     <>
+      <Reveal show={compact && pinnedAgents.length > 0}>
+        <div className="pb-2">{pinnedSubAgents}</div>
+      </Reveal>
       {/* A plan that comes with the chat's history is there already; only a new one lands. */}
       <Reveal key={`plan:${conversation.ready}`} show={!active && !!latestPlan}>
         {latestPlan && (
