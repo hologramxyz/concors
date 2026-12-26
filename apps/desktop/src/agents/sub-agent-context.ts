@@ -1,5 +1,5 @@
 import { createContext } from "react";
-import type { AgentItem } from "@concors/protocol";
+import type { AgentActivityStep, AgentItem } from "@concors/protocol";
 
 /** A sub-agent to show: the tool call that started it, and which of its children. */
 export interface SubAgentTarget {
@@ -20,3 +20,14 @@ export const SubAgentViewContext = createContext<((target: SubAgentTarget) => vo
 
 /** Statuses a sub-agent reports while it still works. */
 export const LIVE_SUB_AGENT = ["running", "pending", "pendingInit", "inProgress"];
+
+/**
+ * The timeline rows the strip above the composer speaks for, each with the sub-agents it still
+ * shows: those that ended while a sibling works on. Empty where there is no strip.
+ */
+export const PinnedRowsContext = createContext<ReadonlyMap<string, readonly string[]>>(new Map());
+
+/** Each sub-agent row's steps with those taken under earlier calls of its turn, by row id. */
+export const SubAgentStepsContext = createContext<
+  ReadonlyMap<string, readonly AgentActivityStep[]>
+>(new Map());

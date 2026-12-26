@@ -28,3 +28,13 @@ export function taskOperation(
     return { kind: "queue-add", sessionId, text };
   return { kind: "send", sessionId, text };
 }
+
+/**
+ * The id the daemon stores the message of `operation` under, sent as request `id`. A queued one is
+ * not a message until it is delivered, so it keeps the request's.
+ */
+export function storedAs(operation: AgentOperation, id: string) {
+  if (operation.kind === "steer") return `steer:${id}`;
+  if (operation.kind === "send") return `prompt:${id}`;
+  return id;
+}

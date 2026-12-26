@@ -7,6 +7,7 @@ import { cn } from "cn";
 import { useTeam, useTeamDraft } from "./state";
 import { shortAge } from "@/lib/format-date";
 import { useMinuteClock } from "@/workspace/sidebar-rows";
+import { BotTrio } from "./avatars";
 import { usePreview, type PreviewSource } from "./bot-previews";
 
 export interface BotEntry {
@@ -110,6 +111,8 @@ export function BotDirectory({
   error,
   openChat,
   scopeOf,
+  onCreate,
+  connects,
 }: {
   entries: BotEntry[];
   total?: number;
@@ -117,6 +120,10 @@ export function BotDirectory({
   error: string;
   openChat: (entry: BotEntry) => void;
   scopeOf: (entry: BotEntry) => string;
+  /** With no bot yet, the panel's middle offers the first one. */
+  onCreate?: (() => void) | undefined;
+  /** New bot can connect Devin or Grok Bot here, so the offer may say so. */
+  connects?: boolean;
 }) {
   const now = useMinuteClock();
   const [query, search] = useState("");
@@ -138,20 +145,43 @@ export function BotDirectory({
           />
         </div>
       )}
-      <div className="min-h-0 space-y-px overflow-auto px-ds-2 pb-ds-2">
+      <div
+        className={cn(
+          "min-h-0 space-y-px overflow-auto px-ds-2 pb-ds-2",
+          // The first bot's offer sits in the middle of whatever room the panel has.
+          !total && onCreate && "flex flex-1 flex-col",
+        )}
+      >
         {error && (
           <p role="alert" className="px-ds-2 py-ds-2 text-xs text-status-danger">
             {error}
           </p>
         )}
-        {!matching.length && (
-          <EmptyState
-            compact
-            title={
-              entries.length ? "No matching bots" : total ? "All bots are open" : "No bots yet"
-            }
-          />
-        )}
+        {!matching.length &&
+          (!total && onCreate ? (
+            <EmptyState
+              raised
+              className="py-ds-8"
+              graphic={<BotTrio />}
+              title="No bots yet"
+              description={
+                connects ? "Create a bot, or connect Devin or Grok Bot." : "Create your first bot."
+              }
+              action={
+                <Button size="xl" disabled={busy} onClick={onCreate}>
+                  <Plus />
+                  New bot
+                </Button>
+              }
+            />
+          ) : (
+            <EmptyState
+              compact
+              title={
+                entries.length ? "No matching bots" : total ? "All bots are open" : "No bots yet"
+              }
+            />
+          ))}
         {matching.map((entry) => (
           <button
             type="button"

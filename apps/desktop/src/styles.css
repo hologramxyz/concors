@@ -630,16 +630,64 @@
   padding-left: 0.8rem;
   color: var(--muted-foreground);
 }
-.chat-markdown table {
-  display: block;
+.chat-table {
   overflow-x: auto;
+}
+.chat-markdown table {
   border-collapse: collapse;
 }
 .chat-markdown th,
 .chat-markdown td {
-  /* One of the four lines the design system keeps: a table needs its columns. */
-  border: 1px solid var(--ds-border-default);
-  padding: 0.4rem 0.6rem;
+  /* One of the four lines the design system keeps. Rows alone carry it: the columns are set
+     apart by space, so a small table no longer reads as a grid of boxes. */
+  border-bottom: 1px solid var(--ds-border-default);
+  padding: 0.5rem 1.5rem 0.5rem 0;
+  text-align: left;
+  white-space: nowrap;
+}
+.chat-markdown :is(th, td):last-child {
+  padding-right: 0;
+}
+.chat-markdown :is(th, td)[align="right"],
+.chat-markdown :is(th, td)[style*="right"] {
+  text-align: right;
+}
+.chat-markdown :is(th, td)[style*="center"] {
+  text-align: center;
+}
+.chat-markdown th {
+  color: var(--ds-text-secondary);
+  font-weight: 400;
+}
+.chat-markdown tbody tr:last-child td {
+  border-bottom: 0;
+}
+.chat-markdown pre[data-wrap] {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* A pull request named in a reply: a pill on the line, as tall as the text beside it. */
+.chat-markdown a.chat-pull-request {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  max-width: 100%;
+  border-radius: var(--ds-radius-pill);
+  background: var(--ds-fill-control);
+  padding: 0 0.5rem;
+  color: var(--ds-text-primary);
+  font-size: 12px;
+  line-height: 1.375rem;
+  text-decoration: none;
+  vertical-align: baseline;
+  white-space: nowrap;
+}
+.chat-markdown a.chat-pull-request:hover {
+  background: var(--ds-fill-active);
+}
+.chat-markdown a.chat-pull-request > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* xterm 6 supplies its own draggable scrollbar. Suppress the native viewport
@@ -1089,6 +1137,19 @@ html[data-pane-resizing="row"] * {
     0px
   );
 }
+/* Queued messages continue the block that says what the turn is doing, as one dock. */
+.dock-aware-composer:has([data-composer-queue]) [data-chat-dock-space] {
+  padding-bottom: 0;
+}
+.dock-aware-composer:has([data-composer-queue]) [data-chat-dock] {
+  border-bottom-right-radius: 0;
+  border-bottom-left-radius: 0;
+}
+.dock-aware-composer:has([data-chat-dock]) [data-composer-queue] {
+  border-top: 1px solid var(--ds-border-default);
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
 /* Narrow project panes need the whole row for dictation and send controls.
    Keep the launcher below them, including when there is more than one face. */
 @container agent-conversation (max-width: 360px) {
@@ -1097,6 +1158,22 @@ html[data-pane-resizing="row"] * {
   }
   .agent-conversation .agent-composer-dock {
     padding-bottom: var(--bot-rail-clearance, var(--ds-space-3));
+  }
+}
+/* The same for the Changes footer: too narrow to end beside the launcher, it ends above it. */
+@container chat-with-sub-agent (max-width: 360px) {
+  .changes-panel h2 {
+    flex-shrink: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .changes-footer {
+    padding-right: var(--ds-space-3);
+    padding-bottom: var(--bot-rail-clearance, var(--ds-space-3));
+  }
+  .changes-list:has(+ .changes-footer)::after {
+    display: none;
   }
 }
 /* The smallest pane a window allows leaves just enough for the send button and the box around it. */
@@ -1400,6 +1477,17 @@ html[data-pane-resizing="row"] * {
 .chat-with-sub-agent {
   container: chat-with-sub-agent / inline-size;
 }
+.changes-panel {
+  flex: 0 0 50%;
+}
+/* The Bots dock floats over the list's bottom corner: its last rows scroll up clear of it.
+   The room is the list's last item, not its padding, so a short pane can still shrink the list. */
+.changes-list::after {
+  content: "";
+  flex: none;
+  height: max(0px, var(--bot-rail-clearance, 0px) - var(--ds-space-3));
+  margin-top: calc(-1 * var(--ds-space-2));
+}
 .sub-agent-panel {
   /* Its first line is level with the chat's, which starts lower in a narrow pane (below). */
   --sub-agent-top: 44px;
@@ -1411,6 +1499,13 @@ html[data-pane-resizing="row"] * {
   }
 }
 @container chat-with-sub-agent (max-width: 760px) {
+  .changes-panel {
+    position: absolute;
+    inset: 0;
+    /* Over the chat and under the Bots dock (20), whose launcher stays pressable. */
+    z-index: 15;
+    border-left-width: 0;
+  }
   .sub-agent-panel {
     --sub-agent-top: var(--ds-space-4);
     position: absolute;

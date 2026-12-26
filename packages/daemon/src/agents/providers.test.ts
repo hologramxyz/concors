@@ -1047,6 +1047,112 @@ it("marks a chat whose account hit its plan limit until a new turn or another ac
   if (activated.outcome.status !== "ok") throw new Error(activated.outcome.message);
   await expect.poll(() => c.agents[0]?.limit ?? null).toBeNull();
 });
+it("carries on a chat the limit stopped once the machine switches account, sub-agents or not", async () => {
+  const { c, id } = await setup();
+  const provider = (operation: Parameters<typeof c.requestProvider>[0]) =>
+    c.requestProvider(operation, randomUUID());
+  const saved = await provider({
+    kind: "save",
+    config: {
+      id: "codex-work",
+      label: "Codex — Work",
+      engine: "codex",
+      enabled: true,
+      command: ["codex"],
+      subscription: { nickname: "Work" },
+    },
+    expectedRevision: 0,
+  });
+  if (saved.outcome.status !== "ok") throw new Error(saved.outcome.message);
+  const runtime = instances[0]!.runtime;
+  const agent = () => c.agents.find((a) => a.id === id);
+
+  // A sub-agent is left in the background, and the limit ends the turn before it reports back.
+  await c.requestAgent({ kind: "send", sessionId: id, text: "hold" }, randomUUID());
+  await expect.poll(() => agent()?.status).toBe("working");
+  const turnId = runtime.turnId;
+  runtime.emit("item/started", {
+    turnId,
+    item: {
+      id: "background-1",
+      type: "collabAgentToolCall",
+      tool: "Agent",
+      agentType: "Explore",
+      prompt: "Check the test coverage",
+      background: true,
+      receiverThreadIds: ["child-thread"],
+      agentsStates: { "child-thread": { status: "running", message: null } },
+      activity: [],
+    },
+  });
+  await expect.poll(() => agent()?.backgroundAgents).toBe(1);
+  runtime.emit("item/completed", {
+    turnId,
+    item: { id: "limit-reply", type: "agentMessage", text: "You've hit your usage limit." },
+  });
+  runtime.emit("turn/completed", {
+    turn: {
+      id: turnId,
+      status: "failed",
+      items: [],
+      error: { message: "You've hit your usage limit", codexErrorInfo: "usageLimitExceeded" },
+    },
+  });
+  await expect.poll(() => agent()?.status).toBe("failed");
+  expect(agent()?.limit).toEqual({ resetsAt: null });
+  // The sub-agent ran on the same account, so it is not left looking busy.
+  await expect.poll(() => agent()?.backgroundAgents).toBe(0);
+  const stopped = await c.requestAgent({ kind: "read", sessionId: id }, randomUUID());
+  if (stopped.outcome.status !== "ok") throw new Error(stopped.outcome.message);
+  expect(
+    stopped.outcome.conversation.items.find((item) => item.id === "background-1")?.status,
+  ).toBe("interrupted");
+  // The reply already gave the reason, so the turn's own line does not say it again.
+  expect(
+    stopped.outcome.conversation.items.find((item) => item.id === `turn:${turnId}`)?.text,
+  ).toMatch(/^\d+s$/);
+  // A report that arrives after the limit stopped it does not bring the sub-agent back.
+  runtime.emit("item/completed", {
+    turnId,
+    item: {
+      id: "background-1",
+      type: "collabAgentToolCall",
+      tool: "Agent",
+      agentType: "Explore",
+      prompt: "Check the test coverage",
+      background: true,
+      receiverThreadIds: ["child-thread"],
+      agentsStates: { "child-thread": { status: "completed", message: "Done" } },
+      activity: [],
+    },
+  });
+
+  const activated = await provider({
+    kind: "activate",
+    engine: "codex",
+    id: "codex-work",
+    expectedRevision: saved.outcome.revision,
+  });
+  if (activated.outcome.status !== "ok") throw new Error(activated.outcome.message);
+
+  // The CLI on the old account is gone, and the chat is working again on a new one, unasked.
+  await expect.poll(() => runtime.closed).toBe(true);
+  await expect.poll(() => instances.length).toBe(2);
+  await expect.poll(() => agent()?.status).toBe("working");
+  expect(agent()).toMatchObject({ backgroundAgents: 0, error: null });
+  expect(agent()?.limit ?? null).toBeNull();
+  const next = instances[1]!.runtime;
+  expect(next.requests.map((r) => r.method)).toContain("thread/resume");
+  const read = await c.requestAgent({ kind: "read", sessionId: id }, randomUUID());
+  if (read.outcome.status !== "ok") throw new Error(read.outcome.message);
+  const items = read.outcome.conversation.items;
+  expect(items.filter((item) => item.kind === "user").at(-1)?.text).toBe(
+    "Continue from where you stopped.",
+  );
+  expect(items.find((item) => item.id === "background-1")?.status).toBe("interrupted");
+  next.finish();
+  await expect.poll(() => agent()?.status).toBe("done");
+});
 it("keeps an Antigravity chat's answers in place when agy replays its history", async () => {
   // agy ends a prompt as soon as a steer arrives and streams both answers as one message, which
   // the chat files under the steer; its history then saves them as two turns. Matched by number,

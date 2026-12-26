@@ -6,7 +6,7 @@ Your provider bills you for the work. The connection spends no Concors credits. 
 
 ## Start a Devin session
 
-1. Pick **Devin → New session**. Use a dedicated [service user](https://docs.devin.ai/api-reference/authentication) in a restricted organization. Limit repository access. Starting a session requires `UseDevinSessions`. [Follow-ups](https://docs.devin.ai/api-reference/v3/sessions/post-organizations-sessions-messages) require `ManageOrgSessions`, which also allows broader management of organization sessions. Use an automation below if that permission is too broad.
+1. Pick **Devin → New session**. Use a dedicated [service user](https://docs.devin.ai/api-reference/authentication) in a restricted organization. Limit repository access. Starting a session requires `UseDevinSessions`. [Follow-ups](https://docs.devin.ai/api-reference/v3/sessions/post-organizations-sessions-messages) require `ManageOrgSessions`, which also allows broader management of organization sessions. Use an automation below if that permission is too broad. To list the organization's sessions in **Tasks**, also grant `ViewOrgSessions`; without it Tasks shows no Devin sessions. Top-level sessions active in the last week appear there, read-only, and open in Devin.
 2. Copy the organization ID from **Settings → Devin API** in Devin. Keep the `org_` or `org-` prefix exactly as shown. Enter the key and a session limit of 1 to 100 ACUs. The default is 5 ACUs.
 3. Send a small request. Concors [creates a session](https://docs.devin.ai/api-reference/v3/sessions/post-organizations-sessions) and shows **Open in Devin**. Each bot uses one session. Follow-ups go to the same session and can resume spending. Create a new bot for a new session.
 4. Concors checks for [new messages](https://docs.devin.ai/api-reference/v3/sessions/get-organizations-session-messages) in the background and posts Devin’s answers here. Open Devin for approvals, repository access, changes and charges.
@@ -28,9 +28,31 @@ Each webhook includes the submitted `message` and a unique `request_id`. A recei
 4. Send “Reply with hello” in the private DM. Approve the tool at the provider if prompted. Look for the answer and **Replies connected**. If you only see a pending reply, check filters, run history, tool access and approvals at the provider. Each request expires after 24 hours.
 5. **Replace reply key** invalidates the existing connector and outstanding requests immediately. Update the Authorization header at the provider before sending again.
 
+## Let Devin work your chats
+
+A Devin bot you connect can work your chats in every project, with nothing to pick. In Bot
+settings, **Chat access** shows On with one **Turn off** switch. Its `concors_control` tool can list
+your projects, list and read their chats, queue a message in one, and start a new chat. A chat Devin
+starts is a normal chat in that project with the bot as its owner.
+
+- A bot with a reply connector uses that connector, so there is nothing to add. A bot connected
+  with an API key has no connector, so Chat access is On and waiting for a key: **Create key**, then add the MCP URL and
+  Authorization header to that Devin bot as a remote MCP server.
+- Bots connected before chat access existed start Off. Their owner turns it on.
+- Requests run through your own Concors app, so nothing runs on a machine while the app is closed
+  there. Devin never holds a machine credential.
+- The server checks every request against the switch. Supervisor and personal bot chats are never
+  listed or reachable.
+- Devin cannot answer approvals, change settings, edit the layout, interrupt or delete chats.
+- An agent Devin starts or messages works with that project's normal access: it can read and change
+  the project's files and run commands the chat is allowed to run. Turn chat access off if you would
+  not let Devin instruct an agent in any of your projects. What a chat replies goes back to Devin.
+- Turn off or Disconnect stops access at once and drops requests on their way. So does replacing
+  the key.
+
 ## Privacy and recovery
 
-- Only submitted text and delivery metadata go out. The connector cannot read conversations, choose a different destination, or access machines or project files. Review the provider’s own access before sharing sensitive work.
+- Only submitted text and delivery metadata go out. The reply connector cannot choose a different destination or hold a machine credential. For a Devin bot with chat access on, the same key can also read, message and start chats in your projects through your open app. Review the provider’s own access before sharing sensitive work.
 - The server encrypts provider credentials. **Bot settings → Disconnect** removes the credentials, revokes the reply key and stops syncing. The conversation remains available. Stop any active work and revoke credentials at the provider separately.
 - If delivery is uncertain, check for a run at the provider first. Concors blocks automatic resubmission to avoid duplicate charges. To change provider credentials, disconnect and create a new bot.
 

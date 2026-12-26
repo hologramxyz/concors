@@ -1,4 +1,5 @@
-import { memo, type ReactNode } from "react";
+import { memo, useRef, type ReactNode } from "react";
+import { useFreshText } from "@/team/fresh-text";
 import type { AgentItem } from "@concors/protocol";
 import { AgentMarkdown, CopyButton } from "./markdown";
 import { MessageAttachments } from "./attachment-preview";
@@ -13,6 +14,7 @@ export const ChatMessage = memo(function ChatMessage({
   text,
   item,
   copy,
+  written = false,
   children,
   actions,
 }: {
@@ -20,20 +22,24 @@ export const ChatMessage = memo(function ChatMessage({
   text: string;
   item?: AgentItem;
   copy: boolean;
+  /** Whether `text` is a reply being written out: what it grows by fades in (useFreshText). */
+  written?: boolean;
   children?: ReactNode;
   actions?: ReactNode;
 }) {
+  const words = useRef<HTMLDivElement>(null);
+  useFreshText(words, text, written);
   return (
     <article
       className={
         kind === "user"
-          ? "mobile-user-bubble ml-auto max-w-[90%] rounded-2xl bg-raised-fill px-4 py-3"
+          ? "mobile-user-bubble ml-auto w-fit max-w-[90%] rounded-2xl bg-raised-fill px-4 py-3"
           : "py-1"
       }
     >
       {children}
       {item && kind === "user" && <MessageAttachments item={item} className="mb-2" />}
-      <div className="chat-markdown break-words">
+      <div ref={words} className="chat-markdown break-words">
         {kind === "user" ? (
           <p className="whitespace-pre-wrap">{text}</p>
         ) : (

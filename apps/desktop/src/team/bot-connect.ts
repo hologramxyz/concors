@@ -1,0 +1,15 @@
+/**
+ * Whether New bot offers "Connect your bot" here. The dialog and the Bots panel both ask, so the
+ * panel never promises Devin or Grok Bot where the dialog only has templates (signed out, say).
+ */
+export function canConnectBot(
+  home:
+    | { externalBots?: boolean | undefined; externalSharing?: boolean | undefined }
+    | null
+    | undefined,
+  place: { personal: boolean; activeTeam: boolean; team: boolean },
+): boolean {
+  // A connected bot lives where it is created: Personal, or the team it can be shared in.
+  const teamConnect = place.activeTeam && place.team && !!home?.externalSharing;
+  return !!home?.externalBots && (place.personal ? !place.activeTeam || teamConnect : teamConnect);
+}

@@ -16,7 +16,13 @@ export async function mockChatHistory(
   let client: WebSocketRoute | undefined;
   let paused: { direction: string; promise: Promise<void>; release: () => void } | undefined;
   let failure: string | undefined;
-  const requests: { before?: number; after?: number }[] = [];
+  let losing: string | undefined;
+  let lost = 0;
+  const requests: { sessionId: string; before?: number; after?: number }[] = [];
+  // The chat the test opened last. The app also reads other chats on the shared machine, such
+  // as a bot's for its last message or the one a new pane starts before its provider is
+  // switched, and those reads are not this chat's history.
+  let chat: string | undefined;
   const item = (position: number): AgentItem =>
     present({
       id: `history-${revision}-${position}`,
@@ -36,19 +42,31 @@ export async function mockChatHistory(
     const server = socket.connectToServer();
     const reads = new Map<string, { before?: number; after?: number }>();
     const indexes = new Map<string, number | undefined>();
+    const starts = new Set<string>();
     socket.onMessage((raw) => {
       const message = JSON.parse(String(raw));
       if (message.type === "agent.request" && message.operation.kind === "read") {
-        const { before, after } = message.operation;
+        const { sessionId, before, after } = message.operation;
         reads.set(message.requestId, { before, after });
-        requests.push({ before, after });
+        requests.push({ sessionId, before, after });
       }
+      if (
+        message.type === "agent.request" &&
+        ["start", "switch-provider"].includes(message.operation.kind)
+      )
+        starts.add(message.requestId);
       if (message.type === "agent.request" && message.operation.kind === "list-messages")
         indexes.set(message.requestId, message.operation.before);
       server.send(raw);
     });
     server.onMessage(async (raw) => {
       const message = JSON.parse(String(raw));
+      if (
+        starts.delete(message.requestId) &&
+        message.type === "agent.result" &&
+        message.outcome.status === "ok"
+      )
+        chat = message.outcome.conversation.agent.id;
       const cursor = reads.get(message.requestId);
       if (
         indexes.has(message.requestId) &&
@@ -89,6 +107,10 @@ export async function mockChatHistory(
         };
         const direction =
           cursor.before !== undefined ? "earlier" : cursor.after !== undefined ? "newer" : "latest";
+        if (losing === direction) {
+          lost++;
+          return;
+        }
         if (failure === direction) {
           failure = undefined;
           message.outcome = { status: "error", message: "History temporarily unavailable" };
@@ -103,7 +125,11 @@ export async function mockChatHistory(
     });
   });
   return {
-    requests,
+    get requests() {
+      return requests
+        .filter(({ sessionId }) => !chat || sessionId === chat)
+        .map(({ before, after }) => ({ before, after }));
+    },
     // The browser clock advances independently of the real daemon running in the test.
     async advanceTime(ms: number) {
       if (!client) throw new Error("History fixture is not connected");
@@ -114,6 +140,15 @@ export async function mockChatHistory(
     },
     failNext(direction: "earlier" | "newer") {
       failure = direction;
+    },
+    /** Loses the machine's answers to these reads, on a socket that stays up. */
+    lose(direction: "latest" | "earlier" | "newer" | undefined) {
+      losing = direction;
+    },
+    lostCount: () => lost,
+    /** Messages the page is not told about, as when its connection was away. */
+    appendUnseen(messages: number) {
+      count += messages;
     },
     pauseNext(direction: "latest" | "earlier" | "newer") {
       let release!: () => void;

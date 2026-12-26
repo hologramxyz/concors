@@ -61,7 +61,8 @@ test("machine cards display usage, poll, and identify stale or missing reports",
     disk: { totalBytes: 40 * 1024 ** 3, availableBytes: 30 * 1024 ** 3 },
   };
   let fail = false,
-    reads = 0;
+    reads = 0,
+    failed = 0;
   await page.route("**/api/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
     const headers = {
@@ -79,7 +80,10 @@ test("machine cards display usage, poll, and identify stale or missing reports",
     else if (path === "/api/v1/organizations") body = { organizations: [org] };
     else if (path === "/api/v1/machines") {
       reads++;
-      if (fail) return route.fulfill({ status: 503, headers, body: "Unavailable" });
+      if (fail) {
+        failed++;
+        return route.fulfill({ status: 503, headers, body: "Unavailable" });
+      }
       body = { machines: [{ ...machine, resourceUsage: usage }] };
     } else if (path === "/api/v1/machines/catalog")
       body = {
@@ -151,10 +155,14 @@ test("machine cards display usage, poll, and identify stale or missing reports",
   expect(reads).toBeGreaterThan(before);
   fail = true;
   await page.clock.fastForward(90000);
+  // The read is answered some time after the clock moves. One answered after `fail` is cleared
+  // would succeed with the old report and put the next read 30 seconds away.
+  await expect.poll(() => failed).toBeGreaterThan(0);
   await expect(page.getByText(/Out of date\. Last updated/)).toBeVisible();
   await expect(memory).toHaveAttribute("aria-valuetext", "50%, last reported");
+  const sampledAt = await page.evaluate(() => new Date().toISOString());
+  usage = { ...usage, sampledAt, disk: null };
   fail = false;
-  usage = { ...usage, sampledAt: await page.evaluate(() => new Date().toISOString()), disk: null };
   await page.clock.fastForward(31000);
   await expect(page.getByRole("meter", { name: "Disk usage" })).toHaveCount(0);
   await expect(page.getByText("Unavailable", { exact: true })).toBeVisible();

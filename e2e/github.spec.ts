@@ -760,11 +760,18 @@ test("a long GitHub account name shows in full, with the actions on their own li
     await page.setViewportSize({ width, height: 850 });
     await expect(name).toBeVisible();
     expect(await name.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
-    const nameBox = await name.boundingBox();
-    const action = await group
+    // Read together: the sidebar is still sliding to its narrow width, so the name wraps
+    // differently from one frame to the next and two reads would not be of the same layout.
+    const reconnect = await group
       .getByRole("button", { name: "Reconnect", exact: true })
-      .boundingBox();
-    if (!nameBox || !action) throw new Error("The GitHub row is not laid out");
-    expect(action.y).toBeGreaterThanOrEqual(nameBox.y + nameBox.height);
+      .elementHandle();
+    const [nameBottom, actionTop] = await name.evaluate(
+      (node, button) => [
+        node.getBoundingClientRect().bottom,
+        button?.getBoundingClientRect().top ?? -1,
+      ],
+      reconnect,
+    );
+    expect(actionTop).toBeGreaterThanOrEqual(nameBottom);
   }
 });

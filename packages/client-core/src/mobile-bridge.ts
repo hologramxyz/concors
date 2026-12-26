@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   teamAutomationCommandSchema,
   teamCommandSchema,
+  botSetupInputSchema,
   MachineSchema,
   MachineIconSchema,
   MeSchema,
@@ -33,7 +34,15 @@ export const MobileApiCallSchema = z.discriminatedUnion("method", [
   z.object({ method: z.literal("joinTeam"), args: z.tuple([z.uuid()]) }),
   z.object({ method: z.literal("teamView"), args: z.tuple([z.uuid()]) }),
   z.object({ method: z.literal("teamCommand"), args: z.tuple([z.uuid(), teamCommandSchema]) }),
+  // Connecting your own bot from a copied prompt: start the one-time link, watch it, retire it.
+  z.object({ method: z.literal("createBotSetup"), args: z.tuple([z.uuid(), botSetupInputSchema]) }),
+  z.object({ method: z.literal("botSetup"), args: z.tuple([z.uuid(), id]) }),
+  z.object({ method: z.literal("cancelBotSetup"), args: z.tuple([z.uuid(), id]) }),
+  // Reply setup for a connected bot: the copied prompt, and the key made by hand as its backup.
+  z.object({ method: z.literal("createBotReplySetup"), args: z.tuple([z.uuid(), z.uuid()]) }),
+  z.object({ method: z.literal("issueBotReplyKey"), args: z.tuple([z.uuid(), z.uuid()]) }),
   z.object({ method: z.literal("teamKanban"), args: z.tuple([z.uuid(), KanbanInputSchema]) }),
+  z.object({ method: z.literal("devinSessions"), args: z.tuple([z.uuid()]) }),
   z.object({ method: z.literal("teamAutomations"), args: z.tuple([z.uuid(), z.uuid()]) }),
   z.object({
     method: z.literal("changeTeamAutomation"),
@@ -53,6 +62,8 @@ export const MobileApiCallSchema = z.discriminatedUnion("method", [
         text: z.string().min(1).max(4000),
         binding: z.object({ machine: id, daemonId: z.uuid() }).nullable(),
         threadId: z.uuid().nullish(),
+        // The server refuses a message to a connected bot that does not name its provider.
+        external: z.enum(["devin", "grok-bot"]).optional(),
       }),
     ]),
   }),
@@ -139,6 +150,13 @@ export const MobilePreferencesSchema = z.object({
    * webview does not have. Preferences saved before it existed load with none folded.
    */
   collapsedWorkspaces: z.array(id).max(200).default([]),
+  /**
+   * Which panes an unfolded phone shows side by side in each project, left to right, and the ones
+   * the person put there themselves. Only this device's: desktop's layout is its own.
+   */
+  paneSides: z
+    .record(id, z.object({ shown: z.array(id).max(8), placed: z.array(id).max(8).default([]) }))
+    .optional(),
 });
 export type MobilePreferences = z.infer<typeof MobilePreferencesSchema>;
 export const MobileStateSchema = z.object({

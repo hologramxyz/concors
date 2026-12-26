@@ -772,6 +772,13 @@ body {
   border-radius: var(--mobile-round-radius);
   color: var(--muted-foreground);
 }
+/* With the change's size beside its icon, the button is as wide as both. */
+.mobile-tab-strip-new[data-sized] {
+  gap: 4px;
+  width: auto;
+  min-width: 44px;
+  padding-inline: 8px;
+}
 .mobile-tab-strip-new svg {
   width: 20px;
   height: 20px;
@@ -1139,6 +1146,59 @@ body {
 }
 .mobile-main:has(.mobile-notice) .mobile-pane-column:not([data-pane-profile="chat"]) {
   padding-top: 0;
+}
+/* A tab being carried to a side: each side shows where it would land, and the one under the finger
+   is marked as desktop marks the place a dragged pane would take. Nothing here takes a touch. */
+.mobile-tab-drop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+}
+.mobile-tab-drop-side {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  border: 1px dashed var(--ds-border-hover);
+  border-radius: var(--ds-radius-lg);
+  background: color-mix(in oklab, var(--background) 72%, transparent);
+  scale: 0.97;
+}
+.mobile-tab-drop-side > span {
+  padding: 6px 12px;
+  border: 1px solid var(--ds-border-default);
+  border-radius: var(--mobile-round-radius);
+  background: var(--background);
+  color: var(--muted-foreground);
+  font-size: var(--ds-font-size-14);
+  text-transform: capitalize;
+}
+.mobile-tab-drop-side[data-over] {
+  border: 1px solid var(--link);
+  background: color-mix(in oklab, var(--link) 14%, var(--background) 60%);
+}
+.mobile-tab-drop-side[data-over] > span {
+  border-color: var(--link);
+  color: var(--foreground);
+}
+.mobile-tab-drop-ghost {
+  position: absolute;
+  top: -56px;
+  left: 0;
+  max-width: 220px;
+  padding: 6px 12px;
+  overflow: hidden;
+  border: 1px solid var(--ds-border-default);
+  border-radius: var(--mobile-round-radius);
+  background: var(--background);
+  box-shadow: var(--ds-shadow-floating);
+  color: var(--foreground);
+  font-size: var(--ds-font-size-14);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transform: translateX(-50%);
 }
 .mobile-pane [aria-label="Agent conversation"] {
   background: var(--background);
@@ -1925,6 +1985,10 @@ body {
 [role="dialog"] select {
   font-size: 16px;
 }
+/* The larger size needs its own line height, or a small-text field clips its descenders. */
+[role="dialog"] textarea {
+  line-height: 1.375;
+}
 [role="dialog"] button,
 [role="menuitem"],
 [role="menuitemradio"] {
@@ -2040,6 +2104,29 @@ body {
   padding-top: calc(var(--mobile-header-height) + var(--mobile-strip-height) + 52px);
   scroll-padding-top: calc(var(--mobile-header-height) + var(--mobile-strip-height) + 52px);
 }
+/* The native composer's footer floats over the timeline, outside its layout, so its height is held
+   here: to the chat's own on the shortest screens, where it scrolls rather than run off the top. */
+.mobile-pane
+  [aria-label="Agent conversation"]:has([data-native-composer="true"])
+  [data-chat-footer] {
+  max-height: 100%;
+}
+/* A question above the composer may take the chat's room, but not the floating header's or the row
+   under it that holds message navigation: the timeline keeps that much, and the footer scrolls in
+   what is left. A screen too short for both, as with a keyboard in landscape, is the footer's. */
+@media (min-height: 321px) {
+  .mobile-pane .chat-timeline-shell {
+    min-height: calc(var(--mobile-header-height) + var(--mobile-strip-height) + 52px);
+  }
+  .mobile-main:has(.mobile-notice) .mobile-pane .chat-timeline-shell {
+    min-height: 56px;
+  }
+  .mobile-pane
+    [aria-label="Agent conversation"]:has([data-native-composer="true"])
+    [data-chat-footer] {
+    max-height: calc(100% - var(--mobile-header-height) - var(--mobile-strip-height) - 52px);
+  }
+}
 .mobile-main:has(.mobile-notice) .message-list-trigger {
   top: 4px;
 }
@@ -2138,4 +2225,13 @@ body {
   content: "";
   position: absolute;
   inset: min(0px, calc(50% - 22px));
+}
+
+/* The header and tab strip float over the page, with New tab and the Bots launcher in them:
+   Changes starts below them, as every pane but the chat does, and leaves them pressable. */
+.mobile-shell .changes-panel {
+  padding-top: calc(var(--mobile-header-height) + var(--mobile-strip-height));
+}
+.mobile-main:has(.mobile-notice) .changes-panel {
+  padding-top: 0;
 }

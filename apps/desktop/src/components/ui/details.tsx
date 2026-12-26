@@ -8,9 +8,14 @@ import { Collapse } from "./collapse";
  */
 export function Details({
   defaultOpen = false,
+  onOpenChange,
   children,
   ...props
-}: Omit<ComponentProps<"details">, "open" | "onToggle" | "onClick"> & { defaultOpen?: boolean }) {
+}: Omit<ComponentProps<"details">, "open" | "onToggle" | "onClick"> & {
+  defaultOpen?: boolean;
+  /** Told when the reader opens or shuts it, for an owner that mounts it again. */
+  onOpenChange?: ((open: boolean) => void) | undefined;
+}) {
   const [open, setOpen] = useState(defaultOpen);
   const [shown, setShown] = useState(defaultOpen);
   const [summary, ...content] = Children.toArray(children);
@@ -27,6 +32,7 @@ export function Details({
         if (pressed?.parentElement !== currentTarget || pressed.tagName !== "SUMMARY") return;
         event.preventDefault();
         setOpen(!open);
+        onOpenChange?.(!open);
         if (!open) setShown(true);
       }}
       // Opened by the browser (a search on the page, a link to a place inside).
@@ -34,6 +40,7 @@ export function Details({
         if (!event.currentTarget.open || shown) return;
         setOpen(true);
         setShown(true);
+        onOpenChange?.(true);
       }}
     >
       {summary}

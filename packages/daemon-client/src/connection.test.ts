@@ -799,6 +799,36 @@ describe("workspace replica lifecycle", () => {
     await lost;
   });
 
+  it("gates Git review on the daemon capability and settles a commit on disconnect", async () => {
+    const id = "00000000-0000-4000-8000-000000000004";
+    const status = { kind: "status" as const, epoch: snapshot.epoch, projectId: snapshot.epoch };
+    const older = startConnection();
+    older.connection.subscribeWorkspace(() => undefined);
+    older.socket.serverOpen();
+    older.socket.serverSend(READY);
+    await older.ready;
+    older.socket.serverSend({ type: "workspace.snapshot", snapshot });
+    await expect(older.connection.requestGit(status, id)).rejects.toThrow("Update");
+    expect(older.socket.sent.some((raw) => JSON.parse(raw).type === "git.request")).toBe(false);
+    older.connection.disconnect();
+
+    const { connection, socket, ready } = startConnection();
+    connection.subscribeWorkspace(() => undefined);
+    socket.serverOpen();
+    socket.serverSend({ ...READY, capabilities: ["chat-git-review"] });
+    await ready;
+    socket.serverSend({ type: "workspace.snapshot", snapshot });
+    const pending = connection.requestGit(status, id);
+    await expect(connection.requestGit(status, id)).rejects.toThrow("already pending");
+    socket.serverSend({ type: "git.result", requestId: id, outcome: { status: "no-repository" } });
+    await expect(pending).resolves.toMatchObject({ outcome: { status: "no-repository" } });
+    const lost = expect(
+      connection.requestGit({ ...status, kind: "commit", message: "Ship it" }, id),
+    ).rejects.toThrow("may have completed");
+    socket.serverClose();
+    await lost;
+  });
+
   it("never asks an older daemon for plan usage", async () => {
     const { connection, socket, ready } = startConnection();
     connection.subscribeWorkspace(() => undefined);
@@ -879,6 +909,36 @@ describe("workspace replica lifecycle", () => {
     commandId: command.commandId,
     outcome: { status: "accepted" as const, revision: 3 },
   };
+
+  it("asks for the workspace behind the hello, not a round trip later", async () => {
+    const { connection, socket, ready } = startConnection();
+    const listener = vi.fn();
+    connection.subscribeWorkspace(listener);
+    socket.serverOpen();
+    // Nothing has come back from the daemon yet.
+    expect(socket.sent.map((raw) => JSON.parse(raw).type)).toEqual([
+      "client.hello",
+      "workspace.subscribe",
+    ]);
+    socket.serverSend(READY);
+    await ready;
+    expect(socket.sent).toHaveLength(2);
+    socket.serverSend({ type: "workspace.snapshot", snapshot });
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks for the workspace once ready when nothing was watching it before", async () => {
+    const { connection, socket, ready } = startConnection();
+    socket.serverOpen();
+    expect(socket.sent).toHaveLength(1);
+    socket.serverSend(READY);
+    await ready;
+    connection.subscribeWorkspace(vi.fn());
+    expect(socket.sent.map((raw) => JSON.parse(raw).type)).toEqual([
+      "client.hello",
+      "workspace.subscribe",
+    ]);
+  });
 
   it("ignores stale snapshots, and sends a pending command again after a reconnect", async () => {
     const { connection, socket, sockets, ready } = startConnection();
@@ -1002,6 +1062,66 @@ describe("workspace replica lifecycle", () => {
     next.serverSend(answer);
     await expect(pending).resolves.toEqual(answer);
     connection.disconnect();
+  });
+
+  it("asks for a page of a chat once more before reporting it, and never says it may have been sent", async () => {
+    vi.useFakeTimers();
+    try {
+      const { connection, socket, ready } = startConnection();
+      connection.subscribeWorkspace(() => undefined);
+      socket.serverOpen();
+      socket.serverSend(READY);
+      await ready;
+      socket.serverSend({ type: "workspace.snapshot", snapshot });
+      const sessionId = "00000000-0000-4000-8000-000000000004";
+      const asked = (requestId: string) =>
+        socket.sent.filter((raw) => JSON.parse(raw).requestId === requestId).length;
+
+      const lost = "00000000-0000-4000-8000-000000000032";
+      const page = connection.requestAgent({ kind: "read", sessionId, after: 5 }, lost);
+      await vi.advanceTimersByTimeAsync(14_000);
+      expect(asked(lost)).toBe(1);
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(asked(lost)).toBe(2);
+      const answer = {
+        type: "agent.result" as const,
+        requestId: lost,
+        outcome: { status: "error" as const, message: "Answered the second time" },
+      };
+      socket.serverSend(answer);
+      await expect(page).resolves.toEqual(answer);
+
+      const never = "00000000-0000-4000-8000-000000000033";
+      const failed = expect(
+        connection.requestAgent({ kind: "read", sessionId, after: 5 }, never),
+      ).rejects.toThrow(/^The machine didn’t answer\.$/);
+      await vi.advanceTimersByTimeAsync(36_000);
+      await failed;
+      expect(asked(never)).toBe(2);
+
+      // The latest page can wait for the chat's agent to start, so it is not asked again early.
+      const latest = "00000000-0000-4000-8000-000000000034";
+      const slow = expect(
+        connection.requestAgent({ kind: "read", sessionId }, latest),
+      ).rejects.toThrow("The machine didn’t answer");
+      await vi.advanceTimersByTimeAsync(34_000);
+      expect(asked(latest)).toBe(1);
+      await vi.advanceTimersByTimeAsync(12_000);
+      await slow;
+      expect(asked(latest)).toBe(2);
+
+      // A message is never sent twice on a socket that is still up.
+      const send = "00000000-0000-4000-8000-000000000035";
+      const unsure = expect(
+        connection.requestAgent({ kind: "send", sessionId, text: "Hello" }, send),
+      ).rejects.toThrow("this may not have gone through");
+      await vi.advanceTimersByTimeAsync(36_000);
+      await unsure;
+      expect(asked(send)).toBe(1);
+      connection.disconnect();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("abandons a silent socket sooner while a request waits for its answer", async () => {

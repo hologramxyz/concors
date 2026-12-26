@@ -259,6 +259,75 @@ it("keeps history on failure and retries the same forward cursor beyond the cach
   expect(read.mock.calls.at(-1)?.[0]).toEqual(cursor);
   expect(history.getSnapshot().error).toBeNull();
 });
+it("retries a failed catch-up, and never leaves a hole where it failed", async () => {
+  const { history, read, all } = fixture(100);
+  await history.load("latest");
+  // Replies arrived while this chat was closed, and the read that fetches them fails.
+  for (let position = 100; position < 105; position++) all.push(item(position));
+  read.mockRejectedValueOnce(new Error("The machine didn’t answer"));
+  await history.resume();
+  expect(history.getSnapshot().error?.direction).toBe("newer");
+  // A live reply lands past the ones that are missing.
+  all.push(item(105));
+  history.receive(item(105));
+  read.mockRejectedValueOnce(new Error("The machine didn’t answer"));
+  await history.load("newer");
+  // It failed again: the same error in the same place, still with something to retry.
+  expect(history.getSnapshot().error?.direction).toBe("newer");
+  await history.load("newer");
+  expect(history.getSnapshot()).toMatchObject({ error: null, behind: null, hasNewer: false });
+  expect(history.getSnapshot().items).toEqual(all.slice(-80));
+});
+it("keeps a reader's place when a failed catch-up is filled in", async () => {
+  const { history, read, all } = fixture(100);
+  await history.load("latest");
+  history.setFollowing(false);
+  for (let position = 100; position < 105; position++) all.push(item(position));
+  read.mockRejectedValueOnce(new Error("The machine didn’t answer"));
+  await history.resume();
+  const { reset } = history.getSnapshot();
+  await history.load("newer");
+  expect(history.getSnapshot().reset).toBe(reset);
+  expect(history.getSnapshot().items).toEqual(all.slice(20));
+});
+it("fills a failed catch-up on the next reconnect", async () => {
+  const { history, read, all } = fixture(100);
+  await history.load("latest");
+  for (let position = 100; position < 105; position++) all.push(item(position));
+  read.mockRejectedValueOnce(new Error("The machine didn’t answer"));
+  await history.resume();
+  all.push(item(105));
+  history.receive(item(105));
+  history.cancel();
+  await history.resume();
+  expect(history.getSnapshot().error).toBeNull();
+  expect(history.getSnapshot().items).toEqual(all.slice(-80));
+});
+it.each(["jumping to an old message", "paging back"])(
+  "pages forward without a hole after a failed catch-up and %s",
+  async (away) => {
+    const { history, read, all } = fixture();
+    await history.load("latest");
+    for (let position = 800; position < 805; position++) all.push(item(position));
+    read.mockRejectedValueOnce(new Error("The machine didn’t answer"));
+    await history.resume();
+    all.push(item(805));
+    history.receive(item(805));
+    history.setFollowing(false);
+    if (away === "paging back") for (let i = 0; i < 5; i++) await history.load("earlier");
+    else await history.reveal(100);
+    const from = history.getSnapshot().items[0]!.position;
+    expect(history.getSnapshot().items.at(-1)!.position).toBeLessThan(799);
+    for (let i = 0; i < 12 && history.getSnapshot().hasNewer; i++) {
+      await history.load("newer");
+      const { items } = history.getSnapshot();
+      expect(items).toEqual(all.slice(items[0]!.position, items.at(-1)!.position + 1));
+      // The next page, not a leap to the end.
+      if (i === 0) expect(items[0]!.position).toBeLessThanOrEqual(from + 80);
+    }
+    expect(history.getSnapshot().items.at(-1)).toEqual(item(805));
+  },
+);
 it("ignores responses after cancellation or after jumping to latest", async () => {
   const { history, read, page } = fixture();
   await history.load("latest");
@@ -372,6 +441,32 @@ it("keeps a contiguous tail when jumping on a backward-only daemon", async () =>
   expect(history.getSnapshot().items).toEqual(all);
   expect(history.getSnapshot().hasEarlier).toBe(false);
   expect(read.mock.calls.every(([cursor]) => cursor.after === undefined)).toBe(true);
+});
+it("still follows a chat after rereading from a row more than a page back", async () => {
+  const { all, history, read } = fixture(200);
+  all[100] = { ...item(100), kind: "user", turnId: "pending:request" };
+  await history.load("latest");
+  await history.load("earlier");
+  history.cancel();
+  await history.resume();
+  expect(read).toHaveBeenLastCalledWith({ after: 199 });
+  expect(history.getSnapshot().hasNewer).toBe(false);
+  history.receive(item(200));
+  expect(history.getSnapshot().items.at(-1)?.position).toBe(200);
+});
+it("rereads rows that were unsettled when it stopped listening", async () => {
+  const { all, history, read } = fixture(100);
+  all[98] = { ...item(98), kind: "user", turnId: "pending:request" };
+  await history.load("latest");
+  history.cancel();
+  // The turn started and failed while no chat or task showed this conversation.
+  all[98] = { ...item(98), kind: "user", turnId: "turn", revision: 1 };
+  all.push({ ...item(100), turnId: "turn" });
+  await history.resume();
+  expect(read).toHaveBeenLastCalledWith({ after: 97 });
+  const { items } = history.getSnapshot();
+  expect(items.map((row) => row.position)).toEqual(all.slice(20).map((row) => row.position));
+  expect(items.find((row) => row.position === 98)?.turnId).toBe("turn");
 });
 it("resumes after a reconnect with only the missed tail, keeping the reader's place", async () => {
   const { all, history, read } = fixture(300);

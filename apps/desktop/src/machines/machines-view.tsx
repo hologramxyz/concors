@@ -83,6 +83,8 @@ export interface MachinesViewProps {
   /** The machine the app is connected to (`local` for this computer) and that connection. */
   readonly selectedMachineId?: string;
   readonly connection?: DaemonConnectionInfo;
+  /** Why the selected machine refused this device, such as "Access revoked". */
+  readonly refused?: string | null;
   /**
    * Whether this client offers buying, cancelling and paying for machines. The phone leaves all of
    * that to the desktop app, as the App Store requires: no prices, plans or payment warnings.
@@ -102,6 +104,7 @@ export function MachinesView({
   focusedMachineId,
   selectedMachineId,
   connection,
+  refused = null,
   purchases = true,
   onOpen,
   canOpen = () => true,
@@ -116,6 +119,18 @@ export function MachinesView({
   const [cancelling, setCancelling] = useState<Machine | null>(null);
   const [resuming, setResuming] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  // A retry that fails at once would look like a tap that did nothing, so it shows for a moment.
+  const [retrying, setRetrying] = useState(false);
+  useEffect(() => {
+    if (!retrying) return;
+    const timer = setTimeout(() => setRetrying(false), 1_500);
+    return () => clearTimeout(timer);
+  }, [retrying]);
+  // Asking again clears the error until the answer arrives. The notice stays through that, saying
+  // it is retrying, so the old list below it is not taken for the new one.
+  const [unloaded, setUnloaded] = useState<string | null>(null);
+  const listError = state.error ?? (state.loading || retrying ? unloaded : null);
+  if (listError !== unloaded) setUnloaded(listError);
   /** The own-server dialog: the machine it connects once added, and its command when known. */
   const [opening, setOpening] = useState<string | null>(null);
   const [connecting, setConnecting] = useState<{
@@ -177,6 +192,7 @@ export function MachinesView({
             machine={machine}
             ssh={ssh}
             connection={selectedMachineId === machine.id ? connection : undefined}
+            refused={selectedMachineId === machine.id ? refused : null}
             paymentFailed={purchases && billing.data?.paymentFailedAt != null}
             purchases={purchases}
             {...(onOpen && canOpen(machine)
@@ -245,17 +261,33 @@ export function MachinesView({
           )
         }
       />
-      {(state.error ?? actionError) && (
+      {(listError ?? actionError) && (
         <Notice
           tone="danger"
           className="mb-4 items-center"
           action={
-            <Button type="button" variant="ghost" onClick={() => setActionError(null)}>
-              Dismiss
-            </Button>
+            // A failed action is over and can be dismissed. A list that did not load is still not
+            // loaded, so the way past it is to ask again.
+            actionError ? (
+              <Button type="button" variant="ghost" onClick={() => setActionError(null)}>
+                Dismiss
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={retrying || state.loading}
+                onClick={() => {
+                  setRetrying(true);
+                  state.reload();
+                }}
+              >
+                {retrying || state.loading ? "Retrying…" : "Retry"}
+              </Button>
+            )
           }
         >
-          {actionError ?? state.error}
+          {actionError ?? listError}
         </Notice>
       )}
 
@@ -311,7 +343,7 @@ export function MachinesView({
             }
           >
             {state.machines === null ? (
-              !state.error && (
+              !listError && (
                 <p role="status" className="text-sm text-muted-foreground">
                   Loading machines…
                 </p>
@@ -432,6 +464,7 @@ function MachineCard({
   machine,
   ssh,
   connection,
+  refused,
   paymentFailed,
   location,
   onRename,
@@ -452,6 +485,8 @@ function MachineCard({
   readonly ssh: DeviceSsh;
   /** Set only while this is the machine the app is connected to. */
   readonly connection: DaemonConnectionInfo | undefined;
+  /** Why this machine refused the device. It may be running, but not for this device. */
+  readonly refused: string | null;
   /** The organization's card is failing, so this machine is on Stripe's retry clock. */
   readonly paymentFailed: boolean;
   readonly location: string;
@@ -474,7 +509,7 @@ function MachineCard({
   readonly onOpen?: () => void;
   readonly opening?: boolean;
 }) {
-  const tone = statusTone(machine);
+  const tone = refused ? "danger" : statusTone(machine);
   // No server and no bill: nothing ends, renews or can be connected to.
   const undeployed = isUndeployed(machine);
   const ending = undeployed ? null : describeEnding(machine);
@@ -498,9 +533,9 @@ function MachineCard({
               <h4 className="min-w-0 text-base font-semibold break-all">{machine.name}</h4>
               {!undeployed && <RenameMachineDialog machine={machine} onRename={onRename} />}
               <Badge variant="outline" className={BADGE_TONE_CLASS[tone]}>
-                {undeployed ? "Not deployed" : describeStatus(machine)}
+                {refused ?? (undeployed ? "Not deployed" : describeStatus(machine))}
               </Badge>
-              {connection && <Badge variant="secondary">Current</Badge>}
+              {connection && !refused && <Badge variant="secondary">Current</Badge>}
               {ending && <Badge variant="secondary">{ending}</Badge>}
               {paymentFailed &&
                 !ending &&

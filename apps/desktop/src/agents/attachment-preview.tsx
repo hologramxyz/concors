@@ -1,4 +1,4 @@
-import { lazy, Suspense, useContext, useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useSave } from "./use-save";
 import type { FileToSave } from "@/tauri";
 import {
@@ -266,17 +266,29 @@ export function ImageThumbnail({
   );
 }
 
+// Loaded on use: the Markdown renderer draws this module's previews, so neither can import the other.
+const KeptMarkdown = lazy(() =>
+  import("./markdown").then(({ AgentMarkdown }) => ({ default: AgentMarkdown })),
+);
+const isMarkdownName = (name: string) => /\.(?:md|markdown|mdx)$/i.test(name);
+
 /** HTML deliverables open directly. User uploads and other files keep the attachment dialog. */
 export function AttachmentPreview({
   item,
   attachment,
   index,
   label,
+  autoOpen,
+  onDone,
 }: {
   item: AgentItem;
   attachment: { name: string; mime: string };
   index: number;
   label?: ReactNode;
+  /** Opens as soon as it appears: it took the place of a link the person just clicked. */
+  autoOpen?: boolean;
+  /** Called once what was opened is closed or handed on, where the link should come back. */
+  onDone?: () => void;
 }) {
   const htmlPreview = item.kind === "assistant" && attachment.mime === "text/html";
   const connection = useContext(TerminalConnectionContext);
@@ -331,6 +343,7 @@ export function AttachmentPreview({
           mime: page.mime,
           data: page.data,
         });
+        onDone?.();
         return;
       }
       // Called from the click itself, before anything is awaited: a browser only opens a tab then.
@@ -341,9 +354,11 @@ export function AttachmentPreview({
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not open demo.");
       setOpen(true);
+      return;
     } finally {
       setOpening(false);
     }
+    onDone?.();
   };
   const show = async () => {
     setError(null);
@@ -371,8 +386,25 @@ export function AttachmentPreview({
       setError(error instanceof Error ? error.message : "Could not load attachment");
     }
   };
+  const opened = useRef(false);
+  useEffect(() => {
+    if (!autoOpen || opened.current) return;
+    opened.current = true;
+    // After this render, as the click it stands in for would have been.
+    queueMicrotask(() => {
+      if (htmlPreview) return void showDemo();
+      setOpen(true);
+      void show();
+    });
+  });
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) onDone?.();
+      }}
+    >
       <DialogTrigger asChild>
         <button
           type="button"
@@ -466,6 +498,20 @@ export function AttachmentPreview({
                   <PdfView data={pdf} name={attachment.name} zoom={zoom} onZoom={setZoom} />
                 </Suspense>
               </div>
+            </div>
+          ) : isPreviewableImage(value.mime) ? (
+            <img
+              className="mx-auto block max-h-[calc(100dvh-9rem)] max-w-full object-contain"
+              src={`data:${value.mime};base64,${value.data}`}
+              alt={attachment.name}
+            />
+          ) : text !== null && item.kind === "assistant" && isMarkdownName(attachment.name) ? (
+            // Read, as the file's own tab shows it. Its links stay text: they pointed at files
+            // beside the original, and the copy has none beside it.
+            <div data-kept-markdown>
+              <Suspense fallback={<p role="status">Loading attachment…</p>}>
+                <KeptMarkdown shared>{text}</KeptMarkdown>
+              </Suspense>
             </div>
           ) : text !== null ? (
             <pre className="text-sm break-words whitespace-pre-wrap">{text}</pre>

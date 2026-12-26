@@ -3,9 +3,11 @@ import { SUB_AGENT_STEPS, type AgentItem } from "@concors/protocol";
 import {
   knownSubAgentRows,
   pinnedSubAgents,
+  rowsShownPinned,
   runningSubAgents,
   stepCount,
   subAgentLabel,
+  withEarlierSteps,
 } from "./running-sub-agents";
 
 function row(id: string, overrides: Partial<AgentItem> = {}): AgentItem {
@@ -199,4 +201,217 @@ it("keeps the latest batch's finished sub-agents pinned, quietly, until a newer 
   expect(pinned([done("a", "turn")], { ...working, turnId: "next" })).toEqual(["child-a:done"]);
   // Only the working ones count as running.
   expect(runningSubAgents([done("a", "turn")], idle)).toEqual([]);
+});
+
+it("keeps a working sub-agent's row out of the timeline, and returns it when it ends", () => {
+  const held = (rows: AgentItem[], chat: Parameters<typeof runningSubAgents>[1]) =>
+    rowsShownPinned(rows, runningSubAgents(rows, chat));
+  // The rows left out of the timeline altogether.
+  const shown = (rows: AgentItem[], chat: Parameters<typeof runningSubAgents>[1]) =>
+    [...held(rows, chat)].flatMap(([id, ended]) => (ended.length ? [] : [id]));
+  expect(shown([row("a"), row("b")], working)).toEqual(["a", "b"]);
+  expect(shown([row("a", { status: "completed" }), row("b")], idle)).toEqual([]);
+  // One of a call's two still works: the row shows the one that ended, and not the other again.
+  const pair = row("a", {
+    presentation: {
+      type: "sub_agent",
+      children: [
+        { id: "one", status: "completed", message: "Done" },
+        { id: "two", status: "running", message: null },
+      ],
+    },
+  });
+  expect([...held([pair], working)]).toEqual([["a", ["one"]]]);
+  // The same when the first one failed.
+  const failedFirst = row("a", {
+    presentation: {
+      type: "sub_agent",
+      children: [
+        { id: "one", status: "failed", message: "No access" },
+        { id: "two", status: "running", message: null },
+      ],
+    },
+  });
+  expect([...held([failedFirst], working)]).toEqual([["a", ["one"]]]);
+  // Once both have ended the row is whole again.
+  expect([...held([pair], idle)]).toEqual([]);
+  // Codex's spawn and its later wait name the same child: neither is a second row.
+  const spawn = row("spawn", { status: "completed" });
+  const wait = row("wait", {
+    presentation: {
+      type: "sub_agent",
+      children: [{ id: "child-spawn", status: "running", message: null }],
+    },
+  });
+  expect(shown([spawn, wait], working)).toEqual(["spawn", "wait"]);
+  // A wait on two, then on the one still working: the first wait would show that one again.
+  const both = row("both", {
+    presentation: {
+      type: "sub_agent",
+      children: [
+        { id: "one", status: "completed", message: "Done" },
+        { id: "two", status: "running", message: null },
+      ],
+    },
+  });
+  const last = row("last", {
+    presentation: {
+      type: "sub_agent",
+      children: [{ id: "two", status: "running", message: null }],
+    },
+  });
+  expect([...held([both, last], working)]).toEqual([
+    ["both", ["one"]],
+    ["last", []],
+  ]);
+  // The ended one shows in its latest call only, not in the spawn before it as well.
+  expect([...held([{ ...both, id: "spawn" }, both], working)]).toEqual([
+    ["spawn", []],
+    ["both", ["one"]],
+  ]);
+  // Codex spawns each on its own, then waits on both: the one that ended shows in the later call.
+  const own = row("own", {
+    status: "completed",
+    presentation: {
+      type: "sub_agent",
+      children: [{ id: "one", status: "completed", message: "Done" }],
+    },
+  });
+  expect([...held([own, both], working)]).toEqual([
+    ["own", []],
+    ["both", ["one"]],
+  ]);
+  // A spawn that never heard its sub-agent ended leaves the report to the wait.
+  const stale = row("stale", {
+    status: "completed",
+    presentation: {
+      type: "sub_agent",
+      children: [{ id: "one", status: "running", message: null }],
+    },
+  });
+  expect([...held([stale, both], working)]).toEqual([
+    ["stale", []],
+    ["both", ["one"]],
+  ]);
+  // An earlier turn's wait keeps its reports in the timeline when a later turn reuses its child.
+  expect(shown([{ ...both, turnId: "earlier" }, last], working)).toEqual(["last"]);
+  // Other rows, and sub-agents of an earlier turn, stay where they are.
+  expect(shown([row("old", { turnId: "earlier" }), row("b")], working)).toEqual(["b"]);
+});
+
+it("shows each ended sub-agent's report once across the calls of its turn", () => {
+  const call = (id: string, children: [string, string, string | null][]) =>
+    row(id, {
+      status: "completed",
+      presentation: {
+        type: "sub_agent",
+        children: children.map(([child, status, message]) => ({ id: child, status, message })),
+      },
+    });
+  const done = (id: string): [string, string, string] => [id, "completed", `${id} approved`];
+  const held = (rows: AgentItem[]) => [...rowsShownPinned(rows, runningSubAgents(rows, idle))];
+  // Spawn then wait, both told how it ended: the wait keeps the reports, for one child or two.
+  expect(held([call("spawn", [done("one")]), call("wait", [done("one")])])).toEqual([
+    ["spawn", []],
+  ]);
+  expect(
+    held([call("spawn", [done("one"), done("two")]), call("wait", [done("one"), done("two")])]),
+  ).toEqual([["spawn", []]]);
+  // A spawn that still says "running" after the turn does not show beside the wait that heard.
+  expect(
+    held([
+      call("spawn", [
+        ["one", "running", null],
+        ["two", "running", null],
+      ]),
+      call("wait", [done("one"), done("two")]),
+    ]),
+  ).toEqual([["spawn", []]]);
+  // Overlapping waits: the second child's report is in the later wait only.
+  expect(held([call("first", [done("one"), done("two")]), call("second", [done("two")])])).toEqual([
+    ["first", ["one"]],
+  ]);
+  // A later call that knows less leaves the report where it is.
+  expect(held([call("spawn", [done("one")]), call("wait", [["one", "completed", null]])])).toEqual([
+    ["wait", []],
+  ]);
+  // Calls of different turns each keep their own.
+  expect(
+    held([{ ...call("then", [done("one")]), turnId: "earlier" }, call("now", [done("one")])]),
+  ).toEqual([]);
+});
+
+it("lists the steps a sub-agent took under an earlier call on the later calls about it", () => {
+  const step = (id: string, childId?: string) => ({
+    id,
+    title: "Read",
+    text: id,
+    status: "completed" as const,
+    ...(childId ? { childId } : {}),
+  });
+  const call = (id: string, children: string[], activity: ReturnType<typeof step>[]) =>
+    row(id, {
+      presentation: {
+        type: "sub_agent",
+        children: children.map((child) => ({ id: child, status: "running", message: null })),
+        activity,
+      },
+    });
+  const steps = (rows: AgentItem[]) =>
+    withEarlierSteps(rows).map((item) =>
+      (item.presentation?.activity ?? []).map(({ id, childId }) => [id, childId]),
+    );
+  // Spawn then wait: the wait lists the spawn's steps first, each under the sub-agent that took it.
+  expect(
+    steps([
+      call("spawn", ["one", "two"], [step("a", "one"), step("b", "two")]),
+      call("wait", ["one", "two"], [step("c", "one")]),
+    ])[1],
+  ).toEqual([
+    ["a", "one"],
+    ["b", "two"],
+    ["c", "one"],
+  ]);
+  // A spawn of one sub-agent need not name it; a wait on only some takes only theirs.
+  expect(
+    steps([
+      call("first", ["one"], [step("a")]),
+      call("second", ["two"], [step("b")]),
+      call("wait", ["one", "three"], [step("c", "three")]),
+    ])[2],
+  ).toEqual([
+    ["a", "one"],
+    ["c", "three"],
+  ]);
+  // A step both calls report shows once, as the later call has it; a third call gets all of them.
+  expect(
+    steps([
+      call("spawn", ["one"], [step("a", "one")]),
+      call("wait", ["one"], [step("a", "one"), step("b", "one")]),
+      call("again", ["one"], []),
+    ]).map((list) => list.map(([id]) => id)),
+  ).toEqual([["a"], ["a", "b"], ["a", "b"]]);
+  // Another turn's steps are not this one's, and rows with nothing to add are left as they are.
+  const rows = [
+    { ...call("then", ["one"], [step("a", "one")]), turnId: "earlier" },
+    call("now", ["one"], [step("b", "one")]),
+    row("plain"),
+  ];
+  expect(withEarlierSteps(rows)).toEqual(rows);
+  expect(withEarlierSteps(rows)[1]).toBe(rows[1]);
+  // Steps keep the order they were taken in, whichever sub-agent took them.
+  expect(
+    steps([
+      call("spawn", ["one", "two"], [step("a", "two"), step("b", "one")]),
+      call("wait", ["one", "two"], []),
+    ])[1],
+  ).toEqual([
+    ["a", "two"],
+    ["b", "one"],
+  ]);
+  // No more than a row may hold, the newest kept.
+  const many = Array.from({ length: SUB_AGENT_STEPS }, (_, index) => step(`s${index}`, "one"));
+  expect(
+    steps([call("spawn", ["one"], [step("a", "one")]), call("wait", ["one"], many)])[1],
+  ).toHaveLength(SUB_AGENT_STEPS);
 });

@@ -31,12 +31,13 @@ import {
   type MobileAction,
   type MobileHostMessage,
   type MobileState,
+  connectionNotice,
 } from "@concors/client-core";
 import { createProtocolError } from "@concors/protocol";
 import { useAuth } from "../auth/provider";
 import { api } from "../auth/runtime";
 import { MachineSession, useMachine } from "../connection/provider";
-import { useCapabilities, useMachines } from "../queries";
+import { RECOVER_MS, useCapabilities, useMachines } from "../queries";
 import { config } from "../config";
 import { useAppearance } from "../appearance-provider";
 import { disablePush, enablePush, pushEnabled } from "../platform/notifications";
@@ -115,6 +116,23 @@ function IndexMachine({
     [id, record],
   );
   return null;
+}
+
+/** Copies in a browser, with the older command where the clipboard is missing or refuses. */
+async function copyInBrowser(text: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const field = document.createElement("textarea");
+    field.value = text;
+    document.body.appendChild(field);
+    field.select();
+    try {
+      if (!document.execCommand("copy")) throw new Error("Clipboard access is unavailable.");
+    } finally {
+      field.remove();
+    }
+  }
 }
 
 export function WorkspaceHost() {
@@ -253,7 +271,19 @@ function SignedInWorkspace() {
     queryKey: ["organizations", auth.me?.user.id],
     queryFn: () => api.listOrganizations(),
     enabled: !!auth.me && !auth.direct,
+    refetchInterval: (query) => (query.state.status === "error" ? RECOVER_MS : false),
   });
+  // A machine reached again means the network is back: lists that failed while it was away are
+  // asked for now, not at their next turn.
+  const reached = connection.phase === "ready";
+  useEffect(() => {
+    if (!reached) return;
+    void query.refetchQueries({
+      predicate: (item) =>
+        item.state.status === "error" &&
+        (item.queryKey[0] === "machines" || item.queryKey[0] === "organizations"),
+    });
+  }, [reached, query]);
   const transport = connection.phase === "ready" && !failed ? connection.transport : null;
   const connectionId = useMemo(
     () => (transport ? `${rendererKey}:${newRequestId()}` : null),
@@ -362,11 +392,10 @@ function SignedInWorkspace() {
           connectionId,
           phase: connection.phase,
           verifying: connection.verifying,
-          message: machines.isError
-            ? "Could not load machines. Retry when connected."
-            : organizations.isError
-              ? "Could not load organizations. Retry when connected."
-              : connection.message,
+          message: connectionNotice(connection, {
+            machines: machines.isError,
+            organizations: organizations.isError,
+          }),
           capabilities: {
             ...(capabilities.data ?? NO_MOBILE_CAPABILITIES),
             remoteAccess: !!auth.me || auth.direct,
@@ -470,6 +499,8 @@ function SignedInWorkspace() {
           if (!config.demo && availability !== "connectable")
             throw new Error(`This machine is ${availability}.`);
         }
+        // Opening the machine already selected asks it again: the way back once access is restored.
+        if (action.machineId === machineId && connection.phase === "error") retry();
         selectMachine(action.machineId);
         return;
       case "retry":
@@ -524,7 +555,10 @@ function SignedInWorkspace() {
         router.push({ pathname: "/support/report", params: machineId ? { machineId } : {} });
         return;
       case "clipboard":
-        await Clipboard.setStringAsync(action.text);
+        // In a browser the page must hear of a refusal, to offer the text to copy by hand.
+        // expo-clipboard reports a copy there even when the browser's older command copied nothing.
+        if (Platform.OS === "web") await copyInBrowser(action.text);
+        else await Clipboard.setStringAsync(action.text);
         return;
       // Only asking whether there is an image does not show iOS's "pasted from" notice.
       case "clipboard-has-image":

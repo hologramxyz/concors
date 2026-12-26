@@ -176,6 +176,8 @@ describe("WebSocket handshake", () => {
           "workspace-pull-requests",
           "pull-request-actions",
           "pull-request-states",
+          "pull-request-automation",
+          "chat-git-review",
           "project-file-create",
           "folder-workspaces",
           "agent-chat",

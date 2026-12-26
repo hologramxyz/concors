@@ -10,11 +10,14 @@ export function CopyField({
   value,
   secret,
   multiline,
+  onCopy,
 }: {
   label: string;
   value: string;
   secret?: boolean;
   multiline?: boolean;
+  /** Called once the value is on the clipboard, by the button or by hand. */
+  onCopy?: () => void;
 }) {
   const [status, setStatus] = useState<"idle" | "copied" | "failed" | "revealed">("idle");
   const revealed = status === "revealed";
@@ -24,16 +27,19 @@ export function CopyField({
     return () => clearTimeout(timeout);
   }, [status]);
   return (
-    <div className="grid gap-1.5 text-ui">
+    <div className="grid min-w-0 grid-cols-1 gap-1.5 text-ui">
       <span>{label}</span>
-      <div className="flex items-center gap-2">
+      <div className="flex min-w-0 items-center gap-2">
         {multiline ? (
           <Textarea
             readOnly
             aria-label={label}
             value={value}
             onFocus={(e) => e.target.select()}
-            className="resize-none text-xs"
+            onCopy={onCopy}
+            // A long link has no spaces to wrap at, and would push the copy button off a phone.
+            // Only such a link is split: ordinary words move to the next line whole.
+            className="min-w-0 resize-none text-xs wrap-anywhere"
           />
         ) : (
           <Input
@@ -43,6 +49,7 @@ export function CopyField({
             aria-label={label}
             value={value}
             onFocus={(e) => e.target.select()}
+            onCopy={onCopy}
             className="font-mono text-xs"
           />
         )}
@@ -53,7 +60,10 @@ export function CopyField({
           aria-label={"Copy " + label}
           onClick={() =>
             void copyText(value).then(
-              () => setStatus("copied"),
+              () => {
+                setStatus("copied");
+                onCopy?.();
+              },
               () => setStatus("failed"),
             )
           }

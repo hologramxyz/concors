@@ -15,6 +15,8 @@ import { defaultSettings, parseModels, turnControls } from "./controls.ts";
 import { initialSettings, rememberable, supportedSettings } from "./remembered-settings.ts";
 import { claimUploads, messageInputs, readUpload } from "./attachments.ts";
 import { copyDeliverable, keepDeliverables } from "./deliverables.ts";
+import { keepNamedFiles } from "./named-files.ts";
+import { locateProjectFile } from "../files/locate.ts";
 import { generatedImage, readMessageImages, type MessageImage } from "./images.ts";
 import type { AgentAttachment, AgentUpload } from "@concors/protocol";
 import { AGENT_USAGE_TTL_MS, unsupportedPlanUsage, type AgentPlanUsage } from "@concors/protocol";
@@ -29,6 +31,7 @@ import { z } from "zod";
 import {
   AgentAttachmentSchema,
   AgentFileSchema,
+  MAX_MESSAGE_ATTACHMENTS,
   MAX_MESSAGE_IMAGES,
   AgentControlsSchema,
   type AgentControls,
@@ -155,6 +158,8 @@ function missingThread(engine: string, threadId: string, error: unknown): boolea
 }
 
 /** Claude's tools that change files. Their approvals reach the daemon as commands, named by tool. */
+/** What a chat is sent when the machine switches away from the account whose limit stopped it. */
+const CONTINUE_AFTER_LIMIT = "Continue from where you stopped.";
 const FILE_TOOLS = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"]);
 
 export class AgentManager {
@@ -166,6 +171,8 @@ export class AgentManager {
   /** Agents replaying a whole history, whose items clients load as a page rather than one by one. */
   readonly #forkReplies = new Map<string, AgentItem[]>();
   readonly #quiet = new Map<string, { changed: boolean }>();
+  /** Replies whose named files are being copied, so a repeated completion does not copy twice. */
+  readonly #keeping = new Set<string>();
   /** New chats started from remembered settings, checked once their provider reports its options. */
   readonly #remembered = new Map<string, AgentSettings>();
   /**
@@ -881,11 +888,56 @@ export class AgentManager {
       }
     };
     // A limit described the account the machine just switched away from.
-    for (const current of this.#store.agents())
-      if (current.limit && switched(current))
-        this.update(current.id, { limit: null, updatedAt: current.updatedAt });
+    const limited = this.#store.agents().filter((current) => current.limit && switched(current));
+    for (const current of limited)
+      this.update(current.id, { limit: null, updatedAt: current.updatedAt });
     this.refreshSessions(switched);
+    for (const current of limited) this.continueAfterLimit(current);
     return result;
+  }
+  /**
+   * Sub-agents a chat left in the background ran on the account whose limit ended its turn, and
+   * the CLI does not always say they stopped. Left counted, they look busy and keep the chat's
+   * CLI, and so its next prompt, on that account after the machine switched away from it. A chat
+   * that finished its turn despite the limit keeps its sub-agents: they may still report back.
+   */
+  private abandonBackground(info: AgentInfo): void {
+    const runtime = this.#runtimes.get(info.id);
+    if (!runtime?.background.size || ["starting", "working", "needs_input"].includes(info.status))
+      return;
+    for (const itemId of runtime.background) {
+      const item = this.#store.agentItem(info.id, itemId);
+      if (item?.status === "running")
+        this.item(info.id, item.turnId, { ...item, status: "interrupted" });
+    }
+    runtime.background.clear();
+    this.update(info.id, { backgroundAgents: 0, updatedAt: info.updatedAt });
+  }
+  /**
+   * Carries on a chat whose turn the limit ended, now that the machine runs on another account:
+   * switching is how the person said to keep going, so they should not have to ask each chat again.
+   * A chat that finished its turn despite the limit, or never had a conversation, is left alone.
+   */
+  private continueAfterLimit(stopped: AgentInfo): void {
+    if (stopped.status !== "failed" || !stopped.threadId) return;
+    // A bot's send carries the sharing its person approved; one made here would drop it.
+    if (stopped.supervisor || stopped.personalBot) return;
+    // A configuration with its own credential directory stays on its account whatever is active.
+    const config = this.registry.config(stopped.provider);
+    const key = ProviderRegistry.credentialEnvKey(config);
+    if (key && config.env?.[key]) return;
+    const current = this.#store.agent(stopped.id);
+    if (current.status !== "idle" || current.turnId !== stopped.turnId) return;
+    void this.request({
+      type: "agent.request",
+      requestId: randomUUID(),
+      operation: { kind: "send", sessionId: stopped.id, text: CONTINUE_AFTER_LIMIT },
+    }).then(
+      (sent) => {
+        if (sent.outcome.status === "error") this.fail(stopped.id, sent.outcome.message);
+      },
+      (error) => this.fail(stopped.id, error),
+    );
   }
   /**
    * Sign-in state for a provider configuration itself, so Settings can connect a subscription
@@ -2682,13 +2734,82 @@ export class AgentManager {
             generated === undefined ? undefined : generated ? [generated] : [],
           )
         : undefined;
+    // A replayed reply is saved whole again: what was recorded when it first completed stays.
+    const unkept =
+      mapped.kind === "assistant" && completed
+        ? this.#store.agentItem(id, mapped.id)?.unkept
+        : undefined;
     this.item(id, turnId, {
       ...mapped,
       ...(mapped.kind === "assistant"
         ? { title: agentProviderName(this.#store.agent(id).provider) }
         : {}),
       ...(attachments ? { attachments } : {}),
+      ...(unkept ? { unkept } : {}),
     });
+    // Never on a replay: a copy taken then would hold today's contents, not the reply's.
+    if (mapped.kind === "assistant" && completed && !this.#quiet.has(id))
+      void this.keepNamedFiles(id, turnId, mapped.id, mapped.text);
+  }
+  /**
+   * Copies the files a completed reply names, so their links outlive the originals. Finding a
+   * name can take a search of the agent's folder, so the reply is shown first and the copies join
+   * it when they are ready.
+   */
+  private async keepNamedFiles(
+    id: string,
+    turnId: string,
+    itemId: string,
+    text: string,
+  ): Promise<void> {
+    const key = `${id}\0${itemId}`;
+    if (this.#keeping.has(key)) return;
+    this.#keeping.add(key);
+    try {
+      const before = this.#store.agentItem(id, itemId)?.attachments ?? [];
+      if (before.some(({ source }) => source?.startsWith("file:"))) return;
+      const unkept: NonNullable<AgentItem["unkept"]> = [];
+      const files = await keepNamedFiles(text, {
+        directory: this.#store.agent(id).directory,
+        destination: join(this.#store.attachmentsDirectory, id),
+        count: MAX_MESSAGE_ATTACHMENTS - before.length,
+        edited: this.#store
+          .agentTurnItems(id, turnId)
+          .flatMap(({ presentation }) =>
+            presentation?.fileOperation === "edit" ? (presentation.files ?? []) : [],
+          )
+          .map(({ path }) => path),
+        locate: (root, path, ms) => locateProjectFile(root, path, { ms }),
+        // A chat deleted during the search has had its attachments removed: write no more.
+        wanted: () => !this.#closed && !!this.#store.agentItem(id, itemId),
+        skipped: (source, reason) => {
+          if (!unkept.some((entry) => entry.source === source)) unkept.push({ source, reason });
+        },
+      });
+      if ((!files.length && !unkept.length) || this.#closed) return;
+      const item = this.#store.agentItem(id, itemId);
+      if (!item) return;
+      const kept = item.attachments ?? [];
+      if (files.length)
+        this.#store.saveAgentItemAttachments(id, itemId, [
+          ...kept.map((_, index) => this.#store.agentAttachment(id, itemId, index)),
+          ...files.map(({ attachment }) => attachment),
+        ]);
+      this.item(id, item.turnId, {
+        ...item,
+        ...(files.length && {
+          attachments: [
+            ...kept,
+            ...files.map(({ source, attachment: { name, mime } }) => ({ name, mime, source })),
+          ],
+        }),
+        ...(unkept.length && { unkept }),
+      });
+    } catch {
+      // The chat was deleted meanwhile, or storage is unavailable: the reply stands without copies.
+    } finally {
+      this.#keeping.delete(key);
+    }
   }
   /**
    * Copies files an agent shares once its message completes. A replayed message keeps the
@@ -2955,6 +3076,17 @@ export class AgentManager {
       const duration = info.turnStartedAt
         ? Math.max(0, Math.round((Date.now() - Date.parse(info.turnStartedAt)) / 1000))
         : 0;
+      // A reply that already gave the reason, as Claude's does at a plan limit, is not repeated.
+      const plain = (text: string) =>
+        text
+          .trim()
+          .replace(/[.!]+$/, "")
+          .toLowerCase();
+      const reply = this.#store
+        .agentTurnItems(id, turn.id)
+        .filter((item) => item.kind === "assistant")
+        .at(-1)?.text;
+      const said = (reason: string) => reply !== undefined && plain(reply) === plain(reason);
       this.item(id, turn.id, {
         id: `turn:${turn.id}`,
         kind: "system",
@@ -2964,7 +3096,7 @@ export class AgentManager {
             : turn.status === "interrupted"
               ? "Interrupted"
               : "Failed",
-        text: turn.error?.message ?? `${duration}s`,
+        text: turn.error && !said(turn.error.message) ? turn.error.message : `${duration}s`,
         detail: "",
         status:
           turn.status === "completed"
@@ -2988,6 +3120,9 @@ export class AgentManager {
           ? { limit: { resetsAt: null } }
           : {}),
       });
+      // Its background sub-agents ran on the same account, so they stopped with it.
+      const stopped = this.#store.agent(id);
+      if (stopped.status === "failed" && stopped.limit) this.abandonBackground(stopped);
       return;
     }
     if (method === "item/started" || method === "item/completed") {
@@ -2996,7 +3131,12 @@ export class AgentManager {
       if (raw["background"] === true) {
         const turnId = String(params["turnId"]),
           itemId = String(raw["id"]);
-        if (turnId !== info.turnId && this.#store.agentItem(id, itemId)?.turnId !== turnId) return;
+        const known = this.#store.agentItem(id, itemId);
+        if (turnId !== info.turnId && known?.turnId !== turnId) return;
+        // One the plan limit stopped stays stopped: a late report would show it finishing work
+        // its chat has already been told to pick up again.
+        if (known?.status === "interrupted" && !this.#runtimes.get(id)?.background.has(itemId))
+          return;
         this.lifecycle(id, turnId, raw, method === "item/completed");
         this.backgroundChanged(id, itemId, method === "item/started");
         return;

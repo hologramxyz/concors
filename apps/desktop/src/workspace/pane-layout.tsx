@@ -4,6 +4,8 @@ import { SidePanelSlotContext } from "@/components/ui/side-panel";
 import { neighborPane, type Direction } from "./pane-navigation";
 import { useTabVisible } from "./tab-visibility";
 import { PaneHeader, PaneHeaderButton } from "@/components/ui/pane-header";
+import { ChangesToggle } from "@/changes/changes-toggle";
+import { useChangeSummary } from "@/changes/change-summary";
 import { Split } from "./split";
 import { usePaneMotion } from "./pane-motion";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
@@ -54,6 +56,7 @@ import {
   Rows2,
   Ellipsis,
   FolderInput,
+  GitBranch,
   GitFork,
   Pencil,
   Plug,
@@ -691,6 +694,7 @@ function Pane({
   const terminals = useTerminalSessions();
   const agent = agents.find((agent) => agent.id === node.sessionId);
   const terminal = terminals.find((session) => session.id === node.sessionId);
+  const changes = useChangeSummary(node.profile === "chat" ? agent : undefined, tabVisible);
   const terminalAgent =
     node.profile !== "chat" && terminal && isLiveTerminalAgent(terminal) ? terminal : null;
   const [mcpOpen, setMcpOpen] = useState(false);
@@ -781,13 +785,24 @@ function Pane({
               className="min-w-0 flex-1 rounded bg-background px-1.5 py-0.5 text-ui text-foreground ring-1 ring-ring outline-none"
             />
           ) : (
-            <div className="min-w-0 flex-1" onDoubleClick={startRename}>
+            <div className="flex min-w-0 flex-1 items-center gap-ds-2" onDoubleClick={startRename}>
               <SidebarTooltip
                 place="title-bar"
                 content={canRename ? `${title}. Double-click to rename.` : title}
               >
-                <span className="block w-fit max-w-full truncate text-ui">{title}</span>
+                <span className="block w-fit max-w-full min-w-0 truncate text-ui">{title}</span>
               </SidebarTooltip>
+              {changes?.branch && (
+                <SidebarTooltip place="title-bar" content={`Branch ${changes.branch}`}>
+                  <span
+                    data-chat-branch
+                    className="flex max-w-[40%] min-w-0 shrink items-center gap-ds-1 text-xs text-muted-foreground"
+                  >
+                    <GitBranch aria-hidden="true" className="size-ds-icon-xs shrink-0" />
+                    <span className="truncate">{changes.branch}</span>
+                  </span>
+                </SidebarTooltip>
+              )}
             </div>
           )}
           {node.profile === "chat" && agent && (
@@ -797,6 +812,9 @@ function Pane({
             </>
           )}
           {node.profile === "chat" && agent?.botStart && <BotStartedChatOwner agent={agent} />}
+          {node.profile === "chat" && agent && (
+            <ChangesToggle sessionId={agent.id} summary={changes} />
+          )}
           <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
             <SidebarTooltip place="title-bar" hidden={menuOpen} content="Pane options">
               <DropdownMenuTrigger asChild>

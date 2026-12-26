@@ -11,9 +11,18 @@ export interface BotMachine {
   canEdit: boolean;
 }
 
+/** What to do when the machine has no agent. Concors Cloud is named only where New bot offers it:
+ * signed out, or in setup's machine step, it is not there to pick. Settings has no Providers page
+ * to send anyone to. */
+export function noAgentHint(cloud: boolean): string {
+  return cloud
+    ? "Install Codex, Claude Code or OpenCode on this machine, or use Concors Cloud."
+    : "Install Codex, Claude Code or OpenCode on this machine to use your own agent.";
+}
+
 /** A live provider list can change while the dialog is open. Never switch billing modes
  * or silently substitute a different agent after the person chooses one. */
-export function useBotRuntime(personal: BotMachine | undefined) {
+export function useBotRuntime(personal: BotMachine | undefined, cloud = false) {
   const fleet = useFleet();
   const workspaceId = useTeam().activeTeam?.id;
   const [machine, pick] = useState(fleet?.focused);
@@ -71,12 +80,7 @@ export function useBotRuntime(personal: BotMachine | undefined) {
     ? connection?.state.status === "ready" && !available
       ? "Update the machine daemon to use your own agent."
       : "Connect a machine to use your own agent."
-    : failure ||
-      (!catalog
-        ? "Loading agents…"
-        : !installed.length
-          ? "Install an agent in Settings → Providers, or use Concors Cloud."
-          : "");
+    : failure || (!catalog ? "Loading agents…" : !installed.length ? noAgentHint(cloud) : "");
   const create = async (profile: PersonalBotProfile) => {
     if (!connected || !selected || !connection || !epoch || connection.workspace?.epoch !== epoch)
       throw new Error("Connect a machine and choose an available agent.");

@@ -67,6 +67,10 @@ import {
   PULL_REQUESTS_CAPABILITY,
   PULL_REQUEST_ACTIONS_CAPABILITY,
   PULL_REQUEST_STATES_CAPABILITY,
+  GIT_REVIEW_CAPABILITY,
+  GitRequestSchema,
+  type GitOperation,
+  type GitResult,
   PullRequestRequestSchema,
   type PullRequestOperation,
   type PullRequestResult,
@@ -132,6 +136,40 @@ const WATCHDOG_CHECK_MS = 5_000;
  * without closing the socket is noticed in seconds instead of only after `HEARTBEAT_SILENCE_MS`.
  */
 const ANSWER_SILENCE_MS = HEARTBEAT_INTERVAL_MS + 5_000;
+/** How long an agent request waits for its answer once the socket has sent it. */
+const AGENT_ANSWER_MS = 35_000;
+/**
+ * Reading a chat changes nothing, so one that goes unanswered is asked once more before it is
+ * reported. A page before or after a row comes straight from the machine's database. The latest
+ * page can first wait for the chat's agent to start, so it keeps the whole wait; asked again
+ * meanwhile, the machine answers with what it has saved.
+ */
+const PAGE_ANSWER_MS = 15_000;
+const PAGE_REPEAT_MS = AGENT_ANSWER_MS - PAGE_ANSWER_MS;
+const LATEST_REPEAT_MS = 10_000;
+function agentWaits(operation: AgentOperation): { timeout: number; repeat?: number } {
+  switch (operation.kind) {
+    case "provider-catalog":
+    case "switch-provider":
+      return { timeout: 100_000 };
+    case "list-messages":
+      return { timeout: PAGE_ANSWER_MS, repeat: PAGE_REPEAT_MS };
+    case "read":
+      return operation.before === undefined && operation.after === undefined
+        ? { timeout: AGENT_ANSWER_MS, repeat: LATEST_REPEAT_MS }
+        : { timeout: PAGE_ANSWER_MS, repeat: PAGE_REPEAT_MS };
+    default:
+      return { timeout: AGENT_ANSWER_MS };
+  }
+}
+/** Only a request that changes something leaves the person to check whether it did. */
+function lostRequest(
+  reads: boolean,
+  reason: string,
+  next = "Check the conversation, then try again.",
+): Error {
+  return new Error(reads ? `${reason}.` : `${reason}, so this may not have gone through. ${next}`);
+}
 
 /**
  * Minimal subset of the WHATWG WebSocket used by `DaemonConnection`. Browsers, React Native and
@@ -244,6 +282,50 @@ export class DaemonConnection {
       } catch (error) {
         clearTimeout(timer);
         this.#resourceRequests.delete(requestId);
+        reject(error instanceof Error ? error : new Error(String(error)));
+      }
+    });
+  }
+  readonly #gitRequests = new Map<
+    string,
+    {
+      resolve: (result: GitResult) => void;
+      reject: (error: Error) => void;
+      timer: ReturnType<typeof setTimeout>;
+    }
+  >();
+
+  /** A folder's Git state and changes, and commit, push and create pull request. */
+  requestGit(operation: GitOperation, requestId: string): Promise<GitResult> {
+    if (this.#state.status !== "ready" || !this.#workspace)
+      return Promise.reject(new Error("Workspace is disconnected"));
+    if (!this.#state.daemon.capabilities?.includes(GIT_REVIEW_CAPABILITY))
+      return Promise.reject(new Error("Update the machine daemon to review and ship changes."));
+    if (this.#gitRequests.has(requestId))
+      return Promise.reject(new Error("Request is already pending"));
+    const request = GitRequestSchema.parse({ type: "git.request", requestId, operation });
+    const changing = ["commit", "push", "create-pull-request"].includes(operation.kind);
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(
+        () => {
+          this.#gitRequests.delete(requestId);
+          reject(
+            new Error(
+              changing
+                ? "The machine took too long to answer. Refresh to see whether the change was applied."
+                : "The machine took too long to read the changes. Try again.",
+            ),
+          );
+        },
+        // Commit hooks and a push may each take the two minutes the daemon allows them.
+        changing ? 150_000 : 60_000,
+      );
+      this.#gitRequests.set(requestId, { resolve, reject, timer });
+      try {
+        this.#socket?.send(JSON.stringify(request));
+      } catch (error) {
+        clearTimeout(timer);
+        this.#gitRequests.delete(requestId);
         reject(error instanceof Error ? error : new Error(String(error)));
       }
     });
@@ -663,6 +745,9 @@ export class DaemonConnection {
     {
       request: string;
       timeout: number;
+      /** How long to wait after asking once more; unset once asked, or when it must not go again. */
+      repeat?: number | undefined;
+      reads: boolean;
       resolve: (result: AgentResult) => void;
       reject: (error: Error) => void;
       timer: ReturnType<typeof setTimeout> | undefined;
@@ -1260,10 +1345,8 @@ export class DaemonConnection {
     return new Promise((resolve, reject) => {
       this.#agentRequests.set(requestId, {
         request: JSON.stringify(request),
-        timeout:
-          operation.kind === "provider-catalog" || operation.kind === "switch-provider"
-            ? 100000
-            : 35000,
+        ...agentWaits(operation),
+        reads: operation.kind === "read" || operation.kind === "list-messages",
         resolve,
         reject,
         timer: undefined,
@@ -1294,12 +1377,18 @@ export class DaemonConnection {
     pending.deadline = undefined;
     const expire = () => {
       if (this.#agentRequests.get(requestId) !== pending) return;
+      if (pending.repeat !== undefined) {
+        pending.timeout = pending.repeat;
+        pending.repeat = undefined;
+        try {
+          this.#sendAgent(requestId);
+          return;
+        } catch {
+          // It cannot go again, so it is reported now.
+        }
+      }
       this.#agentRequests.delete(requestId);
-      pending.reject(
-        new Error(
-          "The machine didn’t answer, so this may not have gone through. Check the conversation, then try again.",
-        ),
-      );
+      pending.reject(lostRequest(pending.reads, "The machine didn’t answer"));
     };
     // The daemon can only answer once the whole request has arrived, and a prompt with
     // attachments can take a while to upload on a slow link. Count from when the socket has
@@ -1385,6 +1474,8 @@ export class DaemonConnection {
 
     return new Promise<DaemonInfo>((resolve, reject) => {
       let settled = false;
+      // Whether this socket asked for the workspace behind its hello.
+      let asked = false;
       let handshakeTimer: ReturnType<typeof setTimeout> | undefined;
       let socket: WebSocketLike | null = null;
 
@@ -1438,6 +1529,12 @@ export class DaemonConnection {
           client: this.#client,
         };
         socket.send(JSON.stringify(hello));
+        // The daemon reads messages in order, so the workspace can be asked for behind the hello
+        // instead of a round trip later, once it has answered.
+        if (this.#workspaceListeners.size > 0) {
+          this.#askForWorkspace();
+          asked = true;
+        }
         handshakeTimer = setTimeout(() => {
           fail(
             createProtocolError(
@@ -1487,7 +1584,7 @@ export class DaemonConnection {
               }, WATCHDOG_CHECK_MS);
             }
             if (this.#hostUsageListeners.size > 0) this.#subscribeHostUsage(true);
-            if (this.#workspaceListeners.size > 0) this.#subscribeWorkspace();
+            if (this.#workspaceListeners.size > 0) this.#subscribeWorkspace(asked);
             else this.#forgetSessions();
             if (!settled) {
               settled = true;
@@ -1637,6 +1734,15 @@ export class DaemonConnection {
             if (pending) {
               clearTimeout(pending.timer);
               this.#resourceRequests.delete(message.requestId);
+              pending.resolve(message);
+            }
+            break;
+          }
+          case "git.result": {
+            const pending = this.#gitRequests.get(message.requestId);
+            if (pending) {
+              clearTimeout(pending.timer);
+              this.#gitRequests.delete(message.requestId);
               pending.resolve(message);
             }
             break;
@@ -1807,11 +1913,7 @@ export class DaemonConnection {
     for (const pending of this.#agentRequests.values()) {
       clearTimeout(pending.timer);
       clearTimeout(pending.deadline);
-      pending.reject(
-        new Error(
-          "Disconnected from this machine, so this may not have gone through. Check the conversation, then try again.",
-        ),
-      );
+      pending.reject(lostRequest(pending.reads, "Disconnected from this machine"));
     }
     this.#agentRequests.clear();
   }
@@ -1824,9 +1926,14 @@ export class DaemonConnection {
     this.#socket?.send(JSON.stringify({ type: "workspace.subscribe" }));
   }
 
-  #subscribeWorkspace(): void {
+  #askForWorkspace(): void {
     this.#resync = { agents: new Set(), terminals: new Set() };
     this.#socket?.send(JSON.stringify({ type: "workspace.subscribe" }));
+  }
+
+  /** `asked` when this socket already carried the request behind its hello. */
+  #subscribeWorkspace(asked = false): void {
+    if (!asked) this.#askForWorkspace();
     for (const [sessionId, { teamId, userId }] of this.#boards)
       this.bindTeamBoard(sessionId, teamId, userId);
   }
@@ -1876,8 +1983,10 @@ export class DaemonConnection {
           if (this.#agentRequests.get(requestId) !== pending) return;
           this.#agentRequests.delete(requestId);
           pending.reject(
-            new Error(
-              "Can’t reach this machine, so this may not have gone through. Check your connection, then the conversation, and try again.",
+            lostRequest(
+              pending.reads,
+              "Can’t reach this machine",
+              "Check your connection, then the conversation, and try again.",
             ),
           );
         }, WORKSPACE_COMMAND_DEADLINE_MS);
@@ -1956,6 +2065,15 @@ export class DaemonConnection {
         );
       }
       this.#resourceRequests.clear();
+      for (const pending of this.#gitRequests.values()) {
+        clearTimeout(pending.timer);
+        pending.reject(
+          new Error(
+            "Connection lost. Refresh after reconnecting; a commit, push or pull request may have completed.",
+          ),
+        );
+      }
+      this.#gitRequests.clear();
       for (const pending of this.#pullRequestRequests.values()) {
         clearTimeout(pending.timer);
         pending.reject(

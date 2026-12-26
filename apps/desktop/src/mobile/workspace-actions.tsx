@@ -1,6 +1,6 @@
 import { useContext, useState } from "react";
 import { useCommand } from "@/shortcuts/context";
-import { Ellipsis, GitFork, Pencil, Pin, PinOff, Trash2, X } from "lucide-react";
+import { Columns2, Ellipsis, GitFork, Pencil, Pin, PinOff, Trash2, X } from "lucide-react";
 import {
   PANE_RENAME_CAPABILITY,
   type WorkspaceOperation,
@@ -49,6 +49,7 @@ export function WorkspaceActions({
   command,
   onSelect,
   selected = false,
+  sides,
   label,
   title,
   keyboard = false,
@@ -67,6 +68,8 @@ export function WorkspaceActions({
   command(operation: WorkspaceOperation): void;
   onSelect(target: MobileTarget): void;
   selected?: boolean;
+  /** Where panes show side by side: each side this tab can be put on. Dragging it does the same. */
+  sides?: { name: string; disabled: boolean; onSelect(target: MobileTarget): void }[] | undefined;
   label: string;
   /** The menu sheet's title: the tab's name. */
   title: string;
@@ -203,6 +206,23 @@ export function WorkspaceActions({
               </RowMenuRadioItem>
             ))}
           </RowMenuGroup>
+          {sides && (
+            <>
+              <RowMenuSeparator />
+              {sides.map((side) => (
+                <RowMenuItem
+                  key={side.name}
+                  icon={<Columns2 />}
+                  disabled={side.disabled}
+                  onSelect={() =>
+                    side.onSelect({ projectId: project.id, tabId: tab.id, paneId: pane.id })
+                  }
+                >
+                  Show on {side.name}
+                </RowMenuItem>
+              ))}
+            </>
+          )}
           <RowMenuSeparator />
           <RowMenuItem
             icon={<X />}

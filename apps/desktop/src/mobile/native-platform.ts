@@ -1,6 +1,7 @@
 import { transferAttachment } from "./transfer";
 import { hostAction } from "./bridge";
 export { openExternal } from "./external";
+export const browserTab = null;
 // The mobile bundle never imports Tauri. Expo owns operating-system notifications.
 export function isTauri() {
   return false;
@@ -50,6 +51,9 @@ export async function readClipboardImage(): Promise<ImageBitmap | null> {
     new Blob([bytes], { type: header?.slice(5).split(";")[0] ?? "image/png" }),
   );
 }
+
+// Chat access runs through the desktop app, so its switch stays there too.
+export const canSetChatControl = false;
 
 // Arbitrary project file downloads can exceed the attachment size limit.
 export const canSaveFiles = false;

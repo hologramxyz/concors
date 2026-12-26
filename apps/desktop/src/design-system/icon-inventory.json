@@ -60,7 +60,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 8
+    "uses": 9
   },
   {
     "name": "ArrowRight",
@@ -73,7 +73,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 7
+    "uses": 8
   },
   {
     "name": "ArrowRightLeft",
@@ -96,7 +96,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 8
+    "uses": 9
   },
   {
     "name": "ArrowUpRight",
@@ -110,7 +110,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 7
+    "uses": 10
   },
   {
     "name": "AtSign",
@@ -198,7 +198,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 10
+    "uses": 11
   },
   {
     "name": "Box",
@@ -277,7 +277,7 @@
       "text-on-action",
       "text-status-success-mark"
     ],
-    "uses": 49
+    "uses": 50
   },
   {
     "name": "CheckCircle2",
@@ -300,7 +300,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 32
+    "uses": 35
   },
   {
     "name": "ChevronLeft",
@@ -324,7 +324,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 29
+    "uses": 30
   },
   {
     "name": "ChevronsDownUp",
@@ -378,7 +378,7 @@
       "text-status-danger-mark",
       "text-status-warning-mark"
     ],
-    "uses": 7
+    "uses": 10
   },
   {
     "name": "CircleArrowUp",
@@ -523,7 +523,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 3
+    "uses": 2
   },
   {
     "name": "Columns2",
@@ -534,7 +534,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 2
+    "uses": 3
   },
   {
     "name": "Command",
@@ -631,7 +631,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 13
+    "uses": 14
   },
   {
     "name": "ExternalLink",
@@ -685,12 +685,22 @@
   {
     "name": "FileCode",
     "sizes": [
+      "12"
+    ],
+    "colors": [
+      "text-fg-secondary"
+    ],
+    "uses": 1
+  },
+  {
+    "name": "FileDiff",
+    "sizes": [
       "inherits"
     ],
     "colors": [
       "inherits"
     ],
-    "uses": 1
+    "uses": 7
   },
   {
     "name": "FilePlus2",
@@ -792,6 +802,7 @@
   {
     "name": "GitBranch",
     "sizes": [
+      "12",
       "14",
       "16",
       "20",
@@ -801,7 +812,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 8
+    "uses": 10
   },
   {
     "name": "GitFork",
@@ -825,7 +836,7 @@
       "inherits",
       "text-status-success-mark"
     ],
-    "uses": 4
+    "uses": 5
   },
   {
     "name": "GitPullRequest",
@@ -839,7 +850,7 @@
       "text-fg-secondary",
       "text-status-info-mark"
     ],
-    "uses": 11
+    "uses": 13
   },
   {
     "name": "GitPullRequestClosed",
@@ -866,13 +877,14 @@
     "sizes": [
       "12",
       "14",
+      "16",
       "inherits"
     ],
     "colors": [
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 11
+    "uses": 15
   },
   {
     "name": "Hash",
@@ -895,7 +907,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 2
+    "uses": 3
   },
   {
     "name": "Home",
@@ -992,7 +1004,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 3
+    "uses": 4
   },
   {
     "name": "Link2",
@@ -1068,7 +1080,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 32
+    "uses": 37
   },
   {
     "name": "LocateFixed",
@@ -1409,7 +1421,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 41
+    "uses": 44
   },
   {
     "name": "Puzzle",
@@ -1467,12 +1479,13 @@
   {
     "name": "RotateCw",
     "sizes": [
-      "14"
+      "14",
+      "inherits"
     ],
     "colors": [
       "inherits"
     ],
-    "uses": 2
+    "uses": 3
   },
   {
     "name": "Rows2",
@@ -1828,7 +1841,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 12
+    "uses": 14
   },
   {
     "name": "UsersRound",
@@ -1864,12 +1877,13 @@
   {
     "name": "WrapText",
     "sizes": [
+      "12",
       "inherits"
     ],
     "colors": [
       "inherits"
     ],
-    "uses": 1
+    "uses": 2
   },
   {
     "name": "Wrench",
@@ -1894,19 +1908,18 @@
       "text-fg-secondary",
       "text-status-danger-mark"
     ],
-    "uses": 41
+    "uses": 42
   },
   {
     "name": "Zap",
     "sizes": [
-      "14",
-      "inherits"
+      "14"
     ],
     "colors": [
       "inherits",
       "text-status-warning-mark"
     ],
-    "uses": 6
+    "uses": 5
   },
   {
     "name": "ZoomIn",

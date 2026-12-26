@@ -97,7 +97,7 @@ import {
   BubbleArticle,
   BubbleLive,
   BubbleRow,
-  LiveBubble,
+  WrittenBubble,
   TimeDivider,
 } from "./bot-bubbles";
 import { startsStretch } from "./bubble-time";
@@ -105,7 +105,7 @@ import { float, holdWayBack, useCanFloat } from "./bot-float";
 import { showEnd } from "./show-end";
 import { ChatSizeButton } from "./chat-size-button";
 import { ownBubbleClass } from "./bubble-classes";
-import { followEnd, gliding, observeFoot } from "./glide-end";
+import { atEnd, followEnd, gliding, goesBack, observeFoot } from "./glide-end";
 import { useBotColor } from "./bot-color";
 import { useSharing } from "./sharing";
 import { channelChoices } from "./share-choices";
@@ -224,7 +224,12 @@ export interface MachineChat {
   prepare: (
     text: string,
     alternate: boolean,
-  ) => { key: string; send: (id: string) => Promise<void> };
+  ) => {
+    key: string;
+    send: (id: string) => Promise<void>;
+    /** The id the message sent as `id` is stored under. */
+    stored: (id: string) => string;
+  };
   earlier: (() => Promise<void>) | undefined;
   newer: (() => Promise<void>) | undefined;
   loading: boolean;
@@ -281,7 +286,18 @@ export function TeamConversation({
   });
   const thread = local ? { ...remote, data: local.data } : remote;
   const external = bot?.externalProvider;
+  // A teammate a connected bot is shared with reads about its owner's account, not their own.
+  const lender =
+    external && bot.owner !== user
+      ? (view.members.find((m) => m.id === bot.owner)?.name ?? "a teammate")
+      : undefined;
   const externalBlocked = !!external && !canSubmit(remote.data?.external);
+  const { resource: remoteResource, refresh: refreshRemote } = remote;
+  // Stable, because reply setup polls with it while it waits for the bot.
+  const refreshExternal = useCallback(async () => {
+    remoteResource.invalidate();
+    await refreshRemote();
+  }, [remoteResource, refreshRemote]);
   const conn = useContext(TerminalConnectionContext);
   const target = useContext(TeamBindingContext);
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null),
@@ -319,6 +335,25 @@ export function TeamConversation({
   // The thread that is scrolled up from its end.
   const [awayInThread, setAwayInThread] = useState<string | null>(null);
   const nearEnd = useRef(true);
+  /** Where the log was scrolled to when it last said so. */
+  const scrolledTo = useRef(0);
+  // The reader going back up the log while a reply is being written stops it following from that
+  // moment, before the log has scrolled: it is brought to its end on every frame of the reply, so
+  // its scrolling alone would keep them at the end however far they turned the wheel. A log with
+  // nothing above has nowhere to go, and would not scroll to say where they are.
+  const touched = useRef(0);
+  const readBack = (event: {
+    type: string;
+    currentTarget: HTMLElement;
+    touches?: ArrayLike<{ clientY: number }>;
+  }) => {
+    const log = event.currentTarget;
+    const at = event.touches?.[0]?.clientY;
+    const drag = at === undefined || event.type === "touchstart" ? 0 : at - touched.current;
+    if (at !== undefined) touched.current = at;
+    if (goesBack(event, drag) && log.scrollTop > 0 && log.querySelector("[data-growing]"))
+      nearEnd.current = false;
+  };
   const nearThreadEnd = useRef(true);
   const end = useRef<HTMLDivElement>(null);
   const log = useRef<HTMLDivElement>(null);
@@ -656,7 +691,14 @@ export function TeamConversation({
     const key = prompt?.key ?? JSON.stringify([text, binding, threadId]);
     if (key !== ref.current.key) ref.current = { key, id: crypto.randomUUID() };
     const setSending = threadId ? setThreadPending : setPending;
-    setSending({ id: ref.current.id, at: new Date().toISOString(), draft: submitted, threadId });
+    setSending({
+      // The id the message is stored under, so the bubble shown while sending is the stored one's
+      // from the frame that one arrives: never both, and never a row keyed again.
+      id: prompt?.stored(ref.current.id) ?? ref.current.id,
+      at: new Date().toISOString(),
+      draft: submitted,
+      threadId,
+    });
     setError("");
     try {
       if (prompt) {
@@ -904,13 +946,16 @@ export function TeamConversation({
               outgoing ? arrivals.entranceLeft(outgoing.id, duration("base")) : undefined
             }
             text={personalTurn.live?.text ?? ""}
+            paced
+            id={personalTurn.live?.id}
+            fromStart={arrivals.waited(personalTurn.prompt)}
             avatar={keptAvatar(
               personalTurn.prompt,
               personalTurn.face.state !== "needsInput",
               personalTurn.live ? "success" : personalTurn.shown.state,
             )}
           >
-            {personalTurn.live && <BotAnswer>{personalTurn.live.text}</BotAnswer>}
+            {(written) => <BotAnswer>{written}</BotAnswer>}
           </BubbleLive>
         )}
         {turns.length === 0 &&
@@ -1035,6 +1080,12 @@ export function TeamConversation({
     );
     // A bot conversation is bubble chat (team/bot-bubbles.tsx); people and channels keep rows.
     if (bot) {
+      const arriving = arrivals.arrives({
+        id: m.id,
+        createdAt: m.createdAt,
+        text: m.text,
+        fromBot: !!m.botId,
+      });
       const bubble = m.deletedAt ? (
         <p className="text-fg-secondary italic">Message deleted</p>
       ) : editing === m.id ? (
@@ -1055,10 +1106,14 @@ export function TeamConversation({
       ) : local && m.botId ? (
         // A personal bot's reply is written in place: one bubble while it is written and after, so
         // finishing mounts nothing again. It grows and fades its new words in.
-        <LiveBubble data-team-text="" text={m.text}>
-          <BotAnswer>{m.text}</BotAnswer>
-          {edited}
-        </LiveBubble>
+        <WrittenBubble data-team-text="" text={m.text} fromStart={arriving} id={m.id}>
+          {(written) => (
+            <>
+              <BotAnswer>{written}</BotAnswer>
+              {edited}
+            </>
+          )}
+        </WrittenBubble>
       ) : (
         <BotBubble data-team-text="">
           {m.botId ? <BotAnswer>{m.text}</BotAnswer> : <MentionText text={m.text} view={view} />}
@@ -1066,12 +1121,6 @@ export function TeamConversation({
         </BotBubble>
       );
       const files = mine && !m.deletedAt && local?.attachments(m.id);
-      const arriving = arrivals.arrives({
-        id: m.id,
-        createdAt: m.createdAt,
-        text: m.text,
-        fromBot: !!m.botId,
-      });
       const last = !sameGroup(m, options.next);
       const resumed = arrivals.resume(m.id, duration("base"));
       // A reply that was streaming keeps the avatar it streamed beside.
@@ -1345,10 +1394,9 @@ export function TeamConversation({
           bot={bot}
           teamId={teamId}
           status={remote.data?.external}
-          refresh={async () => {
-            remote.resource.invalidate();
-            await remote.refresh();
-          }}
+          refresh={refreshExternal}
+          open={botSettingsOpen}
+          onOpenChange={setBotSettingsOpen}
         />
       ) : bot ? (
         <BotSettings
@@ -1612,12 +1660,22 @@ export function TeamConversation({
                   !docked &&
                   "scroll-pt-[calc(var(--agent-header-height)+var(--ds-space-8))] pt-(--agent-header-height)",
               )}
+              onWheel={readBack}
+              onTouchStart={readBack}
+              onTouchMove={readBack}
+              onKeyDown={readBack}
               onScroll={(e) => {
                 const log = e.currentTarget;
+                const up = log.scrollTop < scrolledTo.current;
+                scrolledTo.current = log.scrollTop;
                 if (wrapped.current !== null && log.clientWidth !== wrapped.current) return;
                 // The glide's own steps: it is on its way to the end.
                 if (gliding(log)) return;
-                nearEnd.current = log.scrollHeight - log.scrollTop - log.clientHeight < 56;
+                nearEnd.current = atEnd(
+                  log.scrollHeight - log.scrollTop - log.clientHeight,
+                  up,
+                  nearEnd.current,
+                );
                 setAway(!nearEnd.current);
                 if (nearEnd.current) setNewBelow(false);
               }}
@@ -1661,6 +1719,7 @@ export function TeamConversation({
                       key={bot.id}
                       bot={bot}
                       status={remote.data?.external}
+                      {...(lender ? { lender } : {})}
                       empty={!allMessages.length && !sending && !thread.error}
                     />
                   )}
@@ -1763,7 +1822,31 @@ export function TeamConversation({
               />
             )}
             {local?.feedback}
-            {external && <ExternalStatus provider={external} status={remote.data?.external} />}
+            {external && (
+              <ExternalStatus
+                provider={external}
+                status={remote.data?.external}
+                shared={!!lender}
+                onSetUpReplies={() => setBotSettingsOpen(true)}
+              />
+            )}
+            {/* A docked chat has no header, so "Set up replies" needs its settings here. */}
+            {external && bot && docked && (
+              <ExternalSettings
+                key={id}
+                bot={bot}
+                teamId={teamId}
+                status={remote.data?.external}
+                refresh={refreshExternal}
+                open={botSettingsOpen}
+                // With no Settings button to return to, focus goes back to the composer.
+                onOpenChange={(open) => {
+                  setBotSettingsOpen(open);
+                  if (!open) requestAnimationFrame(() => composer.current?.focus());
+                }}
+                trigger={false}
+              />
+            )}
             <TeamComposer
               local={local}
               attachment={attachment}

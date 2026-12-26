@@ -4,6 +4,7 @@ import { WindowBandContext } from "@/window/band";
 import { useWindowChrome } from "@/window/context";
 import { FilesToggle } from "@/files/sidebar";
 import { fileTab, fileTabLabel, pageTab, pageTabLabel } from "@/startup/desktop-chunks";
+import { browserTab } from "@/tauri";
 import { useFiles, fileScope } from "@/files/context";
 import { ProjectFileLinks } from "@/files/provider";
 import { useCommand } from "@/shortcuts/context";
@@ -118,9 +119,17 @@ export function ProjectWorkspace({
   );
   const projectFiles = files.files.filter((file) => file.scope === scope);
   const activeFile = projectFiles.find((file) => file.id === files.active[scope]);
-  // Pages an agent attached open beside the files, and are chosen and closed the same way.
+  // Browser tabs and attachments share local tab selection and keyboard navigation.
   const projectPages = files.pages.filter((page) => page.scope === scope);
   const activePage = projectPages.find((page) => page.id === files.active[scope]);
+  const openBrowser = browserTab
+    ? () => {
+        const names = new Set(projectPages.map((page) => page.name));
+        let name = "Browser";
+        for (let n = 2; names.has(name); n++) name = "Browser " + n;
+        files.openPage(scope, { kind: "browser", id: "browser:" + crypto.randomUUID(), name });
+      }
+    : undefined;
   /** A file or page tab is in front of the project's own tabs. */
   const covered = !!activeFile || !!activePage;
   useEffect(() => {
@@ -574,6 +583,7 @@ export function ProjectWorkspace({
                   keyboard
                   disabled={!canEdit || launching || project.tabs.length >= 32}
                   onCreate={createTab}
+                  onBrowser={openBrowser}
                   onResume={() => setResuming(true)}
                 />
               </div>
@@ -600,7 +610,24 @@ export function ProjectWorkspace({
                 <fileTab.Component key={activeFile.id} file={activeFile} />
               </ProjectFileLinks>
             )}
-            {activePage && <pageTab.Component key={activePage.id} page={activePage} />}
+            {activePage && activePage.kind !== "browser" && (
+              <pageTab.Component key={activePage.id} page={activePage} />
+            )}
+            {/* Hide native views on tab switches, and drop their private session on close. */}
+            {files.pages
+              .filter(
+                (page) =>
+                  page.kind === "browser" &&
+                  workspace.projects.some(
+                    (owner) =>
+                      fileScope(workspace.machineId, workspace.epoch, owner.id) === page.scope,
+                  ),
+              )
+              .map((page) => (
+                <VisitedTab key={page.id} active={activePage === page}>
+                  <pageTab.Component page={page} />
+                </VisitedTab>
+              ))}
             {/* Recent projects' visited tabs stay mounted, so switching back to one is instant. */}
             {workspace.projects
               .filter((owner) => retained.has(owner.id))
@@ -636,6 +663,7 @@ export function ProjectWorkspace({
                       empty
                       disabled={!canEdit || launching}
                       onCreate={createTab}
+                      onBrowser={openBrowser}
                       onResume={() => setResuming(true)}
                     />
                   }
