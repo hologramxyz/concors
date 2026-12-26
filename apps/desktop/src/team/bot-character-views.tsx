@@ -1006,7 +1006,7 @@ export function NewBotStudio({
   external?: string | undefined;
   /** Replaces the submit label and its hint, for a connection that is not one click. */
   /** `waiting` holds the action back until the person has done what the hint asks. */
-  action?: { label?: string; hint: string; waiting?: boolean } | undefined;
+  action?: { label?: string; hint: string; waiting?: boolean; inline?: boolean } | undefined;
   /** Devin or Grok Bot can be picked instead of a template. */
   connects?: boolean;
   /** The choice between a template bot and a connected one, shown above the templates. */
@@ -1169,39 +1169,46 @@ export function NewBotStudio({
               {setup}
             </section>
           </div>
-          <div
-            className={cn(
-              // A long action label takes the row; its hint then sits above it, not squeezed beside.
-              "flex shrink-0 flex-wrap items-center justify-between gap-ds-3",
-              stacked ? "px-ds-4 py-ds-3" : "px-ds-6 py-ds-5",
-            )}
-          >
-            {error ? (
-              <p role="alert" className="text-xs wrap-anywhere text-status-danger">
-                {error}
-              </p>
-            ) : (
-              <span aria-live="polite" className="min-w-[9rem] flex-1 text-xs text-fg-secondary">
-                {hint}
-              </span>
-            )}
-            <Button
-              type="submit"
-              className="ml-auto sm:min-w-[128px]"
-              size={stacked ? "lg" : "xl"}
-              disabled={!ready}
+          {!action?.inline || error || hint ? (
+            <div
+              className={cn(
+                // A long action label takes the row; its hint then sits above it, not squeezed beside.
+                "flex shrink-0 flex-wrap items-center justify-between gap-ds-3",
+                stacked ? "px-ds-4 py-ds-3" : "px-ds-6 py-ds-5",
+              )}
             >
-              {action?.label
-                ? action.label
-                : external
-                  ? busy
-                    ? "Connecting…"
-                    : "Connect bot"
-                  : busy
-                    ? "Creating…"
-                    : "Create bot"}
-            </Button>
-          </div>
+              {error ? (
+                <p role="alert" className="text-xs wrap-anywhere text-status-danger">
+                  {error}
+                </p>
+              ) : (
+                <span aria-live="polite" className="min-w-[9rem] flex-1 text-xs text-fg-secondary">
+                  {hint}
+                </span>
+              )}
+              {!action?.inline && (
+                <Button
+                  type="submit"
+                  className="ml-auto sm:min-w-[128px]"
+                  size={stacked ? "lg" : "xl"}
+                  disabled={!ready}
+                >
+                  {action?.label
+                    ? action.label
+                    : external
+                      ? busy
+                        ? "Connecting…"
+                        : "Connect bot"
+                      : busy
+                        ? "Creating…"
+                        : "Create bot"}
+                </Button>
+              )}
+            </div>
+          ) : (
+            // The action sits in the form: the dialog still ends with its own edge.
+            <div className={cn("shrink-0", stacked ? "h-ds-3" : "h-ds-5")} />
+          )}
         </InlineErrorForm>
       </DialogContent>
     </Dialog>
