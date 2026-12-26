@@ -96,17 +96,20 @@ test("a chat that hits its plan limit offers to switch the machine to another ac
       if (!found) throw new Error("not on screen");
       return found;
     };
-    const [notice, status, row, question, form] = await Promise.all([
-      place(prompt),
-      place(page.locator("[data-live-line]")),
-      place(queued),
-      place(page.locator("[data-pending-input]")),
-      place(page.locator(".agent-composer-form")),
-    ]);
-    expect(notice.y + notice.height).toBeLessThanOrEqual(status.y);
-    expect(status.y + status.height).toBeLessThanOrEqual(row.y);
-    expect(row.y + row.height).toBeLessThanOrEqual(question.y);
-    expect(question.y + question.height).toBeLessThanOrEqual(form.y);
+    // The queued row slides in, so the places are read again until everything has settled.
+    await expect(async () => {
+      const [notice, status, row, question, form] = await Promise.all([
+        place(prompt),
+        place(page.locator("[data-live-line]")),
+        place(queued),
+        place(page.locator("[data-pending-input]")),
+        place(page.locator(".agent-composer-form")),
+      ]);
+      expect(notice.y + notice.height).toBeLessThanOrEqual(status.y);
+      expect(status.y + status.height).toBeLessThanOrEqual(row.y);
+      expect(row.y + row.height).toBeLessThanOrEqual(question.y);
+      expect(question.y + question.height).toBeLessThanOrEqual(form.y);
+    }).toPass();
     await queued.getByRole("button", { name: "Remove queued message" }).click();
     await expect(queued).toHaveCount(0);
     await allow.click();
