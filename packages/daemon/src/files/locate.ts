@@ -1,4 +1,4 @@
-import { lstat, opendir, stat } from "node:fs/promises";
+import { lstat, opendir, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, relative, sep } from "node:path";
 import { MAX_LOCATED_FILES } from "@concors/protocol";
@@ -53,7 +53,10 @@ export async function locateProjectFile(
   path: string,
   limits: { entries?: number; ms?: number; home?: string } = {},
 ): Promise<string[]> {
-  const inHome = root === (limits.home ?? homedir());
+  // The root arrives resolved, so home is compared resolved too: a home reached through a link
+  // would otherwise count as an ordinary folder.
+  const home = limits.home ?? homedir();
+  const inHome = root === home || root === (await realpath(home).catch(() => home));
   const searchedLast = (name: string) =>
     LAST.has(name) || (inHome && (HOME_LAST.has(name) || name.startsWith(".")));
   const candidate = projectPath(root, path);

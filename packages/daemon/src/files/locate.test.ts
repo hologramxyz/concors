@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, symlink, utimes, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
@@ -105,4 +105,14 @@ it("searches hidden and system folders last, so a project in the home folder fin
   expect(await locateProjectFile(root, "ci.yml", { entries: 30 })).toEqual([
     ".github/workflows/ci.yml",
   ]);
+});
+
+it("treats a home folder reached through a link as home", async () => {
+  for (let index = 0; index < 20; index++) await file(`.npm/_cacache/entry-${index}`);
+  await file("repos/app/demos/today-demo.html");
+  const alias = join(outside, "home");
+  await symlink(root, alias);
+  expect(
+    await locateProjectFile(await realpath(root), "today-demo.html", { entries: 12, home: alias }),
+  ).toEqual(["repos/app/demos/today-demo.html"]);
 });
