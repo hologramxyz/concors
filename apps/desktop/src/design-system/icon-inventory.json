@@ -534,7 +534,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 2
+    "uses": 3
   },
   {
     "name": "Command",
