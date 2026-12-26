@@ -47,10 +47,15 @@ function PromptCard({
   // "Get a new prompt" replaces what is on the clipboard, and the two shortened prompts look
   // alike, so the button says the new one was copied.
   const [renewing, setRenewing] = useState(false);
-  if (copy.busy && link && !renewing) setRenewing(true);
+  if (copy.busy && link && !renewing) {
+    setRenewing(true);
+    // An earlier copy, or refusal, is not about the prompt being fetched now.
+    setAgain(false);
+    setTried(undefined);
+  }
   if (!copy.busy && renewing) {
     setRenewing(false);
-    if (link?.copied) setAgain("new");
+    setAgain(link?.copied ? "new" : false);
   }
   const live = link && link.state !== "expired" ? link : null;
   const preview = promptPreview(live?.prompt ?? "");

@@ -240,6 +240,16 @@ for (const provider of ["devin", "grok-bot"] as const) {
         dialog.getByRole("button", { name: "New prompt copied", exact: true }),
       ).toBeVisible();
       expect(started).toHaveLength(2);
+      // Asked for again straight away and refused: the button stops claiming a copy.
+      await page.evaluate(() => ((window as unknown as { refuse: boolean }).refuse = true));
+      await dialog.getByRole("button", { name: "Get a new prompt", exact: true }).click();
+      await expect(dialog.getByText(/Copying did not work here/)).toBeVisible();
+      await expect(dialog.getByRole("button", { name: "Copy prompt", exact: true })).toBeVisible();
+      await expect(progress).toContainText("Prompt ready");
+      await page.evaluate(() => ((window as unknown as { refuse: boolean }).refuse = false));
+      await copy.click();
+      await expect(progress).toContainText("Prompt copied");
+      expect(started).toHaveLength(3);
       state = "joined";
       await expect(steps.getByRole("listitem").nth(2)).toHaveAttribute("data-status", "working");
       await expect(steps.getByRole("listitem").nth(1)).toHaveText("Bot opened the link");
@@ -264,7 +274,7 @@ for (const provider of ["devin", "grok-bot"] as const) {
         state = "waiting";
         await renew.click();
         await expect(steps.getByRole("listitem").nth(1)).toHaveAttribute("data-status", "working");
-        expect(started).toHaveLength(3);
+        expect(started).toHaveLength(4);
       }
       await page.setViewportSize({ width: 1360, height: 850 });
       if (devin) {
