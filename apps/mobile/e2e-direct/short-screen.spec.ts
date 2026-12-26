@@ -115,5 +115,12 @@ test("two dozen sub-agents and a queued message stay below the header on a short
     ]);
     expect(footer.y).toBeGreaterThanOrEqual(header.y + header.height);
     expect(send.y + send.height).toBeLessThanOrEqual(480);
+    // A draft of several lines makes the composer taller than the room left: the footer scrolls
+    // rather than cutting the button off below the screen.
+    await input.fill(Array(8).fill("/later").join("\n"));
+    const queue = ui.getByRole("button", { name: "Queue message", exact: true });
+    await queue.scrollIntoViewIfNeeded();
+    await expect(queue).toBeInViewport({ ratio: 1 });
+    await page.screenshot({ path: test.info().outputPath("long-draft.png") });
   });
 });
