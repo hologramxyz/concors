@@ -418,6 +418,55 @@ describe("commit", () => {
     expect(git(repo, "show", "--name-only", "--format=", done.sha)).toBe("thing/inside.txt");
     expect(git(repo, "status", "--porcelain=v1")).toBe("");
   });
+  it("commits the removal of a file that is now ignored and still on disk", async () => {
+    write("edit.txt", "edit\n");
+    write(".gitignore", "README.md\n");
+    git(repo, "rm", "--quiet", "--cached", "README.md");
+    const done = expectStatus(await ask("commit", { message: "All" }), "committed");
+    expect(git(repo, "show", "--name-status", "--format=", done.sha)).toBe(
+      "M\t.gitignore\nD\tREADME.md\nA\tedit.txt",
+    );
+    expect(readFileSync(join(repo, "README.md"), "utf8")).toBe("one\ntwo\nthree\n");
+    expect(git(repo, "status", "--porcelain=v1")).toBe("");
+  });
+
+  it("keeps a now-ignored file out of the commit while a staged edit stays behind", async () => {
+    write("edit.txt", "edit\n");
+    write("keep.txt", "staged only\n");
+    git(repo, "add", "keep.txt");
+    rmSync(join(repo, "keep.txt"));
+    write(".gitignore", "README.md\n");
+    git(repo, "rm", "--quiet", "--cached", "README.md");
+    const done = expectStatus(await ask("commit", { message: "All" }), "committed");
+    expect(git(repo, "show", "--name-status", "--format=", done.sha)).toBe(
+      "M\t.gitignore\nD\tREADME.md\nA\tedit.txt",
+    );
+    expect(readFileSync(join(repo, "README.md"), "utf8")).toBe("one\ntwo\nthree\n");
+    expect(git(repo, "status", "--porcelain=v1")).toBe("AD keep.txt");
+  });
+
+  it("commits thousands of staged or chosen files", async () => {
+    const paths = Array.from(
+      { length: 2000 },
+      (_, index) => `${"deep-folder-name/".repeat(4)}file-with-a-long-name-${index}.txt`,
+    );
+    for (const path of paths) write(path, "x\n");
+    git(repo, "add", "deep-folder-name");
+    write("README.md", "staged only\n");
+    git(repo, "add", "README.md");
+    write("README.md", "one\ntwo\nthree\n");
+    expect(paths.join(" ").length).toBeGreaterThan(160_000);
+
+    const chosen = expectStatus(await ask("commit", { message: "Chosen", paths }), "committed");
+    expect(git(repo, "show", "--name-only", "--format=", chosen.sha).split("\n")).toHaveLength(
+      2000,
+    );
+    git(repo, "reset", "--quiet", "--soft", "HEAD~1");
+
+    const all = expectStatus(await ask("commit", { message: "All" }), "committed");
+    expect(git(repo, "show", "--name-only", "--format=", all.sha).split("\n")).toHaveLength(2000);
+    expect(git(repo, "status", "--porcelain=v1")).toBe("MM README.md");
+  }, 60_000);
 
   it("commits a staged file as it is on disk now", async () => {
     write("README.md", "staged\n");
