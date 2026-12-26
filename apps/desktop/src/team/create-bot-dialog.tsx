@@ -495,7 +495,8 @@ export function CreateBotDialog({
                 // The notice above already says an expired link expired.
                 hint: link.state === "expired" ? "" : "Waiting for @" + link.name + " to connect",
               }
-            : { label: busy ? "Copying…" : "Copy prompt", hint: "Copy the prompt into your bot." }
+            : // The help above the link already says what to do with it.
+              { label: busy ? "Copying…" : "Copy prompt", hint: "" }
           : external && missing
             ? {
                 hint:

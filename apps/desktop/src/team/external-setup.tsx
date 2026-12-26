@@ -67,10 +67,8 @@ export function ExternalSetup({
       {prompt && connect.link && <PromptProgress provider={provider} link={connect.link} />}
       {prompt && !connect.link && (
         <p className={fieldHelp}>
-          Copy one prompt into {bot}. It connects itself, so you paste no key here.
-          {devin
-            ? " Devin asks you to approve its webhook once."
-            : " If it cannot read its own webhook, paste it here instead."}
+          Copy one prompt into {bot}. It connects itself
+          {devin ? " and asks you to approve its webhook once." : ", so you paste no key here."}
         </p>
       )}
       {!prompt && !devin && (

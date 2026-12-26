@@ -1101,9 +1101,10 @@ export function NewBotStudio({
             )}
           >
             {mark ? (
+              // No fixed height: it is as tall as the choices beside it, so a short form leaves no gap.
               <section
                 data-bot-board=""
-                className="grid place-items-center self-start rounded-ds-lg bg-fill-control p-ds-4 md:min-h-[448px]"
+                className="grid place-items-center rounded-ds-lg bg-fill-control p-ds-4"
               >
                 <ProviderMark
                   provider={mark}
