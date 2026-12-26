@@ -75,7 +75,7 @@ import { WorkspaceSearch } from "@/search/workspace-search";
 import { MobileAccountMenu } from "@/components/account-menu";
 import { Button } from "@/components/ui/button";
 import { embeddedConnection, getHostState, hostAction, subscribeHost } from "./bridge";
-import { rememberedChat, resolveMobileSelection, projectPanes } from "./selection";
+import { rememberedChat, resolveMobileSelection, projectPanes, projectTarget } from "./selection";
 import {
   headerSharesStatusBar,
   shownPanes,
@@ -630,11 +630,14 @@ function MobileWorkspaceContent({
     )?.focus({ preventScroll: true });
   }, [panesElement, sideBySide, selectedPaneId]);
   const selectProject = (projectId: string) => {
-    const target =
+    const target = projectTarget(
+      projectId,
+      project && tab && pane ? { projectId: project.id, tabId: tab.id, paneId: pane.id } : null,
       memories.current.get(`${host.machineId}:${projectId}`) ??
-      host.lastWorkspaceTargets?.[projectId];
+        host.lastWorkspaceTargets?.[projectId],
+    );
     select(
-      target && workspace && resolveMobileSelection(workspace, target)?.project.id === projectId
+      workspace && resolveMobileSelection(workspace, target)?.project.id === projectId
         ? target
         : { projectId },
     );

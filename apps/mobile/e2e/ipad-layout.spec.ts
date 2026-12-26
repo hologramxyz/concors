@@ -254,6 +254,20 @@ for (const [name, pose, collapse] of [
     await page.screenshot({ path: test.info().outputPath("duo-one-row.png") });
   });
 
+test("choosing the project in the sidebar from Tasks returns to the tab it was on", async ({
+  page,
+}) => {
+  const ui = await openDuo(page, duo.unfoldedPortrait);
+  const choices = ui.locator(".mobile-header .mobile-tab-strip [data-pane-choice]");
+  await choices.nth(1).click();
+  await expect(choices.nth(1)).toHaveAttribute("aria-pressed", "true");
+  const sidebar = ui.locator(".mobile-sidebar");
+  await sidebar.getByRole("button", { name: "Tasks", exact: true }).click();
+  await expect(ui.locator(".mobile-header .mobile-tab-strip")).toHaveCount(0);
+  await sidebar.locator("[data-workspace-row] > button").first().click();
+  await expect(choices.nth(1)).toHaveAttribute("aria-pressed", "true");
+});
+
 test("a phone keeps its project button and its row of tabs", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const ui = await openDemoProject(page);
