@@ -3,6 +3,8 @@ export {
   ConnectionController,
   ConnectionAccessError,
   CONNECTION_RETRYING,
+  connectionNotice,
+  connectionRefusal,
   configureRequestIds,
   newRequestId,
   type ConnectionSnapshot,
