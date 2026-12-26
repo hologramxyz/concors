@@ -788,13 +788,27 @@ export class TestAgentProvider implements AgentProvider {
               : { status: "running", message: null },
           },
           prompt: tool === "wait" ? "Wait for the reviewers" : "Start the reviewers",
+          // A step stays on the call that was the latest when it was taken.
+          activity: [
+            tool === "wait"
+              ? {
+                  id: "late",
+                  title: "Bash",
+                  text: "pnpm lint",
+                  status: done ? "completed" : "running",
+                }
+              : { id: "early", title: "Read", text: "README.md", status: "completed" },
+          ].map((step) => ({ ...step, childId: "alpha-thread" })),
         });
         this.emit("item/completed", { item: call("spawn", "spawnAgent", false) });
         this.emit("item/started", { item: call("wait", "wait", false) });
-        setTimeout(() => {
-          this.emit("item/completed", { item: call("wait", "wait", true) });
-          this.finish();
-        }, 1500);
+        setTimeout(
+          () => {
+            this.emit("item/completed", { item: call("wait", "wait", true) });
+            this.finish();
+          },
+          text.includes("steps") ? 5000 : 1500,
+        );
       }
       if (text.includes("quoted-prompt")) {
         this.emit("item/completed", {

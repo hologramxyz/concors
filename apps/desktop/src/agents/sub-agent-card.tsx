@@ -11,7 +11,12 @@ import {
   stepCount,
   subAgentLabel,
 } from "./running-sub-agents";
-import { LIVE_SUB_AGENT, PinnedRowsContext, SubAgentViewContext } from "./sub-agent-context";
+import {
+  LIVE_SUB_AGENT,
+  PinnedRowsContext,
+  SubAgentStepsContext,
+  SubAgentViewContext,
+} from "./sub-agent-context";
 import { Reveal, RevealItems, useRevealItem } from "@/components/ui/reveal";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { useElapsed } from "./use-elapsed";
@@ -41,7 +46,7 @@ export function SubAgentCard({
   const shown = ended ? all.filter(({ child }) => ended.includes(child.id)) : all;
   const several = all.length > 1;
   const running = !ended && (turnRunning || (!!data?.background && item.status === "running"));
-  const steps = (data?.activity ?? []).filter(
+  const steps = (useContext(SubAgentStepsContext).get(item.id) ?? data?.activity ?? []).filter(
     (step) => !ended || (!!step.childId && ended.includes(step.childId)),
   );
   const children = shown.map(({ child }) => child);

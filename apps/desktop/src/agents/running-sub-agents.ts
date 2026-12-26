@@ -27,6 +27,41 @@ export function knownSubAgentRows(items: readonly AgentItem[], tracked: readonly
   ].sort((a, b) => a.position - b.position);
 }
 
+/**
+ * The same rows, each listing the steps its sub-agents took under earlier calls of its turn as
+ * well. Codex reports one sub-agent across several calls (spawn, then wait), and a step stays on
+ * the call that was the latest when it was taken: whichever call shows the sub-agent has to list
+ * all of them, or the early ones vanish when a later call takes over.
+ */
+export function withEarlierSteps(rows: readonly AgentItem[]): AgentItem[] {
+  // Each turn's steps in the order they were first reported, so the oldest are the ones dropped.
+  const taken = new Map<string, AgentActivityStep[]>();
+  return rows.map((row) => {
+    const data = row.presentation;
+    const children = data?.children ?? [];
+    if (data?.type !== "sub_agent" || !children.length) return row;
+    const own = data.activity ?? [];
+    const ids = new Set(own.map((step) => step.id));
+    const turn = taken.get(row.turnId) ?? [];
+    const earlier = turn.filter(
+      (step) => !ids.has(step.id) && children.some((child) => child.id === step.childId),
+    );
+    const seen = new Set(turn.map((step) => step.id));
+    // A call with one sub-agent need not say whose its steps are.
+    const only = children.length === 1 ? children[0]?.id : undefined;
+    const mine = own.flatMap((step) => {
+      const childId = step.childId ?? only;
+      return childId && !seen.has(step.id) ? [{ ...step, childId }] : [];
+    });
+    taken.set(row.turnId, [...turn, ...mine]);
+    if (!earlier.length) return row;
+    return {
+      ...row,
+      presentation: { ...data, activity: [...earlier, ...own].slice(-SUB_AGENT_STEPS) },
+    };
+  });
+}
+
 /** A child that ended badly, by however its CLI words it ("failed", "errored", "interrupted"). */
 export const FAILED_SUB_AGENT = /fail|error|interrupt|cancel|abort|kill/i;
 /** Of those, a child that was stopped rather than one that went wrong: no error to look into. */
