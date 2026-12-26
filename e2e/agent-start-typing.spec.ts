@@ -25,6 +25,9 @@ test("a new Claude chat shows its remembered permission mode before the CLI is r
     await expect(mode).toHaveText("Always ask");
     await mode.click();
     await page.getByRole("option", { name: "Bypass permissions", exact: true }).click();
+    // The controls stay off while the mode is saved, and Enter pressed meanwhile sends nothing.
+    await expect(mode).toHaveText("Bypass permissions");
+    await expect(mode).toBeEnabled();
     await composer.fill("Use this provider next time");
     await composer.press("Enter");
     await expect(page.getByRole("log")).toContainText("Hello from");

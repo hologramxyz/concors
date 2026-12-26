@@ -62,10 +62,12 @@ for (const provider of ["Claude Code", "Codex", "OpenCode", "Antigravity"]) {
       await page.goto("/");
       await seedProject(page, "Sample checkout", directory, { initialPane: "default" });
       await chooseProvider(page, provider);
+      // A prompt sent while the new agent starts is queued, and only a send is counted below.
+      await expect(page.locator("[data-new-chat-starting]")).toHaveCount(0);
       await page.getByRole("textbox", { name: `Message ${provider}`, exact: true }).fill(prompt);
       await page.getByRole("button", { name: "Send message", exact: true }).click();
-      // A new agent may still be starting. The board can already contain an identically
-      // titled proposal from another provider on the shared test machine.
+      // The board can already contain an identically titled proposal from another provider on
+      // the shared test machine.
       await expect.poll(() => sent).toHaveLength(1);
       await page.getByRole("button", { name: "Tasks", exact: true }).click();
       const card = page
