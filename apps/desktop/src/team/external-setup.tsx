@@ -13,6 +13,7 @@ import { runners } from "./bot-runners";
 import { Field, fieldHelp, fieldStack } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { copyText } from "@/lib/clipboard";
+import { cn } from "cn";
 
 // The steps open below the fold of a short dialog: bring them to the person once. Declared
 // outside the component so the status poll's rerenders do not pull the dialog back.
@@ -36,6 +37,7 @@ function PromptCard({
 }) {
   const bot = runners[provider].label;
   const [again, setAgain] = useState(false);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     if (!again) return;
     const timeout = setTimeout(() => setAgain(false), 1600);
@@ -43,18 +45,29 @@ function PromptCard({
   }, [again]);
   const live = link && link.state !== "expired" ? link : null;
   const preview = promptPreview(live?.prompt ?? "");
+  const manual = !!live && (failed || !live.copied);
   return (
     <div className={fieldStack} ref={link ? reveal : undefined}>
       {link?.state === "expired" && <Notice>This link expired. Copy a new prompt.</Notice>}
       {live ? (
         // The whole prompt is what gets copied. The box shows what it says, with the link cut
         // short on purpose: nobody reads 43 random characters, and a full one overflows a phone.
+        // Where the clipboard refused, the whole prompt is here to select by hand instead.
         <p
           aria-label="Prompt"
-          className="rounded-ds-md bg-fill-control p-ds-3 font-mono text-xs text-fg-secondary"
+          className={cn(
+            "rounded-ds-md bg-fill-control p-ds-3 font-mono text-xs text-fg-secondary",
+            manual && "wrap-anywhere whitespace-pre-wrap text-fg-primary select-all",
+          )}
         >
-          {preview.says}
-          <span className="block truncate text-fg-primary">{preview.link}</span>
+          {manual ? (
+            live.prompt
+          ) : (
+            <>
+              {preview.says}
+              <span className="block truncate text-fg-primary">{preview.link}</span>
+            </>
+          )}
         </p>
       ) : (
         !link && (
@@ -69,7 +82,12 @@ function PromptCard({
           type="button"
           size="lg"
           className="w-full"
-          onClick={() => void copyText(live.prompt).then(() => setAgain(true))}
+          onClick={() =>
+            void copyText(live.prompt).then(
+              () => (setFailed(false), setAgain(true)),
+              () => setFailed(true),
+            )
+          }
         >
           {again ? "Copied" : "Copy prompt"}
         </Button>
@@ -81,7 +99,17 @@ function PromptCard({
       {live ? (
         <>
           <p className={fieldHelp}>
-            Paste it into {bot}. The link works once and expires in 24 hours.
+            {manual ? "Copying did not work here. Select the prompt and paste it" : "Paste it"} into{" "}
+            {bot}. The link works once and expires in 24 hours.
+            {/* In the help line, not under the steps: there it fell below the dialog's fold. */}{" "}
+            <Button
+              type="submit"
+              variant="link"
+              className="h-auto p-0 align-baseline text-xs"
+              disabled={!copy.ready}
+            >
+              {copy.busy ? "Copying…" : "Get a new prompt"}
+            </Button>
           </p>
           <StepList label="Connection progress" steps={setupSteps(live.state)} />
           {live.detail && <Notice tone="warning">{live.detail}</Notice>}
@@ -245,16 +273,6 @@ export function ExternalSetup({
           }}
         >
           {prompt ? "Paste a webhook instead" : "Copy a prompt instead"}
-        </Button>
-      )}
-      {prompt && connect.link && connect.link.state !== "expired" && (
-        <Button
-          type="submit"
-          variant="link"
-          className="justify-self-start px-0"
-          disabled={connect.copy ? !connect.copy.ready : false}
-        >
-          {connect.copy?.busy ? "Copying…" : "Get a new prompt"}
         </Button>
       )}
     </div>

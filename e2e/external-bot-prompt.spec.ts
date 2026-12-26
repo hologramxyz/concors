@@ -33,6 +33,7 @@ for (const provider of ["devin", "grok-bot"] as const) {
         Object.defineProperty(navigator, "clipboard", {
           value: {
             writeText: async (text: string) => {
+              if ((window as unknown as { refuse?: boolean }).refuse) throw new Error("Refused");
               (window as unknown as { copied: string }).copied = text;
             },
           },
@@ -213,10 +214,18 @@ for (const provider of ["devin", "grok-bot"] as const) {
         prompt,
       );
       expect(started).toHaveLength(1);
-      // A new link is a quieter action than copying this one again.
+      // A new link is a quieter action than copying this one again, and is in view without a scroll.
       await expect(
         dialog.getByRole("button", { name: "Get a new prompt", exact: true }),
-      ).toBeVisible();
+      ).toBeInViewport({ ratio: 1 });
+      // Where the clipboard refuses, the whole prompt is there to select by hand.
+      await page.evaluate(() => ((window as unknown as { refuse: boolean }).refuse = true));
+      await copy.click();
+      await expect(box).toHaveText(prompt);
+      await expect(dialog.getByText(/Copying did not work here/)).toBeVisible();
+      await page.evaluate(() => ((window as unknown as { refuse: boolean }).refuse = false));
+      await copy.click();
+      await expect(box).not.toHaveText(prompt);
       state = "joined";
       await expect(steps.getByRole("listitem").nth(2)).toHaveAttribute("data-status", "working");
       await expect(steps.getByRole("listitem").nth(1)).toHaveText("Bot opened the link");

@@ -140,7 +140,7 @@ for (const scheme of ["light", "dark"] as const)
     expect(await box.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     await expect(
       dialog.getByRole("button", { name: "Get a new prompt", exact: true }),
-    ).toBeVisible();
+    ).toBeInViewport({ ratio: 1 });
     await expect.poll(() => polled).toContain("GET");
     await page.screenshot({ path: testInfo.outputPath(`phone-${scheme}-after-copy.png`) });
     state = "connected";
