@@ -23,7 +23,7 @@ function describe(pid: number): string {
       [
         "-NoProfile",
         "-Command",
-        `Get-CimInstance Win32_Process -Filter "ProcessId=${pid}" | ForEach-Object { "$($_.Name) [$($_.CommandLine)] parent $($_.ParentProcessId) created $([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds())" }`,
+        `Get-CimInstance Win32_Process -Filter "ProcessId=${pid}" | ForEach-Object { "$($_.Name) [$($_.CommandLine)] parent $($_.ParentProcessId) created $(([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds())" }`,
       ],
       { encoding: "utf8", timeout: 20_000 },
     ).trim();
