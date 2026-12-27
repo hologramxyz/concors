@@ -6,12 +6,12 @@ import headless from "@xterm/headless";
 import serialize from "@xterm/addon-serialize";
 import type { TerminalEvent, TerminalInfo } from "@concors/protocol";
 import { TerminalOutputCoalescer } from "./output-coalescer.ts";
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 import {
   listedTree,
   windowsOrphanEndCommand,
-  windowsTreeListCommand,
+  windowsTreesListCommand,
   windowsTreesKillCommand,
   type EndedTree,
 } from "../host/kill-tree.ts";
@@ -26,15 +26,18 @@ export interface TerminalViewer {
 /** How long a stopped terminal gets to exit on the hang-up before it is killed. */
 const STOP_GRACE_MS = 2000;
 const STOP_FORCE_MS = 3000;
-/** How long closing waits for a just-started Windows terminal to have a process to end. */
-const PID_WAIT_MS = 2000;
 /**
- * How long a stop waits for a just-started Windows terminal's first output. A busy machine takes
- * seconds to get there, and a stop that does not wait leaves the terminal's console host behind.
- * The daemon's own close waits `PID_WAIT_MS` only: it has ten seconds in all, and the console hosts
- * end with it.
+ * How long closing waits for a just-started Windows terminal's first output. It comes within this
+ * unless the machine is busy, and on a busy machine the shell is ended as it is instead (see
+ * `#endTrees`).
  */
-const FIRST_OUTPUT_MS = 15_000;
+const STARTING_MS = 500;
+/**
+ * How long a stop waits for a just-started Windows terminal's first output, without which closing
+ * it leaves its console host behind until the daemon ends. Whoever asked for the stop gives up
+ * after ten seconds, so a machine too busy to get there in this time keeps the console host.
+ */
+const FIRST_OUTPUT_MS = 3000;
 const TREE_KILL_MS = 2000;
 /** PowerShell is slow to start on a busy machine; past this the look for leftovers is given up. */
 const LEFTOVERS_MS = 20_000;
@@ -53,10 +56,31 @@ function run(command: { command: string; args: string[] }, timeout: number): Pro
 
 /**
  * Ends a program a Windows shell was creating at the moment its tree was killed, which the tree
- * kill misses (see `windowsOrphanEndCommand`). One look takes every terminal given.
+ * kill misses (see `windowsOrphanEndCommand`). One look takes every terminal given. Resolves when
+ * the look is over, or after `wait`.
  */
-export async function endLeftovers(trees: EndedTree[], timeout = LEFTOVERS_MS): Promise<void> {
-  if (trees.length > 0) await run(windowsOrphanEndCommand(trees), timeout);
+export function endLeftovers(trees: EndedTree[], wait = LEFTOVERS_MS): Promise<void> {
+  if (trees.length === 0) return Promise.resolve();
+  const { command, args } = windowsOrphanEndCommand(trees);
+  return new Promise((resolve) => {
+    // Detached and never killed: a look the daemon's close has no time left to wait for goes on
+    // after the daemon has exited, rather than leaving the program it was looking for. A detached
+    // process has no console, and PowerShell without one exits without running its script, so it
+    // is given a headless one of its own.
+    const look = spawn("conhost.exe", ["--headless", command, ...args], {
+      stdio: "ignore",
+      windowsHide: true,
+      detached: true,
+    });
+    const done = () => {
+      clearTimeout(timer);
+      look.unref();
+      resolve();
+    };
+    const timer = setTimeout(done, wait);
+    look.once("error", done);
+    look.once("exit", done);
+  });
 }
 
 export class TerminalRuntime {
@@ -76,10 +100,7 @@ export class TerminalRuntime {
   #heard = false;
   #closed = false;
   readonly #started = Date.now();
-  #gone: Promise<EndedTree | undefined> = Promise.resolve(undefined);
   #stopping: Promise<void> | undefined;
-  /** What a stop ended, kept for the daemon's close to look under again. */
-  #left: EndedTree | undefined;
   #title = "";
   #agentTurnActive = false;
   reportedDirectory: string | null = null;
@@ -337,50 +358,97 @@ export class TerminalRuntime {
   }
 
   /**
-   * Ends everything the terminal started, on Windows only, and closes it. Closing the
+   * Ends everything these terminals started, on Windows only, and closes them. Closing the
    * pseudoconsole there ends the shell and what shares its console, but not a program that left
    * the console, nor one the shell is still launching (an agent CLI behind its `.cmd` shim), which
    * can come up afterwards and run on in the project folder with nothing left to stop it.
    *
-   * The order matters. The tree has to be read while the shell still leads to it, and the
-   * pseudoconsole has to be closed while the shell is still alive: node-pty forgets a terminal
+   * The order matters. The trees have to be read while the shells still lead to them, and a
+   * pseudoconsole has to be closed while its shell is still alive: node-pty forgets a terminal
    * whose shell has exited, and its console host then stays for as long as the daemon does. So the
-   * tree is read first, without ending anything, then the pseudoconsole is closed, then everything
-   * that was read is ended by force.
+   * trees are read first, without ending anything, then the pseudoconsoles are closed, then
+   * everything that was read is ended by force.
    *
-   * A terminal closed straight after it was started has no process yet, and node-pty holds its own
-   * kill back until the first output, so this waits for both, for as long as `wait` allows, rather
-   * than skipping them: ending the shell before that output would end it before the pseudoconsole
-   * is closed. Resolves with what `endLeftovers` needs to find a program the shell was creating at
-   * that very moment.
+   * It takes every terminal at once because each read and each kill is a `taskkill` process, and
+   * on a busy machine sixteen at a time take longer than whoever stopped the daemon waits.
+   * Resolves with what `endLeftovers` needs to find a program a shell was creating at that very
+   * moment.
+   *
+   * A shell with no output yet is still starting what it was asked to run, and goes on doing so
+   * for the seconds a read takes on a busy machine: whatever it starts after the read is missed,
+   * and a program that has left the console by then is never found. So it is ended at once,
+   * before it has started anything, at the price of its console host staying until the daemon
+   * ends. Where the shell had already started a program that does not leave when its console is
+   * closed (`claude.exe`, `ping.exe`), node-pty no longer finds it through the shell, and the
+   * console host then outlasts the daemon too: seen only on a machine with every core busy.
+   *
+   * Closing a pseudoconsole takes a few hundred milliseconds on a busy machine and holds the
+   * daemon up meanwhile, which adds up over many terminals. When the daemon is `ending` the kill
+   * is therefore started alongside rather than after: a shell it gets to first only leaves a
+   * console host that ends with the daemon.
    */
-  async #endTree(wait: number): Promise<EndedTree | undefined> {
-    if (process.platform !== "win32") return undefined;
-    const deadline = Date.now() + wait;
-    while (!(this.#pty.pid && this.#heard) && !this.#exited && Date.now() < deadline)
-      await sleep(10);
-    const pid = this.#pty.pid;
-    if (!pid || this.#exited) {
-      this.#close();
-      return undefined;
+  static async #endTrees(runtimes: TerminalRuntime[], ending = false): Promise<EndedTree[]> {
+    for (const runtime of runtimes) {
+      if (runtime.#heard || runtime.#exited || !runtime.#pty.pid) continue;
+      try {
+        process.kill(runtime.#pty.pid);
+      } catch {
+        // Already gone.
+      }
     }
-    const listed = listedTree(await run(windowsTreeListCommand(pid), TREE_KILL_MS), process.pid);
-    this.#close();
-    await run(windowsTreesKillCommand([...new Set([pid, ...listed])]), TREE_KILL_MS);
-    return { pid, since: this.#started, ended: Date.now() };
+    const live = runtimes.flatMap((runtime) =>
+      runtime.#pty.pid && !runtime.#exited
+        ? [{ pid: runtime.#pty.pid, since: runtime.#started }]
+        : [],
+    );
+    const pids = live.map((tree) => tree.pid);
+    const listed =
+      pids.length > 0
+        ? listedTree(await run(windowsTreesListCommand(pids), TREE_KILL_MS), process.pid)
+        : [];
+    const kill = () =>
+      pids.length > 0
+        ? run(windowsTreesKillCommand([...new Set([...pids, ...listed])]), TREE_KILL_MS)
+        : Promise.resolve("");
+    const killing = ending ? kill() : undefined;
+    for (const runtime of runtimes) runtime.#close();
+    await (killing ?? kill());
+    // A program that left the console has a parent that was read and ended here, not the shell, so
+    // the look is under everything that was read. Which terminal each belonged to is not known:
+    // the earliest start covers them all.
+    const ended = Date.now();
+    const since = Math.min(...live.map((tree) => tree.since));
+    return [
+      ...live,
+      ...listed.filter((pid) => !pids.includes(pid)).map((pid) => ({ pid, since })),
+    ].map((tree) => ({ ...tree, ended }));
+  }
+
+  /**
+   * A terminal stopped straight after it was started has no process yet, and node-pty holds its
+   * own kill back until the first output, so a stop waits for both rather than skipping them:
+   * ending the shell before that output would end it before the pseudoconsole is closed. The
+   * daemon's close takes over a terminal it finds still waiting here.
+   */
+  async #endTree(): Promise<EndedTree[]> {
+    const deadline = Date.now() + FIRST_OUTPUT_MS;
+    while (
+      !(this.#pty.pid && this.#heard) &&
+      !this.#exited &&
+      !this.#disposed &&
+      Date.now() < deadline
+    )
+      await sleep(10);
+    if (this.#disposed) return [];
+    return TerminalRuntime.#endTrees([this]);
   }
 
   async #escalate(): Promise<void> {
     this.#stopped = true;
     if (process.platform === "win32") {
-      const tree = await this.#endTree(FIRST_OUTPUT_MS);
-      // Not waited for, by the daemon's close either: it takes seconds, up to twice what whoever
-      // stopped the daemon allows. The close looks under the same tree itself instead.
-      this.#left = tree;
-      if (tree)
-        void endLeftovers([tree]).then(() => {
-          this.#left = undefined;
-        });
+      // Not waited for, by the daemon's close either: it takes seconds, and goes on by itself
+      // after the daemon has exited.
+      void endLeftovers(await this.#endTree());
     } else this.#pty.kill();
     if (this.#disposed) return;
     if (await this.#exitsWithin(STOP_GRACE_MS)) return;
@@ -404,30 +472,48 @@ export class TerminalRuntime {
     }
   }
 
-  /**
-   * Resolves once what the terminal was running has been ended, which on Windows takes a moment,
-   * with what is left for `endLeftovers` to look for: the caller's to do, so that the daemon's
-   * close pays for one look however many terminals it closes.
-   */
-  dispose(): Promise<EndedTree | undefined> {
-    if (this.#disposed) return this.#gone;
+  /** Whether it was still running. */
+  #retire(): boolean {
+    if (this.#disposed) return false;
     this.#disposed = true;
     this.#coalescer.dispose();
-    if (this.info.status === "running") {
-      if (process.platform === "win32")
-        this.#gone = this.#endTree(PID_WAIT_MS).then((tree) => tree ?? this.#left);
-      else this.#pty.kill();
+    const running = this.info.status === "running";
+    if (running) {
       this.info = {
         ...this.info,
         status: "interrupted",
         error: "Daemon stopped; start a new terminal to continue",
       };
       this.#save(this.info);
-    } else this.#gone = Promise.resolve(this.#left);
+    }
     this.#resolveExit();
     this.#viewers.clear();
     this.#screen.dispose();
-    return this.#gone;
+    return running;
+  }
+
+  /**
+   * Resolves once what the terminals were running has been ended, which on Windows takes a moment,
+   * with what is left for `endLeftovers` to look for: the caller's to do, so that the daemon's
+   * close pays for one look however many terminals it closes.
+   */
+  static async disposeAll(runtimes: TerminalRuntime[]): Promise<EndedTree[]> {
+    const running = runtimes.filter((runtime) => runtime.#retire());
+    if (process.platform !== "win32") {
+      for (const runtime of running) runtime.#pty.kill();
+      return [];
+    }
+    const deadline = Date.now() + STARTING_MS;
+    while (
+      running.some((runtime) => !(runtime.#pty.pid && runtime.#heard) && !runtime.#exited) &&
+      Date.now() < deadline
+    )
+      await sleep(10);
+    return TerminalRuntime.#endTrees(running, true);
+  }
+
+  dispose(): Promise<EndedTree[]> {
+    return TerminalRuntime.disposeAll([this]);
   }
 
   private emit(event: TerminalEvent): void {

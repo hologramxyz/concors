@@ -8,7 +8,7 @@ import {
   listedTree,
   treeKillCommand,
   windowsOrphanEndCommand,
-  windowsTreeListCommand,
+  windowsTreesListCommand,
   windowsTreesKillCommand,
 } from "./kill-tree.ts";
 
@@ -97,9 +97,9 @@ it("names a pid that two ended trees had only once, as the later of them", () =>
 });
 
 it("reads a Windows tree without ending it, then ends every process it read", () => {
-  expect(windowsTreeListCommand(5980)).toEqual({
+  expect(windowsTreesListCommand([5980, 7312])).toEqual({
     command: "taskkill",
-    args: ["/PID", "5980", "/T"],
+    args: ["/PID", "5980", "/PID", "7312", "/T"],
   });
   const refused = [
     "ERROR: The process with PID 2176 (child process of PID 5328) could not be terminated.",

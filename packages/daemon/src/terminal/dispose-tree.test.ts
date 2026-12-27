@@ -72,7 +72,7 @@ setInterval(write, 50);`,
       );
       await sleep(delay);
       const tree = await runtime.dispose();
-      await endLeftovers(tree ? [tree] : []);
+      await endLeftovers(tree);
       // Long enough for a program that outlived the terminal to have started and said so.
       await sleep(1500);
       const beat = () => (existsSync(beatFile) ? readFileSync(beatFile, "utf8") : "");

@@ -14,7 +14,9 @@ import { resolveProfile, resolveTerminalCommand } from "./profiles.ts";
 import { endLeftovers, TerminalRuntime, type TerminalViewer } from "./runtime.ts";
 
 /** How long closing every terminal may take, look for leftovers included. */
-const CLOSE_MS = 7000;
+const CLOSE_MS = 5000;
+/** How long a stop is waited for before it is answered; whoever asked gives up after ten seconds. */
+const STOP_ANSWER_MS = 7000;
 
 const TERMINAL_IMAGE_TYPES: Record<string, string> = {
   "image/png": "png",
@@ -200,7 +202,24 @@ export class TerminalManager {
       return { sessions: [runtime?.info ?? info] };
     }
     if (op.kind === "stop") {
-      await runtime?.stop();
+      if (runtime) {
+        // Whoever asked gives up after ten seconds and shows an error, and a stop on a busy
+        // Windows machine can take longer. Past this it is answered as it stands, and the
+        // terminal's exit reaches everyone as a change, as it does when it exits by itself.
+        const stopping = runtime.stop();
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+          await Promise.race([
+            stopping,
+            new Promise<void>((resolve) => {
+              timer = setTimeout(resolve, STOP_ANSWER_MS);
+            }),
+          ]);
+        } finally {
+          clearTimeout(timer);
+          stopping.catch(() => undefined);
+        }
+      }
       return { sessions: [runtime?.info ?? info] };
     }
     if (!runtime) throw new Error("Terminal process is no longer running");
@@ -339,9 +358,10 @@ export class TerminalManager {
     // Whoever stopped the daemon gives it ten seconds before taking it for stuck, and on a busy
     // Windows machine the look for leftovers can take that long by itself.
     const deadline = Date.now() + CLOSE_MS;
-    const gone = [...this.#runtimes.values()].map((runtime) => runtime.dispose());
+    const runtimes = [...this.#runtimes.values()];
     this.#runtimes.clear();
-    const trees = (await Promise.all(gone)).filter((tree) => tree !== undefined);
-    await endLeftovers(trees, Math.max(1000, deadline - Date.now()));
+    const trees = await TerminalRuntime.disposeAll(runtimes);
+    // Out of time, the look is only started: it goes on after the daemon has exited.
+    await endLeftovers(trees, Math.max(0, deadline - Date.now()));
   }
 }

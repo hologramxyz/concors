@@ -21,15 +21,15 @@ export function treeKillCommand(
 }
 
 /**
- * The command that names everything under `pid` on Windows without ending any of it: `taskkill /T`
+ * The command that names everything under `pids` on Windows without ending any of it: `taskkill /T`
  * without `/F` refuses console programs, and says which ones it refused.
  */
-export function windowsTreeListCommand(pid: number): { command: string; args: string[] } {
-  return { command: "taskkill", args: ["/PID", String(pid), "/T"] };
+export function windowsTreesListCommand(pids: number[]): { command: string; args: string[] } {
+  return { command: "taskkill", args: [...pids.flatMap((pid) => ["/PID", String(pid)]), "/T"] };
 }
 
 /**
- * The pids `windowsTreeListCommand` named. Each refusal names a process and its parent, and the
+ * The pids `windowsTreesListCommand` named. Each refusal names a process and its parent, and the
  * root's parent is whoever started it, so `self` is left out. The wording is translated; "PID" and
  * the numbers are not.
  */
