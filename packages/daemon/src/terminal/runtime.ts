@@ -160,7 +160,10 @@ export class TerminalRuntime {
         this.updateAgentActivity();
       });
     });
-    this.#pty.onExit(({ exitCode }) => {
+    this.#pty.onExit((exit) => {
+      // node-pty on Windows can report the exit before it has the code, when the pseudoconsole is
+      // closed under a busy machine. Typed as a number, it is then undefined, which cannot be saved.
+      const exitCode = (exit.exitCode as number | undefined) ?? null;
       this.#exited = true;
       if (this.#disposed) return;
       this.#screen.write("", () => {
