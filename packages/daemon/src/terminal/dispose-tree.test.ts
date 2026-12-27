@@ -35,8 +35,8 @@ function describe(pid: number): string {
 // An agent CLI on Windows is a `.cmd` shim, so the terminal runs cmd.exe, which runs the program.
 // Stopping the daemon while cmd.exe was still launching it used to leave the program running in
 // the project folder. The delays cover the launch from before the program exists to after.
-it.skipIf(process.platform !== "win32")(
-  "leaves nothing running when a terminal is disposed while its .cmd shim is starting a program",
+it.skipIf(process.platform !== "win32").each(Array.from({ length: 60 }, (_, run) => run))(
+  "leaves nothing running when a terminal is disposed while its .cmd shim is starting a program (probe %i)",
   async () => {
     const dispose = async (delay: number) => {
       const directory = mkdtempSync(join(tmpdir(), "concors-dispose-tree-"));
@@ -81,6 +81,19 @@ setInterval(write, 50);`,
       const after = beat();
       const running = after !== before;
       const pid = Number(after.split(" ")[0]);
+      let reused = false;
+      try {
+        if (pid > 0) {
+          process.kill(pid, 0);
+          reused = !running;
+        }
+      } catch {
+        reused = false;
+      }
+      if (reused)
+        console.warn(
+          `PROBE pid ${pid} of an ended program is alive again, disposed after ${delay}ms: ${describe(pid)}`,
+        );
       const why = running
         ? `program ${pid} still running, disposed after ${delay}ms: ${describe(pid)}; ended ${JSON.stringify(tree)}`
         : "";
