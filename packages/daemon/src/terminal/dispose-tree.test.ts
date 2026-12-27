@@ -15,16 +15,7 @@ afterEach(async () => {
     await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
-function alive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/** What a failure needs to say why the program was missed: its parent and when it was created. */
+/** What a failure needs to say why the program was missed: what it is, its parent and when it was created. */
 function describe(pid: number): string {
   try {
     return execFileSync(
@@ -32,7 +23,7 @@ function describe(pid: number): string {
       [
         "-NoProfile",
         "-Command",
-        `Get-CimInstance Win32_Process -Filter "ProcessId=${pid}" | ForEach-Object { "parent $($_.ParentProcessId) created $([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds())" }`,
+        `Get-CimInstance Win32_Process -Filter "ProcessId=${pid}" | ForEach-Object { "$($_.Name) [$($_.CommandLine)] parent $($_.ParentProcessId) created $([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds())" }`,
       ],
       { encoding: "utf8", timeout: 20_000 },
     ).trim();
@@ -51,11 +42,15 @@ it.skipIf(process.platform !== "win32")(
       const directory = mkdtempSync(join(tmpdir(), "concors-dispose-tree-"));
       directories.push(directory);
       const script = join(directory, "agent.cjs");
-      const pidFile = join(directory, "agent.pid");
+      const beatFile = join(directory, "agent.beat");
+      // The program says it is running by writing again and again. Its process id alone would not
+      // show that: Windows hands the id of a program that has ended to the next one that starts.
       writeFileSync(
         script,
-        `require("node:fs").writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));
-setInterval(() => {}, 1000);`,
+        `let beat = 0;
+const write = () => require("node:fs").writeFileSync(${JSON.stringify(beatFile)}, process.pid + " " + beat++);
+write();
+setInterval(write, 50);`,
       );
       const shim = join(directory, "agent.cmd");
       writeFileSync(shim, `@echo off\r\n"${process.execPath}" "${script}" %*\r\n`);
@@ -80,8 +75,12 @@ setInterval(() => {}, 1000);`,
       await endLeftovers(tree ? [tree] : []);
       // Long enough for a program that outlived the terminal to have started and said so.
       await sleep(1500);
-      const pid = existsSync(pidFile) ? Number(readFileSync(pidFile, "utf8")) : 0;
-      const running = pid > 0 && alive(pid);
+      const beat = () => (existsSync(beatFile) ? readFileSync(beatFile, "utf8") : "");
+      const before = beat();
+      await sleep(500);
+      const after = beat();
+      const running = after !== before;
+      const pid = Number(after.split(" ")[0]);
       const why = running
         ? `program ${pid} still running, disposed after ${delay}ms: ${describe(pid)}; ended ${JSON.stringify(tree)}`
         : "";
