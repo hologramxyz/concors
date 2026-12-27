@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
@@ -20,6 +21,23 @@ function alive(pid: number): boolean {
     return true;
   } catch {
     return false;
+  }
+}
+
+/** What a failure needs to say why the program was missed: its parent and when it was created. */
+function describe(pid: number): string {
+  try {
+    return execFileSync(
+      "powershell",
+      [
+        "-NoProfile",
+        "-Command",
+        `Get-CimInstance Win32_Process -Filter "ProcessId=${pid}" | ForEach-Object { "parent $($_.ParentProcessId) created $([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds())" }`,
+      ],
+      { encoding: "utf8", timeout: 20_000 },
+    ).trim();
+  } catch (error) {
+    return String(error);
   }
 }
 
@@ -63,10 +81,18 @@ setInterval(() => {}, 1000);`,
       // Long enough for a program that outlived the terminal to have started and said so.
       await sleep(1500);
       const pid = existsSync(pidFile) ? Number(readFileSync(pidFile, "utf8")) : 0;
-      expect(pid > 0 && alive(pid), `program still running, disposed after ${delay}ms`).toBe(false);
+      const running = pid > 0 && alive(pid);
+      const why = running
+        ? `program ${pid} still running, disposed after ${delay}ms: ${describe(pid)}; ended ${JSON.stringify(tree)}`
+        : "";
+      if (running) process.kill(pid);
+      expect(why).toBe("");
     };
     // Together, so the test takes as long as its slowest close rather than all of them in a row.
-    await Promise.all([0, 40, 100, 200, 500].map(dispose));
+    const closes = await Promise.allSettled([0, 40, 100, 200, 500].map(dispose));
+    expect(closes.flatMap((close) => (close.status === "rejected" ? [close.reason] : []))).toEqual(
+      [],
+    );
   },
   60000,
 );
