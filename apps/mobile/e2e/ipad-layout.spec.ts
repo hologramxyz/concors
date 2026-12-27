@@ -282,6 +282,33 @@ test("choosing the project in the sidebar from Tasks returns to the tab it was o
   await expect(choices.nth(1)).toHaveAttribute("aria-pressed", "true");
 });
 
+test("the tabs come back into the header at the one picked while the sidebar listed them", async ({
+  page,
+}) => {
+  const ui = await openDuo(page, duo.unfoldedPortrait);
+  // New tabs open selected, each further along a strip the header is not showing.
+  for (let added = 0; added < 4; added += 1) {
+    await ui.getByRole("button", { name: "New tab", exact: true }).click();
+    await ui
+      .getByRole("dialog", { name: "New tab", exact: true })
+      .getByRole("button", { name: "New chat", exact: true })
+      .click();
+    await expect(ui.getByRole("dialog", { name: "New tab", exact: true })).toHaveCount(0);
+  }
+  await ui.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
+  const strip = ui.locator(".mobile-header .mobile-tab-strip .tab-strip");
+  const active = strip.locator("[data-active-tab]");
+  await expect(active).toBeVisible();
+  await expect
+    .poll(async () => {
+      const list = await strip.boundingBox();
+      const tab = await active.boundingBox();
+      return !!list && !!tab && tab.x >= list.x - 1 && tab.x + tab.width <= list.x + list.width + 1;
+    })
+    .toBe(true);
+  expect(await strip.evaluate((list) => list.scrollLeft)).toBeGreaterThan(0);
+});
+
 test("a phone keeps its project button and its row of tabs", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const ui = await openDemoProject(page);

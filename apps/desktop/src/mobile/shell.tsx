@@ -1215,6 +1215,7 @@ function MobileWorkspaceContent({
                                       command={command}
                                       onSelect={select}
                                       onNewTab={open}
+                                      newTabAlone={headerTabs.inSidebar}
                                     />
                                   );
                                 }}

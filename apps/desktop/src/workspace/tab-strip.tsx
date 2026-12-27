@@ -54,7 +54,15 @@ export function TabStrip({
     const list = listRef.current;
     const content = contentRef.current;
     if (!list || !content) return;
-    const onResize = () => revealIfClipped(list, content);
+    // A strip that was hidden (no width) missed every selection made meanwhile, so coming back it
+    // goes to the active tab as a strip just mounted does, however far away that is.
+    let hidden = list.clientWidth === 0;
+    const onResize = () => {
+      const range = hidden && list.clientWidth > 0 ? activeRange(content) : null;
+      hidden = list.clientWidth === 0;
+      if (range) list.scrollLeft = revealedScrollLeft(list, range);
+      else revealIfClipped(list, content);
+    };
     // Not React's onWheel, which is passive and could not stop the page taking the same event.
     const onWheel = (event: WheelEvent) => {
       const delta = wheelScrollDelta(event, list.clientWidth);
