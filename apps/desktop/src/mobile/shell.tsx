@@ -81,7 +81,7 @@ import {
   shownPanes,
   useDockedSidebarWidth,
   usePaneColumns,
-  useTabsShareHeader,
+  useHeaderTabs,
   useUnfoldedPhone,
   type PaneRow,
 } from "./docked";
@@ -352,7 +352,7 @@ function MobileWorkspaceContent({
   const columns = usePaneColumns(dockedWidth);
   // An unfolded phone picks its project in the docked sidebar: the header keeps only the tabs.
   const unfolded = useUnfoldedPhone();
-  const tabsInHeader = useTabsShareHeader(unfolded, docked ? dockedWidth : 0);
+  const headerTabs = useHeaderTabs(unfolded, docked && !files.sidebar.open ? dockedWidth : 0);
   const paneEntries = project ? projectPanes(project) : [];
   const [row, setRow] = useState<PaneRow>({ shown: [] });
   const shownIds = shownPanes(
@@ -1108,7 +1108,14 @@ function MobileWorkspaceContent({
                         >
                           <header
                             className="mobile-header"
-                            data-tabs-in-row={tabsInHeader && !page && project ? "" : undefined}
+                            data-tabs-in-row={
+                              (headerTabs.inHeader || headerTabs.inSidebar) && !page && project
+                                ? ""
+                                : undefined
+                            }
+                            data-tabs-in-sidebar={
+                              headerTabs.inSidebar && !page && project ? "" : undefined
+                            }
                           >
                             <div className="mobile-header-row">
                               <NativeHeaderButton

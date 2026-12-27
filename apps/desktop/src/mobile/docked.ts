@@ -97,11 +97,20 @@ const MIN_TABS_ROW = 600;
 /**
  * Whether the tabs sit in the header's one row, between the sidebar button and the project's
  * buttons, on an unfolded phone. Upright with the sidebar open leaves too little beside it: there
- * the tabs keep a row of their own. `sidebar` is the width the sidebar takes beside the chat now
- * (none while it is collapsed).
+ * the header has no tabs (tabsStayInSidebar). `sidebar` is the width the sidebar takes beside the
+ * chat now (none while it is collapsed).
  */
 export function tabsShareHeader(width: number, unfolded: boolean, sidebar: number): boolean {
   return unfolded && width - sidebar >= MIN_TABS_ROW;
+}
+
+/**
+ * Whether the header leaves the tabs to the sidebar, on an unfolded phone whose open sidebar leaves
+ * no room for them in the header's row. The sidebar lists the project's tabs already, so a second
+ * row would only repeat them; the header keeps New tab.
+ */
+export function tabsStayInSidebar(width: number, unfolded: boolean, sidebar: number): boolean {
+  return unfolded && sidebar > 0 && !tabsShareHeader(width, unfolded, sidebar);
 }
 
 /** The window's width, which the keyboard never changes: it only shortens the window. */
@@ -115,9 +124,13 @@ function useWindowWidth() {
   return width;
 }
 
-/** Whether the window's tabs share the header's row. */
-export function useTabsShareHeader(unfolded: boolean, sidebar: number) {
-  return tabsShareHeader(useWindowWidth(), unfolded, sidebar);
+/** Where the window's tabs are: in the header's row, or left to the open sidebar. */
+export function useHeaderTabs(unfolded: boolean, sidebar: number) {
+  const width = useWindowWidth();
+  return {
+    inHeader: tabsShareHeader(width, unfolded, sidebar),
+    inSidebar: tabsStayInSidebar(width, unfolded, sidebar),
+  };
 }
 
 /** A column narrower than a phone has no room for a chat. */

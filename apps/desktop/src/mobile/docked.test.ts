@@ -5,6 +5,7 @@ import {
   paneColumnCount,
   shownPanes,
   tabsShareHeader,
+  tabsStayInSidebar,
   unfoldedPhone,
 } from "./docked";
 
@@ -102,10 +103,15 @@ test("an unfolded phone's tabs share the header's row where the sidebar leaves t
   // On its side, sidebar open or collapsed.
   expect(tabsShareHeader(951, true, 256)).toBe(true);
   expect(tabsShareHeader(951, true, 0)).toBe(true);
-  // Upright: in the row once the sidebar is collapsed, on their own row beside an open one.
+  // Upright: in the row once the sidebar is collapsed, left to the sidebar while it is open.
   expect(tabsShareHeader(669, true, 0)).toBe(true);
   expect(tabsShareHeader(669, true, 256)).toBe(false);
+  expect(tabsStayInSidebar(669, true, 256)).toBe(true);
+  expect(tabsStayInSidebar(669, true, 0)).toBe(false);
+  expect(tabsStayInSidebar(951, true, 256)).toBe(false);
   // A phone and a tablet keep their project button and their tab row.
   expect(tabsShareHeader(466, false, 0)).toBe(false);
   expect(tabsShareHeader(1180, false, 256)).toBe(false);
+  expect(tabsStayInSidebar(466, false, 0)).toBe(false);
+  expect(tabsStayInSidebar(820, false, 256)).toBe(false);
 });

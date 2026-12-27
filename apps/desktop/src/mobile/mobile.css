@@ -767,6 +767,14 @@ body {
   visibility: visible;
   pointer-events: auto;
 }
+/* Beside an open sidebar that leaves the row no room for tabs, the sidebar's list is the tabs: the
+   header keeps only New tab, next to the project's buttons (docked.ts: tabsStayInSidebar). */
+.mobile-header[data-tabs-in-sidebar] .mobile-tab-strip {
+  justify-content: flex-end;
+}
+.mobile-header[data-tabs-in-sidebar] .mobile-tab-strip > :first-child {
+  display: none;
+}
 /* With the tabs on a row of their own, the space where a phone has its project button. */
 .mobile-header-space {
   flex: 1;

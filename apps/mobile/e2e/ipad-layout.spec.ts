@@ -188,7 +188,7 @@ test("an unfolded iPhone Duo held upright puts the header's controls beside the 
 }) => {
   const pose = duo.unfoldedPortrait;
   const ui = await openDuo(page, pose);
-  const row = await ui.locator(".mobile-header-row").boundingBox();
+  const row = await ui.locator("#mobile-sidebar-toggle").boundingBox();
   const files = await ui.locator("#mobile-files-toggle").boundingBox();
   const strip = await ui.locator(".mobile-header .mobile-tab-strip").boundingBox();
   const head = await ui.locator(".mobile-sidebar-head > :first-child").boundingBox();
@@ -198,11 +198,22 @@ test("an unfolded iPhone Duo held upright puts the header's controls beside the 
   expect(row.y).toBeGreaterThanOrEqual(12);
   expect(head.y + head.height).toBeLessThanOrEqual(pose.safe.top);
   // They stop short of the clock in the corner. Beside the open sidebar the row has no room for
-  // the tabs, which run the full width under it.
+  // the tabs, and the sidebar lists them: the header keeps one row, with New tab and no tabs.
   expect(files.x + files.width).toBeLessThanOrEqual(pose.width - 132);
-  expect(strip.y).toBeGreaterThanOrEqual(row.y + row.height);
-  expect(strip.x + strip.width).toBeGreaterThan(pose.width - 132);
+  const header = ui.locator(".mobile-header");
+  await expect(header.locator(".mobile-tab-strip [data-pane-choice]").first()).toBeHidden();
+  const plus = await header.locator("[data-new-tab-trigger]").boundingBox();
+  if (!plus) throw new Error("Missing New tab");
+  expect(plus.y + plus.height).toBeLessThanOrEqual(pose.safe.top);
+  expect(plus.x + plus.width).toBeLessThanOrEqual(files.x);
+  expect(strip.y + strip.height).toBeLessThanOrEqual(pose.safe.top);
+  await expect(
+    ui.locator(".mobile-sidebar [data-sidebar-row]").filter({ visible: true }).first(),
+  ).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("duo-upright-header.png") });
+  // Collapsing the sidebar brings the tabs back into that row.
+  await ui.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
+  await expect(header.locator(".mobile-tab-strip [data-pane-choice]").first()).toBeVisible();
 });
 
 // An unfolded phone picks its project in the docked sidebar, so the header keeps only the
@@ -259,8 +270,11 @@ test("choosing the project in the sidebar from Tasks returns to the tab it was o
 }) => {
   const ui = await openDuo(page, duo.unfoldedPortrait);
   const choices = ui.locator(".mobile-header .mobile-tab-strip [data-pane-choice]");
+  // The header shows its tabs once the sidebar is collapsed.
+  await ui.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
   await choices.nth(1).click();
   await expect(choices.nth(1)).toHaveAttribute("aria-pressed", "true");
+  await ui.locator("#mobile-sidebar-toggle").click();
   const sidebar = ui.locator(".mobile-sidebar");
   await sidebar.getByRole("button", { name: "Tasks", exact: true }).click();
   await expect(ui.locator(".mobile-header .mobile-tab-strip")).toHaveCount(0);
