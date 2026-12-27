@@ -60,8 +60,11 @@ export interface EndedTree {
 }
 
 export function windowsOrphanEndCommand(trees: EndedTree[]): { command: string; args: string[] } {
+  // Windows hands a pid out again, and a table that names one twice does not run at all: the
+  // process that had it last is the one whose children can still be there.
+  const latest = [...new Map(trees.map((tree) => [tree.pid, tree])).values()];
   const times = (key: "since" | "ended") =>
-    trees.map((tree) => `${tree.pid} = $epoch.AddMilliseconds(${tree[key]})`).join("; ");
+    latest.map((tree) => `${tree.pid} = $epoch.AddMilliseconds(${tree[key]})`).join("; ");
   // No cmdlets: loading PowerShell's modules takes longer than everything else here.
   const script = `
 $ErrorActionPreference = 'SilentlyContinue'

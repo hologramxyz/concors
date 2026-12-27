@@ -333,7 +333,10 @@ export class TerminalRuntime {
     // Not waited for, by the daemon's close either: it takes seconds, up to twice what whoever
     // stopped the daemon allows. The close looks under the same tree itself instead.
     this.#left = tree;
-    if (tree) void endLeftovers([tree]);
+    if (tree)
+      void endLeftovers([tree]).then(() => {
+        this.#left = undefined;
+      });
     if (await this.#exitsWithin(STOP_GRACE_MS)) return;
     // Windows has no signals: its kill already ends the process outright.
     if (process.platform !== "win32") this.#pty.kill("SIGKILL");

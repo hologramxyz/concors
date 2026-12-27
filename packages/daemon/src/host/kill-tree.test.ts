@@ -78,3 +78,13 @@ it("ends what a Windows tree kill missed with a script that only takes processes
   // A reused pid's children are not taken for the ended process's.
   expect(script).toContain("$created -ge $from[$parent] -and $created -le $until[$parent]");
 });
+
+it("names a pid that two ended trees had only once, as the later of them", () => {
+  const { args } = windowsOrphanEndCommand([
+    { pid: 4321, since: 1000, ended: 2000 },
+    { pid: 4321, since: 5000, ended: 6000 },
+  ]);
+  const script = Buffer.from(args.at(-1) ?? "", "base64").toString("utf16le");
+  expect(script).toContain("$from = @{ 4321 = $epoch.AddMilliseconds(5000) }");
+  expect(script).toContain("$until = @{ 4321 = $epoch.AddMilliseconds(6000) }");
+});
