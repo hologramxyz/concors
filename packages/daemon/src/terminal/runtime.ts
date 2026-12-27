@@ -28,6 +28,13 @@ const STOP_GRACE_MS = 2000;
 const STOP_FORCE_MS = 3000;
 /** How long closing waits for a just-started Windows terminal to have a process to end. */
 const PID_WAIT_MS = 2000;
+/**
+ * How long a stop waits for a just-started Windows terminal's first output. A busy machine takes
+ * seconds to get there, and a stop that does not wait leaves the terminal's console host behind.
+ * The daemon's own close waits `PID_WAIT_MS` only: it has ten seconds in all, and the console hosts
+ * end with it.
+ */
+const FIRST_OUTPUT_MS = 15_000;
 const TREE_KILL_MS = 2000;
 /** PowerShell is slow to start on a busy machine; past this the look for leftovers is given up. */
 const LEFTOVERS_MS = 20_000;
@@ -342,12 +349,14 @@ export class TerminalRuntime {
    * that was read is ended by force.
    *
    * A terminal closed straight after it was started has no process yet, and node-pty holds its own
-   * kill back until the first output, so this waits for both rather than skipping them. Resolves
-   * with what `endLeftovers` needs to find a program the shell was creating at that very moment.
+   * kill back until the first output, so this waits for both, for as long as `wait` allows, rather
+   * than skipping them: ending the shell before that output would end it before the pseudoconsole
+   * is closed. Resolves with what `endLeftovers` needs to find a program the shell was creating at
+   * that very moment.
    */
-  async #endTree(): Promise<EndedTree | undefined> {
+  async #endTree(wait: number): Promise<EndedTree | undefined> {
     if (process.platform !== "win32") return undefined;
-    const deadline = Date.now() + PID_WAIT_MS;
+    const deadline = Date.now() + wait;
     while (!(this.#pty.pid && this.#heard) && !this.#exited && Date.now() < deadline)
       await sleep(10);
     const pid = this.#pty.pid;
@@ -364,7 +373,7 @@ export class TerminalRuntime {
   async #escalate(): Promise<void> {
     this.#stopped = true;
     if (process.platform === "win32") {
-      const tree = await this.#endTree();
+      const tree = await this.#endTree(FIRST_OUTPUT_MS);
       // Not waited for, by the daemon's close either: it takes seconds, up to twice what whoever
       // stopped the daemon allows. The close looks under the same tree itself instead.
       this.#left = tree;
@@ -406,7 +415,7 @@ export class TerminalRuntime {
     this.#coalescer.dispose();
     if (this.info.status === "running") {
       if (process.platform === "win32")
-        this.#gone = this.#endTree().then((tree) => tree ?? this.#left);
+        this.#gone = this.#endTree(PID_WAIT_MS).then((tree) => tree ?? this.#left);
       else this.#pty.kill();
       this.info = {
         ...this.info,
