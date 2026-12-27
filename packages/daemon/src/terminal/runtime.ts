@@ -8,7 +8,13 @@ import type { TerminalEvent, TerminalInfo } from "@concors/protocol";
 import { TerminalOutputCoalescer } from "./output-coalescer.ts";
 import { execFile } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
-import { treeKillCommand, windowsOrphanEndCommand, type EndedTree } from "../host/kill-tree.ts";
+import {
+  listedTree,
+  windowsOrphanEndCommand,
+  windowsTreeListCommand,
+  windowsTreesKillCommand,
+  type EndedTree,
+} from "../host/kill-tree.ts";
 
 export interface TerminalViewer {
   id: string;
@@ -26,9 +32,15 @@ const TREE_KILL_MS = 2000;
 /** PowerShell is slow to start on a busy machine; past this the look for leftovers is given up. */
 const LEFTOVERS_MS = 20_000;
 
-function run(command: { command: string; args: string[] }, timeout: number): Promise<void> {
+/** Resolves with what the command wrote, whether or not it succeeded. */
+function run(command: { command: string; args: string[] }, timeout: number): Promise<string> {
   return new Promise((resolve) => {
-    execFile(command.command, command.args, { windowsHide: true, timeout }, () => resolve());
+    execFile(
+      command.command,
+      command.args,
+      { windowsHide: true, timeout },
+      (_error, stdout, stderr) => resolve(`${stdout}\n${stderr}`),
+    );
   });
 }
 
@@ -54,6 +66,8 @@ export class TerminalRuntime {
   #paused = false;
   #stopped = false;
   #exited = false;
+  #heard = false;
+  #closed = false;
   readonly #started = Date.now();
   #gone: Promise<EndedTree | undefined> = Promise.resolve(undefined);
   #stopping: Promise<void> | undefined;
@@ -128,6 +142,7 @@ export class TerminalRuntime {
       throw error;
     }
     this.#pty.onData((data) => {
+      this.#heard = true;
       if (this.#disposed) return;
       this.#queuedBytes += Buffer.byteLength(data);
       if (this.#queuedBytes > 256 * 1024 && !this.#paused) {
@@ -304,39 +319,58 @@ export class TerminalRuntime {
     return this.#stopping;
   }
 
+  /** Closes the pseudoconsole, once: node-pty's kill starts a helper process each time. */
+  #close(): void {
+    if (this.#closed) return;
+    this.#closed = true;
+    this.#pty.kill();
+  }
+
   /**
-   * Ends everything the terminal started, on Windows only. Closing the pseudoconsole there ends
-   * the shell, but a program the shell is still launching (an agent CLI behind its `.cmd` shim)
-   * can come up afterwards and run on in the project folder with nothing left to stop it. So the
-   * whole tree is ended first, while the shell still leads to it. A terminal closed straight after
-   * it was started has no process yet, and node-pty holds its own kill back until the first
-   * output, so this waits for the process to exist rather than skipping it. Resolves with what
-   * `endLeftovers` needs to find a program the shell was creating at that very moment.
+   * Ends everything the terminal started, on Windows only, and closes it. Closing the
+   * pseudoconsole there ends the shell and what shares its console, but not a program that left
+   * the console, nor one the shell is still launching (an agent CLI behind its `.cmd` shim), which
+   * can come up afterwards and run on in the project folder with nothing left to stop it.
+   *
+   * The order matters. The tree has to be read while the shell still leads to it, and the
+   * pseudoconsole has to be closed while the shell is still alive: node-pty forgets a terminal
+   * whose shell has exited, and its console host then stays for as long as the daemon does. So the
+   * tree is read first, without ending anything, then the pseudoconsole is closed, then everything
+   * that was read is ended by force.
+   *
+   * A terminal closed straight after it was started has no process yet, and node-pty holds its own
+   * kill back until the first output, so this waits for both rather than skipping them. Resolves
+   * with what `endLeftovers` needs to find a program the shell was creating at that very moment.
    */
   async #endTree(): Promise<EndedTree | undefined> {
     if (process.platform !== "win32") return undefined;
     const deadline = Date.now() + PID_WAIT_MS;
-    while (!this.#pty.pid && !this.#exited && Date.now() < deadline) await sleep(10);
+    while (!(this.#pty.pid && this.#heard) && !this.#exited && Date.now() < deadline)
+      await sleep(10);
     const pid = this.#pty.pid;
-    const taskkill = treeKillCommand(pid || undefined, "win32");
-    if (!taskkill || this.#exited) return undefined;
-    await run(taskkill, TREE_KILL_MS);
+    if (!pid || this.#exited) {
+      this.#close();
+      return undefined;
+    }
+    const listed = listedTree(await run(windowsTreeListCommand(pid), TREE_KILL_MS), process.pid);
+    this.#close();
+    await run(windowsTreesKillCommand([...new Set([pid, ...listed])]), TREE_KILL_MS);
     return { pid, since: this.#started, ended: Date.now() };
   }
 
   async #escalate(): Promise<void> {
     this.#stopped = true;
-    const tree = await this.#endTree();
-    // Disposed meanwhile: closing the pseudoconsole is the dispose's to do.
+    if (process.platform === "win32") {
+      const tree = await this.#endTree();
+      // Not waited for, by the daemon's close either: it takes seconds, up to twice what whoever
+      // stopped the daemon allows. The close looks under the same tree itself instead.
+      this.#left = tree;
+      if (tree)
+        void endLeftovers([tree]).then(() => {
+          this.#left = undefined;
+        });
+    } else this.#pty.kill();
     if (this.#disposed) return;
-    this.#pty.kill();
-    // Not waited for, by the daemon's close either: it takes seconds, up to twice what whoever
-    // stopped the daemon allows. The close looks under the same tree itself instead.
-    this.#left = tree;
-    if (tree)
-      void endLeftovers([tree]).then(() => {
-        this.#left = undefined;
-      });
     if (await this.#exitsWithin(STOP_GRACE_MS)) return;
     // Windows has no signals: its kill already ends the process outright.
     if (process.platform !== "win32") this.#pty.kill("SIGKILL");
@@ -369,10 +403,7 @@ export class TerminalRuntime {
     this.#coalescer.dispose();
     if (this.info.status === "running") {
       if (process.platform === "win32")
-        this.#gone = this.#endTree().then((tree) => {
-          this.#pty.kill();
-          return tree ?? this.#left;
-        });
+        this.#gone = this.#endTree().then((tree) => tree ?? this.#left);
       else this.#pty.kill();
       this.info = {
         ...this.info,

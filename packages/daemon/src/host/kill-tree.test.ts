@@ -3,7 +3,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import spawn from "cross-spawn";
 import { afterEach, expect, it, vi } from "vitest";
-import { killTree, treeKillCommand, windowsOrphanEndCommand } from "./kill-tree.ts";
+import {
+  killTree,
+  listedTree,
+  treeKillCommand,
+  windowsOrphanEndCommand,
+  windowsTreeListCommand,
+  windowsTreesKillCommand,
+} from "./kill-tree.ts";
 
 const directories: string[] = [];
 afterEach(async () => {
@@ -87,4 +94,26 @@ it("names a pid that two ended trees had only once, as the later of them", () =>
   const script = Buffer.from(args.at(-1) ?? "", "base64").toString("utf16le");
   expect(script).toContain("$from = @{ 4321 = $epoch.AddMilliseconds(5000) }");
   expect(script).toContain("$until = @{ 4321 = $epoch.AddMilliseconds(6000) }");
+});
+
+it("reads a Windows tree without ending it, then ends every process it read", () => {
+  expect(windowsTreeListCommand(5980)).toEqual({
+    command: "taskkill",
+    args: ["/PID", "5980", "/T"],
+  });
+  const refused = [
+    "ERROR: The process with PID 2176 (child process of PID 5328) could not be terminated.",
+    "Reason: This process can only be terminated forcefully (with /F option).",
+    "ERROR: The process with PID 5328 (child process of PID 5980) could not be terminated.",
+    "Reason: One or more child processes of this process were still running.",
+    "ERROR: The process with PID 5980 (child process of PID 3796) could not be terminated.",
+    "Reason: One or more child processes of this process were still running.",
+  ].join("\r\n");
+  // 3796 started the shell: it is the daemon itself, and must never be ended.
+  expect(listedTree(refused, 3796)).toEqual([2176, 5328, 5980]);
+  expect(listedTree('ERROR: The process "5980" not found.', 3796)).toEqual([]);
+  expect(windowsTreesKillCommand([5980, 2176, 5328])).toEqual({
+    command: "taskkill",
+    args: ["/PID", "5980", "/PID", "2176", "/PID", "5328", "/T", "/F"],
+  });
 });

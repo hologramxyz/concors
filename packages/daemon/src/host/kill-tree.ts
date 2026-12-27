@@ -20,6 +20,32 @@ export function treeKillCommand(
   return { command: "taskkill", args: ["/PID", String(pid), "/T", "/F"] };
 }
 
+/**
+ * The command that names everything under `pid` on Windows without ending any of it: `taskkill /T`
+ * without `/F` refuses console programs, and says which ones it refused.
+ */
+export function windowsTreeListCommand(pid: number): { command: string; args: string[] } {
+  return { command: "taskkill", args: ["/PID", String(pid), "/T"] };
+}
+
+/**
+ * The pids `windowsTreeListCommand` named. Each refusal names a process and its parent, and the
+ * root's parent is whoever started it, so `self` is left out. The wording is translated; "PID" and
+ * the numbers are not.
+ */
+export function listedTree(output: string, self: number): number[] {
+  const pids = [...output.matchAll(/\bPID (\d+)/g)].map((match) => Number(match[1]));
+  return [...new Set(pids)].filter((pid) => pid > 0 && pid !== self);
+}
+
+/** The command that ends each of `pids` and what is under it on Windows, by force. */
+export function windowsTreesKillCommand(pids: number[]): { command: string; args: string[] } {
+  return {
+    command: "taskkill",
+    args: [...pids.flatMap((pid) => ["/PID", String(pid)]), "/T", "/F"],
+  };
+}
+
 type Killable = Pick<ChildProcess, "pid" | "exitCode" | "signalCode" | "kill">;
 
 export function killTree(
