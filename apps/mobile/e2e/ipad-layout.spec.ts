@@ -287,7 +287,7 @@ test("the tabs come back into the header at the one picked while the sidebar lis
 }) => {
   const ui = await openDuo(page, duo.unfoldedPortrait);
   // New tabs open selected, each further along a strip the header is not showing.
-  for (let added = 0; added < 4; added += 1) {
+  for (let added = 0; added < 7; added += 1) {
     await ui.getByRole("button", { name: "New tab", exact: true }).click();
     await ui
       .getByRole("dialog", { name: "New tab", exact: true })
@@ -295,18 +295,36 @@ test("the tabs come back into the header at the one picked while the sidebar lis
       .click();
     await expect(ui.getByRole("dialog", { name: "New tab", exact: true })).toHaveCount(0);
   }
+  const rows = ui.locator(".mobile-sidebar [data-sidebar-row]").filter({ visible: true });
+  await rows.nth((await rows.count()) - 3).click();
   await ui.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
   const strip = ui.locator(".mobile-header .mobile-tab-strip .tab-strip");
   const active = strip.locator("[data-active-tab]");
   await expect(active).toBeVisible();
-  await expect
-    .poll(async () => {
-      const list = await strip.boundingBox();
-      const tab = await active.boundingBox();
-      return !!list && !!tab && tab.x >= list.x - 1 && tab.x + tab.width <= list.x + list.width + 1;
-    })
-    .toBe(true);
+  const shown = () =>
+    expect
+      .poll(async () => {
+        const list = await strip.boundingBox();
+        const tab = await active.boundingBox();
+        return (
+          !!list && !!tab && tab.x >= list.x - 1 && tab.x + tab.width <= list.x + list.width + 1
+        );
+      })
+      .toBe(true);
+  await shown();
   expect(await strip.evaluate((list) => list.scrollLeft)).toBeGreaterThan(0);
+  // Turned on its side from beside the open sidebar, the row comes back the same way.
+  await ui.locator("#mobile-sidebar-toggle").click();
+  await expect(active).toBeHidden();
+  // The last tab, further along than the one the row last showed.
+  await rows.last().click();
+  await page.setViewportSize(duo.unfoldedLandscape);
+  await expect(active).toBeVisible();
+  await shown();
+  // A turn passes through sizes it does not keep, and the row follows it down to the last one.
+  await page.setViewportSize({ width: 860, height: duo.unfoldedLandscape.height });
+  await expect.poll(async () => (await strip.boundingBox())?.width).toBeLessThan(320);
+  await shown();
 });
 
 test("a phone keeps its project button and its row of tabs", async ({ page }) => {
