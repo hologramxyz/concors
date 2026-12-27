@@ -15,7 +15,7 @@ import { NewTabMenu } from "./new-tab-menu";
 import { ResumeChatDialog } from "@/agents/resume-chat";
 import { nextWorkspaceTabName } from "@concors/protocol";
 import { ContextMenu } from "radix-ui";
-import { useContext, useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { FolderOpen, MessageSquarePlus, Pencil, Plus, X } from "lucide-react";
 import type {
   AgentInfo,
@@ -108,6 +108,17 @@ export function ProjectWorkspace({
   const files = useFiles();
   const windowChrome = useWindowChrome();
   const band = useContext(WindowBandContext);
+  // Keep space for the tab, the new-tab menu and window dragging on narrow windows.
+  const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
+  const [roomForToolbar, setRoomForToolbar] = useState(false);
+  useLayoutEffect(() => {
+    if (!band) return;
+    const measure = () => setRoomForToolbar(band.clientWidth >= 520);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(band);
+    return () => observer.disconnect();
+  }, [band]);
   // Read by rename, which names the tab after what it shows; kept out of render on purpose.
   const agentsRef = useRef<readonly AgentInfo[]>([]);
   // The tabs sit in the window's band, its title bar when the native one is hidden.
@@ -588,6 +599,10 @@ export function ProjectWorkspace({
                 />
               </div>
               {titleBar && <div data-tauri-drag-region className="h-7 w-8 shrink-0" />}
+              <div
+                ref={setToolbar}
+                className="flex max-w-[45%] min-w-0 items-center empty:hidden"
+              />
               <FilesToggle />
             </div>,
             band,
@@ -638,6 +653,15 @@ export function ProjectWorkspace({
                     <VisitedTab key={tab.id} active={active}>
                       <ProjectFileLinks project={owner}>
                         <PaneLayout
+                          toolbar={
+                            active &&
+                            roomForToolbar &&
+                            project.tabs.length === 1 &&
+                            !projectFiles.length &&
+                            !projectPages.length
+                              ? toolbar
+                              : null
+                          }
                           focusRequest={active ? (focusRequest ?? null) : null}
                           onPaneFocus={(paneId) => {
                             lastFocusedPane.current = paneId;

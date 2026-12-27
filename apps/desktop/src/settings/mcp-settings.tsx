@@ -1,3 +1,4 @@
+import { CompactLayoutContext } from "@/components/compact-layout";
 import { Field, fieldStack } from "@/components/ui/form-field";
 import { EmptyState } from "@/components/ui/empty-state";
 import { useContext, useEffect, useState } from "react";
@@ -31,6 +32,7 @@ import { Select, SelectOption } from "@/components/ui/select";
  * machine: the page knows their names only, and a saved value left blank is kept.
  */
 export function McpSettings() {
+  const title = useContext(CompactLayoutContext) ? "MCP servers" : "Connected tools (MCP)";
   const connection = useContext(TerminalConnectionContext);
   const [state, setState] = useState(connection?.state);
   const [servers, setServers] = useState<McpServerSummary[] | null>(null);
@@ -79,7 +81,7 @@ export function McpSettings() {
       .filter((server) => server.name !== name)
       .map((server) => mcpServerInput(server));
   return (
-    <Section title="MCP servers">
+    <Section title={title}>
       {!supported ? (
         <EmptyState
           role="status"

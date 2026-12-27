@@ -19,9 +19,9 @@ test("MCP servers are set once for the machine, keep their secrets there, and sh
     await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
     await page
       .getByRole("navigation", { name: "Settings" })
-      .getByRole("button", { name: "MCP servers", exact: true })
+      .getByRole("button", { name: "Connected tools (MCP)", exact: true })
       .click();
-    const section = page.getByRole("region", { name: "MCP servers" });
+    const section = page.getByRole("region", { name: "Connected tools (MCP)" });
     await expect(section).toContainText("No MCP servers yet");
 
     await page.getByRole("button", { name: "Add server" }).click();
@@ -119,7 +119,7 @@ test("MCP servers are set once for the machine, keep their secrets there, and sh
     await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
     await page
       .getByRole("navigation", { name: "Settings" })
-      .getByRole("button", { name: "MCP servers", exact: true })
+      .getByRole("button", { name: "Connected tools (MCP)", exact: true })
       .click();
     await section.getByRole("button", { name: "Remove github" }).click();
     await expect(section).toContainText("No MCP servers yet");
@@ -139,9 +139,9 @@ test("popular MCP servers are added from Discover with one click", async ({ page
     await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
     await page
       .getByRole("navigation", { name: "Settings" })
-      .getByRole("button", { name: "MCP servers", exact: true })
+      .getByRole("button", { name: "Connected tools (MCP)", exact: true })
       .click();
-    const section = page.getByRole("region", { name: "MCP servers" });
+    const section = page.getByRole("region", { name: "Connected tools (MCP)" });
     const discover = page.getByRole("list", { name: "MCP servers to add" });
     await expect(discover.getByRole("listitem")).toHaveCount(18);
     await page.screenshot({ path: test.info().outputPath("mcp-discover.png"), fullPage: true });

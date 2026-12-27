@@ -118,15 +118,16 @@ for (const scheme of ["light", "dark"] as const)
     const button = (name: string) => ui.getByRole("button", { name, exact: true });
     await ui.getByRole("button", { name: /^Bots(: |$)/ }).click();
     await button("New bot").click();
-    const dialog = ui.getByRole("dialog", { name: "New bot" });
-    // Devin is chosen under "Connect your bot", and has no "Runs on": it runs on its own service.
-    await dialog.getByRole("radio", { name: "Connect your bot", exact: true }).click();
+    const dialog = ui.locator("[data-new-bot]");
+    // Devin is chosen under "Connect your bots", and has no "Runs on": it runs on its own service.
+    await dialog.getByRole("radio", { name: "Connect your bots", exact: true }).click();
     await dialog.getByRole("button", { name: "Devin", exact: true }).click();
     await expect(dialog.getByRole("combobox", { name: "Runs on" })).toHaveCount(0);
+    await button("Connect Devin").click();
     await expect(button("Paste a webhook instead")).toBeVisible();
     // No template and no avatar to pick: a connected bot wears its provider's mark.
     await expect(ui.getByRole("group", { name: "Templates" })).toHaveCount(0);
-    await expect(button("Use this avatar")).toHaveCount(0);
+    await expect(dialog.getByRole("radiogroup", { name: "Customize avatar" })).toHaveCount(0);
     await page.screenshot({ path: testInfo.outputPath(`phone-${scheme}-before-copy.png`) });
     await dialog.getByRole("button", { name: "Copy prompt", exact: true }).click();
     const steps = dialog.getByRole("list", { name: "Connection progress" });

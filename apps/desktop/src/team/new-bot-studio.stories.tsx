@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
+import { runners } from "./bot-runners";
 import { NewBotDialog } from "./avatars";
 
 const meta: Meta = { title: "Team/New bot studio", parameters: { layout: "fullscreen" } };
@@ -11,10 +12,22 @@ const submit = fn();
 function Example({ external }: { external?: string }) {
   return (
     <NewBotDialog
-      title="New bot"
-      description="Choose an avatar and a template."
+      title="Add a bot"
+      description="Choose a template and customize the avatar."
       taken={["Reviewer"]}
       external={external}
+      providers={
+        external
+          ? [
+              {
+                ...runners.devin,
+                value: "devin",
+                summary: runners.devin.description,
+                selected: true,
+              },
+            ]
+          : undefined
+      }
       setup={null}
       error=""
       busy={false}
@@ -33,32 +46,18 @@ export const Ready: StoryObj = {
   render: () => <Example />,
   play: async ({ userEvent }) => {
     const dialog = within(
-      await screen.findByRole("dialog", { name: "New bot" }, { timeout: 8000 }),
+      await screen.findByRole("dialog", { name: "Add a bot" }, { timeout: 8000 }),
     );
-    const create = dialog.getByRole("button", { name: "Create bot" });
-    await expect(create).toBeDisabled();
+    await expect(dialog.queryByRole("button", { name: "Create bot" })).toBeNull();
     await expect(dialog.queryByRole("textbox")).toBeNull();
-    // The first avatar is already chosen: a template is all that is left.
+    await expect(
+      within(dialog.getByRole("group", { name: "Templates" })).getAllByRole("button"),
+    ).toHaveLength(6);
     await userEvent.click(dialog.getByRole("button", { name: "Reviewer" }));
-    await expect(create).toBeEnabled();
+    await expect(dialog.getByText("Review the billing change.")).toBeVisible();
+    await userEvent.click(dialog.getByRole("button", { name: "Continue" }));
     await userEvent.click(dialog.getByRole("button", { name: "Dome" }));
     await expect(appearance).toHaveBeenLastCalledWith(expect.objectContaining({ body: "dome" }));
-    await userEvent.click(create);
-    await expect(submit).toHaveBeenLastCalledWith({ name: "reviewer-2", template: "Reviewer" });
-  },
-};
-
-export const External: StoryObj = {
-  render: () => <Example external="devin" />,
-  play: async ({ userEvent }) => {
-    const dialog = within(
-      await screen.findByRole("dialog", { name: "New bot" }, { timeout: 8000 }),
-    );
-    const connect = dialog.getByRole("button", { name: "Connect bot" });
-    await userEvent.click(dialog.getByRole("button", { name: "Use this avatar" }));
-    // A connected bot has no template to pick, so an avatar is all it needs.
-    await expect(dialog.queryByRole("group", { name: "Templates" })).toBeNull();
-    await expect(connect).toBeEnabled();
     await userEvent.click(dialog.getByRole("radio", { name: "Face" }));
     await userEvent.click(dialog.getByRole("button", { name: "Goofy" }));
     await userEvent.click(dialog.getByRole("button", { name: "Violet" }));
@@ -74,24 +73,46 @@ export const External: StoryObj = {
         material: "glass",
       }),
     );
-    // It is named after its provider.
-    await userEvent.click(connect);
+    await userEvent.click(dialog.getByRole("button", { name: "Back" }));
+    await expect(dialog.getByRole("button", { name: "Reviewer" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await userEvent.click(dialog.getByRole("button", { name: "Continue" }));
+    await expect(dialog.getByRole("button", { name: "Bear" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await userEvent.click(dialog.getByRole("button", { name: "Create bot" }));
+    await expect(submit).toHaveBeenLastCalledWith({ name: "reviewer-2", template: "Reviewer" });
+  },
+};
+
+export const External: StoryObj = {
+  render: () => <Example external="devin" />,
+  play: async ({ userEvent }) => {
+    const dialog = within(
+      await screen.findByRole("dialog", { name: "Add a bot" }, { timeout: 8000 }),
+    );
+    await expect(dialog.queryByRole("group", { name: "Templates" })).toBeNull();
+    await userEvent.click(dialog.getByRole("button", { name: "Connect Devin" }));
+    await expect(dialog.queryByRole("radiogroup", { name: "Customize avatar" })).toBeNull();
+    await userEvent.click(dialog.getByRole("button", { name: "Connect bot" }));
     await expect(submit).toHaveBeenLastCalledWith({ name: "devin", template: "" });
   },
 };
 
-/**
- * On first open the first avatar tile and its colour are chosen and highlighted, as the preview
- * shows them; no template is, so Create bot waits for one. The segmented control's three segments
- * are equal, its thumb inset the same on every side, its labels centred in their segments.
- */
 export const FirstOpen: StoryObj = {
   render: () => <Example />,
   play: async ({ userEvent }) => {
-    const node = await screen.findByRole("dialog", { name: "New bot" }, { timeout: 8000 });
+    const node = await screen.findByRole("dialog", { name: "Add a bot" }, { timeout: 8000 });
     const dialog = within(node);
-    await expect(dialog.getByRole("button", { name: "Create bot" })).toBeDisabled();
-    await expect(dialog.getByLabelText("Avatar selected")).toBeInTheDocument();
+    await expect(dialog.getByRole("button", { name: "Engineer" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await userEvent.click(dialog.getByRole("button", { name: "Custom" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Continue" }));
     await expect(appearance).toHaveBeenLastCalledWith(
       expect.objectContaining({ body: "supervisor", palette: "blue" }),
     );
@@ -105,12 +126,6 @@ export const FirstOpen: StoryObj = {
       "aria-pressed",
       "true",
     );
-    for (const name of ["Reviewer", "Custom"])
-      await expect(dialog.getByRole("button", { name })).not.toHaveAttribute(
-        "aria-pressed",
-        "true",
-      );
-
     const track = node.querySelector<HTMLElement>("[data-slot='segmented-control']");
     const thumb = track?.querySelector<HTMLElement>("[data-slot='segmented-control-thumb']");
     if (!track || !thumb) throw new Error("The segmented control");

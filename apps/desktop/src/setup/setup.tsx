@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
-import { LoaderCircle } from "lucide-react";
+import { FolderOpen, GitFork, LoaderCircle, Plus } from "lucide-react";
 import type { Machine } from "@concors/api-client";
+import { BrandMark } from "@/components/brand-mark";
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { describeStatus } from "@/machines/format";
 import { useMachines } from "@/machines/use-machines";
@@ -13,9 +15,10 @@ import { PhoneStep } from "./phone-step";
 import { ProjectStep } from "./project-step";
 import {
   finishSetup,
+  isProjectWelcome,
   opensSetup,
-  saveSetup,
-  startSetup,
+  saveGuidedSetup,
+  startFirstRun,
   useSetupRecord,
   type SetupRecord,
 } from "./store";
@@ -35,37 +38,35 @@ export interface FirstRunSetupProps {
   onClone: () => void;
   onNewWorkspace: () => void;
   newWorkspaceBusy: boolean;
+  openingFolder: boolean;
+  newWorkspaceError: string | null;
   onSelectProject: (projectId: string) => void;
   onNewChat: (projectId: string) => Promise<void>;
   onShowChat: (projectId: string, tabId: string) => void;
 }
 
-/**
- * First-run setup, after Paseo's: a window of five steps that gets a new user from nothing to an
- * agent at work. Where agents run (this computer, a cloud machine bought here, or one's own
- * server), the agents on that machine, a first project, the phone app, and a first task. Each step
- * reuses what the rest of the app offers for the same thing, so nothing here works differently
- * from Settings or the menus.
- *
- * It opens once per device for someone with no workspaces, can be skipped from any step, and comes
- * back from "Set up Concors" in the account menu and Search.
- */
+/** Start with a project. Machine and provider setup are available on request. */
 export function FirstRunSetup(props: FirstRunSetupProps) {
   const { ready, hasWorkspace } = props;
   const record = useSetupRecord();
-  // Decided once, when the app first has a workspace to look at: adding a project during setup,
-  // or removing every one later, never opens or closes it by itself.
+  // Removing the last project later must never trigger first run.
   const [decided, setDecided] = useState<boolean | null>(null);
   if (ready && decided === null) setDecided(opensSetup(record, hasWorkspace));
   const opens = decided === true && record.status === "none";
+  const welcome = isProjectWelcome(record);
+  // A project may have finished while the window was reloading, missing its completion event.
+  const alreadyStarted =
+    ready && hasWorkspace && welcome && record.status === "open" && record.flow !== "replay";
   useEffect(() => {
-    if (opens) startSetup();
-  }, [opens]);
-  const open = record.status === "open" && decided !== null;
+    if (opens) startFirstRun();
+    else if (alreadyStarted) finishSetup("finished");
+  }, [opens, alreadyStarted]);
+  const open = record.status === "open" && decided !== null && !alreadyStarted;
   return (
     <Dialog open={open}>
       {open && (
         <DialogContent
+          key={welcome ? "welcome" : "guided"}
           size="wide"
           showCloseButton={false}
           aria-describedby="setup-description"
@@ -78,18 +79,80 @@ export function FirstRunSetup(props: FirstRunSetupProps) {
           // Leaving is "Skip setup", never a stray click or Escape meant for a dialog on top.
           onEscapeKeyDown={(event) => event.preventDefault()}
           onInteractOutside={(event) => event.preventDefault()}
-          // One size for every step, wide enough to read the last step's clips beside its form.
-          className="h-[min(700px,calc(100dvh-2rem))] max-w-[1080px] flex-row gap-0 overflow-hidden p-0"
+          className={
+            welcome
+              ? "h-dvh max-h-none w-screen max-w-none gap-0 rounded-none bg-background p-0"
+              : "h-[min(700px,calc(100dvh-2rem))] max-w-[1080px] flex-row gap-0 overflow-hidden p-0"
+          }
         >
           <DialogTitle className="sr-only">Set up Concors</DialogTitle>
           <DialogDescription id="setup-description" className="sr-only">
-            A few steps to get your first agent working.
+            Open a project or choose guided setup to get started.
           </DialogDescription>
-          <StepRail step={record.step} onGoTo={(step) => saveSetup({ ...rest(record), step })} />
-          <Steps {...props} record={record} />
+          {welcome ? (
+            <ProjectWelcome {...props} />
+          ) : (
+            <>
+              <StepRail
+                step={record.step}
+                onGoTo={(step) => saveGuidedSetup({ ...rest(record), step })}
+              />
+              <Steps {...props} record={record} />
+            </>
+          )}
         </DialogContent>
       )}
     </Dialog>
+  );
+}
+
+function ProjectWelcome(props: FirstRunSetupProps) {
+  const busy = props.newWorkspaceBusy || props.openingFolder;
+  return (
+    <>
+      <div className="m-auto flex w-full flex-col items-center px-6 py-20 text-center">
+        <BrandMark className="mb-6 size-12" />
+        <h2 className="text-3xl font-semibold tracking-tight">Welcome to Concors</h2>
+        <p className="mt-3 text-base text-muted-foreground">
+          Open a project and ask an agent to fix a bug or write tests.
+        </p>
+        <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row sm:flex-wrap">
+          <Button size="xl" disabled={busy} onClick={props.onOpenFolder}>
+            <FolderOpen aria-hidden="true" /> Open folder
+          </Button>
+          <Button size="xl" variant="secondary" disabled={busy} onClick={props.onClone}>
+            <GitFork aria-hidden="true" /> Clone repository
+          </Button>
+          <Button size="xl" variant="secondary" disabled={busy} onClick={props.onNewWorkspace}>
+            <Plus aria-hidden="true" /> New project
+          </Button>
+        </div>
+        {busy ? (
+          <p className="mt-4 text-muted-foreground" role="status">
+            Setting up your project…
+          </p>
+        ) : (
+          props.newWorkspaceError && (
+            <p className="mt-4 text-status-danger" role="alert">
+              {props.newWorkspaceError}
+            </p>
+          )
+        )}
+      </div>
+      <div className="absolute top-4 right-4 flex gap-1">
+        <Button
+          variant="ghost"
+          className="text-muted-foreground"
+          disabled={busy}
+          onClick={() => saveGuidedSetup({ step: 0 })}
+        >
+          Guided setup
+        </Button>
+        <Button variant="ghost" onClick={() => finishSetup("skipped")}>
+          Skip setup
+        </Button>
+      </div>
+    </>
   );
 }
 
@@ -100,7 +163,7 @@ function rest(record: Open): Omit<Open, "status"> {
 
 function Steps(props: FirstRunSetupProps & { record: Open }) {
   const { record, organization, selectedHost } = props;
-  const go = (step: number) => saveSetup({ ...rest(record), step });
+  const go = (step: number) => saveGuidedSetup({ ...rest(record), step });
   const next = () => go(record.step + 1);
   const back = () => go(Math.max(0, record.step - 1));
   const skip = () => finishSetup("skipped");
@@ -125,14 +188,14 @@ function Steps(props: FirstRunSetupProps & { record: Open }) {
           selectedHost={selectedHost}
           onSignIn={props.onSignIn}
           onChoose={(where, size) =>
-            saveSetup({ ...rest(record), where, ...(size ? { size } : {}) })
+            saveGuidedSetup({ ...rest(record), where, ...(size ? { size } : {}) })
           }
           onLocal={() => {
             if (selectedHost.machineId !== LOCAL_HOST.machineId) props.onSelectMachine(LOCAL_HOST);
-            saveSetup({ step: 1, where: "local" });
+            saveGuidedSetup({ step: 1, where: "local" });
           }}
           onMachine={(where, machine: Machine) =>
-            saveSetup({ step: 1, where, machineId: machine.id })
+            saveGuidedSetup({ step: 1, where, machineId: machine.id })
           }
           onNext={next}
           onSkip={skip}

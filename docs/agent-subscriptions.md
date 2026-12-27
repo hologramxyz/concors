@@ -113,7 +113,10 @@ name (`accountNickname`), and the signed-in account as the provider last reporte
 machine (`accountLabel`, normally an email), so another computer can name an account before it
 signs in there. Removal keeps a tombstone without the names or email.
 
-## Settings → Subscriptions
+## Settings → Agent accounts
+
+On desktop, choose **Add account** to connect a provider. Machine assignments appear once the
+library has an account. On mobile, this page is called **Subscriptions**.
 
 The desktop settings page (`apps/desktop/src/settings/subscriptions-settings.tsx`, also reachable
 from the mobile settings drawer) separates the subscription library from machine assignments.

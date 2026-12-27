@@ -139,7 +139,9 @@ test("Search finds duplicate workspaces, ranks tabs and focuses the exact agent 
     await expect(dialog.getByRole("status")).toHaveText("No results");
     await input.fill("Shortcuts");
     await dialog.getByRole("option", { name: /Shortcuts/ }).click();
-    await expect(page.getByRole("heading", { name: "Shortcuts", exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Keyboard shortcuts", exact: true }),
+    ).toBeVisible();
     expect(errors).toEqual([]);
   } finally {
     await fixture.cleanup();

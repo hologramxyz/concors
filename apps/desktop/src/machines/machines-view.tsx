@@ -75,7 +75,11 @@ import { PageSection, SettingsCard, SettingsSectionHeader } from "@/views/settin
 import { Notice } from "@/components/ui/notice";
 import { Details } from "@/components/ui/details";
 
+import type { CloudSetup } from "./guest-machines";
+
 export interface MachinesViewProps {
+  readonly initialSetup?: CloudSetup | null;
+  readonly onSetupOpened?: () => void;
   readonly auth: SignedInAuth;
   readonly onSelectLocal?: () => void;
   readonly localSelected?: boolean;
@@ -98,6 +102,8 @@ export interface MachinesViewProps {
 
 /** Cloud machines of the active organization: list, create, rename, cancel, and how to connect. */
 export function MachinesView({
+  initialSetup,
+  onSetupOpened,
   auth,
   onSelectLocal,
   localSelected = false,
@@ -113,7 +119,7 @@ export function MachinesView({
   const state = useMachines(organization?.id, { catalog: purchases });
   const ssh = useDeviceSsh(organization?.id);
   const billing = useBillingStatus(organization?.id ?? "", purchases);
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState(purchases && initialSetup === "rent");
   const [draft, setDraft] = useState<MachineDraft | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState<Machine | null>(null);
@@ -136,7 +142,11 @@ export function MachinesView({
   const [connecting, setConnecting] = useState<{
     machineId: string | null;
     command: string | null;
-  } | null>(null);
+  } | null>(purchases && initialSetup === "connect" ? { machineId: null, command: null } : null);
+  // Consume the guest’s choice once. The dialogs below wait for their organization and catalog.
+  useEffect(() => {
+    if (initialSetup) onSetupOpened?.();
+  }, [initialSetup, onSetupOpened]);
 
   useEffect(() => {
     if (focusedMachineId)

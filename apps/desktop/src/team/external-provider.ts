@@ -7,6 +7,11 @@ import {
 type Config = Extract<TeamCommand, { kind: "connect_bot" }>["connection"];
 export type ExternalProvider = Config["provider"];
 
+// A copied prompt returns a webhook. Keep the preview and the manual fallback in sync.
+export function connectionMode(draft: Record<string, string> | undefined, selfConnect: boolean) {
+  return draft?.["mode"] ?? (selfConnect ? "automation" : "session");
+}
+
 /** The provider a stored bot appearance names, if it names one. */
 export function providerMark(
   appearance: Record<string, unknown> | null | undefined,

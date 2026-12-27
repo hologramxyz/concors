@@ -1,7 +1,7 @@
 # Workspace shortcuts
 
-Open the user menu at the bottom of the sidebar, choose **Settings**, then **Shortcuts**
-under Personal. The dedicated page groups the reference into Workspace, Tabs, and Panes.
+Open the user menu at the bottom of the sidebar, choose **Settings**, then **Keyboard shortcuts**
+under Preferences. The dedicated page groups the reference into Workspace, Tabs, and Panes.
 Searching for Shortcuts or pressing the default Ctrl+Shift+/ opens the same settings page.
 Sidebar [Search](search.md) finds workspaces, agents and tabs on the selected machine, with
 commands available as a secondary category. It searches names and paths, not message/file contents.

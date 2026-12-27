@@ -156,6 +156,7 @@ for (const mode of ["devin", "grok-bot", "devin-automation"] as const) {
       await expect(page.getByRole("option", { name: "Your computer" })).toBeVisible();
       await expect(page.getByRole("option", { name: /Devin|Grok Bot/ })).toHaveCount(0);
       await page.keyboard.press("Escape");
+      await dialog.getByRole("button", { name: "Done", exact: true }).click();
       await botType(page, devin ? "Devin" : "Grok Bot");
       await expect(runsOn).toHaveCount(0);
       await expect(dialog.getByRole("group", { name: "Templates" })).toHaveCount(0);
@@ -166,9 +167,9 @@ for (const mode of ["devin", "grok-bot", "devin-automation"] as const) {
       // Connecting folds nothing away: there is no settings row to open.
       await expect(dialog.getByLabel("Bot settings", { exact: true })).toHaveCount(0);
       await botType(page, "Template");
-      await expect(runsOn).toBeVisible();
+      await expect(dialog.getByLabel("Bot settings", { exact: true })).toBeVisible();
       await expect(dialog.getByRole("group", { name: "Templates" })).toBeVisible();
-      await expect(avatars).toBeVisible();
+      await expect(avatars).toHaveCount(0);
       await botType(page, devin ? "Devin" : "Grok Bot");
       // The action waits for the pasted fields, which sit below the fold on a phone.
       await expect(button("Connect bot")).toBeDisabled();

@@ -1,7 +1,7 @@
 import { workspaceScope } from "./workspace-scope";
 import { TeamLogo } from "./team-profile";
 import { useFleet } from "@/machines/fleet-context";
-import { Check, ChevronsUpDown, Monitor, Settings2, UserRound, Users } from "lucide-react";
+import { Check, ChevronDown, Monitor, Settings2, UserRound, Users } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -34,7 +34,7 @@ export function WorkspaceSwitcher({
           <UserRound className="size-ds-icon-sm shrink-0" />
         )}
         <span className="truncate">{name}</span>
-        <ChevronsUpDown className="size-ds-icon-xs shrink-0 text-fg-secondary" />
+        <ChevronDown className="size-ds-icon-xs shrink-0 text-fg-secondary" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-72 max-w-[90vw]">
         <DropdownMenuItem onSelect={() => switchWorkspace(null)}>

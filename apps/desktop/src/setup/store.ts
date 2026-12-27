@@ -15,6 +15,7 @@ export type SetupRecord =
   | {
       readonly status: "open";
       readonly step: number;
+      readonly flow?: "guided" | "replay";
       /** What the first step chose, so the steps after it know which machine they set up. */
       readonly where?: SetupWhere;
       /** The machine bought or connected in the first step. */
@@ -39,6 +40,9 @@ export function parseSetupRecord(raw: string | null): SetupRecord {
       const where = value["where"];
       return {
         status: "open",
+        ...(value["flow"] === "guided" || value["flow"] === "replay"
+          ? { flow: value["flow"] }
+          : {}),
         step: Math.max(0, Math.floor(value["step"])),
         ...(where === "local" || where === "cloud" || where === "server" ? { where } : {}),
         ...(typeof value["machineId"] === "string" ? { machineId: value["machineId"] } : {}),
@@ -113,14 +117,34 @@ export function useSetupRecord(): SetupRecord {
   return useSyncExternalStore(subscribe, read, () => snapshot);
 }
 
-/** Opens setup at its first step, as a new device does, or from "Set up Concors" in the menus. */
+/** An explicit replay can open even if there are projects already. */
 export function startSetup() {
+  write({ status: "open", step: 0, flow: "replay" });
+}
+
+export function startFirstRun() {
   write({ status: "open", step: 0 });
 }
 
 /** Keeps where an open setup is, so it comes back there. */
-export function saveSetup(next: Omit<Extract<SetupRecord, { status: "open" }>, "status">) {
-  write({ status: "open", ...next });
+export function saveGuidedSetup(next: Omit<Extract<SetupRecord, { status: "open" }>, "status">) {
+  write({ status: "open", ...next, flow: "guided" });
+}
+
+/** An untouched first step from an older build also opens the project picker. */
+export function isProjectWelcome(record: SetupRecord): boolean {
+  return (
+    record.status === "open" &&
+    record.step === 0 &&
+    record.flow !== "guided" &&
+    !record.machineId &&
+    !record.size
+  );
+}
+
+/** Project requests can finish after a skip or a switch to guided setup. */
+export function finishProjectWelcome() {
+  if (isProjectWelcome(read())) finishSetup("finished");
 }
 
 export function finishSetup(outcome: "finished" | "skipped") {

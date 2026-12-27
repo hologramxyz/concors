@@ -129,7 +129,7 @@ export function SubscriptionsSettings({
   const [assignmentError, setAssignmentError] = useState<string | null>(null);
   const assignmentTargets = useRef(new Map<string, AssignmentTarget>());
   // Signed in, the library is the person's, kept by the control plane, so every computer lists
-  // the same accounts. Without an account (the mobile drawer) it is this computer's daemon's.
+  // the same accounts. Without an account (guest or mobile drawer) it is this computer's daemon's.
   const signedIn = !!auth;
   const server = useProviderSubscriptions(signedIn);
   const setServerLibrary = server.resource.set;
@@ -158,7 +158,7 @@ export function SubscriptionsSettings({
     : !!local.data || libraryUnavailable;
   const libraryError =
     signedIn && server.error && !server.data
-      ? "Could not load your subscriptions. Showing this computer's."
+      ? "Could not load your accounts. Showing accounts on this computer."
       : null;
   const accounts = useMemo(
     () =>
@@ -417,7 +417,7 @@ export function SubscriptionsSettings({
         } catch (cause) {
           return {
             changes: machineChanges,
-            error: cause instanceof Error ? cause.message : "Could not save subscription changes.",
+            error: cause instanceof Error ? cause.message : "Could not save account assignments.",
           };
         }
       }),
@@ -511,7 +511,7 @@ export function SubscriptionsSettings({
       </Section>
     );
   return (
-    <Section title="Subscriptions">
+    <Section title={compact ? "Subscriptions" : "Agent accounts"}>
       {visibleError && (
         <p role="alert" className="mb-4 text-sm text-destructive">
           {visibleError}
@@ -519,69 +519,7 @@ export function SubscriptionsSettings({
       )}
 
       <PageSection
-        title="Machine assignments"
-        description="One account per provider."
-        action={
-          <Button
-            size="md"
-            disabled={!pendingAssignmentCount || savingAssignments}
-            onClick={() => {
-              setAssignmentError(null);
-              setConfirmingAssignments(true);
-            }}
-          >
-            Save changes
-          </Button>
-        }
-      >
-        <div className="space-y-3">
-          <MachineAssignmentCard
-            machineId="local"
-            name="This computer"
-            local
-            connection={localConnection}
-            machine={local}
-            cacheKey={localCacheKey}
-            subscriptions={subscriptions}
-            accountLabels={accountLabels}
-            usages={allUsages}
-            drafts={assignmentDrafts}
-            onDraft={stageAssignment}
-            onRegister={registerAssignmentTarget}
-            onLabel={rememberLabel}
-          />
-          {availableMachines.map((machine) => (
-            <RemoteMachineAssignment
-              key={machine.id}
-              machine={machine}
-              hostScope={hostScope}
-              subscriptions={subscriptions}
-              accountLabels={accountLabels}
-              usages={allUsages}
-              drafts={assignmentDrafts}
-              onDraft={stageAssignment}
-              onRegister={registerAssignmentTarget}
-              onSnapshot={reportMachine}
-              onUsageHost={reportUsageHost}
-              onLabel={rememberLabel}
-            />
-          ))}
-          {/* The phone's drawer has no account, so its machine list never loads: this would never clear. */}
-          {!compact && machineList.data === null && !machineList.error && (
-            <p role="status" className="text-sm text-muted-foreground">
-              Loading machines…
-            </p>
-          )}
-        </div>
-        {!!machineList.error && (
-          <p role="alert" className="mt-2 text-xs text-destructive">
-            Could not load machines.
-          </p>
-        )}
-      </PageSection>
-
-      <PageSection
-        title="Your subscriptions"
+        title={compact ? "Your subscriptions" : "Your accounts"}
         action={
           <Button
             variant="secondary"
@@ -589,7 +527,7 @@ export function SubscriptionsSettings({
             disabled={!local.supported || !local.data || !libraryReady}
             onClick={() => setAdding(true)}
           >
-            <Plus /> Add subscription
+            <Plus /> {compact ? "Add subscription" : "Add account"}
           </Button>
         }
       >
@@ -639,16 +577,88 @@ export function SubscriptionsSettings({
             />
           ))}
           {libraryUnavailable ? (
-            <EmptyState compact title="Update this machine to manage subscriptions" inset="card" />
+            <EmptyState compact title="Update this machine to manage agent accounts" inset="card" />
           ) : (
             libraryReady &&
             subscriptions.length === 0 && (
-              <EmptyState compact title="No subscriptions yet" inset="card" />
+              <EmptyState
+                compact
+                title={compact ? "No subscriptions yet" : "No agent accounts yet"}
+                inset="card"
+              />
             )
           )}
           {!libraryReady && <p className="px-4 py-5 text-sm text-muted-foreground">Connecting…</p>}
         </SettingsCard>
       </PageSection>
+
+      {/* Remote rows discover existing accounts even when the server library starts empty. */}
+      <div
+        hidden={!compact && subscriptions.length === 0 && !pendingAssignmentCount}
+        className="mt-ds-6"
+      >
+        <PageSection
+          title="Machine assignments"
+          description="One account per provider."
+          action={
+            <Button
+              size="md"
+              disabled={!pendingAssignmentCount || savingAssignments}
+              onClick={() => {
+                setAssignmentError(null);
+                setConfirmingAssignments(true);
+              }}
+            >
+              Save changes
+            </Button>
+          }
+        >
+          <div className="space-y-3">
+            <MachineAssignmentCard
+              machineId="local"
+              name="This computer"
+              local
+              connection={localConnection}
+              machine={local}
+              cacheKey={localCacheKey}
+              subscriptions={subscriptions}
+              accountLabels={accountLabels}
+              usages={allUsages}
+              drafts={assignmentDrafts}
+              onDraft={stageAssignment}
+              onRegister={registerAssignmentTarget}
+              onLabel={rememberLabel}
+            />
+            {availableMachines.map((machine) => (
+              <RemoteMachineAssignment
+                key={machine.id}
+                machine={machine}
+                hostScope={hostScope}
+                subscriptions={subscriptions}
+                accountLabels={accountLabels}
+                usages={allUsages}
+                drafts={assignmentDrafts}
+                onDraft={stageAssignment}
+                onRegister={registerAssignmentTarget}
+                onSnapshot={reportMachine}
+                onUsageHost={reportUsageHost}
+                onLabel={rememberLabel}
+              />
+            ))}
+            {/* The phone's drawer has no account, so its machine list never loads: this would never clear. */}
+            {signedIn && machineList.data === null && !machineList.error && (
+              <p role="status" className="text-sm text-muted-foreground">
+                Loading machines…
+              </p>
+            )}
+          </div>
+          {!!machineList.error && (
+            <p role="alert" className="mt-2 text-xs text-destructive">
+              Could not load machines.
+            </p>
+          )}
+        </PageSection>
+      </div>
 
       {adding && local.data && (
         <AddSubscriptionDialog
@@ -681,7 +691,7 @@ export function SubscriptionsSettings({
                     importing.current.delete(config.id);
                     if (!here)
                       setPageError(
-                        cause instanceof Error ? cause.message : "Could not add the subscription.",
+                        cause instanceof Error ? cause.message : "Could not add the account.",
                       );
                   },
                 );
@@ -704,7 +714,7 @@ export function SubscriptionsSettings({
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Save subscription changes?</DialogTitle>
+            <DialogTitle>Save account assignments?</DialogTitle>
             <DialogDescription>
               Running tasks will finish with their current account. New tasks will use the selected
               accounts.
@@ -1053,7 +1063,7 @@ function useProviderMachine(
       } catch (cause) {
         setMachineError({
           cacheKey,
-          message: cause instanceof Error ? cause.message : "Could not update subscriptions",
+          message: cause instanceof Error ? cause.message : "Could not update agent accounts",
         });
         throw cause;
       } finally {
@@ -1213,7 +1223,7 @@ function MachineAssignmentCard({
           const source = subscriptions.find(
             (provider) => provider.id === change.id && provider.engine === change.engine,
           );
-          if (!source) throw new Error("Choose an available subscription.");
+          if (!source) throw new Error("Choose an available account.");
           snapshot = await machine.execute({
             kind: "save",
             config: libraryConfig(source),
@@ -1424,7 +1434,7 @@ function ProviderAssignment({
       </div>
       <div className="min-w-0">
         <SubscriptionPicker
-          label={`${machineName} ${subscriptionEngineLabels[engine]} subscription`}
+          label={`${machineName} ${subscriptionEngineLabels[engine]} account`}
           engine={engine}
           selectedId={selectedId}
           choices={choices}
@@ -1496,7 +1506,7 @@ function SubscriptionPicker({
           <span className="min-w-0 flex-1">
             <span className="flex min-w-0 items-baseline gap-2">
               <span className="truncate font-medium">
-                {unavailable ? "Unavailable subscription" : (selectedName ?? "Not assigned")}
+                {unavailable ? "Unavailable account" : (selectedName ?? "Not assigned")}
               </span>
               {selectedUsage?.planLabel && (
                 <span className="shrink-0 text-xs text-muted-foreground">
@@ -1530,7 +1540,7 @@ function SubscriptionPicker({
                 <CircleOff className="size-ds-icon-xs text-fg-secondary" />
               </span>
               <span>
-                <span className="block font-medium">Unavailable subscription</span>
+                <span className="block font-medium">Unavailable account</span>
                 <span className="block text-xs text-muted-foreground">
                   This account is no longer in your library
                 </span>
@@ -1750,7 +1760,7 @@ function SubscriptionLibraryRow({
   return (
     <div
       role="group"
-      aria-label={`${subscriptionEngineLabels[entry.engine]} subscription ${name}`}
+      aria-label={`${subscriptionEngineLabels[entry.engine]} account ${name}`}
       className="flex flex-wrap items-start gap-3 px-4 py-3"
     >
       <ProviderIcon provider={entry.engine} />
@@ -2028,7 +2038,7 @@ function AddSubscriptionDialog({
       if (!elsewhere) await onSave({ kind: "save", config, expectedRevision: revision });
       onCreated(config, !elsewhere);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not add the subscription");
+      setError(e instanceof Error ? e.message : "Could not add the account");
     } finally {
       setBusy(false);
     }
@@ -2042,8 +2052,8 @@ function AddSubscriptionDialog({
     >
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Add a subscription</DialogTitle>
-          <DialogDescription>Add an account to your subscription library.</DialogDescription>
+          <DialogTitle>Add an agent account</DialogTitle>
+          <DialogDescription>Choose the service you use for this agent.</DialogDescription>
         </DialogHeader>
         <form
           className="space-y-4"
@@ -2116,7 +2126,7 @@ function AddSubscriptionDialog({
             <Button type="button" variant="ghost" disabled={busy} onClick={onClose}>
               Cancel
             </Button>
-            <Button disabled={busy}>{busy ? "Adding…" : "Add subscription"}</Button>
+            <Button disabled={busy}>{busy ? "Adding…" : "Add account"}</Button>
           </div>
         </form>
       </DialogContent>

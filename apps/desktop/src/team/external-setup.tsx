@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { StepList } from "./step-list";
 import {
+  connectionMode,
   setupSteps,
   type ConnectMode,
   type ExternalProvider,
@@ -149,7 +150,7 @@ export function ExternalSetup({
     copy?: { busy: boolean; ready: boolean };
   };
 }) {
-  const [mode, setMode] = useState(draft?.["mode"] ?? (connect ? "automation" : "session"));
+  const [mode, setMode] = useState(connectionMode(draft, !!connect));
   const fields = useRef<HTMLDivElement>(null);
   const kept = (field: string) => ({
     defaultValue: draft?.[field],

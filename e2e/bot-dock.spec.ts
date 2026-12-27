@@ -139,9 +139,9 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
   await projectDraft.fill("Add the known issues");
   await globalLauncher.click();
   await page.getByRole("button", { name: "New bot", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "New bot" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Add a bot" })).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog", { name: "New bot" })).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "Add a bot" })).toHaveCount(0);
   await expect(page.getByRole("log")).toContainText("Hello from Codex");
   await expect(projectDraft).toHaveValue("Add the known issues");
   await projectDraft.fill("");
@@ -431,4 +431,46 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
   await expect(overflowDraft).toHaveValue("Keep this draft while other bots are unread.");
   await dock.getByRole("button", { name: "Close bot chats" }).click();
   await expect(all).toHaveAccessibleDescription("bot-0 has unread messages");
+});
+
+test.describe("Empty bot launcher", () => {
+  test.use({ deviceScaleFactor: 2, colorScheme: "dark", reducedMotion: "reduce" });
+  test("the default mark opens the empty bot directory", async ({ page }, testInfo) => {
+    await signedIn(page);
+    await page.goto("/");
+    const launcher = page.getByRole("button", { name: "Bots", exact: true });
+    const mark = launcher.locator("[data-bot-launcher-mark]");
+    await expect(mark).toBeVisible();
+    await mark.evaluate((image: HTMLImageElement) => image.decode());
+    await expect(launcher.locator("[data-bot-character]")).toHaveCount(0);
+    const box = await launcher.boundingBox();
+    if (!box) throw new Error("Missing bot launcher");
+    await page.screenshot({
+      path: testInfo.outputPath("default-bot.png"),
+      clip: { x: box.x - 12, y: box.y - 12, width: box.width + 24, height: box.height + 24 },
+      animations: "disabled",
+    });
+    await launcher.click();
+    await expect(page.getByText("No bots yet", { exact: true })).toBeVisible();
+  });
+});
+
+test("Explore opens the workspace bot dialog, phone setup and Machines", async ({ page }) => {
+  await signedIn(page);
+  await page.goto("/");
+  const explore = page.getByRole("button", { name: "Explore Concors" });
+  const choose = async (name: string) => {
+    await explore.click();
+    await page.getByRole("menuitem", { name, exact: true }).click();
+  };
+  await choose("Add a bot");
+  const dialog = page.locator("[data-new-bot]");
+  await expect(dialog.getByRole("group", { name: "Templates" })).toBeVisible();
+  await expect(dialog.getByRole("radio", { name: "Connect your bots" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await choose("Concors for iPhone");
+  await expect(page.getByRole("dialog", { name: "Your agents, on your phone." })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await choose("Machines");
+  await expect(page.getByRole("heading", { name: "Machines", level: 2 })).toBeVisible();
 });

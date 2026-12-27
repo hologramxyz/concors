@@ -73,12 +73,12 @@ test("adds accounts to a library and assigns one per provider to each machine", 
     await primaryNavigation.getByRole("button", { name: /^Account:/ }).click();
     await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
     const settingsNavigation = page.getByRole("navigation", { name: "Settings" });
-    await settingsNavigation.getByRole("button", { name: "Subscriptions", exact: true }).click();
-    const section = page.getByRole("region", { name: "Subscriptions" });
+    await settingsNavigation.getByRole("button", { name: "Agent accounts", exact: true }).click();
+    const section = page.getByRole("region", { name: "Agent accounts" });
     // Assignment changes are staged, then saved together after a confirmation.
     const saveAssignments = async () => {
       await section.getByRole("button", { name: "Save changes", exact: true }).click();
-      const confirm = page.getByRole("dialog", { name: "Save subscription changes?" });
+      const confirm = page.getByRole("dialog", { name: "Save account assignments?" });
       await confirm.getByRole("button", { name: "Save changes", exact: true }).click();
       await expect(confirm).toHaveCount(0);
       await expect(
@@ -89,16 +89,13 @@ test("adds accounts to a library and assigns one per provider to each machine", 
     const local = section.getByRole("group", { name: "This computer assignments" });
     const second = section.getByRole("group", { name: "Second machine assignments" });
     const staleHeartbeat = section.getByRole("group", { name: "Offline machine assignments" });
-    await expect(local.getByText("Online", { exact: true })).toBeVisible();
-    await expect(second.getByText("Online", { exact: true })).toBeVisible();
-    // Presence comes from the live daemon connection, not a stale control-plane heartbeat.
-    await expect(staleHeartbeat.getByText("Online", { exact: true })).toBeVisible();
-    await expect(section.getByText("No subscriptions yet")).toBeVisible();
+    await expect(local).toHaveCount(0);
+    await expect(section.getByText("No agent accounts yet")).toBeVisible();
     await expect(section.getByText("Claude Code", { exact: true })).toHaveCount(0);
 
-    await section.getByRole("button", { name: "Add subscription", exact: true }).click();
-    let addDialog = page.getByRole("dialog", { name: "Add a subscription" });
-    await addDialog.getByRole("button", { name: "Add subscription", exact: true }).click();
+    await section.getByRole("button", { name: "Add account", exact: true }).click();
+    let addDialog = page.getByRole("dialog", { name: "Add an agent account" });
+    await addDialog.getByRole("button", { name: "Add account", exact: true }).click();
 
     let connectDialog = page.getByRole("dialog", { name: "Sign in to Claude", exact: true });
     await connectDialog.getByRole("button", { name: "Connect account", exact: true }).click();
@@ -109,8 +106,12 @@ test("adds accounts to a library and assigns one per provider to each machine", 
     await expect(
       section.getByRole("button", { name: "Rename fixture-account@example.test" }),
     ).toBeVisible();
+    await expect(local.getByText("Online", { exact: true })).toBeVisible();
+    await expect(second.getByText("Online", { exact: true })).toBeVisible();
+    // Presence comes from the live daemon connection, not a stale control-plane heartbeat.
+    await expect(staleHeartbeat.getByText("Online", { exact: true })).toBeVisible();
     const claudeAccount = section.getByRole("group", {
-      name: "Claude subscription fixture-account@example.test",
+      name: "Claude account fixture-account@example.test",
     });
     await expect(claudeAccount.getByRole("progressbar", { name: "Session" })).toHaveAttribute(
       "aria-valuenow",
@@ -125,7 +126,7 @@ test("adds accounts to a library and assigns one per provider to each machine", 
     ).toBeVisible();
 
     const localClaude = local.getByRole("button", {
-      name: "This computer Claude subscription",
+      name: "This computer Claude account",
     });
     await localClaude.click();
     const localClaudeOption = page.getByRole("menuitemradio", {
@@ -148,7 +149,7 @@ test("adds accounts to a library and assigns one per provider to each machine", 
     await expect(page.getByText("This computer", { exact: true }).last()).toBeVisible();
 
     const secondClaude = second.getByRole("button", {
-      name: "Second machine Claude subscription",
+      name: "Second machine Claude account",
     });
     await secondClaude.click();
     await page.getByRole("menuitemradio", { name: "Use fixture-account@example.test" }).click();
@@ -166,10 +167,10 @@ test("adds accounts to a library and assigns one per provider to each machine", 
     ).toHaveCount(0);
 
     // Codex device-code sign-in must survive the page's background provider refresh.
-    await section.getByRole("button", { name: "Add subscription", exact: true }).click();
-    addDialog = page.getByRole("dialog", { name: "Add a subscription" });
+    await section.getByRole("button", { name: "Add account", exact: true }).click();
+    addDialog = page.getByRole("dialog", { name: "Add an agent account" });
     await addDialog.getByRole("radio", { name: /ChatGPT/ }).check();
-    await addDialog.getByRole("button", { name: "Add subscription", exact: true }).click();
+    await addDialog.getByRole("button", { name: "Add account", exact: true }).click();
     connectDialog = page.getByRole("dialog", { name: "Sign in to ChatGPT", exact: true });
     await connectDialog.getByRole("button", { name: "Sign in with ChatGPT", exact: true }).click();
     await expect(connectDialog).toContainText("TEST-CODE");
@@ -178,16 +179,16 @@ test("adds accounts to a library and assigns one per provider to each machine", 
     });
     await connectDialog.getByRole("button", { name: "Done", exact: true }).click();
 
-    const subscriptionRows = section.getByRole("group", { name: /subscription / });
+    const subscriptionRows = section.getByRole("group", { name: /account / });
     await expect(subscriptionRows.nth(0)).toHaveAccessibleName(
-      "Claude subscription fixture-account@example.test",
+      "Claude account fixture-account@example.test",
     );
     await expect(subscriptionRows.nth(1)).toHaveAccessibleName(
-      "ChatGPT subscription fixture-account@example.test",
+      "ChatGPT account fixture-account@example.test",
     );
 
     const chatGptAccount = section.getByRole("group", {
-      name: "ChatGPT subscription fixture-account@example.test",
+      name: "ChatGPT account fixture-account@example.test",
     });
     await chatGptAccount
       .getByRole("button", { name: "Rename fixture-account@example.test" })
@@ -196,18 +197,18 @@ test("adds accounts to a library and assigns one per provider to each machine", 
     await renameDialog.getByLabel("Account name").fill("Work ChatGPT");
     await renameDialog.getByRole("button", { name: "Save", exact: true }).click();
     await expect(subscriptionRows.nth(0)).toHaveAccessibleName(
-      "Claude subscription fixture-account@example.test",
+      "Claude account fixture-account@example.test",
     );
-    await expect(subscriptionRows.nth(1)).toHaveAccessibleName("ChatGPT subscription Work ChatGPT");
-    await local.getByLabel("This computer ChatGPT subscription").click();
+    await expect(subscriptionRows.nth(1)).toHaveAccessibleName("ChatGPT account Work ChatGPT");
+    await local.getByLabel("This computer ChatGPT account").click();
     await expect(page.getByRole("menuitemradio", { name: "Use Work ChatGPT" })).toBeVisible();
     await page.keyboard.press("Escape");
 
     await settingsNavigation.getByRole("button", { name: "Appearance", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Appearance", exact: true })).toBeVisible();
-    await settingsNavigation.getByRole("button", { name: "Subscriptions", exact: true }).click();
+    await settingsNavigation.getByRole("button", { name: "Agent accounts", exact: true }).click();
 
-    const restored = page.getByRole("region", { name: "Subscriptions" });
+    const restored = page.getByRole("region", { name: "Agent accounts" });
     const restoredSecond = restored.getByRole("group", { name: "Second machine assignments" });
     await expect(restoredSecond.getByText("Online", { exact: true })).toBeVisible();
     await page.evaluate(() => new Promise(requestAnimationFrame));
@@ -273,9 +274,9 @@ test("an account signed in on no machine in reach says so instead of loading", a
     await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
     await page
       .getByRole("navigation", { name: "Settings" })
-      .getByRole("button", { name: "Subscriptions", exact: true })
+      .getByRole("button", { name: "Agent accounts", exact: true })
       .click();
-    await page.getByRole("button", { name: "Second machine Claude subscription" }).click();
+    await page.getByRole("button", { name: "Second machine Claude account" }).click();
     const choices = page.getByRole("menuitemradio", { name: "Use me@example.test" });
     await expect(choices).toHaveCount(2);
     await expect(choices.filter({ hasText: /Session/ })).toHaveCount(1);
@@ -339,11 +340,11 @@ test("another computer lists the same accounts, and what each machine uses", asy
     await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
     await page
       .getByRole("navigation", { name: "Settings" })
-      .getByRole("button", { name: "Subscriptions", exact: true })
+      .getByRole("button", { name: "Agent accounts", exact: true })
       .click();
-    const section = page.getByRole("region", { name: "Subscriptions" });
+    const section = page.getByRole("region", { name: "Agent accounts" });
 
-    const work = section.getByRole("group", { name: "Claude subscription work@example.test" });
+    const work = section.getByRole("group", { name: "Claude account work@example.test" });
     await expect(work).toContainText("Not set up on this computer");
     // Its limits come from the machine using it, since this computer is not signed in to it.
     await expect(work.getByRole("progressbar", { name: "Session" })).toHaveAttribute(
@@ -354,16 +355,16 @@ test("another computer lists the same accounts, and what each machine uses", asy
     await work.screenshot({ path: test.info().outputPath("remote-usage.png") });
     const second = section.getByRole("group", { name: "Second machine assignments" });
     await expect(second.getByText("Online", { exact: true })).toBeVisible();
-    const secondClaude = second.getByRole("button", { name: "Second machine Claude subscription" });
+    const secondClaude = second.getByRole("button", { name: "Second machine Claude account" });
     await expect(secondClaude).toContainText("work@example.test");
-    await expect(section.getByText("Unavailable subscription")).toHaveCount(0);
+    await expect(section.getByText("Unavailable account")).toHaveCount(0);
 
     // What this computer held joins the library; what was removed stays removed.
-    await expect(section.getByRole("group", { name: "ChatGPT subscription Old" })).toBeVisible();
+    await expect(section.getByRole("group", { name: "ChatGPT account Old" })).toBeVisible();
     await expect
       .poll(() => library.active.map((row) => row.id))
       .toEqual(["claude-work-e2e", "codex-old-e2e"]);
-    await expect(section.getByRole("group", { name: /subscription Gone$/ })).toHaveCount(0);
+    await expect(section.getByRole("group", { name: /account Gone$/ })).toHaveCount(0);
 
     // Connecting here sets the account up on this computer, then signs in as usual.
     await work.getByRole("button", { name: "Connect", exact: true }).click();
@@ -399,45 +400,45 @@ test("adds a Google account for Antigravity and signs it in on the Linux machine
     await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
     await page
       .getByRole("navigation", { name: "Settings" })
-      .getByRole("button", { name: "Subscriptions", exact: true })
+      .getByRole("button", { name: "Agent accounts", exact: true })
       .click();
-    const section = page.getByRole("region", { name: "Subscriptions" });
+    const section = page.getByRole("region", { name: "Agent accounts" });
     const local = section.getByRole("group", { name: "This computer assignments" });
     const second = section.getByRole("group", { name: "Second machine assignments" });
-    await expect(second.getByText("Online", { exact: true })).toBeVisible();
-    // This computer (the fixture's stand-in for a Mac) has no Google account to choose: where
-    // `agy` is installed it says why.
-    await expect(
-      local.getByRole("button", { name: "This computer Antigravity subscription" }),
-    ).toHaveCount(0);
-    if (await local.getByText("Antigravity", { exact: true }).count())
-      await expect(local).toContainText("Extra Google accounts need a Linux machine.");
-    const secondPicker = second.getByRole("button", {
-      name: "Second machine Antigravity subscription",
-    });
-    await expect(secondPicker).toContainText("Not assigned");
-
     // This computer cannot hold a second Google account, so it joins the library only.
-    await section.getByRole("button", { name: "Add subscription", exact: true }).click();
-    const addDialog = page.getByRole("dialog", { name: "Add a subscription" });
+    await section.getByRole("button", { name: "Add account", exact: true }).click();
+    const addDialog = page.getByRole("dialog", { name: "Add an agent account" });
     await addDialog.getByRole("radio", { name: /Antigravity/ }).check();
     await expect(addDialog).toContainText("Choose it for a Linux machine below");
     await addDialog.getByLabel(/^Name/).fill("Work Google");
-    await addDialog.getByRole("button", { name: "Add subscription", exact: true }).click();
+    await addDialog.getByRole("button", { name: "Add account", exact: true }).click();
     await expect(addDialog).toHaveCount(0);
     await expect(page.getByRole("dialog", { name: /^Sign in/ })).toHaveCount(0);
-    const account = section.getByRole("group", { name: "Antigravity subscription Work Google" });
+    const account = section.getByRole("group", { name: "Antigravity account Work Google" });
     await expect(account).toContainText("Signs in on a Linux machine it is assigned to");
     await expect(account.getByRole("button", { name: "Connect", exact: true })).toHaveCount(0);
     await expect
       .poll(() => library.active.map(({ engine, nickname }) => ({ engine, nickname })))
       .toEqual([{ engine: "antigravity", nickname: "Work Google" }]);
 
+    await expect(second.getByText("Online", { exact: true })).toBeVisible();
+    // This computer (the fixture's stand-in for a Mac) has no Google account to choose: where
+    // `agy` is installed it says why.
+    await expect(
+      local.getByRole("button", { name: "This computer Antigravity account" }),
+    ).toHaveCount(0);
+    if (await local.getByText("Antigravity", { exact: true }).count())
+      await expect(local).toContainText("Extra Google accounts need a Linux machine.");
+    const secondPicker = second.getByRole("button", {
+      name: "Second machine Antigravity account",
+    });
+    await expect(secondPicker).toContainText("Not assigned");
+
     // The Linux machine takes it, then signs in to Google there.
     await secondPicker.click();
     await page.getByRole("menuitemradio", { name: "Use Work Google" }).click();
     await section.getByRole("button", { name: "Save changes", exact: true }).click();
-    const confirm = page.getByRole("dialog", { name: "Save subscription changes?" });
+    const confirm = page.getByRole("dialog", { name: "Save account assignments?" });
     await confirm.getByRole("button", { name: "Save changes", exact: true }).click();
     await expect(confirm).toHaveCount(0);
     await expect(second.getByText("Needs sign-in", { exact: true })).toBeVisible();

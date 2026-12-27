@@ -1,5 +1,5 @@
 import { Field } from "@/components/ui/form-field";
-import { ArrowLeft, ArrowRight, Check, Folder, GitBranch, LoaderCircle, Link } from "lucide-react";
+import { ArrowLeft, ArrowRight, GitBranch, LoaderCircle, Link } from "lucide-react";
 import { GitHubIcon } from "@/github/icon";
 import { prepareClone } from "@/github/prepare-clone";
 import { api } from "@/auth/api";
@@ -80,6 +80,8 @@ export function ProjectSetupDialog({
   // keeps the plain layout.
   const compact = useContext(CompactLayoutContext);
   const framed = mode === "clone" || !compact;
+  // Only the folder and repository browsers need a fixed area to scroll their lists.
+  const cloneForm = mode === "clone" && (!choosing || source === "url");
   const selectRepository = (value: string) => {
     if (value !== repository) setCustomDirectory(null);
     setRepository(value);
@@ -127,16 +129,21 @@ export function ProjectSetupDialog({
       }}
     >
       <DialogContent
-        size={framed ? "wide" : "default"}
-        // Each says what it does in its title, its steps and its button, with nothing to add below.
+        size={framed && !cloneForm ? "wide" : "default"}
         aria-describedby={undefined}
         className={
-          framed
-            ? "h-[min(680px,calc(100dvh-2rem))] max-w-4xl gap-0 overflow-hidden p-0"
-            : undefined
+          cloneForm
+            ? "gap-0 p-0"
+            : framed
+              ? "h-[min(680px,calc(100dvh-2rem))] max-w-4xl gap-0 overflow-hidden p-0"
+              : undefined
         }
       >
-        <DialogHeader className={framed ? "border-b px-6 py-5 pr-14" : undefined}>
+        <DialogHeader
+          className={
+            cloneForm ? "px-6 pt-5 pr-14" : framed ? "border-b px-6 py-5 pr-14" : undefined
+          }
+        >
           <DialogTitle>
             {mode === "clone"
               ? "Clone repository"
@@ -144,34 +151,15 @@ export function ProjectSetupDialog({
                 ? `Open folder on ${machineName}`
                 : "Open folder"}
           </DialogTitle>
-          {mode === "clone" && (
-            <ol aria-label="Clone steps" className="mt-2 flex items-center gap-3 text-xs">
-              <li
-                aria-current={choosing ? "step" : undefined}
-                className={`flex items-center gap-2 ${choosing ? "text-foreground" : "text-muted-foreground"}`}
-              >
-                <span className="flex size-5 items-center justify-center rounded-full bg-foreground text-background">
-                  {choosing ? "1" : <Check className="size-ds-icon-xs" />}
-                </span>
-                Repository
-              </li>
-              <ArrowRight className="size-ds-icon-xs text-fg-secondary" aria-hidden="true" />
-              <li
-                aria-current={!choosing ? "step" : undefined}
-                className={`flex items-center gap-2 ${!choosing ? "text-foreground" : "text-muted-foreground"}`}
-              >
-                <span
-                  className={`flex size-5 items-center justify-center rounded-full ${choosing ? "border" : "bg-foreground text-background"}`}
-                >
-                  2
-                </span>
-                Destination
-              </li>
-            </ol>
-          )}
         </DialogHeader>
         <form
-          className={framed ? "flex min-h-0 flex-1 flex-col" : "space-y-4"}
+          className={
+            cloneForm
+              ? "flex shrink-0 flex-col"
+              : framed
+                ? "flex min-h-0 flex-1 flex-col"
+                : "space-y-4"
+          }
           onSubmit={(event) => {
             event.preventDefault();
             if (busy) return;
@@ -262,49 +250,35 @@ export function ProjectSetupDialog({
                   </div>
                 )}
                 {source === "url" && (
-                  <div className="flex min-h-0 flex-1 flex-col justify-center gap-4 rounded-xl border bg-muted/50 p-6">
-                    <GitBranch className="size-ds-icon-lg text-fg-secondary" aria-hidden="true" />
-                    <Field
-                      label="Repository URL or local path"
-                      help="Paste a Git URL, or a repository path on this machine."
-                    >
-                      <Input
-                        name="repository"
-                        value={repository}
-                        onChange={(event) => selectRepository(event.target.value)}
-                        maxLength={4096}
-                        placeholder="https://github.com/owner/repository.git"
-                        disabled={busy || !choosing}
-                      />
-                    </Field>
-                  </div>
+                  <Field label="Repository URL or local path">
+                    <Input
+                      name="repository"
+                      size="lg"
+                      autoFocus
+                      spellCheck={false}
+                      autoCapitalize="none"
+                      value={repository}
+                      onChange={(event) => selectRepository(event.target.value)}
+                      maxLength={4096}
+                      placeholder="https://github.com/owner/repository.git"
+                      disabled={busy || !choosing}
+                    />
+                  </Field>
                 )}
               </div>
               {!choosing && (
-                <div className="min-h-0 flex-1 space-y-6 overflow-y-auto py-3">
-                  <div>
-                    <h3 className="text-base font-medium">Where should we clone it?</h3>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      Choose a new folder on this machine.
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-3 rounded-xl border bg-muted/50 p-4">
-                    <GitBranch className="size-ds-icon-md shrink-0 text-fg-secondary" />
-                    <span className="truncate text-sm font-medium">
+                <div className="space-y-4">
+                  <div className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
+                    <GitBranch className="size-ds-icon-sm shrink-0" aria-hidden="true" />
+                    <span className="truncate">
                       {repository.replace(/^https?:\/\/github\.com\//, "").replace(/\.git$/, "")}
                     </span>
                   </div>
-                  <Field
-                    label={
-                      <span className="inline-flex items-center gap-ds-2">
-                        <Folder className="size-ds-icon-sm" />
-                        Destination folder
-                      </span>
-                    }
-                    help="Existing folders are never overwritten."
-                  >
+                  <Field label="Destination folder" help="Existing folders are never overwritten.">
                     <Input
                       name="directory"
+                      size="lg"
+                      spellCheck={false}
                       autoFocus
                       required
                       maxLength={4096}
@@ -317,8 +291,8 @@ export function ProjectSetupDialog({
                   </Field>
                   {machineId === "local" && (
                     <p className="text-xs text-muted-foreground">
-                      {githubEnabled
-                        ? "Cloning on this computer uses its local Git credentials."
+                      {!compact || githubEnabled
+                        ? "Cloning uses Git credentials on this computer."
                         : "Cloning uses Git credentials on the connected desktop."}
                     </p>
                   )}
@@ -327,7 +301,11 @@ export function ProjectSetupDialog({
               )}
             </div>
           )}
-          <div className={framed ? "shrink-0 border-t bg-muted/50 px-6 py-4" : ""}>
+          <div
+            className={
+              cloneForm ? "px-6 pt-1 pb-5" : framed ? "shrink-0 border-t bg-muted/50 px-6 py-4" : ""
+            }
+          >
             {/* Open folder's setup progress, inside the footer bar rather than below the frame. */}
             {mode === "open" && progress && <div className="mb-3">{progress}</div>}
             {error && (
@@ -353,7 +331,7 @@ export function ProjectSetupDialog({
                 )}
               </div>
               <div className="flex min-w-0 gap-2">
-                <Button type="button" variant="outline" onClick={onClose}>
+                <Button type="button" variant={cloneForm ? "ghost" : "outline"} onClick={onClose}>
                   Cancel
                 </Button>
                 <Button

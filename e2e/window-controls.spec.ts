@@ -167,3 +167,53 @@ test("controls stay accessible alongside tabs and the narrow Files panel", async
     await rm(folder, { recursive: true, force: true });
   }
 });
+
+test("a guest on macOS can open a local folder from Explore without signing in", async ({
+  page,
+}) => {
+  const folder = await mkdtemp(join(tmpdir(), "concors-mac-"));
+  try {
+    await skipSetup(page);
+    await page.setViewportSize({ width: 1120, height: 640 });
+    await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+    await page.addInitScript(() =>
+      Object.defineProperty(navigator, "userAgent", { value: "Macintosh" }),
+    );
+    await native(page, 7429, true, folder);
+    await page.route("**/api/**", (route) =>
+      route.fulfill({ status: 401, json: { message: "Sign in" } }),
+    );
+    await page.goto("/");
+    const sidebar = page.getByRole("navigation", { name: "Primary" });
+    const search = sidebar.getByRole("button", { name: "Search", exact: true });
+    await expect(search).toBeVisible();
+    await expect
+      .poll(async () =>
+        search.evaluate(
+          (el) => el.getBoundingClientRect().left > 84 && !!el.closest("[data-tauri-drag-region]"),
+        ),
+      )
+      .toBe(true);
+    await sidebar.getByRole("button", { name: "Explore Concors" }).click();
+    await page.getByRole("menuitem", { name: "Machines" }).click();
+    const machines = page.getByRole("region", { name: "Machines", exact: true });
+    await expect(machines.getByRole("button", { name: "Open folder" })).toBeEnabled();
+    await page.mouse.move(450, 500);
+    await page.screenshot({
+      path: test.info().outputPath("machines-mac.png"),
+      animations: "disabled",
+    });
+    await machines.getByRole("button", { name: "Open folder" }).click();
+    await expect(sidebar.getByText(basename(folder), { exact: true })).toBeVisible();
+    await expect(
+      page.locator("[data-workspace-tab-row]").getByRole("button", { name: "Pane actions" }),
+    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Sign in to Concors" })).toHaveCount(0);
+    await page.screenshot({
+      path: test.info().outputPath("workspace-mac.png"),
+      animations: "disabled",
+    });
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
+});

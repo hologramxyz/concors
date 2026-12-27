@@ -24,7 +24,83 @@ const step = (page: Page, title: string) =>
   expect(setup(page).getByRole("heading", { level: 2, name: title })).toBeVisible();
 const primary = (page: Page) => setup(page).locator("[data-setup-primary]");
 
+async function guidedSetup(page: Page) {
+  await setup(page).getByRole("button", { name: "Guided setup" }).click();
+  await step(page, "Where should your agents run?");
+}
+
 test.afterEach(() => recentFolders({}));
+
+test("first run opens directly on project actions and continues into the workspace", async ({
+  page,
+}, testInfo) => {
+  await signedIn(page, undefined, undefined, { freshSetup: true });
+  await page.addInitScript(() => localStorage.setItem("concors.theme", "dark"));
+  await page.goto("/");
+  await step(page, "Welcome to Concors");
+  await expect(setup(page)).not.toContainText("Where should your agents run?");
+  await page.screenshot({ path: testInfo.outputPath("welcome.png"), animations: "disabled" });
+  for (const name of ["Open folder", "Clone repository"]) {
+    await setup(page).getByRole("button", { name }).click();
+    const dialog = page.getByRole("dialog", { name });
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await step(page, "Welcome to Concors");
+  }
+  await setup(page).getByRole("button", { name: "New project" }).click();
+  await expect(setup(page)).toHaveCount(0);
+  await expect(page.getByRole("group", { name: "Start with" })).toBeVisible();
+  expect(
+    JSON.parse((await page.evaluate(() => localStorage.getItem("concors.setup.v1"))) ?? "{}"),
+  ).toEqual({ status: "done", outcome: "finished" });
+});
+
+test("a guest returning to the old first step gets the project picker", async ({ page }) => {
+  await page.route("**/api/**", (route) =>
+    route.fulfill({ status: 401, json: { message: "Authentication required" } }),
+  );
+  await page.addInitScript(() =>
+    localStorage.setItem("concors.setup.v1", JSON.stringify({ status: "open", step: 0 })),
+  );
+  await page.goto("/");
+  await step(page, "Welcome to Concors");
+  await expect(setup(page).getByRole("button", { name: "Open folder" })).toBeEnabled();
+  await expect(setup(page)).not.toContainText("Sign in to continue");
+  await setup(page).getByRole("button", { name: "New project" }).click();
+  await expect(setup(page)).toHaveCount(0);
+  await expect(page.getByRole("group", { name: "Start with" })).toBeVisible();
+  // The init script restores the stale welcome record, as if completion was missed during reload.
+  await page.reload();
+  await expect(page.getByRole("group", { name: "Start with" })).toBeVisible();
+  await expect(setup(page)).toHaveCount(0);
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem("concors.setup.v1")))
+    .toContain("finished");
+});
+
+test("guest cloning fits the URL and destination forms to their contents", async ({
+  page,
+}, testInfo) => {
+  await page.route("**/api/**", (route) =>
+    route.fulfill({ status: 401, json: { message: "Authentication required" } }),
+  );
+  await page.addInitScript(() => localStorage.setItem("concors.theme", "dark"));
+  await page.goto("/");
+  await setup(page).getByRole("button", { name: "Clone repository" }).click();
+  const clone = page.getByRole("dialog", { name: "Clone repository" });
+  const url = clone.getByLabel("Repository URL or local path");
+  await expect(url).toBeFocused();
+  await expect(clone.getByRole("button", { name: "Continue" })).toBeDisabled();
+  await clone.screenshot({ path: testInfo.outputPath("clone.png"), animations: "disabled" });
+  expect(await clone.evaluate((el) => el.clientHeight)).toBeLessThan(300);
+  await url.fill("https://github.com/example/website.git");
+  await url.press("Enter");
+  await expect(clone.getByLabel("Destination folder")).toHaveValue("~/repos/example/website");
+  await clone.screenshot({ path: testInfo.outputPath("destination.png"), animations: "disabled" });
+  await clone.getByRole("button", { name: "Back" }).click();
+  await expect(url).toHaveValue("https://github.com/example/website.git");
+});
 
 test("a new user is walked from nothing to a first agent at work", async ({ page }, testInfo) => {
   test.setTimeout(90_000);
@@ -37,7 +113,7 @@ test("a new user is walked from nothing to a first agent at work", async ({ page
     await page.goto("/");
 
     // 1. Where agents run: this computer, without buying anything.
-    await step(page, "Where should your agents run?");
+    await guidedSetup(page);
     await expect(
       setup(page).getByRole("radio", { name: /A Concors cloud machine/ }),
     ).toHaveAttribute("aria-checked", "true");
@@ -140,7 +216,7 @@ test("the last step can make a bot instead, and setup closes on its chat", async
   test.setTimeout(60_000);
   await signedIn(page, undefined, undefined, { freshSetup: true });
   await page.goto("/");
-  await step(page, "Where should your agents run?");
+  await guidedSetup(page);
   // Straight to the last step, on this computer.
   await page.evaluate(() =>
     localStorage.setItem(
@@ -209,7 +285,7 @@ test("setup can be skipped, comes back from the account menu, and leaves existin
   try {
     await signedIn(page, undefined, undefined, { freshSetup: true });
     await page.goto("/");
-    await step(page, "Where should your agents run?");
+    await step(page, "Welcome to Concors");
     await setup(page).getByRole("button", { name: "Skip setup" }).click();
     await expect(setup(page)).toHaveCount(0);
     await page.reload();
@@ -218,7 +294,7 @@ test("setup can be skipped, comes back from the account menu, and leaves existin
 
     await page.getByRole("button", { name: /^Account:/ }).click();
     await page.getByRole("menuitem", { name: "Set up Concors" }).click();
-    await step(page, "Where should your agents run?");
+    await step(page, "Welcome to Concors");
     // Escape and clicks outside leave it open: leaving is Skip setup.
     await page.keyboard.press("Escape");
     await expect(setup(page)).toBeVisible();
@@ -228,12 +304,12 @@ test("setup can be skipped, comes back from the account menu, and leaves existin
   }
 });
 
-test("setup opens on the recommended machine, with no focus ring until a key is pressed", async ({
+test("guided setup opens on the recommended machine, with no focus ring until a key is pressed", async ({
   page,
 }) => {
   await signedIn(page, undefined, undefined, { freshSetup: true });
   await page.goto("/");
-  await step(page, "Where should your agents run?");
+  await guidedSetup(page);
   const cloud = setup(page).getByRole("radio", { name: /A Concors cloud machine/ });
   await expect(cloud).toHaveAttribute("aria-checked", "true");
   await expect(primary(page)).toHaveText("Continue to payment");
@@ -250,7 +326,7 @@ test("someone already on a cloud machine carries on with it rather than buying a
   await signedIn(page, undefined, undefined, { freshSetup: true });
   await managedHost(page);
   await page.goto("/");
-  await step(page, "Where should your agents run?");
+  await step(page, "Welcome to Concors");
   await setup(page).getByRole("button", { name: "Skip setup" }).click();
   await page
     .getByRole("region", { name: "Second machine", exact: true })
@@ -259,7 +335,7 @@ test("someone already on a cloud machine carries on with it rather than buying a
 
   await page.getByRole("button", { name: /^Account:/ }).click();
   await page.getByRole("menuitem", { name: "Set up Concors" }).click();
-  await step(page, "Where should your agents run?");
+  await guidedSetup(page);
   await expect(setup(page).getByRole("radio", { name: /A Concors cloud machine/ })).toHaveAttribute(
     "aria-checked",
     "true",
@@ -276,7 +352,7 @@ test("someone with a cloud machine is offered it on this computer, not payment",
   await signedIn(page, undefined, undefined, { freshSetup: true });
   await managedHost(page);
   await page.goto("/");
-  await step(page, "Where should your agents run?");
+  await guidedSetup(page);
   await expect(setup(page).getByRole("radio", { name: /A Concors cloud machine/ })).toHaveAttribute(
     "aria-checked",
     "true",
@@ -302,7 +378,7 @@ test("someone who already has workspaces is not stopped by setup", async ({ page
   try {
     await signedIn(page, undefined, undefined, { freshSetup: true });
     await page.goto("/");
-    await step(page, "Where should your agents run?");
+    await step(page, "Welcome to Concors");
     await setup(page).getByRole("button", { name: "Skip setup" }).click();
     await seedProject(page, "Existing work", directory);
     // A new device for someone who already works in Concors.
@@ -322,7 +398,7 @@ test("a guest who picks the cloud signs in, and setup waits for them", async ({ 
     route.fulfill({ status: 401, json: { message: "Authentication required" } }),
   );
   await page.goto("/");
-  await step(page, "Where should your agents run?");
+  await guidedSetup(page);
   await expect(setup(page)).toContainText("Buying a cloud machine needs an account");
   await expect(primary(page)).toHaveText("Sign in to continue");
   await primary(page).click();

@@ -155,7 +155,9 @@ test("a saved session opens its account, and without one the app runs as a guest
   );
 
   await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Account" })).toBeVisible();
+  await expect(
+    page.locator("header").getByRole("heading", { name: "Concors account" }),
+  ).toBeVisible();
   await expect(page.getByText(ORG.name, { exact: true })).toBeVisible();
 
   // The session survives a reload: straight into the app, no sign-in screen.

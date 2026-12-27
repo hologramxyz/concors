@@ -88,17 +88,19 @@ test("a new bot gets its name and instructions from a template and its look from
   const create = dialog.getByRole("button", { name: "Create bot" });
   await expect(dialog.getByRole("textbox")).toHaveCount(0);
   await expect(dialog.getByRole("button", { name: "Model" })).toHaveCount(0);
-  await expect(create).toBeDisabled();
+  await expect(create).toHaveCount(0);
   const designer = dialog.getByRole("button", { name: "Designer", exact: true });
   await designer.click();
   await expect(designer).toHaveAttribute("aria-pressed", "true");
-  // It opened on the first avatar, already chosen: the template is all Create bot waited for.
-  await expect(dialog.getByLabel("Avatar selected")).toBeVisible();
+  const next = dialog.getByRole("button", { name: "Continue", exact: true });
+  await next.click();
   await expect(create).toBeEnabled();
-  await dialog.getByRole("button", { name: "Use this avatar" }).click();
-  await expect(create).toBeEnabled();
+  await dialog.getByRole("button", { name: "Back" }).click();
+  await expect(designer).toHaveAttribute("aria-pressed", "true");
   await dialog.getByRole("button", { name: "Reviewer", exact: true }).click();
   await expect(designer).toHaveAttribute("aria-pressed", "false");
+  await next.click();
+  expect(sent).toHaveLength(0);
   await create.click();
   await expect(dialog.getByRole("alert")).toHaveText("Stopped here");
   expect(sent).toHaveLength(1);

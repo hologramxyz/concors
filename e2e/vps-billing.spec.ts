@@ -273,7 +273,7 @@ test("create a workspace VPS with a test card and keep billing out of Account", 
 
   await page
     .getByRole("navigation", { name: "Settings" })
-    .getByRole("button", { name: "Account", exact: true })
+    .getByRole("button", { name: "Concors account", exact: true })
     .click();
   await expect(page.getByRole("heading", { name: "VPS subscriptions" })).toHaveCount(0);
   await page
@@ -373,7 +373,7 @@ test("badges share one size, with room above and below their text", async ({ pag
   await page.getByRole("button", { name: "Account: E2E User" }).click();
   await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
   const navigation = page.getByRole("navigation", { name: "Settings" });
-  await navigation.getByRole("button", { name: "Account", exact: true }).click();
+  await navigation.getByRole("button", { name: "Concors account", exact: true }).click();
   await measure("Personal", false);
   await measure("Connected", true);
   await navigation.getByRole("button", { name: "Billing", exact: true }).click();

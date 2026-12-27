@@ -8,7 +8,8 @@ import {
 } from "@/settings/subscriptions-settings";
 import { NotificationSettings } from "@/notifications/settings";
 import { useContext, type ReactNode } from "react";
-import { Cloud, UserRound } from "lucide-react";
+import { GuestMachines, type CloudSetup } from "@/machines/guest-machines";
+import { UserRound } from "lucide-react";
 
 import { activeOrganization, type SignedInAuth } from "@/auth/auth-state";
 import { Button } from "@/components/ui/button";
@@ -42,6 +43,8 @@ interface SettingsViewProps {
   readonly auth: SignedInAuth | null;
   /** Only a guest can reach it, and the phone app has no guests. */
   readonly onSignIn?: () => void;
+  readonly onCloudSignIn?: (choice: CloudSetup) => void;
+  readonly onOpenLocalFolder?: () => void;
   readonly onSetActiveOrganization: (organizationId: string) => unknown;
 }
 
@@ -84,6 +87,8 @@ export function SettingsView({
   onSetCornerStyle,
   auth,
   onSignIn,
+  onCloudSignIn,
+  onOpenLocalFolder,
   onSetActiveOrganization,
 }: SettingsViewProps) {
   const organization = auth ? activeOrganization(auth) : undefined;
@@ -95,12 +100,9 @@ export function SettingsView({
       content = auth ? (
         <MachinesView key={organization?.id} auth={auth} {...machines} />
       ) : (
-        <SignInRequired
-          page="Machines"
-          icon={<Cloud />}
-          title="Sign in to add machines"
-          description="This computer works without an account."
-          onSignIn={onSignIn}
+        <GuestMachines
+          onOpenFolder={machines?.localSelected ? onOpenLocalFolder : undefined}
+          onSignIn={onCloudSignIn ?? (() => onSignIn?.())}
         />
       );
       break;
@@ -121,7 +123,7 @@ export function SettingsView({
         <AccountSettings auth={auth} onSetActiveOrganization={onSetActiveOrganization} />
       ) : (
         <SignInRequired
-          page="Account"
+          page="Concors account"
           icon={<UserRound />}
           title="Sign in to your account"
           description="Buy a machine, connect a server or link GitHub."

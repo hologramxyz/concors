@@ -20,7 +20,9 @@ test("workspace shortcuts create, search, split and close the active pane withou
     await expect(
       page.getByRole("button", { name: "Open project menu", exact: true }).first(),
     ).toBeEnabled();
-    await expect(page.getByRole("button", { name: "Shortcuts", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Keyboard shortcuts", exact: true })).toHaveCount(
+      0,
+    );
     await page.getByRole("button", { name: /^Account:/ }).click();
     await expect(page.getByRole("menuitem")).toHaveText([
       /^Settings/,
@@ -31,10 +33,12 @@ test("workspace shortcuts create, search, split and close the active pane withou
     await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
     await page
       .getByRole("navigation", { name: "Settings" })
-      .getByRole("button", { name: "Shortcuts", exact: true })
+      .getByRole("button", { name: "Keyboard shortcuts", exact: true })
       .click();
     await expect(page.getByRole("menu")).toHaveCount(0);
-    await expect(page.getByRole("heading", { name: "Shortcuts", exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Keyboard shortcuts", exact: true }),
+    ).toBeVisible();
     await page.getByRole("button", { name: "Back to app", exact: true }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await page.keyboard.press("Control+Shift+n");
@@ -102,7 +106,9 @@ test("workspace shortcuts create, search, split and close the active pane withou
     await expect(page.getByRole("dialog")).toBeVisible();
     await page.getByPlaceholder("Search projects and tabs…").fill("Shortcuts");
     await page.getByRole("option", { name: /Shortcuts/ }).click();
-    await expect(page.getByRole("heading", { name: "Shortcuts", exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Keyboard shortcuts", exact: true }),
+    ).toBeVisible();
     await expect(page.getByRole("main")).toContainText("Ctrl+Shift+P then Backspace");
     await page.getByRole("button", { name: "Back to app", exact: true }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -243,8 +249,8 @@ test("shortcuts have a dedicated settings page and stay out of the account menu"
   await page.keyboard.press("Enter");
   const settings = page.getByRole("navigation", { name: "Settings" });
   const shortcuts = settings
-    .getByRole("region", { name: "Personal" })
-    .getByRole("button", { name: "Shortcuts", exact: true });
+    .getByRole("region", { name: "Preferences" })
+    .getByRole("button", { name: "Keyboard shortcuts", exact: true });
   await shortcuts.focus();
   await page.keyboard.press("Enter");
   await expect(shortcuts).toHaveAttribute("aria-current", "page");

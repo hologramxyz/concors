@@ -165,7 +165,7 @@ export function WebhooksPage({
           description={
             hostname
               ? "Connect CI, alerts or bots to a chat."
-              : "They need a cloud machine to receive events."
+              : "Create a trigger here. To receive external events, run it on a cloud machine."
           }
           action={create}
         />

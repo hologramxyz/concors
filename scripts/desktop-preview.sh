@@ -41,5 +41,14 @@ tar -xzf "packages/daemon/dist/release/concors-daemon-$archive.tar.gz" -C "$runt
 
 # Never the folder a shell already exports for everyday development: that one holds real chats.
 export CONCORS_DATA_DIR="$HOME/.concors-preview"
-exec pnpm --filter @concors/desktop exec tauri dev --config \
-  '{"productName":"Concors Preview","identifier":"dev.concors.desktop.preview","app":{"windows":[{"title":"Concors Preview","width":1280,"height":800,"minWidth":960,"minHeight":600,"resizable":true,"center":true,"dragDropEnabled":false}]}}'
+# Tauri replaces the entire windows array. Keep the platform window's material, title bar and
+# traffic lights when giving the preview its own title.
+preview_config=$(node -e '
+  const platform = process.platform === "darwin"
+    ? require("./apps/desktop/src-tauri/tauri.macos.conf.json")
+    : require("./apps/desktop/src-tauri/tauri.linux.conf.json");
+  const productName = "Concors Preview";
+  const windows = platform.app.windows.map(window => ({ ...window, title: productName }));
+  console.log(JSON.stringify({ productName, identifier: "dev.concors.desktop.preview", app: { windows } }));
+')
+exec pnpm --filter @concors/desktop exec tauri dev --config "$preview_config"

@@ -182,7 +182,7 @@ test("two teammates have separate session boards and can chat in the dock withou
     await newBot(page);
     await botSettings(page);
     await botChoice(page, "Runs on", "Concors Cloud");
-    await botSettings(page);
+    await button(page, "Done").click();
     await expect(page.getByLabel("Bot settings", { exact: true })).toContainText(
       "Uses Concors credits",
     );
@@ -295,6 +295,7 @@ test("two teammates have separate session boards and can chat in the dock withou
     await botSettings(page);
     await botChoice(page, "Access", "Share with teammates");
     await page.getByLabel(caller.name, { exact: true }).check();
+    await button(page, "Done").click();
     await chooseTemplate(page, "Reviewer");
     await button(page, "Create bot").click();
     await expect(page.getByRole("heading", { name: "reviewer", exact: true })).toBeVisible();
@@ -350,6 +351,7 @@ test("two teammates have separate session boards and can chat in the dock withou
     await botSettings(page);
     await botChoice(page, "Access", "Share with teammates");
     // With nobody selected, teammates can use the bot in a channel but cannot DM it.
+    await button(page, "Done").click();
     await chooseTemplate(page, "Designer");
     await button(page, "Create bot").click();
     await expect(page.getByRole("heading", { name: "designer", exact: true })).toBeVisible();
@@ -708,7 +710,7 @@ test("two teammates have separate session boards and can chat in the dock withou
     await expect(page.getByRole("log")).not.toContainText("What is ready for review?");
     await other.getByRole("button", { name: "Account: " + caller.name }).click();
     await other.getByRole("menuitem", { name: "Invite people" }).click();
-    await button(other, "Usage").click();
+    await button(other, "Bot credits").click();
     const credits = other.getByRole("region", { name: "Bot credits" });
     await expect(credits).toContainText("$9.967");
     await expect(credits).toContainText("$0.033");

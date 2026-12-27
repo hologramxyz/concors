@@ -70,7 +70,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 9
+    "uses": 10
   },
   {
     "name": "ArrowRight",
@@ -83,7 +83,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 8
+    "uses": 10
   },
   {
     "name": "ArrowRightLeft",
@@ -211,14 +211,13 @@
     "sizes": [
       "12",
       "14",
-      "20",
       "inherits",
       "prop"
     ],
     "colors": [
       "inherits"
     ],
-    "uses": 12
+    "uses": 11
   },
   {
     "name": "Box",
@@ -297,7 +296,7 @@
       "text-on-action",
       "text-status-success-mark"
     ],
-    "uses": 50
+    "uses": 48
   },
   {
     "name": "CheckCircle2",
@@ -344,7 +343,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 31
+    "uses": 32
   },
   {
     "name": "ChevronsDownUp",
@@ -365,7 +364,7 @@
     "colors": [
       "text-fg-secondary"
     ],
-    "uses": 3
+    "uses": 2
   },
   {
     "name": "ChevronUp",
@@ -529,23 +528,33 @@
     "name": "Cloud",
     "sizes": [
       "16",
+      "20",
       "inherits"
     ],
     "colors": [
       "inherits"
     ],
-    "uses": 6
+    "uses": 7
+  },
+  {
+    "name": "CloudMoon",
+    "sizes": [
+      "20"
+    ],
+    "colors": [
+      "text-fg-secondary"
+    ],
+    "uses": 1
   },
   {
     "name": "Code",
     "sizes": [
-      "16",
-      "inherits"
+      "16"
     ],
     "colors": [
       "inherits"
     ],
-    "uses": 2
+    "uses": 1
   },
   {
     "name": "Columns2",
@@ -562,6 +571,16 @@
     "name": "Command",
     "sizes": [
       "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
+    "name": "Compass",
+    "sizes": [
+      "14"
     ],
     "colors": [
       "inherits"
@@ -757,7 +776,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 16
+    "uses": 15
   },
   {
     "name": "FolderInput",
@@ -788,7 +807,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 13
+    "uses": 16
   },
   {
     "name": "FolderPlus",
@@ -825,15 +844,13 @@
     "sizes": [
       "12",
       "14",
-      "16",
-      "20",
       "inherits"
     ],
     "colors": [
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 11
+    "uses": 10
   },
   {
     "name": "GitFork",
@@ -847,7 +864,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 10
+    "uses": 11
   },
   {
     "name": "GitMerge",
@@ -873,7 +890,7 @@
       "text-fg-secondary",
       "text-status-info-mark"
     ],
-    "uses": 13
+    "uses": 12
   },
   {
     "name": "GitPullRequestClosed",
@@ -908,6 +925,16 @@
       "text-fg-secondary"
     ],
     "uses": 15
+  },
+  {
+    "name": "GripVertical",
+    "sizes": [
+      "14"
+    ],
+    "colors": [
+      "text-fg-secondary"
+    ],
+    "uses": 1
   },
   {
     "name": "Hash",
@@ -1001,12 +1028,14 @@
     "name": "Laptop",
     "sizes": [
       "16",
+      "20",
       "inherits"
     ],
     "colors": [
-      "inherits"
+      "inherits",
+      "text-fg-secondary"
     ],
-    "uses": 2
+    "uses": 3
   },
   {
     "name": "LayoutGrid",
@@ -1028,7 +1057,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 4
+    "uses": 3
   },
   {
     "name": "Link2",
@@ -1229,7 +1258,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 16
+    "uses": 17
   },
   {
     "name": "MessageSquarePlus",
@@ -1313,7 +1342,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 3
+    "uses": 2
   },
   {
     "name": "PanelLeftClose",
@@ -1393,7 +1422,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 27
+    "uses": 26
   },
   {
     "name": "Pin",
@@ -1446,12 +1475,13 @@
       "12",
       "14",
       "16",
+      "20",
       "inherits"
     ],
     "colors": [
       "inherits"
     ],
-    "uses": 44
+    "uses": 45
   },
   {
     "name": "Puzzle",
@@ -1573,18 +1603,20 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 7
+    "uses": 8
   },
   {
     "name": "Settings",
     "sizes": [
       "14",
+      "16",
       "inherits"
     ],
     "colors": [
-      "inherits"
+      "inherits",
+      "text-fg-secondary"
     ],
-    "uses": 5
+    "uses": 6
   },
   {
     "name": "Settings2",
@@ -1662,12 +1694,13 @@
     "name": "Smartphone",
     "sizes": [
       "16",
+      "20",
       "inherits"
     ],
     "colors": [
       "inherits"
     ],
-    "uses": 2
+    "uses": 3
   },
   {
     "name": "Smile",
@@ -1699,7 +1732,7 @@
       "inherits",
       "text-fg-primary"
     ],
-    "uses": 3
+    "uses": 2
   },
   {
     "name": "Square",
@@ -1838,6 +1871,16 @@
     "uses": 1
   },
   {
+    "name": "User",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
     "name": "UserPlus",
     "sizes": [
       "12",
@@ -1859,7 +1902,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 13
+    "uses": 12
   },
   {
     "name": "Users",

@@ -5,7 +5,7 @@ prompt above the composer offers sign-in when no account is configured. Dismissa
 applies to every pane and tab of that provider on that machine. This client remembers it across
 restarts until the provider is next signed in, so a login that later expires brings the prompt back.
 Dismissing the offer to install a missing CLI lasts only until the app restarts. While a provider is not signed in, its page of the model menu offers **Connect <Provider>
-account**, which opens the same sign-in dialog as Settings → Subscriptions. Neither the check nor dismissal disables
+account**, which opens the same sign-in dialog as Settings → Agent accounts. Neither the check nor dismissal disables
 sending prompts. Existing environment credentials and configurations remain usable.
 
 Sign-in uses the connected daemon's provider registry, including custom CLI commands and

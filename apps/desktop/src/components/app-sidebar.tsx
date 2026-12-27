@@ -8,7 +8,7 @@ import { PullRequestsNav } from "@/pull-requests/nav";
 import { NewWorkspaceMenu } from "@/workspace/new-workspace-menu";
 import { recentlyClosed } from "@/workspace/closed-workspaces";
 import { WorkspaceTree } from "@/workspace/workspace-tree";
-import { useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { setWorkspaceExpanded, useCollapsedWorkspaces } from "@/workspace/collapsed-workspaces";
 import { ChevronRight, Plus, FolderOpen, GitBranch } from "lucide-react";
 import {
@@ -39,8 +39,9 @@ import {
 import type { View } from "@/navigation";
 import { type SignedInAuth } from "@/auth/auth-state";
 import { AccountMenu } from "@/components/account-menu";
-import { MobileAppCard } from "@/components/mobile-app";
-import { GuestSignInCard } from "@/auth/guest-sign-in-card";
+import type { AddBotAction } from "@/team/bot-connect";
+import { ExploreConcors } from "./explore-concors";
+import { Button } from "./ui/button";
 import { SidebarList } from "@/components/ui/sidebar-card";
 import { SidebarNotice } from "@/notifications/provider";
 import { UpdateBadge } from "@/update/update-badge";
@@ -63,6 +64,7 @@ interface AppSidebarProps {
   canEdit: boolean;
   onOpenFolder: (mode: "open" | "clone", trigger?: HTMLElement | null) => void;
   onViewCloud: (machineId?: string) => void;
+  addBot?: AddBotAction | null;
   auth: SignedInAuth | null;
   /** Using this computer without an account; a session that could not be checked is not one. */
   guest: boolean;
@@ -92,7 +94,6 @@ export function AppSidebar(props: AppSidebarProps) {
   );
   const search = <SearchButton onOpenSearch={props.onOpenSearch} />;
   const toggle = <SidebarToggle collapsed={false} onToggle={props.onCollapse} className="p-1.5" />;
-  const footer = useRef<HTMLDivElement>(null);
 
   return (
     // Collapsed, the sidebar keeps its layout and is clipped to nothing, so it slides away whole;
@@ -108,12 +109,12 @@ export function AppSidebar(props: AppSidebarProps) {
             <div
               data-tauri-drag-region
               className={cn(
-                "box-content flex h-11 shrink-0 items-center gap-0.5 pt-2",
+                "box-content flex h-11 shrink-0 items-center justify-end gap-0.5 pt-2 pr-2",
                 trafficLights ? "pl-(--traffic-lights-width)" : "pl-2",
               )}
             >
-              {toggle}
               {search}
+              {toggle}
             </div>
             <div className="mx-2 flex h-9 shrink-0 items-center">{switcher}</div>
           </>
@@ -127,18 +128,11 @@ export function AppSidebar(props: AppSidebarProps) {
           </div>
         )}
         <SidebarList
-          className="space-y-4 pt-3"
+          className="space-y-4 pt-1"
           cards={
             <>
               <SidebarChatLimit workspace={props.workspace} execute={props.execute} />
               <SidebarNotice />
-              {props.guest && (
-                <GuestSignInCard
-                  onSignIn={props.onSignIn}
-                  onDismissed={() => footer.current?.querySelector("button")?.focus()}
-                />
-              )}
-              <MobileAppCard onDismissed={() => footer.current?.querySelector("button")?.focus()} />
             </>
           }
         >
@@ -159,7 +153,7 @@ export function AppSidebar(props: AppSidebarProps) {
             <div>
               <SidebarSection
                 title="Projects"
-                compact={false}
+                label
                 action={
                   multiple && fleet ? (
                     <DropdownMenu>
@@ -357,18 +351,37 @@ export function AppSidebar(props: AppSidebarProps) {
             </div>
           </>
         </SidebarList>
-        <div ref={footer} className="shrink-0 space-y-1 p-2">
+        <div className="shrink-0 space-y-1 p-2">
           <UpdateBadge collapsed={false} />
-          <AccountMenu
-            collapsed={false}
-            auth={props.auth}
-            canSetup={props.canSetup}
-            whatsNew={props.whatsNew}
-            onSignOut={props.onSignOut}
-            onSignIn={props.onSignIn}
-            onOpenSettings={props.onOpenSettings}
-            onSettingsIntent={settings.preload}
-          />
+          <div className="flex items-center gap-ds-1">
+            {props.guest && (
+              <>
+                <ExploreConcors addBot={props.addBot ?? null} onMachines={props.onViewCloud} />
+                <Button variant="ghost" size="lg" onClick={props.onSignIn}>
+                  Sign in
+                </Button>
+              </>
+            )}
+            <div className={props.guest ? "shrink-0" : "min-w-0 flex-1"}>
+              <AccountMenu
+                collapsed={false}
+                auth={props.auth}
+                canSetup={props.canSetup}
+                whatsNew={props.whatsNew}
+                onSignOut={props.onSignOut}
+                onSignIn={props.onSignIn}
+                onOpenSettings={props.onOpenSettings}
+                onSettingsIntent={settings.preload}
+              />
+            </div>
+            {props.auth && (
+              <ExploreConcors
+                compact
+                addBot={props.addBot ?? null}
+                onMachines={props.onViewCloud}
+              />
+            )}
+          </div>
         </div>
       </nav>
     </div>

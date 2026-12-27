@@ -1190,7 +1190,7 @@ export function TeamConversation({
                 {m.followUpNeedsCredits && (
                   <p className="mt-ds-1 text-xs text-fg-secondary">
                     Only you can see this. The bot couldn’t follow up because you have insufficient
-                    credits. Check Settings → Usage.
+                    credits. Check Settings → {compact ? "Usage" : "Bot credits"}.
                   </p>
                 )}
                 <ReactionBar
@@ -1303,7 +1303,7 @@ export function TeamConversation({
           {m.followUpNeedsCredits && (
             <p className="mt-ds-1 text-xs text-fg-secondary">
               Only you can see this. The bot couldn’t follow up because you have insufficient
-              credits. Check Settings → Usage.
+              credits. Check Settings → {compact ? "Usage" : "Bot credits"}.
             </p>
           )}
           <ReactionBar

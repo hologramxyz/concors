@@ -82,19 +82,55 @@ test("what needs an account says so and offers sign-in, and the rest stays out o
   await sidebar.getByRole("button", { name: "Using this computer without an account" }).click();
   await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
 
-  // Account opens first, as it does for someone signed in.
-  const account = page.getByRole("region", { name: "Account" });
+  const nav = page.getByRole("navigation", { name: "Settings" });
+  await expect(nav.getByRole("button", { name: "Appearance" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await nav.getByRole("button", { name: "Agent accounts" }).click();
+  await expect(page.getByText("No agent accounts yet")).toBeVisible();
+  await expect(page.getByText("Loading machines…")).toHaveCount(0);
+  await expect(page.getByText("Machine assignments")).not.toBeVisible();
+  await nav.getByRole("button", { name: "Concors account" }).click();
+  const account = page.getByRole("region", { name: "Concors account" });
   await expect(account.getByText("Sign in to your account")).toBeVisible();
   await expect(account.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
 
   const settings = page.getByRole("navigation").filter({ hasText: "Machines" }).last();
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
   await settings.getByRole("button", { name: "Machines" }).click();
   const machines = page.getByRole("region", { name: "Machines" });
-  await expect(machines.getByText("Sign in to add machines")).toBeVisible();
+  await expect(machines.getByRole("heading", { name: "This computer" })).toBeVisible();
+  await expect(machines.getByRole("button", { name: "Open folder" })).toBeEnabled();
+  await expect(machines.getByRole("heading", { name: "In the cloud" })).toBeVisible();
+  const options = machines.getByRole("button", { name: "See options" });
+  await expect(options).toBeVisible();
+  expect((await options.boundingBox())?.y).toEqual(
+    (await machines.getByRole("button", { name: "Open folder" }).boundingBox())?.y,
+  );
+  await page.screenshot({
+    path: test.info().outputPath("guest-machines.png"),
+    animations: "disabled",
+  });
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.setViewportSize({ width: 960, height: 600 });
+  await expect(options).toBeInViewport();
+  await page.screenshot({
+    path: test.info().outputPath("guest-machines-light.png"),
+    animations: "disabled",
+  });
   await expect(settings.getByRole("button", { name: "Billing" })).toHaveCount(0);
   await expect(settings.getByRole("button", { name: "SSH keys" })).toHaveCount(0);
 
-  await machines.getByRole("button", { name: "Sign in", exact: true }).click();
+  await machines.getByRole("button", { name: "Open folder" }).click();
+  const picker = page.getByRole("dialog", { name: "Open folder" });
+  await expect(picker).toBeVisible();
+  await picker.getByRole("button", { name: "Cancel" }).click();
+  await options.click();
+  const dialog = page.getByRole("dialog", { name: "Cloud machines" });
+  await expect(dialog.getByRole("radio", { name: /Rent a Concors/ })).toBeChecked();
+  await dialog.getByRole("radio", { name: /Connect your own server/ }).check();
+  await dialog.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Sign in to Concors" })).toBeVisible();
 });
 

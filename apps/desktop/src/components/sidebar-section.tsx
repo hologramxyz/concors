@@ -49,7 +49,7 @@ export function SidebarSection({
                 <span aria-hidden="true">{icon}</span>
               ) : (
                 <ChevronRight
-                  className={`${label ? "size-ds-icon-xs" : "size-ds-icon-sm"} transition-transform duration-(--ds-motion-duration-quick) ease-ds-move motion-reduce:transition-none ${expanded ? "rotate-90" : ""}`}
+                  className={`${label ? "order-last size-ds-icon-xs" : "size-ds-icon-sm"} transition-transform duration-(--ds-motion-duration-quick) ease-ds-move motion-reduce:transition-none ${expanded ? "rotate-90" : ""}`}
                 />
               )}
               <span className={compact ? "sr-only" : undefined}>{title}</span>

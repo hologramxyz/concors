@@ -19,7 +19,7 @@ export function AboutSettings({
 }: AboutSettingsProps) {
   const compact = useContext(CompactLayoutContext);
   return (
-    <Section title="About">
+    <Section title={compact ? "About" : "About Concors"}>
       {compact && (
         <div className="mobile-settings-about">
           <BrandMark className="size-16" />

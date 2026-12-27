@@ -1,3 +1,4 @@
+import { buttonVariants } from "./ui/button";
 import { AccountAvatar } from "./account-avatar";
 import { useAccountImage } from "./use-account-image";
 import { MobileAppDialog } from "./mobile-app";
@@ -78,8 +79,13 @@ export function AccountMenu({
       <DropdownMenu>
         <DropdownMenuTrigger
           ref={trigger}
+          title={!auth ? "Settings and account" : undefined}
           data-whats-new-account={whatsNew ? "" : undefined}
-          className={`flex items-center rounded-md outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus aria-expanded:bg-fill-hover ${collapsed ? "sidebar-rail-control" : "w-full gap-2 p-[8px] text-left"}`}
+          className={
+            !collapsed && !auth
+              ? buttonVariants({ variant: "ghost", size: "icon-lg" })
+              : `flex items-center rounded-md outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus aria-expanded:bg-fill-hover ${collapsed ? "sidebar-rail-control" : "w-full gap-ds-2 p-ds-2 text-left"}`
+          }
           aria-label={
             auth ? `Account: ${auth.user.name}` : "Using this computer without an account"
           }
@@ -87,14 +93,14 @@ export function AccountMenu({
           {auth ? (
             <AccountAvatar user={auth.user} githubEnabled />
           ) : (
-            <UserRound className="size-ds-icon-sm shrink-0 text-fg-secondary" aria-hidden="true" />
+            <Settings className="size-ds-icon-md shrink-0 text-fg-secondary" aria-hidden="true" />
           )}
-          {!collapsed && (
+          {!collapsed && auth && (
             <>
               <span className="min-w-0 flex-1 truncate text-ui font-medium">
-                {auth ? auth.user.name : "This computer"}
+                {auth.user.name}
                 {/* The workspace the switcher shows: none in Personal. */}
-                {auth && team?.activeTeam && (
+                {team?.activeTeam && (
                   <span className="ml-ds-1 font-normal text-fg-secondary">
                     {team.activeTeam.name}
                   </span>

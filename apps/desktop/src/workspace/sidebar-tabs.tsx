@@ -275,8 +275,9 @@ export function SidebarTabRow({
       onClick={onOpen}
       className={cn(
         "flex h-(--ds-sidebar-row-height) min-w-0 flex-1 items-center gap-ds-2 rounded-(--ds-sidebar-row-radius) text-left text-ui outline-none focus-visible:ring-1 focus-visible:ring-ring",
-        // The desktop disclosure sits under the project icon. Keep the title aligned with other chats.
-        split && !phone ? "pl-ds-3" : "pl-ds-2",
+        // The desktop row's inset already accounts for the project's left padding.
+        // A split row shares the icon-to-title gap with its disclosure button.
+        phone ? "pl-ds-2" : split && "pl-ds-1",
       )}
     >
       {split ? (
@@ -363,7 +364,12 @@ export function SidebarTabRow({
         </button>
       )}
       {renaming !== null ? (
-        <div className="flex h-(--ds-sidebar-row-height) min-w-0 flex-1 items-center gap-ds-2 px-ds-2">
+        <div
+          className={cn(
+            "flex h-(--ds-sidebar-row-height) min-w-0 flex-1 items-center gap-ds-2 pr-ds-2",
+            phone && "pl-ds-2",
+          )}
+        >
           <span aria-hidden="true" className="w-[20px] shrink-0" />
           <input
             ref={renameInput}

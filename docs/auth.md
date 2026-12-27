@@ -40,7 +40,7 @@ This document describes how the client authenticates and what the server provide
    password: see [Browser sign-in](#browser-sign-in). The session token the exchange returns is
    stored and the session is re-checked with `/api/v1/me` so the UI always mirrors what the API
    believes.
-3. **Signed in.** The app renders. The sidebar footer shows the account; Settings → Account shows
+3. **Signed in.** The app renders. The sidebar footer shows the account; Settings → Concors account shows
    the email, verification state, the active organization (switchable when the user belongs to
    several, via `/api/auth/organization/set-active`) and the session expiry.
 4. **Sign out.** The local token is dropped and the sign-in screen returns immediately, then

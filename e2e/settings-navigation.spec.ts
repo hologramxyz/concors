@@ -19,11 +19,27 @@ test("settings replace the app sidebar with grouped pages and return to the app"
   );
   await expect(primaryNavigation).toHaveCount(0);
   await expect(settingsNavigation.getByRole("heading", { name: "Settings" })).toBeVisible();
-  await expect(settingsNavigation.getByRole("region", { name: "Personal" })).toBeVisible();
-  await expect(settingsNavigation.getByRole("region", { name: "Project" })).toBeVisible();
-  await expect(settingsNavigation.getByRole("region", { name: "App" })).toBeVisible();
+  await expect(settingsNavigation.getByRole("heading", { level: 2 })).toHaveText([
+    "Preferences",
+    "Agents & tools",
+    "Automation",
+    "Account & team",
+  ]);
+  const search = settingsNavigation.getByRole("searchbox");
+  await search.fill("subscriptions");
+  await expect(settingsNavigation.getByRole("region")).toHaveCount(1);
+  await search.press("Enter");
+  await expect(settingsNavigation.getByRole("button", { name: "Agent accounts" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(search).toHaveValue("");
+  await search.fill("not a setting");
+  await expect(settingsNavigation.getByText("No matching settings")).toBeVisible();
+  await search.press("Escape");
+  await settingsNavigation.getByRole("button", { name: "Concors account" }).click();
 
-  const account = settingsNavigation.getByRole("button", { name: "Account", exact: true });
+  const account = settingsNavigation.getByRole("button", { name: "Concors account", exact: true });
   await expect(account).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("heading", { name: "Profile", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Cloud machines", exact: true })).toBeVisible();
@@ -47,9 +63,9 @@ test("settings replace the app sidebar with grouped pages and return to the app"
   await expect(page.getByRole("heading", { name: "Theme", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Profile", exact: true })).toHaveCount(0);
 
-  await settingsNavigation.getByRole("button", { name: "Shortcuts", exact: true }).click();
+  await settingsNavigation.getByRole("button", { name: "Keyboard shortcuts", exact: true }).click();
   await expect(
-    page.locator("header").getByRole("heading", { name: "Shortcuts", exact: true }),
+    page.locator("header").getByRole("heading", { name: "Keyboard shortcuts", exact: true }),
   ).toBeVisible();
   await expect(main.getByRole("heading", { name: "Panes", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Theme", exact: true })).toHaveCount(0);
@@ -76,7 +92,7 @@ test("settings replace the app sidebar with grouped pages and return to the app"
   await expect(page.getByRole("main").getByRole("heading", { name: "SSH keys" })).toBeVisible();
 
   // About describes this client; each machine's daemon details are on the Machines page.
-  await settingsNavigation.getByRole("button", { name: "About", exact: true }).click();
+  await settingsNavigation.getByRole("button", { name: "About Concors", exact: true }).click();
   await expect(page.locator("header").getByRole("heading", { name: "About" })).toBeVisible();
   await expect(main.getByText("Version", { exact: true })).toBeVisible();
 

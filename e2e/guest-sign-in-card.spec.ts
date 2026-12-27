@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { expect, signedIn, test } from "./signed-in.ts";
+import { AGENT_SESSION_WARNING } from "../packages/protocol/src/index.ts";
 import { seedProject } from "./support/projects.ts";
 import { cardContrast } from "./support/card-contrast.ts";
 import { BEFORE_ZONE, columnOf, expectNoHardLine } from "./support/edge-pixels.ts";
@@ -30,70 +31,86 @@ async function box(item: Locator) {
   return found;
 }
 
-test("a guest is offered sign-in above the account row, and it opens the sign-in screen", async ({
-  page,
-}) => {
+test("guest sign-in shares the account row without promotional cards", async ({ page }) => {
   await asGuest(page);
-  await expect(card(page).getByText("Sign in to Concors")).toBeVisible();
-  await expect(card(page).getByText("Use cloud machines and Concors on your phone.")).toBeVisible();
-
-  const account = page.getByRole("button", { name: "Using this computer without an account" });
-  const cardBox = await box(card(page));
-  expect(cardBox.y + cardBox.height).toBeLessThanOrEqual((await box(account)).y);
-
-  await card(page).getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Sign in to Concors" })).toBeVisible();
-  await page.getByRole("button", { name: "Not now" }).click();
-  await expect(card(page)).toBeVisible();
-});
-
-test("dismissing the card stays dismissed after a reload, and the account menu keeps Sign in", async ({
-  page,
-}) => {
-  await asGuest(page);
-  await card(page).getByRole("button", { name: "Dismiss", exact: true }).click();
-  await expect(card(page)).toHaveCount(0);
-
-  await page.reload();
-  const account = page.getByRole("button", { name: "Using this computer without an account" });
+  const sidebar = page.getByRole("navigation", { name: "Primary" });
+  const account = sidebar.getByRole("button", { name: "Using this computer without an account" });
+  const signIn = sidebar.getByRole("button", { name: "Sign in", exact: true });
   await expect(account).toBeVisible();
   await expect(card(page)).toHaveCount(0);
-
-  await account.click();
-  await expect(page.getByRole("menuitem", { name: "Sign in", exact: true })).toBeVisible();
-});
-
-test("the card is reached by Tab, and dismissing it leaves focus on the account row", async ({
-  page,
-}) => {
-  await asGuest(page);
-  const dismiss = card(page).getByRole("button", { name: "Dismiss", exact: true });
-  await expect(dismiss).toBeVisible();
-  // Start beside the card: the workspace and discovered previews can add any number of tab stops.
-  const signIn = card(page).getByRole("button", { name: "Sign in", exact: true });
-  await signIn.focus();
+  await expect(sidebar.getByRole("region", { name: "Concors for iOS" })).toHaveCount(0);
+  await account.hover();
+  const a = await box(account);
+  await signIn.hover();
+  const b = await box(signIn);
+  expect(a.height).toBe(b.height);
+  expect(a.width).toBe(a.height);
+  expect(Math.abs(a.y + a.height / 2 - b.y - b.height / 2)).toBeLessThan(1);
+  await account.focus();
   await page.keyboard.press("Shift+Tab");
-  await expect(dismiss).toBeFocused();
-  await page.keyboard.press("Tab");
   await expect(signIn).toBeFocused();
-  const account = page.getByRole("button", { name: "Using this computer without an account" });
-  // The iOS announcement follows this card; moving back from Sign in still reaches its dismiss.
-  await page.keyboard.press("Shift+Tab");
   await page.keyboard.press("Enter");
-  await expect(card(page)).toHaveCount(0);
-  await expect(account).toBeFocused();
-});
-
-test("the card goes away with the sidebar and comes back with it", async ({ page }) => {
-  await asGuest(page);
-  await expect(card(page)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in to Concors" })).toBeVisible();
+  await page.getByRole("button", { name: "Not now" }).click();
+  await expect(signIn).toBeVisible();
   await page.getByRole("button", { name: "Collapse sidebar" }).click();
-  await expect(card(page)).toHaveCount(0);
+  await expect(signIn).toHaveCount(0);
   await page.getByRole("button", { name: "Expand sidebar" }).click();
-  await expect(card(page)).toBeVisible();
+  await expect(signIn).toBeVisible();
 });
 
-test("in the shortest window the list scrolls under the card, clear of it at its end, and the account row stays", async ({
+test("project and chat labels line up in both themes", async ({ page }, testInfo) => {
+  const folder = await mkdtemp(join(tmpdir(), "concors-sidebar-align-"));
+  try {
+    await page.setViewportSize({ width: 1000, height: 600 });
+    await asGuest(page);
+    await seedProject(page, "Project 2", folder, { initialPane: "default" });
+    const sidebar = page.getByRole("navigation", { name: "Primary" });
+    const project = sidebar.getByText("Project 2", { exact: true });
+    const chat = sidebar.getByText("New chat", { exact: true });
+    await expect(chat).toBeVisible();
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+      await page.setViewportSize({ width: colorScheme === "light" ? 680 : 1000, height: 600 });
+      await project.hover();
+      await expect
+        .poll(async () => Math.abs((await box(project)).x - (await box(chat)).x))
+        .toBeLessThan(1);
+      expect(await sidebar.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      const toolbar = page.locator("[data-workspace-tab-row]");
+      const pane = page.getByRole("region", { name: "Agent pane", exact: true });
+      const actions = { name: "Pane actions", exact: true };
+      if (colorScheme === "dark") {
+        await expect(toolbar.getByRole("button", actions)).toBeVisible();
+        await expect(pane.locator("header")).toHaveCount(0);
+      } else {
+        await expect(pane.getByRole("button", actions)).toBeVisible();
+      }
+      await page.mouse.move(400, 300);
+      await page.screenshot({
+        path: testInfo.outputPath("workspace-" + colorScheme + ".png"),
+        animations: "disabled",
+      });
+      await sidebar.screenshot({
+        path: testInfo.outputPath("sidebar-" + colorScheme + ".png"),
+        animations: "disabled",
+      });
+    }
+    await page.getByRole("button", { name: "Pane actions" }).click();
+    await page.getByRole("menuitem", { name: "Rename pane" }).click();
+    const input = page.getByRole("textbox", { name: "Pane name" });
+    await input.fill("Release notes");
+    await input.press("Enter");
+    await expect(page.locator("[data-workspace-tab-row]")).toContainText("Release notes");
+    await page.getByRole("button", { name: "Pane actions" }).click();
+    await page.getByRole("menuitem", { name: "Split horizontally" }).click();
+    await expect(page.locator("[data-pane-id]:visible > div > header")).toHaveCount(2);
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
+});
+
+test("the project list scrolls clear of Explore and the account row in a short window", async ({
   page,
 }) => {
   const directory = await mkdtemp(join(tmpdir(), "concors-guest-card-"));
@@ -112,9 +129,9 @@ test("in the shortest window the list scrolls under the card, clear of it at its
     const account = page.getByRole("button", { name: "Using this computer without an account" });
     const list = sidebar.locator("[data-sidebar-list]");
     expect(await list.evaluate((node) => node.scrollHeight > node.clientHeight)).toBe(true);
-    // No scroll bar, and still scrolled by the wheel, over the card as over the rows.
+    // The list scrolls with the wheel without a visible scroll bar.
     expect(await list.evaluate((node) => node.offsetWidth - node.clientWidth)).toBe(0);
-    await card(page).hover();
+    await list.hover();
     // The last workspace's row may still be opening its room.
     await expect
       .poll(async () => {
@@ -123,27 +140,42 @@ test("in the shortest window the list scrolls under the card, clear of it at its
       })
       .toBeLessThanOrEqual(1);
     const listBox = await box(list);
-    const cardBox = await box(card(page));
+    const explore = await box(sidebar.getByRole("button", { name: "Explore Concors" }));
     const accountBox = await box(account);
     const lastBox = await box(last);
-    expect(listBox.y + listBox.height).toBeGreaterThan(cardBox.y + cardBox.height - 1);
-    expect(lastBox.y + lastBox.height).toBeLessThanOrEqual(cardBox.y);
-    expect(cardBox.y + cardBox.height).toBeLessThanOrEqual(accountBox.y);
+    expect(listBox.y + listBox.height).toBeLessThanOrEqual(explore.y);
+    expect(lastBox.y + lastBox.height).toBeLessThanOrEqual(explore.y);
+    expect(
+      Math.abs(explore.y + explore.height / 2 - accountBox.y - accountBox.height / 2),
+    ).toBeLessThan(1);
     expect(accountBox.y + accountBox.height).toBeLessThanOrEqual(600);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
 });
 
-test("the selected row goes under the cards, blurred, and their text stays readable over it", async ({
-  page,
-}) => {
+test("the chat limit notice stays readable over the blurred selected row", async ({ page }) => {
   test.setTimeout(90_000);
   const directory = await mkdtemp(join(tmpdir(), "concors-guest-fade-"));
   try {
     await page.setViewportSize({ width: 1200, height: 700 });
-    // Only the two cards a guest meets: after a whole suite the machine is also near its chat limit.
-    await page.addInitScript(() => localStorage.setItem("concors.chatLimitKeptAt", "9999"));
+    // Model a full machine on this connection only, without creating saved chats on the daemon.
+    await page.routeWebSocket("ws://127.0.0.1:7429/ws", (socket) => {
+      const server = socket.connectToServer();
+      let seeded = false;
+      server.onMessage((raw) => {
+        const event = JSON.parse(String(raw));
+        if (!seeded && event.type === "agent.state") {
+          seeded = true;
+          const agents = Array.from({ length: AGENT_SESSION_WARNING }, () => ({
+            ...event.agent,
+            id: crypto.randomUUID(),
+          }));
+          socket.send(JSON.stringify({ type: "agent.list", agents }));
+        }
+        socket.send(raw);
+      });
+    });
     await asGuest(page);
     for (let index = 1; index <= 10; index++) {
       const folder = join(directory, String(index));
@@ -153,7 +185,9 @@ test("the selected row goes under the cards, blurred, and their text stays reada
     const sidebar = page.getByRole("navigation", { name: "Primary" });
     const list = sidebar.locator("[data-sidebar-list]");
     const cards = sidebar.locator('[data-slot="sidebar-card"]');
-    await expect(cards).toHaveCount(2);
+    await page.getByRole("button", { name: "New tab options", exact: true }).click();
+    await page.getByRole("menuitem", { name: "New chat", exact: true }).click();
+    await expect(cards).toHaveCount(1);
     // The last workspace's tab is the selected row: ink in light.
     const selected = sidebar.locator(".ds-row-selected").last();
     // The sidebar where nothing is drawn: left of every row.
@@ -181,8 +215,8 @@ test("the selected row goes under the cards, blurred, and their text stays reada
         for (const [index, step] of steps.entries())
           if (index) expect(Math.abs(step - (steps[index - 1] ?? 0)), where).toBeLessThan(16);
         let worst = { text: "", contrast: 21, at: 0 };
-        // From just above the fade to the far end of the second card.
-        for (let at = -40; at <= 200; at += 20) {
+        // From just above the fade to the bottom of the notice.
+        for (let at = -40; at <= card.height; at += 20) {
           const [row, card] = [await box(selected), await box(cards.first())];
           await list.evaluate((node, by) => (node.scrollTop += by), row.y - card.y - at);
           await page.mouse.move(900, 400);
@@ -256,8 +290,8 @@ test("Settings → Account offers a sign-in button as wide as its label, centred
   page,
 }) => {
   await asGuest(page);
-  await openSettingsPage(page, "Account");
-  const section = page.getByRole("region", { name: "Account" });
+  await openSettingsPage(page, "Concors account");
+  const section = page.getByRole("region", { name: "Concors account" });
   const text = await box(section.getByText("Buy a machine, connect a server or link GitHub."));
   const button = await box(section.getByRole("button", { name: "Sign in", exact: true }));
   expect(button.height).toBe(40);

@@ -10,13 +10,14 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
-import { Bot, ChevronLeft, X } from "lucide-react";
+import { ChevronLeft, X } from "lucide-react";
+import botLauncher from "@/assets/bot-launcher.svg";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { EdgeFade } from "@/components/ui/edge-fade";
 import { HIDE_NATIVE_SCROLLBAR } from "@/agents/overlay-scrollbar";
-import { canConnectBot } from "./bot-connect";
+import { canConnectBot, type AddBotAction } from "./bot-connect";
 import { BotDirectory, NewBot, BotDot, type BotEntry } from "./bot-directory";
 import { agentPreview, useLoadPreviews } from "./bot-previews";
 import { cn } from "cn";
@@ -114,6 +115,7 @@ type ChatEntry = BotEntry & {
 // the phone's, which sits in a project's header).
 // `page`: which page this is, outside Teams: each keeps its own floating chats.
 type Props = PersonalWorkspace & {
+  onAddBotChange?: (action: AddBotAction | null) => void;
   machine: string;
   returnHere?: (() => void) | undefined;
   onTeams?: boolean | undefined;
@@ -198,6 +200,24 @@ function Dock(props: Props & { page: string }) {
     null,
   );
   const [creating, setCreating] = useState(false);
+  const canCreate = canCreatePersonal || canCreateTeam;
+  const connects = canConnectBot(state.home.data, {
+    personal: canCreatePersonal,
+    activeTeam: !!activeTeam,
+    team: !!state.team,
+  });
+  const { onAddBotChange } = props;
+  useEffect(() => {
+    if (!canCreate || !onAddBotChange) return;
+    onAddBotChange({
+      connects,
+      open: () => {
+        setOpen(false);
+        setCreating(true);
+      },
+    });
+    return () => onAddBotChange(null);
+  }, [canCreate, connects, onAddBotChange]);
   const dock = useRef<HTMLElement>(null);
   // The row of floating chats, and whether it goes back to its right end after the next render
   // (a chat or the panel opening). It scrolls from its right end, where it rests, so it stays
@@ -1099,7 +1119,7 @@ function Dock(props: Props & { page: string }) {
       !(fullChat && entry.draft?.room === fullChat) &&
       (compact || !windows.open.includes(entry.key)),
   );
-  // Even on the only bot's full page, the plain launcher still offers New bot.
+  // Even on the only bot's full page, the default launcher still offers New bot.
   const onlyOnPage =
     !canCreatePersonal &&
     !canCreateTeam &&
@@ -1240,7 +1260,6 @@ function Dock(props: Props & { page: string }) {
     dismiss();
     setCreating(true);
   };
-  const canCreate = canCreatePersonal || canCreateTeam;
   // With no bot yet, the panel's middle offers the first one, so its header does not as well.
   const create = canCreate && !!entries.length && <NewBot busy={busy} onCreate={createBot} />;
   const creator = creating && (
@@ -1260,11 +1279,7 @@ function Dock(props: Props & { page: string }) {
       openChat={(entry) => void openChat(entry)}
       scopeOf={scopeOf}
       onCreate={canCreate ? createBot : undefined}
-      connects={canConnectBot(state.home.data, {
-        personal: canCreatePersonal,
-        activeTeam: !!activeTeam,
-        team: !!state.team,
-      })}
+      connects={connects}
     />
   );
   const launcher = (
@@ -1309,7 +1324,15 @@ function Dock(props: Props & { page: string }) {
       {faces.length ? (
         <BotCluster faces={faces} more={more} glance={glance} compact={compact} />
       ) : (
-        <Bot className="size-ds-icon-lg" />
+        // Keep the default face independent of the lazy 3D renderer and the user's bot roster.
+        <img
+          data-bot-launcher-mark=""
+          src={botLauncher}
+          width={28}
+          height={28}
+          alt=""
+          draggable={false}
+        />
       )}
       {overflow && (
         // Centred on the rounded end where its edge crosses 45 degrees, for a circle or a pill.

@@ -765,7 +765,7 @@ test("design system latest capture: main's new screens", async ({ page }) => {
       await take(page, `33-header-dropdowns-${theme}`);
       await page.keyboard.press("Escape");
       // A select, open: a shortcut's scope in the shortcut editor.
-      await openSettingsPage(page, "Shortcuts");
+      await openSettingsPage(page, "Keyboard shortcuts");
       await page
         .getByRole("button", { name: /^Edit .* shortcuts$/ })
         .first()
@@ -948,6 +948,7 @@ test("design system latest capture: New bot", async ({ page }) => {
     await shot("rest");
     await chooseTemplate(page, "Writer");
     await shot("selected");
+    await dialog.getByRole("button", { name: "Back" }).click();
     await botSettings(page);
     await shot("settings");
     await page.keyboard.press("Escape");
@@ -1444,8 +1445,8 @@ test("design system latest capture: page headers in the window band", async ({ p
       await page.getByRole("button", { name: /^Account: / }).click();
       await page.getByRole("menuitem", { name: "Team settings", exact: true }).click();
       const settings = page.getByRole("navigation", { name: "Settings" });
-      await settings.getByRole("button", { name: "MCP servers", exact: true }).click();
-      expect(await level("MCP servers")).toBe(0);
+      await settings.getByRole("button", { name: "Connected tools (MCP)", exact: true }).click();
+      expect(await level("Connected tools (MCP)")).toBe(0);
       await take(page, `49-header-in-band-settings-${theme}`);
       for (const name of ["Schedules", "Webhooks"]) {
         await settings.getByRole("button", { name, exact: true }).click();
@@ -1520,7 +1521,7 @@ test("design system latest capture: sidebar cards", async ({ page }) => {
       await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
       await page
         .getByRole("navigation", { name: "Settings" })
-        .getByRole("button", { name: "Account", exact: true })
+        .getByRole("button", { name: "Concors account", exact: true })
         .click();
       await page.mouse.move(1270, 750);
       await page.waitForTimeout(500);
