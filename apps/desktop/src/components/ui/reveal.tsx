@@ -1,6 +1,7 @@
 import {
   createContext,
   useContext,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -9,6 +10,7 @@ import {
   type RefObject,
 } from "react";
 import { contentOpacity, duration, leaveCurve, move, moveCurve, reducedMotion } from "@/lib/motion";
+import { cn } from "cn";
 import { Collapse } from "./collapse";
 
 /**
@@ -249,11 +251,14 @@ export function RevealInline({
         element.style.opacity = String(contentOpacity(show, time, visible));
       },
       () => {
+        if (!show) {
+          // Left shut: the browser can paint once more before React takes it away.
+          setThere(false);
+          closed.current?.();
+          return;
+        }
         for (const name of ["width", "margin-inline-end", "opacity", "overflow"])
           element.style.removeProperty(name);
-        if (show) return;
-        setThere(false);
-        closed.current?.();
       },
       show ? moveCurve : leaveCurve,
     );
@@ -267,8 +272,9 @@ export function RevealInline({
 }
 
 /**
- * One control taking another's place: the old one fades out as the new one fades in over it.
- * Reduced motion: the new one is simply there.
+ * One control taking another's place: the old one fades out as the new one fades in over it. The
+ * fades are transitions on elements that keep their keys, so a change back halfway carries on from
+ * how visible each one is. Reduced motion: the new one is simply there.
  */
 export function CrossFade({ id, children }: { id: string; children: ReactElement }) {
   const [current, setCurrent] = useState({ id, node: children });
@@ -277,29 +283,34 @@ export function CrossFade({ id, children }: { id: string; children: ReactElement
     if (current.id !== id) setLeaving(reducedMotion() ? null : current);
     setCurrent({ id, node: children });
   }
+  useEffect(() => {
+    if (!leaving) return;
+    // Not on transitionend, which never comes for one that had not begun to show.
+    const timer = setTimeout(() => setLeaving(null), duration("quick"));
+    return () => clearTimeout(timer);
+  }, [leaving]);
+  const layers = [{ id, node: children, leaves: false }];
+  if (leaving) layers.push({ ...leaving, leaves: true });
+  // Always in the same order: an element that moves in the page starts its fade again.
+  layers.sort((a, b) => (a.id < b.id ? -1 : 1));
   return (
     <span className="inline-grid shrink-0 *:col-start-1 *:row-start-1">
-      {leaving && (
+      {layers.map((layer) => (
         <span
-          key={leaving.id}
-          inert
-          aria-hidden="true"
-          className="inline-flex animate-out duration-(--ds-motion-duration-quick-out) ease-ds-in fade-out-0 fill-mode-forwards"
-          onAnimationEnd={() => setLeaving(null)}
+          key={layer.id}
+          inert={layer.leaves}
+          aria-hidden={layer.leaves || undefined}
+          className={cn(
+            "inline-flex",
+            layer.leaves
+              ? "opacity-0 transition-opacity duration-(--ds-motion-duration-quick-out) ease-ds-in"
+              : leaving &&
+                  "opacity-100 transition-opacity duration-(--ds-motion-duration-quick) ease-ds-out starting:opacity-0",
+          )}
         >
-          {leaving.node}
+          {layer.node}
         </span>
-      )}
-      <span
-        key={id}
-        className={
-          leaving
-            ? "inline-flex animate-in duration-(--ds-motion-duration-quick) ease-ds-out fade-in-0"
-            : "inline-flex"
-        }
-      >
-        {children}
-      </span>
+      ))}
     </span>
   );
 }

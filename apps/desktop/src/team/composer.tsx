@@ -569,6 +569,10 @@ export function TeamComposer({
               size="icon"
               aria-label={compact ? "Send reply" : "Send message"}
               disabled={!canSend}
+              // On its way, it keeps its fill until Stop takes its place, rather than blinking grey.
+              className={
+                local && pending ? "disabled:bg-action disabled:text-on-action" : undefined
+              }
             >
               <ArrowUp className="size-ds-icon-md" />
             </Button>

@@ -1218,7 +1218,8 @@ export function AgentComposer({
         type="submit"
         aria-label={sendLabel}
         disabled={sendDisabled}
-        className="rounded-lg bg-primary p-2 text-primary-foreground disabled:bg-surface-disabled disabled:text-fg-disabled"
+        // On its way, it keeps its fill until Stop takes its place, rather than blinking grey between.
+        className={`rounded-lg bg-primary p-2 text-primary-foreground ${busy && empty ? "" : "disabled:bg-surface-disabled disabled:text-fg-disabled"}`}
       >
         {busy || deferred ? (
           <LoaderCircle className="size-ds-icon-sm animate-spin" />

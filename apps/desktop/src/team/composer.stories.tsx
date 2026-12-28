@@ -206,6 +206,29 @@ export const DoublePress: Story = {
   },
 };
 
+/** Typing before Send has finished turning into Stop: each goes back from where it was. */
+export const Interrupted: Story = {
+  render: () => <Composer draft="ok" />,
+  play: async ({ canvasElement }) => {
+    const { field } = parts(canvasElement);
+    const shown = (name: string) => {
+      const button = canvasElement.querySelector(
+        `button[aria-label="${name}"][data-variant="default"]`,
+      );
+      return button?.closest("span.inline-flex[class*=opacity]") ?? null;
+    };
+    const opacity = (name: string) => {
+      const box = shown(name);
+      return box ? Number(getComputedStyle(box).opacity) : null;
+    };
+    fireEvent.change(field, { target: { value: "" } });
+    await waitFor(() => expect(opacity("Send message")).toBeLessThan(0.9));
+    const before = opacity("Send message") ?? 0;
+    fireEvent.change(field, { target: { value: "o" } });
+    await expect(Math.abs((opacity("Send message") ?? 0) - before)).toBeLessThan(0.35);
+  },
+};
+
 /** Reduced motion: Send, Stop and the Stop beside Send swap at once, with no fade and no slide. */
 export const ReducedMotion: Story = {
   render: () => <Composer />,
@@ -232,7 +255,9 @@ export const ReducedMotion: Story = {
       await expect(canvasElement.querySelector("form [inert]")).toBeNull();
       const row = field.form?.querySelector("button[aria-label='Start dictation']")?.parentElement;
       const fades = (row?.getAnimations({ subtree: true }) ?? []).filter(
-        (animation) => animation instanceof CSSAnimation,
+        (animation) =>
+          animation instanceof CSSAnimation ||
+          (animation instanceof CSSTransition && animation.transitionProperty === "opacity"),
       );
       await expect(fades).toHaveLength(0);
     };
