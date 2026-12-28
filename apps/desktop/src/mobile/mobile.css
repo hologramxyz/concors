@@ -2221,6 +2221,28 @@ body {
   padding-top: calc(var(--mobile-header-height) + var(--mobile-strip-height) + 52px);
   scroll-padding-top: calc(var(--mobile-header-height) + var(--mobile-strip-height) + 52px);
 }
+/* An unfolded phone's header is one row with the screen's edge above it, so the 52px a phone leaves
+   for the message button reads as a hole there: the chat starts 16px under the header instead, and
+   only the first row, the one beside the button before anything has scrolled, stops short of it.
+   A jump to a message still lands below the button. */
+:root[data-unfolded-phone]
+  .mobile-main:not(:has(.mobile-notice))
+  .mobile-pane
+  .chat-timeline-shell
+  [aria-label="Chat timeline"] {
+  padding-top: calc(var(--mobile-header-height) + var(--mobile-strip-height) + 16px);
+}
+@container (max-width: 639.98px) {
+  :root[data-unfolded-phone]
+    .mobile-main:not(:has(.mobile-notice))
+    .mobile-pane
+    .chat-timeline-shell
+    [aria-label="Chat timeline"]
+    > div
+    > :first-child {
+    margin-right: 52px;
+  }
+}
 .mobile-main:has(.mobile-notice) .message-list-trigger {
   top: 4px;
 }

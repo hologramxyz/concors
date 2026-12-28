@@ -381,6 +381,11 @@ function MobileWorkspaceContent({
   const columns = usePaneColumns(dockedWidth);
   // An unfolded phone picks its project in the docked sidebar: the header keeps only the tabs.
   const unfolded = useUnfoldedPhone();
+  // The chat's own layout follows it too (mobile.css).
+  useLayoutEffect(() => {
+    document.documentElement.toggleAttribute("data-unfolded-phone", unfolded);
+    return () => document.documentElement.removeAttribute("data-unfolded-phone");
+  }, [unfolded]);
   const headerTabs = useHeaderTabs(unfolded, docked && !files.sidebar.open ? dockedWidth : 0);
   const paneEntries = project ? projectPanes(project) : [];
   const [row, setRow] = useState<PaneRow & { projectId?: string | undefined }>({ shown: [] });

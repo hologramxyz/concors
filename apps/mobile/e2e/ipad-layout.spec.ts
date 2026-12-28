@@ -526,6 +526,62 @@ test("the tabs come back into the header at the one picked while the sidebar lis
   await shown();
 });
 
+/** Where a chat's first row and its message button are, with the chat at its start. */
+async function chatStart(ui: ReturnType<Page["frameLocator"]>) {
+  const timeline = ui
+    .locator('.mobile-pane [aria-label="Chat timeline"]')
+    .filter({ visible: true })
+    .first();
+  await expect(timeline.locator("[data-message-id]").first()).toBeVisible();
+  return timeline.evaluate((list) => {
+    list.scrollTop = 0;
+    const box = (element: Element | null | undefined) => {
+      const rect = element?.getBoundingClientRect();
+      return rect?.width ? rect : null;
+    };
+    const row = list.querySelector("[data-message-id]");
+    const first = box(row?.querySelector(".mobile-user-bubble") ?? row);
+    const button = box(
+      list.closest(".chat-timeline-shell")?.querySelector(".message-list-trigger"),
+    );
+    const header = box(document.querySelector(".mobile-header-actions, .mobile-icon"));
+    if (!first || !header) throw new Error("Missing the chat's first row or the header");
+    return {
+      gap: Math.round(first.top - header.bottom),
+      covered:
+        !!button &&
+        first.right > button.left &&
+        first.left < button.right &&
+        first.bottom > button.top &&
+        first.top < button.bottom,
+    };
+  });
+}
+
+for (const [name, pose] of [
+  ["on its side", duo.unfoldedLandscape],
+  ["upright", duo.unfoldedPortrait],
+] as const)
+  test(`a chat on an unfolded iPhone Duo ${name} starts close under the header`, async ({
+    page,
+  }) => {
+    const ui = await openDuo(page, pose);
+    // 16px under the header, whose buttons end 12px above its edge; the message button, where a
+    // pane is narrow enough to have one, is beside the first row and not over it.
+    await expect.poll(() => chatStart(ui)).toEqual({ gap: 28, covered: false });
+    await ui.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
+    await expect(ui.locator(".mobile-sidebar")).toHaveAttribute("aria-hidden", "true");
+    await expect.poll(() => chatStart(ui)).toEqual({ gap: 28, covered: false });
+  });
+
+test("a chat on a folded iPhone Duo on its side keeps a phone's room for the message button", async ({
+  page,
+}) => {
+  const ui = await openDuo(page, duo.foldedLandscape);
+  // Its row of tabs (44px) and a phone's 52px for the message button, under the header.
+  await expect.poll(() => chatStart(ui)).toEqual({ gap: 108, covered: false });
+});
+
 test("a phone keeps its project button and its row of tabs", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const ui = await openDemoProject(page);
