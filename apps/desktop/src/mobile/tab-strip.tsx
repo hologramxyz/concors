@@ -1,4 +1,5 @@
-import { useRef, useState, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { createPortal } from "react-dom";
 import { Plus } from "lucide-react";
 import type { MobileTarget } from "@concors/client-core";
 import type { WorkspaceOperation, WorkspaceProject, WorkspaceTab } from "@concors/protocol";
@@ -7,13 +8,44 @@ import { ChangesToggle } from "@/changes/changes-toggle";
 import { useChangeSummary } from "@/changes/change-summary";
 import { TabStrip } from "@/workspace/tab-strip";
 import { TabButton } from "@/workspace/tab-button";
-import { projectPanes, type PaneNode } from "./selection";
+import { projectTabs, type PaneNode } from "./selection";
 import { WorkspaceActions } from "./workspace-actions";
 
 /** As long as a system long-press, so a slow tap still selects. */
 const LONG_PRESS_MS = 500;
 /** A finger that moves this far is scrolling the strip, not holding a tab. */
 const LONG_PRESS_SLOP_PX = 8;
+
+/**
+ * A finger that rested this long before it moved is carrying the tab, not scrolling the strip.
+ * Moving straight down needs no rest: the strip only scrolls sideways.
+ */
+const DRAG_HOLD_MS = 200;
+
+interface DropZone {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * The menu a held finger opens can reach up under that finger, where the click the lift ends with
+ * would pick whatever item is there. That one click is dropped; the next touch is a new one.
+ */
+function swallowLiftClick() {
+  const stop = () => {
+    window.removeEventListener("click", swallow, true);
+    window.removeEventListener("pointerdown", stop, true);
+  };
+  const swallow = (event: MouseEvent) => {
+    stop();
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  window.addEventListener("click", swallow, true);
+  window.addEventListener("pointerdown", stop, true);
+}
 
 const paneKey = (tabId: string, paneId: string) => `${tabId}:${paneId}`;
 
@@ -23,27 +55,40 @@ const paneKey = (tabId: string, paneId: string) => `${tabId}:${paneId}`;
  * on a long-press, and from a hidden "More actions" button a screen reader reaches; "+" stays outside
  * the scrolling part and opens the New tab sheet. Touches that start here scroll the strip and never
  * open a side panel: the panel swipes leave `.mobile-tab-strip` alone.
+ *
+ * Where panes show side by side (`sides` names them), a tab is also dragged onto one: a finger that
+ * rests on a tab and then moves, or pulls it down out of the strip, carries it, the sides light up,
+ * and letting go over one puts the tab there. The menu offers the same, for a keyboard or a screen
+ * reader. Desktop's strip reorders by dragging; this one never does.
  */
 export function MobileTabStrip({
   project,
   tab,
   pane,
+  shown,
   canEdit,
   keyboard,
   execute,
   command,
   onSelect,
+  sides = [],
+  onPlace,
   onNewTab,
   newTabAlone = false,
 }: {
   project: WorkspaceProject;
   tab: WorkspaceTab | null;
   pane: PaneNode | null;
+  /** The panes on screen side by side. The ones beside the selected pane are marked too. */
+  shown: string[];
   canEdit: boolean;
   keyboard: boolean;
   execute(operation: WorkspaceOperation): Promise<void>;
   command(operation: WorkspaceOperation): void;
   onSelect(target: MobileTarget): void;
+  /** The name of each side panes show on, left to right; empty when there is one pane. */
+  sides?: readonly string[];
+  onPlace?(target: MobileTarget, side: number): void;
   onNewTab(): void;
   /** No tabs are shown beside New tab, so it is drawn as the header's other buttons are. */
   newTabAlone?: boolean;
@@ -52,11 +97,33 @@ export function MobileTabStrip({
   // Stays mounted once its sheet has gone, for the rename, close or delete dialog it hands on to;
   // the count remounts it for the next long-press.
   const [menu, setMenu] = useState<{ tabId: string; paneId: string; count: number } | null>(null);
-  const press = useRef<{ id: number; x: number; y: number; timer: number } | null>(null);
+  const press = useRef<{
+    id: number;
+    x: number;
+    y: number;
+    at: number;
+    timer: number;
+    tabId: string;
+    paneId: string;
+    label: string;
+  } | null>(null);
+  const canPlace = sides.length > 1 && !!onPlace;
+  const carried = useRef<{ id: number; tabId: string; paneId: string; over: number | null } | null>(
+    null,
+  );
+  const ghost = useRef<HTMLDivElement>(null);
+  const [drag, setDrag] = useState<{
+    label: string;
+    zones: DropZone[];
+    over: number | null;
+    x: number;
+    y: number;
+  } | null>(null);
   // The click a held finger ends with is not a tap.
   const held = useRef(false);
   const agents = useAgents();
-  const entries = projectPanes(project, agents);
+  const groups = projectTabs(project, agents);
+  const entries = groups.flatMap((group) => group.panes);
   const changes = useChangeSummary(
     pane?.profile === "chat" ? agents.find((agent) => agent.id === pane.sessionId) : undefined,
     true,
@@ -71,28 +138,159 @@ export function MobileTabStrip({
     if (press.current) clearTimeout(press.current.timer);
     press.current = null;
   };
-  const hold = (event: PointerEvent, tabId: string, paneId: string) => {
+  const drop = () => {
+    carried.current = null;
+    setDrag(null);
+  };
+  const hold = (event: PointerEvent, tabId: string, paneId: string, label: string) => {
     held.current = false;
     release();
+    drop();
     if (event.pointerType === "mouse" || !event.isPrimary) return;
     press.current = {
       id: event.pointerId,
       x: event.clientX,
       y: event.clientY,
+      at: event.timeStamp,
+      tabId,
+      paneId,
+      label,
       timer: window.setTimeout(() => {
         press.current = null;
         held.current = true;
         openMenu(tabId, paneId);
+        swallowLiftClick();
       }, LONG_PRESS_MS),
     };
   };
   const move = (event: PointerEvent) => {
+    const moving = carried.current;
+    if (moving?.id === event.pointerId) {
+      if (ghost.current) ghost.current.style.translate = `${event.clientX}px ${event.clientY}px`;
+      const over = zoneAt(drag?.zones ?? [], event.clientX, event.clientY);
+      if (over !== moving.over) {
+        moving.over = over;
+        setDrag((shown) => shown && { ...shown, over });
+      }
+      return;
+    }
     const current = press.current;
+    if (current?.id !== event.pointerId) return;
+    const dx = event.clientX - current.x;
+    const dy = event.clientY - current.y;
+    if (Math.hypot(dx, dy) <= LONG_PRESS_SLOP_PX) return;
+    release();
     if (
-      current?.id === event.pointerId &&
-      Math.hypot(event.clientX - current.x, event.clientY - current.y) > LONG_PRESS_SLOP_PX
+      !canPlace ||
+      (event.timeStamp - current.at < DRAG_HOLD_MS && !(dy > 0 && dy > Math.abs(dx)))
     )
-      release();
+      return;
+    const zones = dropZones(list.current);
+    if (zones.length !== sides.length) return;
+    // The click this finger ends with is not a tap either.
+    held.current = true;
+    const over = zoneAt(zones, event.clientX, event.clientY);
+    carried.current = { id: event.pointerId, tabId: current.tabId, paneId: current.paneId, over };
+    setDrag({ label: current.label, zones, over, x: event.clientX, y: event.clientY });
+  };
+  const lift = (event: PointerEvent) => {
+    release();
+    const moving = carried.current;
+    if (moving?.id !== event.pointerId) return;
+    drop();
+    if (moving.over !== null)
+      onPlace?.({ projectId: project.id, tabId: moving.tabId, paneId: moving.paneId }, moving.over);
+  };
+  const cancel = () => {
+    release();
+    drop();
+  };
+  // Once a finger has rested long enough to carry the tab, or is carrying it, the strip must not
+  // scroll under it. Only a touchmove that is not passive can say so, which React's cannot be.
+  useEffect(() => {
+    const element = list.current;
+    if (!element || !canPlace) return;
+    const keep = (event: TouchEvent) => {
+      const waiting = press.current;
+      if (
+        event.cancelable &&
+        (carried.current || (waiting && event.timeStamp - waiting.at >= DRAG_HOLD_MS))
+      )
+        event.preventDefault();
+    };
+    element.addEventListener("touchmove", keep, { passive: false });
+    return () => element.removeEventListener("touchmove", keep);
+  }, [canPlace]);
+  // Folding the phone, or leaving the project, ends a carry: its sides are gone.
+  const sideCount = sides.length;
+  useEffect(() => drop, [sideCount, project.id]);
+  const placement = (paneId: string) =>
+    canPlace
+      ? sides.map((name, side) => ({
+          name,
+          disabled: shown[side] === paneId,
+          onSelect: (target: MobileTarget) => onPlace(target, side),
+        }))
+      : undefined;
+  const tabOf = ({ tab: item, pane: node, label }: (typeof entries)[number]) => {
+    const key = paneKey(item.id, node.id);
+    const selected = key === active;
+    // On screen beside the selected pane: filled like it, as the strip says what is on screen.
+    const beside = !selected && shown.includes(node.id);
+    return (
+      <div
+        key={key}
+        data-tab-id={key}
+        data-active-tab={selected ? "" : undefined}
+        data-shown-tab={beside ? "" : undefined}
+        // The whole 44pt box takes the tap; the selected fill is drawn smaller inside it,
+        // in the phone's corner style (mobile.css).
+        className="mobile-tab-strip-tab flex shrink-0 items-center"
+      >
+        <TabButton
+          tab={item}
+          pane={node}
+          label={label}
+          selected={selected}
+          aria-description={beside ? "On screen" : undefined}
+          data-pane-choice
+          data-value={key}
+          className="mobile-tab-strip-item"
+          onPointerDown={(event) => hold(event, item.id, node.id, label)}
+          onPointerMove={move}
+          onPointerUp={lift}
+          onPointerCancel={cancel}
+          // Android's own long-press, and a right click; the timer above covers iPhone.
+          onContextMenu={(event) => {
+            event.preventDefault();
+            release();
+            if (held.current) return;
+            held.current = true;
+            openMenu(item.id, node.id);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+              event.preventDefault();
+              openMenu(item.id, node.id);
+            }
+          }}
+          onClick={() => {
+            if (held.current) {
+              held.current = false;
+              return;
+            }
+            onSelect({ projectId: project.id, tabId: item.id, paneId: node.id });
+          }}
+        />
+        <button
+          type="button"
+          className="sr-only"
+          aria-label={`More actions for ${label}`}
+          aria-haspopup="dialog"
+          onClick={() => openMenu(item.id, node.id)}
+        />
+      </div>
+    );
   };
   return (
     <>
@@ -110,6 +308,7 @@ export function MobileTabStrip({
           command={command}
           onSelect={onSelect}
           selected
+          sides={placement(pane.id)}
           keyboard={keyboard}
           showTrigger={false}
         />
@@ -127,6 +326,7 @@ export function MobileTabStrip({
           execute={execute}
           command={command}
           onSelect={onSelect}
+          sides={placement(menuEntry.pane.id)}
           showTrigger={false}
           opened={{
             returnFocus: () =>
@@ -145,62 +345,22 @@ export function MobileTabStrip({
           dragSlot={null}
           dragRegion={false}
         >
-          {entries.map(({ tab: item, pane: node, label }) => {
-            const key = paneKey(item.id, node.id);
-            const selected = key === active;
-            return (
+          {groups.map((group) =>
+            group.panes.length === 1 ? (
+              group.panes.map(tabOf)
+            ) : (
+              // Chats that sit side by side in one desktop tab, inside one thin line.
               <div
-                key={key}
-                data-tab-id={key}
-                data-active-tab={selected ? "" : undefined}
-                // The whole 44pt box takes the tap; the selected fill is drawn smaller inside it,
-                // in the phone's corner style (mobile.css).
-                className="mobile-tab-strip-tab flex shrink-0 items-center"
+                key={group.tab.id}
+                role="group"
+                aria-label={`${group.name}, ${group.panes.length} side by side`}
+                data-tab-group={group.tab.id}
+                className="mobile-tab-strip-group flex shrink-0 items-center"
               >
-                <TabButton
-                  tab={item}
-                  pane={node}
-                  label={label}
-                  selected={selected}
-                  data-pane-choice
-                  data-value={key}
-                  className="mobile-tab-strip-item"
-                  onPointerDown={(event) => hold(event, item.id, node.id)}
-                  onPointerMove={move}
-                  onPointerUp={release}
-                  onPointerCancel={release}
-                  // Android's own long-press, and a right click; the timer above covers iPhone.
-                  onContextMenu={(event) => {
-                    event.preventDefault();
-                    release();
-                    if (held.current) return;
-                    held.current = true;
-                    openMenu(item.id, node.id);
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
-                      event.preventDefault();
-                      openMenu(item.id, node.id);
-                    }
-                  }}
-                  onClick={() => {
-                    if (held.current) {
-                      held.current = false;
-                      return;
-                    }
-                    onSelect({ projectId: project.id, tabId: item.id, paneId: node.id });
-                  }}
-                />
-                <button
-                  type="button"
-                  className="sr-only"
-                  aria-label={`More actions for ${label}`}
-                  aria-haspopup="dialog"
-                  onClick={() => openMenu(item.id, node.id)}
-                />
+                {group.panes.map(tabOf)}
               </div>
-            );
-          })}
+            ),
+          )}
         </TabStrip>
         {pane?.profile === "chat" && pane.sessionId && (
           <ChangesToggle
@@ -223,6 +383,49 @@ export function MobileTabStrip({
           <Plus />
         </button>
       </div>
+      {drag &&
+        createPortal(
+          <div className="mobile-tab-drop" aria-hidden="true" data-testid="tab-drop">
+            {drag.zones.map((zone, side) => (
+              <div
+                key={side}
+                className="mobile-tab-drop-side"
+                data-side={sides[side]}
+                data-over={drag.over === side ? "" : undefined}
+                style={zone}
+              >
+                <span>{sides[side]}</span>
+              </div>
+            ))}
+            <div
+              ref={ghost}
+              className="mobile-tab-drop-ghost"
+              style={{ translate: `${drag.x}px ${drag.y}px` }}
+            >
+              {drag.label}
+            </div>
+          </div>,
+          document.body,
+        )}
     </>
   );
+}
+
+/** Where each side's pane is on screen, below the header and its tabs. */
+function dropZones(strip: HTMLElement | null): DropZone[] {
+  const shell = strip?.closest(".mobile-shell") ?? document;
+  const top = strip?.closest(".mobile-header")?.getBoundingClientRect().bottom ?? 0;
+  return [...shell.querySelectorAll(".mobile-pane > .mobile-pane-column")].map((column) => {
+    const box = column.getBoundingClientRect();
+    const from = Math.max(box.top, top);
+    return { left: box.left, top: from, width: box.width, height: box.bottom - from };
+  });
+}
+
+function zoneAt(zones: DropZone[], x: number, y: number): number | null {
+  const side = zones.findIndex(
+    (zone) =>
+      x >= zone.left && x < zone.left + zone.width && y >= zone.top && y < zone.top + zone.height,
+  );
+  return side < 0 ? null : side;
 }

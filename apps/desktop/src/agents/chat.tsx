@@ -1346,17 +1346,6 @@ export function Chat({
                   onClose={() => setChangesOpen(sessionId, false)}
                 />
               )}
-              {subAgent && (
-                <SubAgentPanel
-                  key={`${subAgent.item.id}:${subAgent.childId}`}
-                  sessionId={sessionId}
-                  target={subAgent}
-                  item={subAgentRows.find((item) => item.id === subAgent.item.id)}
-                  turnActive={!!active}
-                  hasConversation={!!agent?.controls?.childHistory}
-                  onClose={() => setSubAgent(null)}
-                />
-              )}
             </SidePanelPresence>
           </div>
         </SubAgentStepsContext>

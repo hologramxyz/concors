@@ -8,6 +8,7 @@ import {
 } from "./chat-shares.ts";
 import {
   teamHome,
+  devinSessions,
   teamAutomations,
   type TeamAutomationCommand,
   teamView,
@@ -17,6 +18,8 @@ import {
   teamReceipt,
   teamOperation,
   type TeamCommand,
+  botSetupSchema,
+  type BotSetupInput,
   type TeamBinding,
 } from "./team.ts";
 import { MachineIconSchema } from "./machine-icon.ts";
@@ -652,6 +655,17 @@ export class ApiClient {
       schema: null,
     });
   }
+  /**
+   * Tells the signed-in person's phones that a chat on their own computer finished or needs
+   * them. Machines report their own chats; this is for the desktop app's local daemon.
+   */
+  async reportOwnAttention(event: {
+    eventId: string;
+    kind: "done" | "needs_input";
+    reminder?: true;
+  }): Promise<void> {
+    await this.#request("POST", "/api/v1/mobile/attention", { body: event, schema: null });
+  }
   async unregisterPushDevice(installationId: string): Promise<void> {
     await this.#request("DELETE", `/api/v1/mobile/devices/${encodeURIComponent(installationId)}`, {
       schema: null,
@@ -740,6 +754,13 @@ export class ApiClient {
   async teamView(id: string) {
     return (
       await this.#request("GET", "/api/v1/team/" + encodeURIComponent(id), { schema: teamView })
+    ).data;
+  }
+  async devinSessions(team: string) {
+    return (
+      await this.#request("GET", "/api/v1/team/" + encodeURIComponent(team) + "/devin-sessions", {
+        schema: devinSessions,
+      })
     ).data;
   }
   async botJobs(team: string) {
@@ -865,6 +886,40 @@ export class ApiClient {
         schema: z.object({ url: z.url(), token: z.string().regex(/^[A-Za-z0-9_-]{43}$/) }),
       })
     ).data;
+  }
+  /** Starts a one-time link, inside a prompt, that hands a connected bot its reply connector. */
+  async createBotReplySetup(team: string, bot: string) {
+    const path =
+      "/api/v1/team/" +
+      encodeURIComponent(team) +
+      "/bots/" +
+      encodeURIComponent(bot) +
+      "/reply-setups";
+    return (
+      await this.#request("POST", path, {
+        body: {},
+        schema: z.object({ prompt: z.string().min(1) }),
+      })
+    ).data;
+  }
+  /** Starts a one-time link, inside a prompt, that lets the owner's own bot connect itself. */
+  async createBotSetup(team: string, body: BotSetupInput) {
+    return (
+      await this.#request("POST", "/api/v1/team/" + encodeURIComponent(team) + "/bot-setups", {
+        body,
+        schema: z.object({ id: z.string().min(1), prompt: z.string().min(1) }),
+      })
+    ).data;
+  }
+  async botSetup(team: string, id: string) {
+    const path =
+      "/api/v1/team/" + encodeURIComponent(team) + "/bot-setups/" + encodeURIComponent(id);
+    return (await this.#request("GET", path, { schema: botSetupSchema })).data;
+  }
+  async cancelBotSetup(team: string, id: string): Promise<void> {
+    const path =
+      "/api/v1/team/" + encodeURIComponent(team) + "/bot-setups/" + encodeURIComponent(id);
+    await this.#request("DELETE", path, { schema: null });
   }
   async teamKanban(id: string, input: unknown) {
     return (

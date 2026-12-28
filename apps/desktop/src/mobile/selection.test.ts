@@ -4,6 +4,7 @@ import {
   rememberedChat,
   projectPanes,
   projectTarget,
+  projectTabs,
   resolveMobileSelection,
   tabPanes,
 } from "./selection";
@@ -67,8 +68,20 @@ describe("mobile pane navigation", () => {
       ["t", "c", "Tab 3", "Terminal"],
       ["other", "d", "Notes", "Agent"],
     ]);
+    // Grouped as desktop holds them: the panes of one tab together, a lone chat alone.
+    expect(
+      projectTabs(project).map(({ tab, name, panes }) => [
+        tab.id,
+        name,
+        panes.map(({ pane }) => pane.id),
+      ]),
+    ).toEqual([
+      ["t", "Tab", ["a", "b", "c"]],
+      ["other", "Notes", ["d"]],
+    ]);
     expect(snapshot).toEqual(before);
     expect(projectPanes({ ...project, tabs: [] })).toEqual([]);
+    expect(projectTabs({ ...project, tabs: [] })).toEqual([]);
   });
   it("labels each pane of a split tab by its chat, as desktop titles panes", () => {
     const project = structuredClone(workspace.projects[0]);

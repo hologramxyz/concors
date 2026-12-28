@@ -131,6 +131,12 @@ test("a chat that hits its plan limit offers to switch the machine to another ac
     await expect(queued).toHaveCount(0);
     await allow.click();
     await expect(allow).toHaveCount(0);
+    // Approving completes that turn successfully. Only a turn the limit actually
+    // stopped should resume when the active subscription changes.
+    await expect(page.locator("[data-live-line]")).toHaveCount(0);
+    await composer.fill("primitive-usage-limit");
+    await composer.press("Enter");
+    await expect(prompt).toContainText("This ChatGPT account reached its usage limit");
 
     await expect(prompt).toContainText("Work, Weekly Fable 91%, Session 42%");
     // The fixture's account reads as signed out; the request to connect one waits for the notice.

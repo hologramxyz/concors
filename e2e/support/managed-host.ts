@@ -11,6 +11,7 @@ export async function managedHost(
   let processes: MachineProcess[] | undefined;
   let losing: string | undefined;
   let lost = 0;
+  let rewrite: ((message: Record<string, unknown>) => unknown) | undefined;
   await page.route("**/api/v1/machines**", async (route) => {
     const request = route.request();
     const headers = {
@@ -113,7 +114,7 @@ export async function managedHost(
       if (parsed.type === "workspace.snapshot" && workspaceSnapshotDelayMs)
         setTimeout(() => client.send(message), workspaceSnapshotDelayMs);
       else if (parsed.type === losing) lost++;
-      else client.send(message);
+      else client.send(rewrite ? JSON.stringify(rewrite(parsed)) : message);
     });
     server.addEventListener("close", () => client.close());
     client.onClose(() => server.close());
@@ -130,6 +131,10 @@ export async function managedHost(
       losing = type;
     },
     lostCount: () => lost,
+    /** Changes what the machine says on its way to the app. */
+    rewrite: (change: (message: Record<string, unknown>) => unknown) => {
+      rewrite = change;
+    },
     setProcesses: (items: MachineProcess[]) => {
       processes = items;
     },
