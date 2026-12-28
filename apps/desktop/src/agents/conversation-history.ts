@@ -261,12 +261,17 @@ export class ConversationHistory {
     if (!current.ready || !current.items.length || this.stale) return this.load("latest");
     // A reader paged away from the tail keeps paging forward from where they are.
     if (this.bidirectional && current.hasNewer) return;
-    return this.fetch(this.bidirectional ? "newer" : "latest", true);
+    // The daemon restamps a prompt from its `pending:` turn to the real one once the turn starts.
+    // That changes the row in place, so if nothing was listening, read again from that row and
+    // not only past the last one. Otherwise the prompt never matches its agent's turn.
+    const open = current.items.find((item) => item.turnId?.startsWith("pending:"));
+    return this.fetch(this.bidirectional ? "newer" : "latest", true, undefined, open?.position);
   };
   private fetch = async (
     direction: HistoryDirection,
     resuming = false,
     stillWanted?: () => boolean,
+    from?: number,
   ): Promise<void> => {
     const current = this.snapshot;
     const generation = ++this.generation;
@@ -276,7 +281,7 @@ export class ConversationHistory {
       direction === "earlier" && first
         ? { before: first.position }
         : direction === "newer" && last
-          ? { after: last.position }
+          ? { after: (from ?? last.position + 1) - 1 }
           : {};
     this.update({ loading: direction, error: null });
     try {
@@ -318,8 +323,13 @@ export class ConversationHistory {
         page.items,
       );
       const hasEarlier = direction === "earlier" || replace ? page.hasMore : live.hasEarlier;
+      // A reread from an earlier row can fill its page before reaching the rows already held.
+      // That says nothing about what follows them, so it is read next, from the last row.
+      const short =
+        from !== undefined &&
+        (page.items.at(-1)?.position ?? Infinity) < (live.items.at(-1)?.position ?? -1);
       const hasNewer =
-        direction === "earlier"
+        direction === "earlier" || short
           ? live.hasNewer
           : !!page.hasNewer || (items.at(-1)?.position ?? -1) < this.newest;
       this.update({
@@ -345,6 +355,7 @@ export class ConversationHistory {
         error: null,
         reset: live.reset + (replace ? 1 : 0),
       });
+      if (short) return await this.fetch(direction, resuming, stillWanted);
     } catch (cause) {
       if (generation === this.generation)
         this.update({
