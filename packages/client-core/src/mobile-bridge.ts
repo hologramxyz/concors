@@ -40,7 +40,6 @@ export const MobileApiCallSchema = z.discriminatedUnion("method", [
   z.object({ method: z.literal("cancelBotSetup"), args: z.tuple([z.uuid(), id]) }),
   // Reply setup for a connected bot: the copied prompt, and the key made by hand as its backup.
   z.object({ method: z.literal("createBotReplySetup"), args: z.tuple([z.uuid(), z.uuid()]) }),
-  z.object({ method: z.literal("issueBotReplyKey"), args: z.tuple([z.uuid(), z.uuid()]) }),
   z.object({ method: z.literal("teamKanban"), args: z.tuple([z.uuid(), KanbanInputSchema]) }),
   /**
    * Creates or replaces one connected bot's reply key. The result is that bot's MCP credential,
