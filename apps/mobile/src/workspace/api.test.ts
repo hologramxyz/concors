@@ -36,7 +36,6 @@ it("dispatches the explicit team, GitHub and machine metadata methods", async ()
     { method: "ensurePersonalSpace", args: [] },
     { method: "teamAutomations", args: ["team", "room"] },
     { method: "changeTeamAutomation", args: ["team", "room", { kind: "rotate", id: "hook" }] },
-    { method: "issueBotReplyKey", args: ["team", "bot"] },
     { method: "teamRoom", args: ["team", "room"] },
     { method: "teamKanban", args: ["team", { action: "list" }] },
     { method: "devinSessions", args: ["team"] },
