@@ -1,6 +1,5 @@
 import { AttachedChat, AttachChat, type ChatAttachment } from "./share-controls";
 import type { MachineChat } from "./conversation";
-import { Square } from "lucide-react";
 import { useContext, useId, useRef, useLayoutEffect, useState, type RefObject } from "react";
 import { duration, move, moveCurve } from "@/lib/motion";
 import type { TeamView } from "@concors/api-client";
@@ -26,6 +25,7 @@ import { useDictation } from "@/agents/dictation";
 import { DictationRecording } from "@/agents/dictation-recording";
 import { appendDictation } from "@/agents/dictation-session";
 import { ControlTooltip } from "@/agents/control-tooltip";
+import { StopButton } from "@/agents/stop-button";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { useCommand } from "@/shortcuts/context";
 import { useShortcutLabels } from "@/shortcuts/preferences-context";
@@ -531,17 +531,7 @@ export function TeamComposer({
           {!inline && <span className="flex-1" />}
           {!inline && usage}
           {microphone}
-          {local?.stop && (
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="ghost"
-              aria-label="Stop response"
-              onClick={local.stop}
-            >
-              <Square className="fill-current" />
-            </Button>
-          )}
+          {local?.stop && <StopButton place="beside" label="Stop response" onStop={local.stop} />}
           <Button
             type="submit"
             size="icon"

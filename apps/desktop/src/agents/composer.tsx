@@ -22,7 +22,6 @@ import {
   Shield,
   ShieldCheck,
   ShieldOff,
-  Square,
   X,
   File as FileIcon,
   RotateCw,
@@ -59,6 +58,7 @@ import { accountName } from "./account-name";
 import { useProviderUpdate } from "./provider-update-state";
 import { openExternal } from "@/tauri/open-external";
 import { ControlTooltip } from "./control-tooltip";
+import { StopButton, type StopAction } from "./stop-button";
 import { useClippedControls } from "./use-clipped-controls";
 import { useComposerWheel } from "./composer-wheel";
 import { useTextareaAutosize } from "./use-textarea-autosize";
@@ -1181,19 +1181,12 @@ export function AgentComposer({
       </button>
     </div>
   ));
-  const stopButton = (
-    <ControlTooltip text="Stop agent" shortcut="Esc">
-      <button
-        type="button"
-        aria-label="Interrupt agent"
-        disabled={!connected || !agent.turnId || agent.turnId.startsWith("pending:")}
-        onClick={onInterrupt}
-        className="rounded-lg border p-2"
-      >
-        <Square className="size-ds-icon-sm" />
-      </button>
-    </ControlTooltip>
-  );
+  const stop: StopAction = {
+    label: "Interrupt agent",
+    hint: { text: "Stop agent", shortcut: "Esc" },
+    disabled: !connected || !agent.turnId || agent.turnId.startsWith("pending:"),
+    onStop: onInterrupt,
+  };
   // Keep the tooltip anchored while the send button is disabled between turns.
   const sendDisabled =
     !connected ||
@@ -1727,11 +1720,19 @@ export function AgentComposer({
                     {compact ? (
                       // One button, whose work changes: the old one fades into the new.
                       <CrossFade id={showStop ? "stop" : showDictate ? "dictate" : "send"}>
-                        {showStop ? stopButton : showDictate ? microphone(true) : sendButton}
+                        {showStop ? (
+                          <StopButton place="send" {...stop} />
+                        ) : showDictate ? (
+                          microphone(true)
+                        ) : (
+                          sendButton
+                        )}
                       </CrossFade>
                     ) : (
                       <>
-                        <RevealInline show={showStop}>{stopButton}</RevealInline>
+                        <RevealInline show={showStop}>
+                          <StopButton place="beside" {...stop} />
+                        </RevealInline>
                         {sendButton}
                       </>
                     )}
