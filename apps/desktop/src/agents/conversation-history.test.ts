@@ -276,7 +276,7 @@ it("retries a failed catch-up, and never leaves a hole where it failed", async (
   expect(history.getSnapshot().error?.direction).toBe("newer");
   await history.load("newer");
   expect(history.getSnapshot()).toMatchObject({ error: null, behind: null, hasNewer: false });
-  expect(history.getSnapshot().items).toEqual(all.slice(-80));
+  expect(history.getSnapshot().items).toEqual(all.slice(20));
 });
 it("keeps a reader's place when a failed catch-up is filled in", async () => {
   const { history, read, all } = fixture(100);
@@ -301,7 +301,7 @@ it("fills a failed catch-up on the next reconnect", async () => {
   history.cancel();
   await history.resume();
   expect(history.getSnapshot().error).toBeNull();
-  expect(history.getSnapshot().items).toEqual(all.slice(-80));
+  expect(history.getSnapshot().items).toEqual(all.slice(20));
 });
 it.each(["jumping to an old message", "paging back"])(
   "pages forward without a hole after a failed catch-up and %s",
@@ -750,3 +750,46 @@ it.each(["the next reconnect", "Retry"])(
     expect(paged.items.find((row) => row.position === 180)?.turnId).toBe("turn");
   },
 );
+
+it.each([
+  ["part of a window", 1],
+  ["a full window", 2],
+])("keeps %s and settles its prompt when Retry is pressed at the bottom", async (_, pages) => {
+  const { history, read, all } = fixture(400);
+  const first = 320 - pages * 80;
+  all[first + 20] = { ...item(first + 20), kind: "user", turnId: "pending:request" };
+  await history.load("latest");
+  for (let page = 0; page < pages; page++) await history.load("earlier");
+  history.cancel();
+  all[first + 20] = { ...item(first + 20), kind: "user", turnId: "turn", revision: 1 };
+  for (let position = 400; position < 405; position++) all.push(item(position));
+  read.mockRejectedValueOnce(new Error("The machine didn’t answer"));
+  await history.resume();
+  const { reset } = history.getSnapshot();
+  history.setFollowing(true);
+  await history.load("newer");
+  const shown = history.getSnapshot();
+  expect(shown).toMatchObject({ behind: null, error: null, hasNewer: false, reset });
+  expect(shown.items.map((row) => row.position)).toEqual(
+    all.slice(Math.max(first, 165)).map((row) => row.position),
+  );
+  expect(shown.items.find((row) => row.position === first + 20)?.turnId).toBe("turn");
+});
+
+it("does not bring back an unsettled prompt that recovery pushed out of the window", async () => {
+  const { history, read, all } = fixture(400);
+  all[161] = { ...item(161), kind: "user", turnId: "pending:request" };
+  await history.load("latest");
+  await history.load("earlier");
+  await history.load("earlier");
+  history.cancel();
+  all[161] = { ...item(161), kind: "user", turnId: "turn", revision: 1 };
+  for (let position = 400; position < 405; position++) all.push(item(position));
+  read.mockRejectedValueOnce(new Error("The machine didn’t answer"));
+  await history.resume();
+  await history.load("newer");
+  history.setFollowing(false);
+  await history.load("earlier");
+  const { items } = history.getSnapshot();
+  expect(items.find((row) => row.position === 161)?.turnId).toBe("turn");
+});

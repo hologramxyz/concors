@@ -218,6 +218,8 @@ test("a reopened chat asks again for what it missed, and its retry fills it in",
     history.lose(undefined);
     await alert.getByRole("button", { name: "Retry loading messages" }).click();
     await expect(alert).toHaveCount(0);
+    // The messages from before stay loaded above the ones filled in.
+    await expect(timeline.getByText("History 0 message 562", { exact: true })).toBeAttached();
     for (const position of [643, 644, 645, 646])
       await expect(
         timeline.getByText(`History 0 message ${position}`, { exact: true }),

@@ -294,10 +294,10 @@ export class ConversationHistory {
   private recover = async (stillWanted?: () => boolean): Promise<void> => {
     await this.fetch("latest", true, stillWanted);
     const { behind, error, items } = this.snapshot;
+    // A page evicted just now can hold that prompt too, or repeat rows the reread evicts.
+    if (behind === null) this.cache = { earlier: [], newer: [] };
     const open = items.find((item) => item.turnId?.startsWith("pending:"));
     if (!this.bidirectional || behind !== null || error || !open) return;
-    // The reread caches what it evicts, which would repeat the rows already waiting there.
-    this.cache.newer = [];
     return this.fetch("newer", true, undefined, open.position);
   };
   private fetch = async (
@@ -348,7 +348,9 @@ export class ConversationHistory {
       // A backward-only daemon returns a whole tail. Keep the old pages only if the tail overlaps.
       const held = Math.min(live.behind ?? Infinity, live.items.at(-1)?.position ?? -1);
       const overlaps = (page.items[0]?.position ?? Infinity) <= held;
-      const replace = direction === "latest" && !(preserveReading && overlaps);
+      // Filling in a failed catch-up adds to the window, as the catch-up would have.
+      const keeps = resuming && !reset && (preserveReading || live.behind !== null);
+      const replace = direction === "latest" && !(keeps && overlaps);
       if (replace) this.cache = { earlier: [], newer: [] };
       else if (direction === "latest") this.cache.newer = [];
       const items = mergeItems(
