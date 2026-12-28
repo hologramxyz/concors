@@ -134,6 +134,10 @@ export function usePacedText(text: string, fromStart = false, id?: string) {
       const end = at >= text.length ? text.length : pacedEnd(text, Math.floor(at), shown.current);
       if (end !== shown.current) {
         shown.current = end;
+        // Kept here as well as when it is drawn: a bubble that takes over before this frame is
+        // drawn (the stored reply's, from the live one) carries on from here, not from the last
+        // frame that was.
+        if (id !== undefined) keep(id, text.slice(0, end));
         setState((was) => (was.text === text ? { text, count: end } : was));
       }
       if (end < text.length) request = requestAnimationFrame(step);
