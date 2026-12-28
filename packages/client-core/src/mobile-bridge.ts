@@ -34,6 +34,11 @@ export const MobileApiCallSchema = z.discriminatedUnion("method", [
   z.object({ method: z.literal("teamView"), args: z.tuple([z.uuid()]) }),
   z.object({ method: z.literal("teamCommand"), args: z.tuple([z.uuid(), teamCommandSchema]) }),
   z.object({ method: z.literal("teamKanban"), args: z.tuple([z.uuid(), KanbanInputSchema]) }),
+  /**
+   * Creates or replaces one connected bot's reply key. The result is that bot's MCP credential,
+   * shown once in its settings, as on desktop. It is never an account or machine credential.
+   */
+  z.object({ method: z.literal("issueBotReplyKey"), args: z.tuple([z.uuid(), z.uuid()]) }),
   z.object({ method: z.literal("teamAutomations"), args: z.tuple([z.uuid(), z.uuid()]) }),
   z.object({
     method: z.literal("changeTeamAutomation"),

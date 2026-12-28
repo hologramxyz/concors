@@ -17,3 +17,24 @@ export function createdHere(id: string) {
     return false;
   }
 }
+
+// A bot made here opens its own conversation once: the dialog marks its new DM, and the
+// conversation starts the bot's first turn when it opens (see `kickoffTeamBot`). Only the room ID.
+const kickoffKey = (room: string) => "concors:bot-kickoff:" + room;
+export function awaitKickoff(room: string) {
+  try {
+    localStorage.setItem(kickoffKey(room), "1");
+  } catch {
+    /* Without storage the bot waits for the first message, as before. */
+  }
+}
+/** Whether this room's bot should start now; true once. */
+export function takeKickoff(room: string) {
+  try {
+    if (localStorage.getItem(kickoffKey(room)) !== "1") return false;
+    localStorage.removeItem(kickoffKey(room));
+    return true;
+  } catch {
+    return false;
+  }
+}
