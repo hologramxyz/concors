@@ -169,6 +169,9 @@ export const StopSquares: Story = {
         const mark = each.querySelector("[data-stop-square]")?.getBoundingClientRect();
         if (!mark) throw new Error("The square");
         await expect([box.width, mark.width, mark.height]).toEqual([button, square, square]);
+        // A square with round corners, never a dot.
+        const corner = getComputedStyle(each.querySelector("[data-stop-square]") as Element);
+        await expect(corner.borderTopLeftRadius).toMatch(/30%|3px/);
         const edge = (button - square) / 2;
         await expect([mark.left - box.left, mark.top - box.top]).toEqual([edge, edge]);
       }

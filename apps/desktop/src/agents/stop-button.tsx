@@ -19,15 +19,15 @@ export interface StopAction {
 /**
  * A square a little over a third of its button: 10 in 28, and 16 in a phone's 44 (mobile.css sets
  * `--stop-square`), both even, so it is centred on whole pixels. Drawn here because the icon set's
- * square fills its box and has sharper corners. Its corners are the smallest radius, and never more
- * than 40% of it, or the rounded corner preference would make it a dot.
+ * square fills its box and has sharper corners. Its corners are the smallest radius, but never more
+ * than 30% of it (3 of 10): the whole 4, or the rounded corner preference's 8, would make it a dot.
  */
 function StopSquare() {
   return (
     <span
       aria-hidden="true"
       data-stop-square=""
-      className="block size-[var(--stop-square,10px)] shrink-0 rounded-[min(var(--ds-radius-xs),40%)] bg-current"
+      className="block size-[var(--stop-square,10px)] shrink-0 rounded-[min(var(--ds-radius-xs),30%)] bg-current"
     />
   );
 }

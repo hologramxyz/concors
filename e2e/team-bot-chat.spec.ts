@@ -136,6 +136,10 @@ test("a bot DM shows just the animated character while working and actions on th
   await page.evaluate(() => window.testDictation.result("discard"));
   await page.keyboard.press("Escape");
   await expect(input).toHaveValue("How do");
+  // A team bot's own chat: Send is in the bot's colour, not the primary ink.
+  const send = page.getByRole("button", { name: "Send message", exact: true });
+  await expect(send).toHaveAttribute("data-bot-send", "");
+  await expect(send).not.toHaveCSS("background-color", "rgb(18, 18, 18)");
   await mic.click();
   await page.evaluate(() => window.testDictation.result("I run the"));
   await page.keyboard.press("Enter");
