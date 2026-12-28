@@ -32,7 +32,8 @@ Desktop and mobile share `HostSchema`, `machineHost` and `machineAvailability` i
 organization. Discovery comes from `GET /api/v1/machines`, refreshed every 15 seconds.
 A machine is connectable when running, with a hostname and a heartbeat no older than
 90 seconds. The host rechecks the current account, organization and selected machine
-before minting, and rebuilds the URL from the current API hostname.
+while the token is minted, so a connection costs one round trip to the API rather than two; a
+token whose checks fail is discarded unsaved. The URL is rebuilt from the current API hostname.
 
 Machine JWTs are minted with `mintMachineToken` immediately before connecting, saved
 in device-only SecureStore, then passed as `Sec-WebSocket-Protocol: concors.bearer.<token>`.

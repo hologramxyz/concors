@@ -132,7 +132,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 2
+    "uses": 3
   },
   {
     "name": "BellOff",
@@ -322,9 +322,10 @@
     ],
     "colors": [
       "inherits",
-      "text-fg-secondary"
+      "text-fg-secondary",
+      "text-fg-tertiary"
     ],
-    "uses": 29
+    "uses": 30
   },
   {
     "name": "ChevronsDownUp",
@@ -685,10 +686,10 @@
   {
     "name": "FileCode",
     "sizes": [
-      "inherits"
+      "12"
     ],
     "colors": [
-      "inherits"
+      "text-fg-secondary"
     ],
     "uses": 1
   },
@@ -839,7 +840,7 @@
       "text-fg-secondary",
       "text-status-info-mark"
     ],
-    "uses": 11
+    "uses": 12
   },
   {
     "name": "GitPullRequestClosed",
@@ -1049,12 +1050,13 @@
   {
     "name": "ListTodo",
     "sizes": [
-      "14"
+      "14",
+      "inherits"
     ],
     "colors": [
       "inherits"
     ],
-    "uses": 2
+    "uses": 3
   },
   {
     "name": "LoaderCircle",
@@ -1351,7 +1353,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 27
+    "uses": 28
   },
   {
     "name": "Pin",
@@ -1506,7 +1508,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 17
+    "uses": 18
   },
   {
     "name": "SendHorizontal",
@@ -1744,7 +1746,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 8
+    "uses": 9
   },
   {
     "name": "TextSearch",
@@ -1864,12 +1866,13 @@
   {
     "name": "WrapText",
     "sizes": [
+      "12",
       "inherits"
     ],
     "colors": [
       "inherits"
     ],
-    "uses": 1
+    "uses": 2
   },
   {
     "name": "Wrench",

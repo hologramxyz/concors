@@ -5,6 +5,7 @@ import { clearApiCache } from "@/data/api-resource";
 
 import { interpretProbe, type AuthState, type SessionProbe } from "./auth-state.ts";
 import { signInWithBrowser } from "./sign-in.ts";
+import { ACCOUNT_CHANGED } from "./account-changed";
 
 export interface Auth {
   readonly state: AuthState;
@@ -51,6 +52,14 @@ export function useAuth(api: ApiClient): Auth {
 
   useEffect(() => {
     void refresh();
+  }, [refresh]);
+
+  // What the account may use can change outside a sign-in: connecting GitHub can make it a Teams
+  // pilot's (accountChanged).
+  useEffect(() => {
+    const changed = () => void refresh();
+    window.addEventListener(ACCOUNT_CHANGED, changed);
+    return () => window.removeEventListener(ACCOUNT_CHANGED, changed);
   }, [refresh]);
 
   const signIn = useCallback(

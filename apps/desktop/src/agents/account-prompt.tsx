@@ -106,6 +106,11 @@ function AccountPrompt({
   useEffect(() => {
     failed.current = agent.status === "failed";
   }, [agent.status]);
+  // An expired sign-in still reads as connected, so that read must not end its dismissal.
+  const expiredSignIn = useRef(!!agent.signInExpired);
+  useEffect(() => {
+    expiredSignIn.current = !!agent.signInExpired;
+  }, [agent.signInExpired]);
   const request = useCallback(
     async (action: AgentAccountAction, background = false) => {
       if (pending.current && action.type === "read") return;
@@ -280,7 +285,11 @@ function AccountPrompt({
         )
         .then(
           ({ outcome }) => {
-            if (outcome.status !== "error" && outcome.account?.status === "connected")
+            if (
+              outcome.status !== "error" &&
+              outcome.account?.status === "connected" &&
+              !expiredSignIn.current
+            )
               setAccountPromptDismissed(dismissalKey, false);
           },
           () => undefined,
@@ -388,7 +397,11 @@ function AccountPrompt({
   }
   // Only a finished check that found no account, or a sign-in under way, asks to connect one. A
   // check still running or one that failed is no evidence either way; the next focus checks again.
-  if (!account || account.status === "connected" || account.status === "unknown") return null;
+  // An account the provider refused during the chat's last turn (an expired sign-in) asks to sign
+  // in again, though the machine still reports it as signed in.
+  const expired = !!agent.signInExpired && account?.status === "connected";
+  if (!account || account.status === "unknown" || (account.status === "connected" && !expired))
+    return null;
   const methods = account?.methods ?? [];
   const selected = methods.find((m) => m.id === method) ?? methods[0];
   const challenge = account?.challenge;
@@ -400,11 +413,14 @@ function AccountPrompt({
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="font-medium">
-            Connect your{" "}
+            {expired ? "Sign in to your " : "Connect your "}
             {accountName(agent.engine ?? agent.provider, "model provider", agent.provider)} account
+            {expired ? " again" : ""}
           </p>
           <p className="account-prompt-body mt-0.5 text-xs text-muted-foreground">
-            Use your account on this machine.
+            {expired
+              ? "Your sign-in on this machine expired."
+              : "Use your account on this machine."}
           </p>
         </div>
         {/* One title line tall, so the larger button centres on that line. */}

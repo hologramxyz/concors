@@ -1,4 +1,4 @@
-import { rememberGreeting } from "./greeting-memory";
+import { awaitKickoff, rememberGreeting } from "./greeting-memory";
 import { useState } from "react";
 import { ChevronDown, Lock, Users } from "lucide-react";
 import { cn } from "cn";
@@ -147,6 +147,8 @@ export function CreateBotDialog({
       ...(!external ? { introduce: true } : {}),
     });
     if (!room.introduced) rememberGreeting(bot.id);
+    // A managed bot then opens the conversation itself, once its DM is on screen.
+    if (!external) awaitKickoff(room.id);
     if (inTeam) await data.refresh();
     else if (solo) await soloData.refresh();
     else apiCache().invalidate("personal-space:" + space);
