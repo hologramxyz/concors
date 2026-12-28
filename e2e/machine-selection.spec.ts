@@ -22,6 +22,58 @@ test("an empty computer stays available in Add project and Resources", async ({ 
   await expect(local).toBeVisible();
 });
 
+test("project tree distinguishes section, machine, project, chat and metadata", async ({
+  page,
+}, info) => {
+  await signedIn(page);
+  await managedHost(page);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto("/");
+  await seedProject(page, "Local studio", process.cwd());
+  await seedProject(page, "Remote studio", process.cwd(), { url: "ws://127.0.0.1:7430/ws" });
+  await page.getByRole("button", { name: "New tab", exact: true }).click();
+  await chooseProvider(page);
+  await expect(page.getByRole("textbox", { name: "Message Codex" })).toBeEnabled();
+
+  const projects = page.getByRole("region", { name: "Projects", exact: true });
+  const header = projects.getByRole("button", { name: "Projects", exact: true });
+  const machine = projects.getByRole("button", { name: "Second machine", exact: true });
+  const project = projects.getByText("Remote studio", { exact: true }).first();
+  const chat = projects
+    .getByRole("list", { name: "Remote studio tabs" })
+    .locator("button[data-agent-id]")
+    .first();
+  await expect(header).toHaveCSS("font-size", "12px");
+  await expect(header).toHaveCSS("font-weight", "600");
+  for (const label of [machine, project]) {
+    await expect(label).toHaveCSS("font-size", "14px");
+    await expect(label).toHaveCSS("font-weight", "500");
+  }
+  await expect(chat).toHaveCSS("font-size", "14px");
+  await expect(chat).toHaveCSS("font-weight", "400");
+  const age = projects.locator("[data-tab-row] .tabular-nums").first();
+  await expect(age).toHaveCSS("font-size", "12px");
+  await expect(age).toHaveCSS("font-weight", "400");
+  for (const width of [1360, 560]) {
+    await page.setViewportSize({ width, height: 850 });
+    await expect
+      .poll(async () => {
+        const [host, folder, name] = await Promise.all([
+          machine.locator("span").first().boundingBox(),
+          project.boundingBox(),
+          chat.locator(".truncate").first().boundingBox(),
+        ]);
+        return host && folder && name && [folder.x - host.x, name.x - folder.x];
+      })
+      .toEqual([16, 16]);
+    await expect(projects.evaluate((el) => el.scrollWidth <= el.clientWidth)).resolves.toBe(true);
+    await projects.screenshot({
+      path: info.outputPath("projects-" + width + ".png"),
+      animations: "disabled",
+    });
+  }
+});
+
 test("fold and reorder machine groups independently across reloads", async ({ page }, info) => {
   await signedIn(page);
   await managedHost(page);

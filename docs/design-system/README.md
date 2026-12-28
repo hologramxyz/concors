@@ -15,6 +15,8 @@ layout, glass, the ban list, attention and the primary action), then the **UI** 
 frame (sidebar, gutters, header row, content widths, spacing roles) is in [layout.md](layout.md).
 What was settled and why is in [decisions.md](decisions.md).
 
+For desktop sidebar type, row heights and nesting, see [Desktop project sidebar](layout.md#desktop-project-sidebar).
+
 ## Principles
 
 1. **Minimal.** One surface per card and one colour that means something (attention). No decoration that carries no meaning.

@@ -170,7 +170,7 @@ export function WorkspaceSidebarItem({
         <span
           className={cn(
             "truncate py-1 [text-box:trim-both_cap_alphabetic]",
-            mobile ? current === false && "text-sidebar-foreground/80" : "font-medium",
+            mobile ? current === false && "text-sidebar-foreground/80" : "ds-sidebar-name",
           )}
         >
           {mobile ? (

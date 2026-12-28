@@ -42,7 +42,7 @@ export function SidebarSection({
               aria-expanded={expanded}
               aria-controls={id}
               onClick={() => setExpanded(!expanded)}
-              className={`flex cursor-pointer items-center rounded-ds-sm text-muted-foreground outline-none hover:text-sidebar-foreground focus-visible:text-sidebar-foreground focus-visible:ring-1 focus-visible:ring-focus ${phone ? "gap-ds-2 text-ui font-medium" : "gap-ds-1 text-xs font-semibold"} ${compact ? "sidebar-rail-control" : "h-(--ds-size-control-lg) w-full px-ds-2"}`}
+              className={`flex cursor-pointer items-center rounded-ds-sm text-muted-foreground outline-none hover:text-sidebar-foreground focus-visible:text-sidebar-foreground focus-visible:ring-1 focus-visible:ring-focus ${phone ? "gap-ds-2 text-ui font-medium" : "gap-ds-1 ds-sidebar-heading"} ${compact ? "sidebar-rail-control" : "h-(--ds-size-control-lg) w-full px-ds-2"}`}
             >
               {compact ? (
                 <span aria-hidden="true">{icon}</span>

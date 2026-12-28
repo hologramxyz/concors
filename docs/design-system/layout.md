@@ -27,6 +27,23 @@ A conversation lines up with its composer: avatars start at the composer's left 
 your own bubbles end at its right one, in channels, direct messages, bot and agent chats, and threads. A
 row's fill under the pointer reaches past both.
 
+## Desktop project sidebar
+
+Use the shared sidebar utilities in `styles.css`. Machine names open resources and can be
+reordered, so they have the same emphasis as the projects they contain.
+
+| Role                                         | Type          | Utility              |
+| -------------------------------------------- | ------------- | -------------------- |
+| Section heading such as Projects             | 12px semibold | `ds-sidebar-heading` |
+| Machine or project name                      | 14px medium   | `ds-sidebar-name`    |
+| Chat or session name                         | 14px regular  | `ds-sidebar-chat`    |
+| Connection status, age or pull request count | 12px regular  | `ds-sidebar-meta`    |
+
+Indent each child by 16px. When only one machine is available, omit its row and start at
+the project level. Use 36px rows for machines, projects and chats. Keep the project's and
+its chats' hover and selection fills aligned, with actions at the right edge.
+Use secondary colour for supporting icons and metadata. Keep the phone drawer's touch layout.
+
 ## Spacing utilities
 
 Numeric padding, margin, gap and space utilities use 4px per step. For example, `gap-2` and

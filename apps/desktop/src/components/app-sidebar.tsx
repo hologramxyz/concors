@@ -255,30 +255,30 @@ export function AppSidebar(props: AppSidebarProps) {
                           {...rows.dropTarget(host.machineId)}
                           className={cn(
                             "rounded-(--ds-sidebar-row-radius)",
-                            multiple && "pb-ds-1 last:pb-0",
+                            multiple && "pb-ds-2 last:pb-0",
                             rows.over === host.machineId && "ring-1 ring-focus",
                           )}
                         >
                           {multiple && (
-                            <div className="group/host flex h-(--ds-size-control) items-center rounded-(--ds-sidebar-row-radius) pl-ds-1 text-fg-secondary transition-colors duration-(--ds-motion-duration-fast) hover:bg-sidebar-row-hover">
+                            <div className="group/host flex h-(--ds-sidebar-row-height) items-center rounded-(--ds-sidebar-row-radius) pl-ds-1 text-sidebar-foreground transition-colors duration-(--ds-motion-duration-fast) hover:bg-sidebar-row-hover">
                               <button
                                 type="button"
                                 aria-expanded={!collapsed(host.machineId)}
                                 aria-label={
                                   (collapsed(host.machineId) ? "Expand " : "Collapse ") + host.label
                                 }
-                                className="group/fold grid size-ds-6 shrink-0 place-items-center rounded-ds-sm outline-none focus-visible:ring-1 focus-visible:ring-focus"
+                                className="group/fold grid size-ds-6 shrink-0 place-items-center rounded-ds-sm text-fg-secondary outline-none focus-visible:ring-1 focus-visible:ring-focus"
                                 onClick={() => fold(host.machineId, !collapsed(host.machineId))}
                               >
                                 <MachineIcon
                                   local={host.machineId === "local"}
                                   icon={source.icon}
-                                  className="size-ds-icon-sm [grid-area:1/1] group-hover/host:invisible group-focus-visible/fold:invisible [@media(hover:none)]:invisible"
+                                  className="size-ds-icon-md [grid-area:1/1] group-hover/host:invisible group-focus-visible/fold:invisible [@media(hover:none)]:invisible"
                                 />
                                 <ChevronRight
                                   aria-hidden="true"
                                   className={cn(
-                                    "invisible size-ds-icon-sm transition-transform duration-(--ds-motion-duration-quick) ease-ds-move [grid-area:1/1] group-hover/host:visible group-focus-visible/fold:visible motion-reduce:transition-none [@media(hover:none)]:visible",
+                                    "invisible size-ds-icon-md transition-transform duration-(--ds-motion-duration-quick) ease-ds-move [grid-area:1/1] group-hover/host:visible group-focus-visible/fold:visible motion-reduce:transition-none [@media(hover:none)]:visible",
                                     !collapsed(host.machineId) && "rotate-90",
                                   )}
                                 />
@@ -286,14 +286,14 @@ export function AppSidebar(props: AppSidebarProps) {
                               <button
                                 type="button"
                                 {...rows.handle(host.machineId)}
-                                className="flex h-full min-w-0 flex-1 cursor-grab items-center gap-ds-2 rounded-(--ds-sidebar-row-radius) px-ds-1 text-xs outline-none hover:text-fg-primary focus-visible:ring-1 focus-visible:ring-focus active:cursor-grabbing"
+                                className="flex h-full min-w-0 flex-1 cursor-grab items-center gap-ds-2 rounded-(--ds-sidebar-row-radius) px-ds-2 ds-sidebar-name outline-none hover:text-fg-primary focus-visible:ring-1 focus-visible:ring-focus active:cursor-grabbing"
                                 onClick={() => fleet.visit(host, { kind: "resources" })}
                                 aria-label={host.label}
                                 aria-description="Open resources. Drag or press Alt and the up or down arrow to reorder."
                               >
                                 <span className="truncate">{host.label}</span>
                                 {connection.link !== "connected" && (
-                                  <span className="ml-auto shrink-0 pr-ds-1 text-fg-tertiary">
+                                  <span className="ml-auto shrink-0 ds-sidebar-meta text-fg-tertiary">
                                     {connection.failed ? "Offline" : "Connecting…"}
                                   </span>
                                 )}
@@ -301,7 +301,7 @@ export function AppSidebar(props: AppSidebarProps) {
                             </div>
                           )}
                           <MachineFold open={!collapsed(host.machineId)}>
-                            <div className={multiple ? "pl-ds-2" : undefined}>
+                            <div className={multiple ? "pl-ds-4" : undefined}>
                               <WorkspaceTree
                                 workspace={workspace}
                                 canEdit={canEdit}

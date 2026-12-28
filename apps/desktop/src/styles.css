@@ -1950,6 +1950,21 @@ html[data-pane-resizing] .chat-timeline-shell > .ds-edge-fade > .chat-scroll {
   width: 0;
   height: 0;
 }
+/* Project tree roles are shared across the machine, project and chat components.
+   Keep the depth in the indentation so names remain readable at every level. */
+@utility ds-sidebar-heading {
+  @apply text-xs font-semibold;
+}
+@utility ds-sidebar-name {
+  @apply text-ui font-medium;
+}
+@utility ds-sidebar-chat {
+  @apply text-ui font-normal;
+}
+@utility ds-sidebar-meta {
+  @apply text-xs font-normal;
+}
+
 /* Group the open project's chats without adding space between folded folders.
    A guide appears only while pointing at the project heading. */
 #app-sidebar [data-project-chat-list] {
