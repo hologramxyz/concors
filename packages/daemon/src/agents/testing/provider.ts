@@ -505,6 +505,40 @@ export class TestAgentProvider implements AgentProvider {
         },
       });
       this.finish();
+    } else if (text === "primitive-rich-reply") {
+      // A reply with what a finished fix usually holds: an edit, code, a table and its pull request.
+      this.emit("item/completed", {
+        item: {
+          id: `edit-${this.turnId}`,
+          type: "fileChange",
+          changes: [
+            {
+              path: "src/money.ts",
+              diff: "-return round(cents) + tax;\n+return round(cents + tax);",
+            },
+            { path: "src/money.test.ts", diff: "+test('rounds once', () => {});\n+// after tax" },
+          ],
+        },
+      });
+      this.reply(
+        this.turnId,
+        [
+          "The total was rounded **before** tax was added.",
+          "",
+          "```ts",
+          "export function orderTotal(cents: number, rate: number) {",
+          "  return formatMoney(Math.round(cents + cents * rate)); // rounds once, after tax, so no order loses a cent",
+          "}",
+          "```",
+          "",
+          "| Order | Before | After |",
+          "| :-- | --: | --: |",
+          "| #1042 | $19.98 | $19.99 |",
+          "| #1057 | $7.48 | $7.49 |",
+          "",
+          "Opened [Round order totals once](https://github.com/hologramxyz/concors/pull/512) with the fix.",
+        ].join("\n"),
+      );
     } else if (text === "primitive-empty-reply") {
       // A reply that says nothing, as Claude gives one to a message that asked for none.
       this.reply(this.turnId, "No response requested.");
