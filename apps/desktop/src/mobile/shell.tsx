@@ -775,14 +775,15 @@ function MobileWorkspaceContent({
     setSettingsPage(page);
     setSettingsOpen(true);
   };
+  // Whether something lies over the content. A page is the content, not a cover: a bot's chat is
+  // one, and its account and plan prompts and its model list only show while this holds.
   const unobscured =
     !sidebarOpen &&
     !files.sidebar.open &&
     !settingsOpen &&
     !resourcesOpen &&
     !searchOpen &&
-    !addingProject &&
-    !page;
+    !addingProject;
   const cycleTab = (delta: number) => {
     if (!project || !tab || !pane) return;
     const entries = projectPanes(project);
