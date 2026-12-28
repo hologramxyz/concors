@@ -143,6 +143,7 @@ test("an unfolded iPhone Duo on its side shows the project's panes side by side"
   // The strip marks both panes on screen: the selected one, and the one beside it.
   const marks = ui.locator(".mobile-tab-strip-tab");
   await expect(marks.nth(1)).toHaveAttribute("data-active-tab", "");
+  await expect(columns.nth(1)).toHaveCSS("outline-style", "solid");
   await expect(marks.nth(0)).toHaveAttribute("data-shown-tab", "");
   await expect(tabs.nth(0)).toHaveAttribute("aria-description", /^On screen/);
   const fill = (index: number) =>
@@ -150,6 +151,7 @@ test("an unfolded iPhone Duo on its side shows the project's panes side by side"
   expect(await fill(0)).toBe(await fill(1));
   expect((await columns.nth(0).boundingBox())?.x).toBe(256);
   await tabs.nth(0).click();
+  await expect(columns.nth(1)).not.toHaveAttribute("data-focused-terminal");
   await expect(tabs.nth(0)).toHaveAttribute("aria-pressed", "true");
   expect(await profiles()).toEqual(["chat", "shell"]);
 

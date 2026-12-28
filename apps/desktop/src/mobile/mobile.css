@@ -1305,6 +1305,12 @@ body {
   white-space: nowrap;
   transform: translateX(-50%);
 }
+/* Terminals have no composer to show which side a new tab will replace. */
+.mobile-pane-column[data-focused-terminal] {
+  outline: 2px solid var(--ds-text-secondary);
+  outline-offset: -2px;
+}
+
 /* Which side the next tab takes is said by the panes, not the tabs: the composer of the pane
    beside the selected one steps back. It still takes a tap, which selects its pane, so it must
    not look disabled: its words stay readable, and its filled button becomes a quiet one, which

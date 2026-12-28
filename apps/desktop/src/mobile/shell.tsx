@@ -1422,6 +1422,11 @@ function MobileWorkspaceContent({
                                       className="mobile-pane-column"
                                       data-pane-id={item.pane.id}
                                       data-pane-profile={item.pane.profile}
+                                      data-focused-terminal={
+                                        item.pane.profile === "shell" && item.pane.id === pane.id
+                                          ? ""
+                                          : undefined
+                                      }
                                       // Touching a pane makes it the one the tabs and shortcuts act on.
                                       onPointerDownCapture={() => {
                                         // A touch while typing puts the keyboard where it lands;
