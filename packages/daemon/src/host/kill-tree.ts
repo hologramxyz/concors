@@ -20,6 +20,32 @@ export function treeKillCommand(
   return { command: "taskkill", args: ["/PID", String(pid), "/T", "/F"] };
 }
 
+/**
+ * The command that names everything under `pids` on Windows without ending any of it: `taskkill /T`
+ * without `/F` refuses console programs, and says which ones it refused.
+ */
+export function windowsTreesListCommand(pids: number[]): { command: string; args: string[] } {
+  return { command: "taskkill", args: [...pids.flatMap((pid) => ["/PID", String(pid)]), "/T"] };
+}
+
+/**
+ * The pids `windowsTreesListCommand` named. Each refusal names a process and its parent, and the
+ * root's parent is whoever started it, so `self` is left out. The wording is translated; "PID" and
+ * the numbers are not.
+ */
+export function listedTree(output: string, self: number): number[] {
+  const pids = [...output.matchAll(/\bPID (\d+)/g)].map((match) => Number(match[1]));
+  return [...new Set(pids)].filter((pid) => pid > 0 && pid !== self);
+}
+
+/** The command that ends each of `pids` and what is under it on Windows, by force. */
+export function windowsTreesKillCommand(pids: number[]): { command: string; args: string[] } {
+  return {
+    command: "taskkill",
+    args: [...pids.flatMap((pid) => ["/PID", String(pid)]), "/T", "/F"],
+  };
+}
+
 type Killable = Pick<ChildProcess, "pid" | "exitCode" | "signalCode" | "kill">;
 
 export function killTree(
@@ -40,4 +66,70 @@ export function killTree(
   killer.once("exit", (code) => {
     if (code !== 0) child.kill(signal);
   });
+}
+
+/**
+ * The command that ends what `taskkill /T` left behind of the trees under some pids on Windows.
+ * `taskkill /T` reads the tree once and then kills it, so a program that cmd.exe was creating at
+ * that moment is missed: it is left with no parent, and nothing finds it again. This looks for
+ * processes whose parent was one of them, ends them, and looks again for theirs until a look finds none.
+ * A pid is reused once its process is gone, so a process only counts as a child when it was
+ * created while its parent was alive: between `since`, when the parent was started, and `ended`.
+ * PowerShell takes over a second to start, so this is for after the fast kill, not instead of it,
+ * and takes every tree at once.
+ */
+export interface EndedTree {
+  pid: number;
+  /** When the process was started and when it was ended, in milliseconds since the epoch. */
+  since: number;
+  ended: number;
+}
+
+/**
+ * How many trees one look takes. Its script names each of them, and Windows refuses a command
+ * line over 32,767 characters, which a few dozen terminals closed together would pass.
+ */
+export const WINDOWS_ORPHAN_TREES = 40;
+
+export function windowsOrphanEndCommand(trees: EndedTree[]): { command: string; args: string[] } {
+  // Windows hands a pid out again, and a table that names one twice does not run at all: the
+  // process that had it last is the one whose children can still be there.
+  const latest = [...new Map(trees.map((tree) => [tree.pid, tree])).values()];
+  const times = (key: "since" | "ended") =>
+    latest.map((tree) => `${tree.pid} = $epoch.AddMilliseconds(${tree[key]})`).join("; ");
+  // No cmdlets: loading PowerShell's modules takes longer than everything else here.
+  const script = `
+$ErrorActionPreference = 'SilentlyContinue'
+$epoch = [DateTime]::new(1970, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)
+$from = @{ ${times("since")} }
+$until = @{ ${times("ended")} }
+$found = 1
+for ($pass = 0; $pass -lt 50 -and $found -gt 0; $pass++) {
+  $found = 0
+  foreach ($process in ([wmisearcher]"SELECT ProcessId,ParentProcessId,CreationDate FROM Win32_Process").Get()) {
+    $id = [int]$process.ProcessId
+    $parent = [int]$process.ParentProcessId
+    if (-not $from.ContainsKey($parent) -or $from.ContainsKey($id)) { continue }
+    $created = [Management.ManagementDateTimeConverter]::ToDateTime($process.CreationDate).ToUniversalTime()
+    if ($created -ge $from[$parent] -and $created -le $until[$parent]) {
+      try { [Diagnostics.Process]::GetProcessById($id).Kill() } catch {}
+      $from[$id] = $created
+      $until[$id] = [DateTime]::UtcNow
+      $found++
+    }
+  }
+}
+`;
+  return {
+    command: "powershell.exe",
+    args: [
+      "-NoLogo",
+      "-NoProfile",
+      "-NonInteractive",
+      "-ExecutionPolicy",
+      "Bypass",
+      "-EncodedCommand",
+      Buffer.from(script, "utf16le").toString("base64"),
+    ],
+  };
 }
