@@ -535,9 +535,11 @@
 /* A bot's bubble is as wide as its words only while the reply is one line. From its second line it
    takes the reply column's width at once, and only grows downward: otherwise each word of a short
    paragraph, list item or line of code could widen it a step further. A line that wraps fills the
-   column by itself; these are the other ways a second line starts. */
+   column by itself; these are the other ways a second line starts. In a reply of several bubbles
+   each has its own first and second line, so the rule holds for the bubble that has one, and for
+   what it sits in, not for its neighbours. */
 [data-bubble-row="bot"]
-  [data-message-box]:has(
+  :is([data-message-box], :has(> [data-bot-bubble]), [data-bot-bubble]):has(
     .chat-markdown
       :is(
         .chat-markdown > :nth-child(2),
@@ -550,10 +552,7 @@
         table
       )
   ) {
-  flex: 1;
-  > [data-bot-bubble] {
-    align-self: stretch;
-  }
+  width: 100%;
 }
 
 .chat-markdown > * + * {

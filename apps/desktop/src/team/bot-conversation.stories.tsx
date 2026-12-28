@@ -11,6 +11,7 @@ import {
   BotBubble,
   BubbleArticle,
   BubbleLive,
+  BubbleParts,
   BubbleRow,
   BubbleToolbar,
   BubbleWorking,
@@ -18,6 +19,7 @@ import {
 } from "./bot-bubbles";
 import { ownBubbleClass } from "./bubble-classes";
 import { MessageCards } from "./cards";
+import { replyParts } from "./reply-parts";
 import { TeamContext } from "./state";
 import { actions, ids, storyTeam, view } from "./story-fixtures";
 import { THINKING, useSteadyFace, workingFace, type WorkingFace } from "./working-face";
@@ -710,6 +712,109 @@ export const SecondLines: Story = {
       // Its final width at its second line, and never another after it.
       await expect(widths.at(-2)).toBe(last);
     }
+  },
+};
+
+/** A team bot's reply, in its bubbles: the words so far, all of `text`, or once it is stored. */
+function InBubbles({ text, stored = false }: { text: string; stored?: boolean }) {
+  const parts = replyParts(text);
+  const drawn = parts.map((part) => <AgentMarkdown key={part}>{part}</AgentMarkdown>);
+  return stored ? (
+    <BubbleRow
+      side="bot"
+      first
+      last
+      still
+      avatar={avatar()}
+      bubble={<BubbleParts parts={drawn} />}
+    />
+  ) : (
+    <BubbleLive
+      status={THINKING.word}
+      text={parts.at(-1) ?? ""}
+      earlier={parts.length > 1 && <BubbleParts parts={drawn.slice(0, -1)} />}
+      paragraph={parts.length - 1}
+      avatar={avatar(true)}
+    >
+      {drawn.at(-1)}
+    </BubbleLive>
+  );
+}
+
+/**
+ * A reply of several bubbles: each has its own first and second line. The one with the code keeps
+ * the width it was written at when the next starts and once the reply is stored, and the short one
+ * after it stays as wide as its words.
+ */
+export const WidthInEachBubble: Story = {
+  render: () => {
+    const code = "Run these:\n\n```sh\npnpm test\n```";
+    return (
+      <Column>
+        <InBubbles text={code} />
+        <InBubbles text={code + "\n\nThen open it."} />
+        <InBubbles text={code + "\n\nThen open it."} stored />
+      </Column>
+    );
+  },
+  play: async ({ canvasElement }) => {
+    const [alone, ...rows] = [
+      ...canvasElement.querySelectorAll<HTMLElement>('[data-bubble-row="bot"]'),
+    ].map((row) =>
+      [...row.querySelectorAll<HTMLElement>("[data-bot-bubble]")].map((b) => b.offsetWidth),
+    );
+    const width = alone?.[0] ?? 0;
+    await expect(width).toBeGreaterThan(0);
+    for (const [withCode, short] of rows) {
+      await expect(withCode).toBe(width);
+      await expect(short).toBeLessThan(width / 2);
+    }
+  },
+};
+
+/**
+ * Several paragraphs in a reply's first words: their bubbles take the dots' place together, once the
+ * dots are gone. One written after them arrives on its own, and those above it do not move again.
+ */
+export const SeveralAtOnce: Story = {
+  render: function Render() {
+    const [text, setText] = useState("");
+    return (
+      <Column>
+        <InBubbles text={text} />
+        <div className="mt-ds-6 flex justify-center">
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => setText((t) => (t ? t + "\n\nThree." : "One.\n\nTwo."))}
+          >
+            Reply
+          </Button>
+        </div>
+      </Column>
+    );
+  },
+  play: async ({ canvasElement }) => {
+    const bubbles = () => [...canvasElement.querySelectorAll<HTMLElement>("[data-bot-bubble]")];
+    /** The one entrance each bubble makes, itself or with what it sits in. */
+    const entrances = () =>
+      bubbles().map((bubble) => {
+        const found: Animation[] = [];
+        for (let at: HTMLElement | null = bubble; at && at !== canvasElement; at = at.parentElement)
+          found.push(...at.getAnimations());
+        return found;
+      });
+    press(canvasElement, "Reply");
+    await waitFor(() => expect(bubbles()).toHaveLength(2));
+    const first = entrances();
+    for (const found of first) {
+      await expect(found).toHaveLength(1);
+      await expect(found[0]?.effect?.getComputedTiming()).toMatchObject({ delay: 100 });
+    }
+    await Promise.all(first.flat().map((entrance) => entrance.finished));
+    press(canvasElement, "Reply");
+    await waitFor(() => expect(bubbles()).toHaveLength(3));
+    await expect(entrances().map((found) => found.length)).toEqual([0, 0, 1]);
   },
 };
 

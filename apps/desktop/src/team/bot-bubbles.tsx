@@ -477,12 +477,17 @@ export function BubbleLive({
   // A reply already being written when the conversation opened is simply there; one that takes over
   // from this row's own dots, or that is new here, arrives.
   const [arrives] = useState(!talking || fresh);
+  // Its first words may be several paragraphs at once. Those bubbles take the dots' place together,
+  // as one bubble does; only a paragraph that starts later arrives on its own.
+  const [opening, setOpening] = useState(paragraph);
+  const together = arrives && opening > 0;
   // The status stays a moment after the first words, to fade out under the arriving bubble.
   const [leaving, setLeaving] = useState(false);
   const [wasTalking, setWasTalking] = useState(talking);
   if (talking !== wasTalking) {
     setWasTalking(talking);
     setLeaving(talking && !reduced);
+    setOpening(paragraph);
   }
   const showStatus = !talking || leaving;
   const arrival = useArrival(arriveAfter);
@@ -532,15 +537,19 @@ export function BubbleLive({
               <WorkingStatus label={status} loader={loader} wordless={talking} />
             </div>
           )}
-          {talking && earlier}
+          {talking && earlier && (
+            <div className={cn("flex w-full min-w-0 flex-col items-start", together && HAND_OVER)}>
+              {earlier}
+            </div>
+          )}
           {talking && (
             <LiveBubble
               key={paragraph}
               // The first bubble grows out of the dots; a later one arrives below the last.
               from={paragraph ? undefined : statusRef}
               text={text}
-              arrive={paragraph ? true : arrives}
-              className={paragraph ? "mt-ds-1" : undefined}
+              arrive={paragraph ? !(together && paragraph === opening) : arrives}
+              className={cn(paragraph && "mt-ds-1", together && paragraph === opening && HAND_OVER)}
             >
               {children}
             </LiveBubble>
