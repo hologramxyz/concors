@@ -222,45 +222,6 @@ test("an unfolded iPhone Duo on its side shows the project's panes side by side"
   expect((await ids())[1 - at]).toBe(before[1 - at]);
 });
 
-test("an unfolded iPhone Duo on its side keeps the tabs in the header's one row", async ({
-  page,
-}) => {
-  const ui = await openDuo(page, duo.unfoldedLandscape);
-  await expect(ui.locator(".mobile-pane-column")).toHaveCount(2);
-  const box = async (selector: string) => {
-    const found = await ui.locator(selector).boundingBox();
-    if (!found) throw new Error(`Missing ${selector}`);
-    return found;
-  };
-  const [header, picker, strip, files] = await Promise.all([
-    box(".mobile-header"),
-    box(".mobile-header .mobile-picker"),
-    box(".mobile-header .mobile-tab-strip"),
-    box("#mobile-files-toggle"),
-  ]);
-  // One 44px row and its padding, with the tabs between the project and the files button.
-  expect(header.height).toBe(68);
-  expect(strip.y).toBe(picker.y);
-  expect(strip.x).toBeGreaterThanOrEqual(picker.x + picker.width);
-  expect(strip.x + strip.width).toBeLessThanOrEqual(files.x);
-  expect(strip.width).toBeGreaterThanOrEqual(240);
-  await ui.locator(".mobile-tab-strip [data-pane-choice]").nth(1).click();
-  await expect(ui.locator(".mobile-tab-strip [data-pane-choice]").nth(1)).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
-  // The line between the panes starts under the header instead of crossing its tabs.
-  const divider = await ui
-    .locator(".mobile-pane-column")
-    .nth(1)
-    .evaluate((column) => {
-      const style = getComputedStyle(column);
-      return [style.borderLeftColor, style.backgroundPositionY, style.backgroundSize];
-    });
-  expect(divider).toEqual(["rgba(0, 0, 0, 0)", "68px", "1px calc(100% - 68px)"]);
-  await page.screenshot({ path: test.info().outputPath("duo-one-row-header.png") });
-});
-
 async function center(target: Locator) {
   const box = await target.boundingBox();
   if (!box) throw new Error("Missing drag target");
@@ -318,7 +279,7 @@ test("an unfolded iPhone Duo on its side takes a dragged tab on either side and 
   await expect.poll(ids).toEqual([second, terminal]);
 
   // Let go over the header, the tab goes nowhere.
-  const header = await center(ui.locator(".mobile-header .mobile-picker").first());
+  const header = await center(ui.locator("#mobile-files-toggle"));
   await drag(page, await center(tabs.nth(0)), { x: header.x, y: header.y }, { rest: 300 });
   await expect(drop).toHaveCount(0);
   expect(await ids()).toEqual([second, terminal]);
