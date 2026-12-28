@@ -279,6 +279,21 @@ test("shared composer preserves attachments and queued messages across pane chan
   await choose(ui, "Tabs", activeTerminal);
   await choose(ui, "Tabs", activeChat);
   await expect(ui.locator("[data-composer-queue]")).toContainText("A queued follow-up");
+  // The question sits on the composer: the turn's status and the queued message are above it.
+  const place = async (target: Locator) => {
+    const found = await target.boundingBox();
+    if (!found) throw new Error("not on screen");
+    return found;
+  };
+  const [status, queued, allow, input] = await Promise.all([
+    place(ui.locator("[data-live-line]")),
+    place(ui.locator("[data-composer-queue]")),
+    place(ui.getByRole("button", { name: "Allow once", exact: true })),
+    place(composer),
+  ]);
+  expect(status.y + status.height).toBeLessThanOrEqual(queued.y);
+  expect(queued.y + queued.height).toBeLessThanOrEqual(allow.y);
+  expect(allow.y + allow.height).toBeLessThanOrEqual(input.y);
   await ui.getByRole("button", { name: "Allow once", exact: true }).click();
   await expect(ui.getByText(/This is a simulated response/)).toBeVisible();
   await expect(ui.locator("[data-composer-queue]")).toHaveCount(0);
@@ -448,8 +463,13 @@ test("composer stays visible with keyboard-sized viewport and return inserts a n
     overflow: document.documentElement.scrollWidth > window.innerWidth,
   }));
   expect(layout.bottom).toBeLessThanOrEqual(layout.height);
-  expect(layout.top).toBeGreaterThan(100);
+  // A question may take the room down to the floating header, 68px tall, and no further.
+  expect(layout.top).toBeGreaterThanOrEqual(68);
   expect(layout.overflow).toBe(false);
+  // The list above the composer scrolls when it is short of room; the question's buttons stay in reach.
+  await expect(ui.getByRole("button", { name: "Allow once", exact: true })).toBeInViewport({
+    ratio: 1,
+  });
 });
 test("touch swipes reveal and dismiss the push sidebar", async ({ page }) => {
   const ui = await enter(page);
