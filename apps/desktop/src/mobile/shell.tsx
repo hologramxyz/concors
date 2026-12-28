@@ -1034,6 +1034,12 @@ function MobileWorkspaceContent({
                                 }
                                 onSelectAgent={openAgent}
                                 onSelectTab={(projectId, tabId) => select({ projectId, tabId })}
+                                onSelectPane={
+                                  unfolded
+                                    ? (projectId, tabId, paneId) =>
+                                        select({ projectId, tabId, paneId })
+                                    : undefined
+                                }
                                 onSelectProject={selectProject}
                                 onOpenPullRequests={openPullRequests}
                                 onNewTab={(projectId) => {

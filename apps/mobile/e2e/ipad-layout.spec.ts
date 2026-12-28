@@ -327,6 +327,34 @@ test("the tabs come back into the header at the one picked while the sidebar lis
   await shown();
 });
 
+test("the open sidebar of an upright unfolded iPhone Duo lists a split tab's terminal", async ({
+  page,
+}) => {
+  const ui = await openDuo(page, duo.unfoldedPortrait);
+  // The header shows no tabs beside the open sidebar, so the row is the way to the terminal.
+  await expect(ui.locator(".mobile-header .mobile-tab-strip [data-active-tab]")).toBeHidden();
+  const pane = ui.locator(".mobile-pane-column").filter({ visible: true });
+  await expect(pane).toHaveAttribute("data-pane-profile", "chat");
+  const sidebar = ui.locator(".mobile-sidebar");
+  await sidebar.getByRole("button", { name: "Expand sessions in Mobile launch" }).click();
+  await sidebar.locator("[data-sidebar-pane]").click();
+  await expect(pane).toHaveAttribute("data-pane-profile", "shell");
+  // The sidebar stays, and its chat's row brings the chat back.
+  await sidebar.locator("[data-sidebar-session]").click();
+  await expect(pane).toHaveAttribute("data-pane-profile", "chat");
+});
+
+test("a folded iPhone Duo's sidebar keeps a split tab as one row with no list", async ({
+  page,
+}) => {
+  const ui = await openDuo(page, duo.foldedLandscape);
+  await ui.locator("#mobile-sidebar-toggle").click();
+  await expect(ui.locator(".mobile-sidebar [data-sidebar-tab-id]").first()).toBeVisible();
+  await expect(
+    ui.locator(".mobile-sidebar").getByRole("button", { name: /^Expand sessions in/ }),
+  ).toHaveCount(0);
+});
+
 /** Where a chat's first row and its message button are, with the chat at its start. */
 async function chatStart(ui: ReturnType<Page["frameLocator"]>) {
   const timeline = ui
