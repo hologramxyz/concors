@@ -10,18 +10,21 @@ import { duration } from "@/lib/motion";
  * fades in as any streamed text does (useFreshText).
  *
  * The pace is set by what is waiting. A short piece is written at SLOWEST, so a stream of small
- * pieces is shown almost as it arrives; a long one is written faster, so that nothing waits longer
- * than LONGEST. Only text added to the end is paced: text that changed in place (an edit) is simply
+ * pieces is shown almost as it arrives; a longer one is written faster, to be done within LONGEST,
+ * but never faster than FASTEST: a frame then adds a few words, not a screen of them, so a long
+ * reply is still seen being written and takes as long as it is. Only text added to the end is paced: text that changed in place (an edit) is simply
  * shown. Reduced motion shows everything at once.
  */
 /** Milliseconds a character, at the slowest. */
 export const SLOWEST = 4;
-/** No backlog takes longer than this to be written. */
+/** A backlog is written within this, unless FASTEST makes it longer. */
 export const LONGEST = 3 * duration("slow");
+/** Characters a millisecond, at the fastest: a few words a frame. */
+export const FASTEST = 1;
 
 /** Characters a millisecond for `waiting` characters not yet shown. */
 export function paceOf(waiting: number) {
-  return Math.max(1 / SLOWEST, waiting / LONGEST);
+  return Math.min(FASTEST, Math.max(1 / SLOWEST, waiting / LONGEST));
 }
 
 /**
