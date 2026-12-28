@@ -1,6 +1,7 @@
 import { ThreadJobs } from "./thread-jobs";
 import { BotGreeting } from "./bot-greeting";
 import { BotStartersCard } from "./bot-starters-card";
+import { replyParts } from "./reply-parts";
 import { takeKickoff } from "./greeting-memory";
 import {
   type ReactNode,
@@ -96,6 +97,7 @@ import type { CharacterState } from "@concors/supervisor-character";
 import { useAvatarKeeper } from "./avatar-keeper";
 import {
   BotBubble,
+  BubbleParts,
   BubbleArticle,
   BubbleLive,
   BubbleRow,
@@ -1085,6 +1087,17 @@ export function TeamConversation({
           <BotAnswer>{m.text}</BotAnswer>
           {edited}
         </LiveBubble>
+      ) : m.botId && replyParts(m.text).length > 1 ? (
+        // Written as chat: a bubble per paragraph, as it streamed (reply-parts.ts).
+        <BubbleParts
+          data-team-text=""
+          parts={replyParts(m.text).map((part, index, all) => (
+            <Fragment key={index}>
+              <BotAnswer>{part}</BotAnswer>
+              {index === all.length - 1 && edited}
+            </Fragment>
+          ))}
+        />
       ) : (
         <BotBubble data-team-text="">
           {m.botId ? <BotAnswer>{m.text}</BotAnswer> : <MentionText text={m.text} view={view} />}
