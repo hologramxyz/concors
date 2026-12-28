@@ -85,7 +85,7 @@ export function NativeSurfaces({ host, children }: { host: MobileState; children
       const message = {
         type: "native-surfaces" as const,
         scope: host.scope,
-        connectionId: host.connectionId,
+        machineId: host.machineId,
         surfaces,
         viewport: { width: innerWidth, height: innerHeight },
       };
@@ -131,7 +131,7 @@ export function NativeSurfaces({ host, children }: { host: MobileState; children
       if (
         message.type !== "native-event" ||
         message.scope !== host.scope ||
-        message.connectionId !== host.connectionId ||
+        message.machineId !== host.machineId ||
         !visible.has(message.surfaceId)
       )
         return;
@@ -161,7 +161,7 @@ export function NativeSurfaces({ host, children }: { host: MobileState; children
       document.removeEventListener("scroll", schedule, true);
       window.removeEventListener("resize", track);
     };
-  }, [host.nativeChrome, host.scope, host.connectionId, registry]);
+  }, [host.nativeChrome, host.scope, host.machineId, registry]);
   return (
     <NativeSurfaceContext value={host.nativeChrome ? registry.context : null}>
       {children}

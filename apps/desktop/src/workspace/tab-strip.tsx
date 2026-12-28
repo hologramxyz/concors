@@ -61,22 +61,37 @@ export function TabStrip({
     const list = listRef.current;
     const content = contentRef.current;
     if (!list || !content) return;
+    // A strip that was hidden (no width) missed every selection made meanwhile, so coming back it
+    // goes to the active tab as a strip just mounted does, however far away that is. A turned
+    // screen comes back through sizes it does not keep, so that holds until a finger scrolls it.
+    let hidden = list.clientWidth === 0;
+    let returning = false;
     let width = list.clientWidth;
     const onResize = () => {
       width = list.clientWidth;
-      revealIfClipped(list, content, inView.current);
+      if (hidden && width > 0) returning = true;
+      hidden = width === 0;
+      const range = returning && !hidden ? activeRange(content) : null;
+      if (range) {
+        list.scrollLeft = revealedScrollLeft(list, range);
+        inView.current = true;
+      } else if (!hidden) revealIfClipped(list, content, inView.current);
     };
     const onScroll = () => {
       // The strip changing width moves its scroll before the resize is seen: a fold opening, a
       // turn. That is not the person scrolling, so it says nothing of where they left the tab.
-      if (list.clientWidth !== width) return;
+      if (list.clientWidth !== width || hidden) return;
       const range = activeRange(content);
       inView.current = !range || overlapsStrip(list, range);
+    };
+    const onTouch = () => {
+      returning = false;
     };
     // Not React's onWheel, which is passive and could not stop the page taking the same event.
     const onWheel = (event: WheelEvent) => {
       const delta = wheelScrollDelta(event, list.clientWidth);
       if (!delta || list.scrollWidth <= list.clientWidth) return;
+      returning = false;
       event.preventDefault();
       list.scrollLeft += delta;
     };
@@ -84,9 +99,11 @@ export function TabStrip({
     observer.observe(list);
     observer.observe(content);
     list.addEventListener("wheel", onWheel, { passive: false });
+    list.addEventListener("pointerdown", onTouch);
     list.addEventListener("scroll", onScroll, { passive: true });
     return () => {
       observer.disconnect();
+      list.removeEventListener("pointerdown", onTouch);
       list.removeEventListener("wheel", onWheel);
       list.removeEventListener("scroll", onScroll);
     };
