@@ -14,22 +14,26 @@ import {
   type MobileState,
 } from "@concors/client-core";
 
-it("rejects stale scopes and daemon connections before showing native controls", () => {
+it("rejects stale scopes and machines before showing native controls, and keeps them through a reconnect", () => {
   const host = {
     scope: "account-a",
+    machineId: "machine-a",
     connectionId: "connection-a",
     nativeChrome: true,
   } as MobileState;
   const snapshot: NativeSurfaceSnapshot = {
     type: "native-surfaces",
     scope: host.scope,
-    connectionId: host.connectionId,
+    machineId: host.machineId,
     surfaces: [],
     viewport: { width: 390, height: 844 },
   };
   expect(currentNativeSnapshot(host, snapshot)).toBe(true);
   expect(currentNativeSnapshot({ ...host, scope: "account-b" }, snapshot)).toBe(false);
-  expect(currentNativeSnapshot({ ...host, connectionId: "connection-b" }, snapshot)).toBe(false);
+  expect(currentNativeSnapshot({ ...host, machineId: "machine-b" }, snapshot)).toBe(false);
+  // The socket drops and a new one opens: the reply field, and its keyboard, stay.
+  expect(currentNativeSnapshot({ ...host, connectionId: null }, snapshot)).toBe(true);
+  expect(currentNativeSnapshot({ ...host, connectionId: "connection-b" }, snapshot)).toBe(true);
   expect(currentNativeSnapshot({ ...host, nativeChrome: false }, snapshot)).toBe(false);
   expect(currentNativeSnapshot(host, null)).toBe(false);
 });
@@ -91,7 +95,7 @@ it("bounds the native UI protocol and carries the final text with submission", (
     MobileHostMessageSchema.safeParse({
       type: "native-event",
       scope: "a",
-      connectionId: null,
+      machineId: null,
       surfaceId: "b",
       event: { kind: "swipe", direction: "left" },
     }).success,
@@ -100,7 +104,7 @@ it("bounds the native UI protocol and carries the final text with submission", (
     parseMobileRendererMessage({
       type: "native-surfaces",
       scope: "a",
-      connectionId: null,
+      machineId: null,
       surfaces: [],
       viewport: { width: 0, height: 844 },
     }),

@@ -758,11 +758,14 @@ export function AgentComposer({
     "paths",
   );
   // One value for the textarea, collapsed or expanded, and the native composer.
-  const prompt = looksActive
-    ? followUps === "steer" && canSteer("steer", 0)
-      ? "Steer the current turn…"
-      : "Add a follow-up to the queue…"
-    : (placeholder ?? "Reply…");
+  // Said where the person is about to type: sending waits, the draft does not.
+  const prompt = !reachable
+    ? "Reconnecting…"
+    : looksActive
+      ? followUps === "steer" && canSteer("steer", 0)
+        ? "Steer the current turn…"
+        : "Add a follow-up to the queue…"
+      : (placeholder ?? "Reply…");
   useNativeSurface(
     nativeField,
     {
@@ -1465,6 +1468,15 @@ export function AgentComposer({
               </RevealList>
             </div>
           </Reveal>
+          {/* A draft covers the placeholder, so with one the wait for Send is said beside it. */}
+          <Reveal show={!reachable && !!draft}>
+            <p
+              role="status"
+              className={`pb-1 text-xs text-muted-foreground ${compact ? "px-3" : "px-2"}`}
+            >
+              Reconnecting…
+            </p>
+          </Reveal>
           {dictation.active ? (
             <DictationRecording
               state={dictation}
@@ -1703,24 +1715,27 @@ export function AgentComposer({
                     ) : null}
                   </div>
                 </div>
-                {compact && (
-                  <div className="mobile-composer-utilities" hidden={!expanded}>
-                    {utilityControls}
-                  </div>
-                )}
-                <div className="mobile-composer-primary ml-auto flex shrink-0 items-center gap-1">
-                  {!compact && <div className="agent-composer-utilities">{utilityControls}</div>}
-                  {compact ? (
-                    // One button, whose work changes: the old one fades into the new.
-                    <CrossFade id={showStop ? "stop" : showDictate ? "dictate" : "send"}>
-                      {showStop ? stopButton : showDictate ? microphone(true) : sendButton}
-                    </CrossFade>
-                  ) : (
-                    <>
-                      <RevealInline show={showStop}>{stopButton}</RevealInline>
-                      {sendButton}
-                    </>
+                {/* Utilities and the primary action stay together when a narrow pane wraps the row. */}
+                <div className={compact ? "mobile-composer-trailing" : "contents"}>
+                  {compact && (
+                    <div className="mobile-composer-utilities" hidden={!expanded}>
+                      {utilityControls}
+                    </div>
                   )}
+                  <div className="mobile-composer-primary ml-auto flex shrink-0 items-center gap-1">
+                    {!compact && <div className="agent-composer-utilities">{utilityControls}</div>}
+                    {compact ? (
+                      // One button, whose work changes: the old one fades into the new.
+                      <CrossFade id={showStop ? "stop" : showDictate ? "dictate" : "send"}>
+                        {showStop ? stopButton : showDictate ? microphone(true) : sendButton}
+                      </CrossFade>
+                    ) : (
+                      <>
+                        <RevealInline show={showStop}>{stopButton}</RevealInline>
+                        {sendButton}
+                      </>
+                    )}
+                  </div>
                 </div>
               </div>
             </>
