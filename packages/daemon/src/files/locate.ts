@@ -1,4 +1,5 @@
-import { lstat, opendir, stat } from "node:fs/promises";
+import { lstat, opendir, realpath, stat } from "node:fs/promises";
+import { homedir } from "node:os";
 import { join, relative, sep } from "node:path";
 import { MAX_LOCATED_FILES } from "@concors/protocol";
 import { projectPath } from "./paths.ts";
@@ -29,6 +30,13 @@ export const LAST = new Set([
   "Pods",
   "DerivedData",
 ]);
+/**
+ * A project in the home folder also leaves hidden folders and the system's own trees for last.
+ * There they are tool caches and toolchains (`.cache`, `.npm`, `.rustup`, `Library`), which used
+ * up the whole search before it reached the folder the agent had moved into, so a file it named
+ * read as not found. Only in home: a repository's `.github` is small and part of the work.
+ */
+const HOME_LAST = new Set(["Library", "AppData", "Applications"]);
 const MAX_ENTRIES = 200_000;
 const MAX_MS = 3000;
 
@@ -43,8 +51,14 @@ const MAX_MS = 3000;
 export async function locateProjectFile(
   root: string,
   path: string,
-  limits: { entries?: number; ms?: number } = {},
+  limits: { entries?: number; ms?: number; home?: string } = {},
 ): Promise<string[]> {
+  // The root arrives resolved, so home is compared resolved too: a home reached through a link
+  // would otherwise count as an ordinary folder.
+  const home = limits.home ?? homedir();
+  const inHome = root === home || root === (await realpath(home).catch(() => home));
+  const searchedLast = (name: string) =>
+    LAST.has(name) || (inHome && (HOME_LAST.has(name) || name.startsWith(".")));
   const candidate = projectPath(root, path);
   const missing = await lstat(candidate).then(
     () => false,
@@ -76,7 +90,7 @@ export async function locateProjectFile(
         const full = join(folder, entry.name);
         if (entry.isDirectory()) {
           if (SKIPPED.has(entry.name)) continue;
-          if (deferring && LAST.has(entry.name)) last.push(full);
+          if (deferring && searchedLast(entry.name)) last.push(full);
           else folders.push(full);
         } else if (entry.isFile()) {
           const path = relative(root, full).split(sep).join("/");
