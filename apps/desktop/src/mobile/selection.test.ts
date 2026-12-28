@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { WorkspaceSnapshot } from "@concors/protocol";
-import { rememberedChat, projectPanes, resolveMobileSelection, tabPanes } from "./selection";
+import {
+  rememberedChat,
+  projectPanes,
+  projectTarget,
+  resolveMobileSelection,
+  tabPanes,
+} from "./selection";
 const workspace: WorkspaceSnapshot = {
   schemaVersion: 1,
   machineId: "machine",
@@ -148,4 +154,15 @@ describe("mobile pane navigation", () => {
   it("falls back to another surviving pane when a pane closes", () => {
     expect(resolveMobileSelection(workspace, { paneId: "closed" })?.pane?.id).toBe("a");
   });
+});
+
+it("choosing the project behind a page returns to the tab it shows, not the one saved earlier", () => {
+  const onScreen = { projectId: "bravo", tabId: "second", paneId: "pane-2" };
+  const saved = { projectId: "bravo", tabId: "first", paneId: "pane-1" };
+  expect(projectTarget("bravo", onScreen, saved)).toBe(onScreen);
+  // Another project goes to where it was left, or to its default tab.
+  const alpha = { projectId: "alpha", tabId: "a", paneId: "pane-a" };
+  expect(projectTarget("alpha", onScreen, alpha)).toBe(alpha);
+  expect(projectTarget("alpha", onScreen, undefined)).toEqual({ projectId: "alpha" });
+  expect(projectTarget("alpha", null, undefined)).toEqual({ projectId: "alpha" });
 });
