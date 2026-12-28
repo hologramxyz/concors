@@ -8,7 +8,7 @@ import {
 } from "@/settings/subscriptions-settings";
 import { NotificationSettings } from "@/notifications/settings";
 import { useContext, type ReactNode } from "react";
-import { GuestMachines, type CloudSetup } from "@/machines/guest-machines";
+import { MachineChoices, type CloudSetup } from "@/machines/guest-machines";
 import { UserRound } from "lucide-react";
 
 import { activeOrganization, type SignedInAuth } from "@/auth/auth-state";
@@ -30,6 +30,7 @@ import type { CornerStyle } from "@/theme/use-corner-style";
 
 interface SettingsViewProps {
   readonly page: SettingsPage;
+  readonly machineBilling?: boolean;
   readonly machines?: Omit<MachinesViewProps, "auth">;
   readonly subscriptions?: Omit<SubscriptionsSettingsProps, "auth">;
   readonly apiUrl?: string;
@@ -76,6 +77,7 @@ function SignInRequired({
 
 export function SettingsView({
   page,
+  machineBilling,
   machines,
   subscriptions,
   apiUrl,
@@ -98,12 +100,20 @@ export function SettingsView({
   switch (page) {
     case "machines":
       content = auth ? (
-        <MachinesView key={organization?.id} auth={auth} {...machines} />
-      ) : (
-        <GuestMachines
-          onOpenFolder={machines?.localSelected ? onOpenLocalFolder : undefined}
-          onSignIn={onCloudSignIn ?? (() => onSignIn?.())}
+        <MachinesView
+          key={organization?.id}
+          auth={auth}
+          onOpenLocalFolder={onOpenLocalFolder}
+          {...machines}
         />
+      ) : (
+        <Section title="Machines">
+          <MachineChoices
+            guest
+            onOpenFolder={machines?.localSelected ? onOpenLocalFolder : undefined}
+            onContinue={onCloudSignIn ?? (() => onSignIn?.())}
+          />
+        </Section>
       );
       break;
     case "providers":
@@ -149,7 +159,15 @@ export function SettingsView({
       break;
     case "billing":
       content = (
-        <BillingSection key={`billing-${organization?.id ?? ""}`} organization={organization} />
+        <Section title="Billing & usage">
+          {teams?.user && <UsageSettings />}
+          {machineBilling && organization && (
+            <BillingSection key={organization.id} organization={organization} />
+          )}
+          {!teams?.user && !machineBilling && (
+            <EmptyState title="No billing or usage for this account" icon={<UserRound />} />
+          )}
+        </Section>
       );
       break;
     case "usage":

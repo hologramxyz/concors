@@ -123,7 +123,7 @@ for (const scheme of ["light", "dark"] as const)
     await dialog.getByRole("radio", { name: "Connect your bots", exact: true }).click();
     await dialog.getByRole("button", { name: "Devin", exact: true }).click();
     await expect(dialog.getByRole("combobox", { name: "Runs on" })).toHaveCount(0);
-    await button("Connect Devin").click();
+    await expect(dialog.getByRole("heading", { name: "Connect Devin" })).toBeVisible();
     await expect(button("Paste a webhook instead")).toBeVisible();
     // No template and no avatar to pick: a connected bot wears its provider's mark.
     await expect(ui.getByRole("group", { name: "Templates" })).toHaveCount(0);

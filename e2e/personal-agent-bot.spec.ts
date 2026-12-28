@@ -79,9 +79,9 @@ test("a personal bot runs independently of coding projects while team bots stay 
   await expect(dialog.getByRole("button", { name: "Model" })).toHaveCount(0);
   const summary = dialog.getByLabel("Bot settings", { exact: true });
   await expect(summary).not.toContainText("teammate");
-  await expect(summary).toContainText("Runs on");
-  await expect(summary).toContainText("Uses your subscription or API key");
-  // The machine name and billing summary wrap on narrow windows.
+  await expect(summary).toContainText("This computer");
+  await expect(summary).toContainText("Only me");
+  // The summary stays inside the footer on narrow windows.
   const size = page.viewportSize();
   await page.setViewportSize({ width: 320, height: 700 });
   expect(await summary.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
@@ -210,7 +210,7 @@ test("a personal bot runs independently of coding projects while team bots stay 
   await expect(page.getByRole("button", { name: "Bots", exact: true })).toBeVisible();
   await newBot(page);
   // The last runtime is remembered. Access always starts private.
-  await expect(summary).toContainText("Runs on");
+  await expect(summary).toContainText("This computer");
   await expect(summary).not.toContainText("teammate");
   await botSettings(page);
   await expect(dialog.getByRole("combobox", { name: "Access" })).toContainText("Only me");

@@ -1,3 +1,4 @@
+import { ThreadPanel } from "./thread-panel";
 import { ThreadJobs } from "./thread-jobs";
 import { BotGreeting } from "./bot-greeting";
 import {
@@ -79,12 +80,7 @@ import {
   type ChannelNotif,
 } from "./state";
 import { EdgeFade } from "@/components/ui/edge-fade";
-import {
-  SidePanel,
-  SidePanelClose,
-  SidePanelPresence,
-  SidePanelTitle,
-} from "@/components/ui/side-panel";
+import { SidePanelClose, SidePanelPresence, SidePanelTitle } from "@/components/ui/side-panel";
 import { OwnMessage } from "@/components/ui/own-message";
 import { duration } from "@/lib/motion";
 import { useArrivals } from "./arrivals";
@@ -1190,7 +1186,7 @@ export function TeamConversation({
                 {m.followUpNeedsCredits && (
                   <p className="mt-ds-1 text-xs text-fg-secondary">
                     Only you can see this. The bot couldn’t follow up because you have insufficient
-                    credits. Check Settings → {compact ? "Usage" : "Bot credits"}.
+                    credits. Check Settings → {compact ? "Usage" : "Billing & usage"}.
                   </p>
                 )}
                 <ReactionBar
@@ -1303,7 +1299,7 @@ export function TeamConversation({
           {m.followUpNeedsCredits && (
             <p className="mt-ds-1 text-xs text-fg-secondary">
               Only you can see this. The bot couldn’t follow up because you have insufficient
-              credits. Check Settings → {compact ? "Usage" : "Bot credits"}.
+              credits. Check Settings → {compact ? "Usage" : "Billing & usage"}.
             </p>
           )}
           <ReactionBar
@@ -1888,10 +1884,7 @@ export function TeamConversation({
             host={view.members.find((m) => m.id === activeShare.hostId)?.name ?? "Former member"}
           />
         ) : activeParent ? (
-          <SidePanel
-            label="Thread"
-            data-team-thread-panel=""
-            className="w-full max-w-md shrink-0 bg-surface max-lg:absolute max-lg:inset-y-0 max-lg:right-0 max-lg:z-20 max-lg:shadow-(--ds-shadow-floating) max-sm:max-w-none max-sm:border-l-0 lg:w-[400px]"
+          <ThreadPanel
             header={
               <>
                 <SidePanelTitle
@@ -1988,7 +1981,7 @@ export function TeamConversation({
                 placeholder="Reply…"
               />
             </div>
-          </SidePanel>
+          </ThreadPanel>
         ) : null}
       </SidePanelPresence>
 

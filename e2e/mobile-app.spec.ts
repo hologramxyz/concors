@@ -16,7 +16,24 @@ test("the sidebar offers the iOS app with a QR code and opens the App Store outs
   const card = page.getByRole("region", { name: "Concors for iOS" });
   await expect(card).toHaveCount(0);
   const trigger = page.getByRole("button", { name: "Explore Concors" });
-  await page.screenshot({ path: test.info().outputPath("sidebar.png") });
+  await expect(trigger).toHaveText("Explore Concors");
+  const account = page.getByRole("button", { name: "Account: E2E User" });
+  await expect(account).toBeVisible();
+  const exploreRow = await trigger.boundingBox();
+  const accountRow = await account.boundingBox();
+  if (!exploreRow || !accountRow) throw new Error("Missing sidebar footer");
+  expect(exploreRow.y + exploreRow.height).toBeLessThanOrEqual(accountRow.y);
+  expect(exploreRow.x).toBe(accountRow.x);
+  expect(exploreRow.width).toBe(accountRow.width);
+  await page.screenshot({
+    path: test.info().outputPath("footer.png"),
+    clip: {
+      x: 0,
+      y: exploreRow.y - 8,
+      width: exploreRow.width + 2 * exploreRow.x,
+      height: accountRow.y + accountRow.height - exploreRow.y + 16,
+    },
+  });
   await trigger.focus();
   await page.keyboard.press("Enter");
   await page.getByRole("menuitem", { name: "Concors for iPhone" }).click();
@@ -63,7 +80,7 @@ test("guests can find the iOS app without signing in, even in a short window", a
   const card = page.getByRole("region", { name: "Concors for iOS" });
   await expect(card).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Explore Concors" })).toBeInViewport();
-  await page.getByRole("button", { name: "Using this computer without an account" }).click();
-  await page.getByRole("menuitem", { name: "Get the iOS app" }).click();
+  await page.getByRole("button", { name: "Explore Concors" }).click();
+  await page.getByRole("menuitem", { name: "Concors for iPhone" }).click();
   await expect(page.getByRole("dialog", { name: "Your agents, on your phone." })).toBeVisible();
 });

@@ -83,7 +83,7 @@ test("settings replace the app sidebar with grouped pages and return to the app"
   await expect(page.getByRole("group", { name: "Machine resource usage" })).toHaveCount(0);
   await expect(primaryNavigation).toHaveCount(0);
 
-  await settingsNavigation.getByRole("button", { name: "Billing", exact: true }).click();
+  await settingsNavigation.getByRole("button", { name: "Billing & usage", exact: true }).click();
   await expect(page.locator("header").getByRole("heading", { name: "Billing" })).toBeVisible();
   await expect(page.getByRole("main").getByRole("heading", { name: "Billing" })).toBeVisible();
 

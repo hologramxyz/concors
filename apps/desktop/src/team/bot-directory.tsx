@@ -196,7 +196,7 @@ export function BotDirectory({
                 .join(". ") || undefined
             }
             onClick={() => openChat(entry)}
-            className="group/bot-row flex min-h-(--ds-size-touch) w-full items-center gap-ds-3 rounded-ds-sm px-ds-2 py-ds-1 text-left text-ui outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
+            className="flex min-h-(--ds-size-touch) w-full items-center gap-ds-3 rounded-ds-sm px-ds-2 py-ds-1 text-left text-ui outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
           >
             {entry.avatar}
             <span className="min-w-0 flex-1">
@@ -218,10 +218,7 @@ export function BotDirectory({
             )}
             {entry.draft && <DraftMark {...entry.draft} />}
             {entry.lastActive > 0 && (
-              <span
-                aria-hidden="true"
-                className="text-xs text-fg-secondary tabular-nums group-hover/bot-row:text-fg-primary"
-              >
+              <span aria-hidden="true" className="text-xs text-fg-primary tabular-nums">
                 {shortAge(new Date(entry.lastActive).toISOString(), now)}
               </span>
             )}

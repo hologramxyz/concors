@@ -7,7 +7,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 3
+    "uses": 4
   },
   {
     "name": "Archive",
@@ -83,7 +83,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 10
+    "uses": 9
   },
   {
     "name": "ArrowRightLeft",
@@ -319,7 +319,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 35
+    "uses": 37
   },
   {
     "name": "ChevronLeft",
@@ -343,7 +343,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 32
+    "uses": 36
   },
   {
     "name": "ChevronsDownUp",
@@ -776,7 +776,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 15
+    "uses": 16
   },
   {
     "name": "FolderInput",
@@ -807,7 +807,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 16
+    "uses": 15
   },
   {
     "name": "FolderPlus",
@@ -817,7 +817,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 2
+    "uses": 3
   },
   {
     "name": "Folders",
@@ -850,7 +850,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 10
+    "uses": 11
   },
   {
     "name": "GitFork",
@@ -864,7 +864,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 11
+    "uses": 10
   },
   {
     "name": "GitMerge",
@@ -1164,12 +1164,13 @@
   {
     "name": "LogIn",
     "sizes": [
+      "14",
       "inherits"
     ],
     "colors": [
       "inherits"
     ],
-    "uses": 1
+    "uses": 2
   },
   {
     "name": "LogOut",
@@ -1184,14 +1185,12 @@
   {
     "name": "Mail",
     "sizes": [
-      "14",
-      "inherits"
+      "14"
     ],
     "colors": [
-      "inherits",
       "text-fg-secondary"
     ],
-    "uses": 2
+    "uses": 1
   },
   {
     "name": "Map",
@@ -1201,7 +1200,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 1
+    "uses": 2
   },
   {
     "name": "MapPin",
@@ -1422,7 +1421,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 26
+    "uses": 27
   },
   {
     "name": "Pin",
@@ -1462,12 +1461,14 @@
     "name": "Plug",
     "sizes": [
       "16",
+      "20",
       "inherits"
     ],
     "colors": [
-      "inherits"
+      "inherits",
+      "text-fg-secondary"
     ],
-    "uses": 3
+    "uses": 4
   },
   {
     "name": "Plus",
@@ -1481,7 +1482,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 45
+    "uses": 43
   },
   {
     "name": "Puzzle",
@@ -1514,7 +1515,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 17
+    "uses": 18
   },
   {
     "name": "Repeat",
@@ -1603,7 +1604,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 8
+    "uses": 9
   },
   {
     "name": "Settings",
@@ -1616,7 +1617,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 6
+    "uses": 7
   },
   {
     "name": "Settings2",
@@ -1902,7 +1903,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 12
+    "uses": 13
   },
   {
     "name": "Users",

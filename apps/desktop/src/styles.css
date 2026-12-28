@@ -17,7 +17,6 @@
  * shadcn components read these through the `@theme inline` mapping below.
  */
 @theme inline {
-  /* Keep compact rem-based spacing, but give text sizes explicit, readable values. */
   /* The page frame (design-system/tokens.ts: layout): content widths as max-w-ds-narrow and
      max-w-ds-reading (the chat's reading width, shared by its messages and composer, as
      max-w-chat too); the gutter, header row, spacing roles and board sizes as spacing below. */
@@ -99,8 +98,7 @@
   --color-status-danger-bg: var(--ds-status-danger-bg);
   --color-status-info-bg: var(--ds-status-info-bg);
 
-  /* The 4px spacing scale and the radii, as p-ds-2, gap-ds-3, rounded-ds-md… Tailwind's own
-     spacing (0.25rem on a 13px root, so 3.25px a step) stays for existing screens. */
+  /* Named spacing utilities share the numeric aliases generated in tokens.css. */
   --spacing-ds-1: var(--ds-space-1);
   --spacing-ds-2: var(--ds-space-2);
   --spacing-ds-3: var(--ds-space-3);
@@ -542,22 +540,22 @@
 }
 
 .chat-markdown > * + * {
-  margin-top: 1rem;
+  margin-top: var(--ds-space-4);
 }
 .chat-markdown li + li,
 .chat-markdown li > ul,
 .chat-markdown li > ol {
-  margin-top: 0.5rem;
+  margin-top: var(--ds-space-2);
 }
 .chat-markdown li > p + p {
-  margin-top: 0.5rem;
+  margin-top: var(--ds-space-2);
 }
 .chat-markdown li::marker {
   color: var(--muted-foreground);
 }
 .chat-markdown pre {
   overflow-x: auto;
-  padding: 0.85rem;
+  padding: var(--ds-space-3);
   border-radius: var(--radius-xl);
   background: var(--muted);
   font-size: 12px;
@@ -572,11 +570,11 @@
 .chat-markdown :not(pre) > code {
   border-radius: var(--radius-sm);
   background: var(--muted);
-  padding: 0.1rem 0.25rem;
+  padding: calc(var(--ds-space-1) / 2) var(--ds-space-1);
 }
 .chat-markdown ul,
 .chat-markdown ol {
-  padding-left: 1.4rem;
+  padding-left: var(--ds-space-5);
 }
 .chat-markdown ul {
   list-style: disc;
@@ -599,10 +597,10 @@
   font-weight: 600;
 }
 .chat-markdown > * + :is(h1, h2, h3) {
-  margin-top: 1.5rem;
+  margin-top: var(--ds-space-6);
 }
 .chat-markdown > :is(h1, h2, h3) + * {
-  margin-top: 0.5rem;
+  margin-top: var(--ds-space-2);
 }
 /* A panel's fill already shows behind what's inside it; a second would read as full strength. */
 [data-panel] [data-panel] {
@@ -612,22 +610,22 @@
 .chat-quote {
   display: flex;
   align-items: flex-start;
-  gap: 0.5rem;
+  gap: var(--ds-space-2);
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
   background: color-mix(in oklab, var(--muted) 50%, transparent);
-  padding: 0.75rem 0.5rem 0.75rem 0.875rem;
+  padding: var(--ds-space-3) var(--ds-space-2) var(--ds-space-3) var(--ds-space-3);
 }
 .chat-quote > blockquote {
   flex: 1;
   min-width: 0;
 }
 .chat-markdown blockquote > * + * {
-  margin-top: 1rem;
+  margin-top: var(--ds-space-4);
 }
 .chat-markdown blockquote blockquote {
   border-left: 2px solid var(--border);
-  padding-left: 0.8rem;
+  padding-left: var(--ds-space-3);
   color: var(--muted-foreground);
 }
 .chat-table {
@@ -641,7 +639,7 @@
   /* One of the four lines the design system keeps. Rows alone carry it: the columns are set
      apart by space, so a small table no longer reads as a grid of boxes. */
   border-bottom: 1px solid var(--ds-border-default);
-  padding: 0.5rem 1.5rem 0.5rem 0;
+  padding: var(--ds-space-2) var(--ds-space-6) var(--ds-space-2) 0;
   text-align: left;
   white-space: nowrap;
 }
@@ -670,11 +668,11 @@
 .chat-markdown a.chat-pull-request {
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: var(--ds-space-1);
   max-width: 100%;
   border-radius: var(--ds-radius-pill);
   background: var(--ds-fill-control);
-  padding: 0 0.5rem;
+  padding: 0 var(--ds-space-2);
   color: var(--ds-text-primary);
   font-size: 12px;
   line-height: 1.375rem;
@@ -775,23 +773,24 @@
 }
 /* With the sidebar gone, the content keeps the same gap from the window's left edge as its right. */
 .sidebar-shell[data-collapsed="true"] ~ .content-column {
-  margin-left: 0.5rem;
+  margin-left: var(--ds-space-2);
 }
 /* Where the open sidebar's top row starts its controls: after the traffic lights, or at its own
    padding in full screen. The collapsed sidebar's toggle is pinned at the same place. */
 .title-bar-start {
-  padding-left: 0.5rem;
+  padding-left: var(--ds-space-2);
 }
 :root[data-traffic-lights] .title-bar-start {
   padding-left: var(--traffic-lights-width);
 }
-/* The band leaves room for the toggle and search (2rem each, 0.125rem apart), less the column's own
-   0.5rem margin, which together keep a 0.5rem gap before the tabs. */
+/* Reserve both 28px controls and their half-step gap. The column has its own outer margin. */
 :root[data-window-inset] .sidebar-shell[data-collapsed="true"] ~ .content-column .window-band {
-  padding-left: calc(0.5rem + 4.125rem);
+  padding-left: calc(var(--ds-space-2) + 2 * var(--ds-size-control) + var(--ds-space-1) / 2);
 }
 :root[data-traffic-lights] .sidebar-shell[data-collapsed="true"] ~ .content-column .window-band {
-  padding-left: calc(var(--traffic-lights-width) + 4.125rem);
+  padding-left: calc(
+    var(--traffic-lights-width) + 2 * var(--ds-size-control) + var(--ds-space-1) / 2
+  );
 }
 .sidebar-rail-control {
   width: 32px;
@@ -813,9 +812,9 @@
   transition-duration: var(--ds-motion-duration-slow-out);
 }
 /* In a rounded macOS window the content's corners sit concentric with the window's: its radius
-   less the 0.5rem gap between them. Full screen has square window corners, so it keeps the theme's. */
+   less the 8px gap between them. Full screen has square window corners, so it keeps the theme's. */
 :root[data-traffic-lights]:not([data-corner-style="square"]) .workspace-surface {
-  border-radius: calc(var(--window-corner-radius) - 0.5rem);
+  border-radius: calc(var(--window-corner-radius) - var(--ds-space-2));
 }
 @media (prefers-reduced-motion: reduce) {
   .sidebar-shell,
@@ -1354,10 +1353,10 @@ html[data-pane-resizing="row"] * {
   color: var(--muted-foreground);
 }
 .agent-thinking .chat-markdown > * + * {
-  margin-top: 0.5rem;
+  margin-top: var(--ds-space-2);
 }
 .agent-thinking .chat-markdown li + li {
-  margin-top: 0.25rem;
+  margin-top: var(--ds-space-1);
 }
 .agent-thinking .chat-markdown strong {
   font-weight: 500;
@@ -2032,8 +2031,8 @@ html[data-pane-resizing] .chat-timeline-shell > .ds-edge-fade > .chat-scroll {
    give it room to scroll. */
 @keyframes tab-width {
   from {
-    margin-inline-start: calc(-1 * var(--tab-width) - 0.25rem);
-    clip-path: inset(0 0 0 calc(var(--tab-width) + 0.25rem));
+    margin-inline-start: calc(-1 * var(--tab-width) - var(--ds-space-1));
+    clip-path: inset(0 0 0 calc(var(--tab-width) + var(--ds-space-1)));
   }
   to {
     margin-inline-start: 0;

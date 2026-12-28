@@ -48,16 +48,21 @@ export const Ready: StoryObj = {
     const dialog = within(
       await screen.findByRole("dialog", { name: "Add a bot" }, { timeout: 8000 }),
     );
-    await expect(dialog.queryByRole("button", { name: "Create bot" })).toBeNull();
+    await expect(dialog.getByRole("button", { name: "Create bot" })).toBeEnabled();
     await expect(dialog.queryByRole("textbox")).toBeNull();
     await expect(
       within(dialog.getByRole("group", { name: "Templates" })).getAllByRole("button"),
     ).toHaveLength(6);
     await userEvent.click(dialog.getByRole("button", { name: "Reviewer" }));
-    await expect(dialog.getByText("Review the billing change.")).toBeVisible();
-    await userEvent.click(dialog.getByRole("button", { name: "Continue" }));
+    await waitFor(() => expect(dialog.getByText("Review the billing change.")).toBeVisible());
+    await expect(dialog.getByText(/The test assumes every month/)).toBeVisible();
+    await expect(dialog.queryByText("Sample conversation")).toBeNull();
+    const edit = () => userEvent.click(dialog.getByRole("button", { name: "Edit avatar" }));
+    await edit();
     await userEvent.click(dialog.getByRole("button", { name: "Dome" }));
-    await expect(appearance).toHaveBeenLastCalledWith(expect.objectContaining({ body: "dome" }));
+    await expect(appearance).toHaveBeenLastCalledWith(
+      expect.objectContaining({ body: "supervisor" }),
+    );
     await userEvent.click(dialog.getByRole("radio", { name: "Face" }));
     await userEvent.click(dialog.getByRole("button", { name: "Goofy" }));
     await userEvent.click(dialog.getByRole("button", { name: "Violet" }));
@@ -65,6 +70,7 @@ export const Ready: StoryObj = {
     await userEvent.click(dialog.getByRole("button", { name: "Glass" }));
     await userEvent.click(dialog.getByRole("radio", { name: "Shape" }));
     await userEvent.click(dialog.getByRole("button", { name: "Bear" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Use avatar" }));
     await expect(appearance).toHaveBeenLastCalledWith(
       expect.objectContaining({
         body: "bear",
@@ -73,16 +79,19 @@ export const Ready: StoryObj = {
         material: "glass",
       }),
     );
-    await userEvent.click(dialog.getByRole("button", { name: "Back" }));
     await expect(dialog.getByRole("button", { name: "Reviewer" })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
-    await userEvent.click(dialog.getByRole("button", { name: "Continue" }));
+    await edit();
+    await userEvent.click(dialog.getByRole("button", { name: "Dome" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Back to bot setup" }));
+    await edit();
     await expect(dialog.getByRole("button", { name: "Bear" })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
+    await userEvent.click(dialog.getByRole("button", { name: "Back to bot setup" }));
     await userEvent.click(dialog.getByRole("button", { name: "Create bot" }));
     await expect(submit).toHaveBeenLastCalledWith({ name: "reviewer-2", template: "Reviewer" });
   },
@@ -95,7 +104,13 @@ export const External: StoryObj = {
       await screen.findByRole("dialog", { name: "Add a bot" }, { timeout: 8000 }),
     );
     await expect(dialog.queryByRole("group", { name: "Templates" })).toBeNull();
-    await userEvent.click(dialog.getByRole("button", { name: "Connect Devin" }));
+    const devin = dialog.getByRole("button", { name: /^Devin$/ });
+    await expect(devin).not.toHaveAttribute("aria-pressed");
+    await expect(dialog.queryByRole("button", { name: "Edit avatar" })).toBeNull();
+    await userEvent.click(devin);
+    await waitFor(() =>
+      expect(dialog.getByRole("heading", { name: "Connect Devin" })).toBeVisible(),
+    );
     await expect(dialog.queryByRole("radiogroup", { name: "Customize avatar" })).toBeNull();
     await userEvent.click(dialog.getByRole("button", { name: "Connect bot" }));
     await expect(submit).toHaveBeenLastCalledWith({ name: "devin", template: "" });
@@ -112,7 +127,7 @@ export const FirstOpen: StoryObj = {
       "true",
     );
     await userEvent.click(dialog.getByRole("button", { name: "Custom" }));
-    await userEvent.click(dialog.getByRole("button", { name: "Continue" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Edit avatar" }));
     await expect(appearance).toHaveBeenLastCalledWith(
       expect.objectContaining({ body: "supervisor", palette: "blue" }),
     );

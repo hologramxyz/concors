@@ -245,9 +245,9 @@ export function TeamConversations({ active }: { active: boolean }) {
                 aria-label="New channel"
                 title="New channel"
                 onClick={() => void createChannel()}
-                className="text-fg-secondary hover:text-fg-primary"
+                className="mr-ds-1 text-fg-secondary hover:text-fg-primary"
               >
-                <Plus className="size-ds-icon-xs" />
+                <Plus className="size-ds-icon-sm" />
               </Button>
             ) : undefined
           }

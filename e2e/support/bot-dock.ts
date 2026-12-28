@@ -69,15 +69,10 @@ export async function botType(page: Page, type: "Template" | "Devin" | "Grok Bot
       .getByRole("group", { name: "Your bot" })
       .getByRole("button", { name: type, exact: true })
       .click();
-    // Pressing "Connect your bots" again keeps the bot picked, and its row says it is the one.
-    await dialog.getByRole("radio", { name: "Connect your bots" }).click();
     await expect(
-      dialog
-        .getByRole("group", { name: "Your bot" })
-        .getByRole("button", { name: type, exact: true }),
-    ).toHaveAttribute("aria-pressed", "true");
+      dialog.getByRole("heading", { name: "Connect " + type, exact: true }),
+    ).toBeVisible();
     await expect(dialog.getByLabel("Bot settings", { exact: true })).toHaveCount(0);
-    await dialog.getByRole("button", { name: "Connect " + type, exact: true }).click();
   }
 }
 
@@ -95,7 +90,7 @@ type Template = "Engineer" | "Designer" | "Researcher" | "Writer" | "Reviewer" |
 export async function chooseTemplate(page: Page, template: Template) {
   const dialog = newBotDialog(page);
   await dialog.getByRole("button", { name: template, exact: true }).click();
-  await dialog.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(dialog.getByRole("button", { name: "Create bot", exact: true })).toBeEnabled();
 }
 
 export async function createLocalBot(page: Page, template: Template) {

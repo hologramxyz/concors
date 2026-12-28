@@ -582,22 +582,16 @@ export function CreateBotDialog({
       onClose={onClose}
       runtimeSummary={
         <>
-          <RunnerIcon className="size-ds-icon-sm shrink-0" />
-          <span className="min-w-0 wrap-anywhere">
-            {runner === "cloud"
-              ? "Runs on Concors Cloud"
-              : runtime.source?.host.label && runtime.source.host.label !== "This computer"
-                ? "Runs on " + runtime.source.host.label
-                : "Runs on this computer"}
-            <small className="block text-xs">
-              {shared && access + ". "}
+          <RunnerIcon aria-hidden className="size-ds-icon-md shrink-0" />
+          <span className="min-w-0 wrap-anywhere text-fg-primary">
+            {runner === "cloud" ? "Concors Cloud" : runtime.source?.host.label || "This computer"}
+            <small className="block text-xs text-fg-secondary">
+              {access}
               {runner === "cloud"
                 ? model
-                  ? "Uses Concors credits"
-                  : "Cloud models unavailable"
-                : runtime.ready
-                  ? "Uses your subscription or API key"
-                  : runtime.status || "Choose an agent in Bot settings."}
+                  ? ". Uses Concors credits"
+                  : ". Cloud models unavailable"
+                : !runtime.ready && ". " + (runtime.status || "Choose an agent in Bot settings.")}
             </small>
           </span>
         </>

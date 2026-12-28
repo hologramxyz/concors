@@ -31,10 +31,12 @@ async function box(item: Locator) {
   return found;
 }
 
-test("guest sign-in shares the account row without promotional cards", async ({ page }) => {
+test("guest footer has one full-width action per row without promotional cards", async ({
+  page,
+}) => {
   await asGuest(page);
   const sidebar = page.getByRole("navigation", { name: "Primary" });
-  const account = sidebar.getByRole("button", { name: "Using this computer without an account" });
+  const account = sidebar.getByRole("button", { name: "Settings" });
   const signIn = sidebar.getByRole("button", { name: "Sign in", exact: true });
   await expect(account).toBeVisible();
   await expect(card(page)).toHaveCount(0);
@@ -43,11 +45,16 @@ test("guest sign-in shares the account row without promotional cards", async ({ 
   const a = await box(account);
   await signIn.hover();
   const b = await box(signIn);
-  expect(a.height).toBe(b.height);
-  expect(a.width).toBe(a.height);
-  expect(Math.abs(a.y + a.height / 2 - b.y - b.height / 2)).toBeLessThan(1);
+  await expect(account).toHaveText("Settings");
+  const explore = await box(sidebar.getByRole("button", { name: "Explore Concors" }));
+  expect(explore.y + explore.height).toBeLessThanOrEqual(a.y);
+  expect(a.y + a.height).toBeLessThanOrEqual(b.y);
+  for (const row of [a, b]) {
+    expect(row.x).toBe(explore.x);
+    expect(row.width).toBe(explore.width);
+  }
   await account.focus();
-  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
   await expect(signIn).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "Sign in to Concors" })).toBeVisible();
@@ -82,6 +89,8 @@ test("project and chat labels line up in both themes", async ({ page }, testInfo
       const actions = { name: "Pane actions", exact: true };
       if (colorScheme === "dark") {
         await expect(toolbar.getByRole("button", actions)).toBeVisible();
+        await expect(toolbar.getByRole("button", { name: "Close pane" })).toHaveCount(0);
+        await expect(toolbar.getByRole("button", { name: /^Close .+ tab$/ })).toHaveCount(1);
         await expect(pane.locator("header")).toHaveCount(0);
       } else {
         await expect(pane.getByRole("button", actions)).toBeVisible();
@@ -105,6 +114,7 @@ test("project and chat labels line up in both themes", async ({ page }, testInfo
     await page.getByRole("button", { name: "Pane actions" }).click();
     await page.getByRole("menuitem", { name: "Split horizontally" }).click();
     await expect(page.locator("[data-pane-id]:visible > div > header")).toHaveCount(2);
+    await expect(page.getByRole("button", { name: "Close pane" })).toHaveCount(2);
   } finally {
     await rm(folder, { recursive: true, force: true });
   }
@@ -126,7 +136,7 @@ test("the project list scrolls clear of Explore and the account row in a short w
     const last = sidebar.getByText("Project 10");
     await expect(last).toBeAttached();
 
-    const account = page.getByRole("button", { name: "Using this computer without an account" });
+    const account = page.getByRole("button", { name: "Settings" });
     const list = sidebar.locator("[data-sidebar-list]");
     expect(await list.evaluate((node) => node.scrollHeight > node.clientHeight)).toBe(true);
     // The list scrolls with the wheel without a visible scroll bar.
@@ -145,9 +155,8 @@ test("the project list scrolls clear of Explore and the account row in a short w
     const lastBox = await box(last);
     expect(listBox.y + listBox.height).toBeLessThanOrEqual(explore.y);
     expect(lastBox.y + lastBox.height).toBeLessThanOrEqual(explore.y);
-    expect(
-      Math.abs(explore.y + explore.height / 2 - accountBox.y - accountBox.height / 2),
-    ).toBeLessThan(1);
+    expect(explore.y + explore.height).toBeLessThanOrEqual(accountBox.y);
+    expect(accountBox.x).toBe(explore.x);
     expect(accountBox.y + accountBox.height).toBeLessThanOrEqual(600);
   } finally {
     await rm(directory, { recursive: true, force: true });

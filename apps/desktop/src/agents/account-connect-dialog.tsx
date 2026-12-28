@@ -295,14 +295,17 @@ export function AccountConnectDialog({
               </form>
             )}
             <div className="flex items-center justify-between gap-2">
-              <span
-                role="status"
-                className="flex items-center gap-1.5 text-xs text-muted-foreground"
-              >
-                <LoaderCircle className="size-ds-icon-xs animate-spin" />
-                Waiting for sign-in…
-              </span>
+              {(!challenge.input || busy) && (
+                <span
+                  role="status"
+                  className="flex items-center gap-1.5 text-xs text-muted-foreground"
+                >
+                  <LoaderCircle className="size-ds-icon-xs animate-spin" />
+                  {challenge.input ? "Working…" : "Waiting for sign-in…"}
+                </span>
+              )}
               <Button
+                className="ml-auto"
                 variant="outline"
                 disabled={busy}
                 onClick={() => {

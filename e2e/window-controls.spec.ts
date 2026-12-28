@@ -81,8 +81,7 @@ async function native(page: Page, port: number, decorated = false, folder: strin
 }
 
 async function openSignIn(page: Page) {
-  await page.getByRole("button", { name: "Using this computer without an account" }).click();
-  await page.getByRole("menuitem", { name: "Sign in", exact: true }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Sign in to Concors" })).toBeVisible();
 }
 
@@ -187,6 +186,16 @@ test("a guest on macOS can open a local folder from Explore without signing in",
     const sidebar = page.getByRole("navigation", { name: "Primary" });
     const search = sidebar.getByRole("button", { name: "Search", exact: true });
     await expect(search).toBeVisible();
+    const personal = sidebar.getByRole("button", { name: "Workspace: Personal" });
+    const tasks = sidebar.getByRole("button", { name: "Tasks", exact: true });
+    await personal.hover();
+    await expect(tasks).toBeVisible();
+    const gap = async () => {
+      const top = await personal.boundingBox();
+      const next = await tasks.boundingBox();
+      return top && next && Math.round(next.y - top.y - top.height);
+    };
+    await expect.poll(gap).toBe(12);
     await expect
       .poll(async () =>
         search.evaluate(

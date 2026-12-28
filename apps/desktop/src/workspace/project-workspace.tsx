@@ -1,4 +1,5 @@
 import { createPortal } from "react-dom";
+import { ProjectStart } from "@/setup/project-start";
 import { EmptyState } from "@/components/ui/empty-state";
 import { WindowBandContext } from "@/window/band";
 import { useWindowChrome } from "@/window/context";
@@ -16,7 +17,7 @@ import { ResumeChatDialog } from "@/agents/resume-chat";
 import { nextWorkspaceTabName } from "@concors/protocol";
 import { ContextMenu } from "radix-ui";
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { FolderOpen, MessageSquarePlus, Pencil, Plus, X } from "lucide-react";
+import { MessageSquarePlus, Pencil, X } from "lucide-react";
 import type {
   AgentInfo,
   PaneProfile,
@@ -289,26 +290,11 @@ export function ProjectWorkspace({
   if (!project)
     return (
       <div className="flex h-full flex-col">
-        <EmptyState
-          titleAs="h2"
-          icon={<FolderOpen />}
-          title="Start working on this machine"
-          action={
-            <Button size="xl" onClick={onAddProject} disabled={!canEdit}>
-              <Plus />
-              New project
-            </Button>
-          }
-          secondary={
-            <Button
-              size="xl"
-              variant="ghost"
-              onClick={(event) => onOpenFolder("open", event.currentTarget)}
-              disabled={!canEdit}
-            >
-              Open folder
-            </Button>
-          }
+        <ProjectStart
+          disabled={!canEdit}
+          onOpenFolder={(trigger) => onOpenFolder("open", trigger)}
+          onClone={(trigger) => onOpenFolder("clone", trigger)}
+          onNewWorkspace={onAddProject}
         />
       </div>
     );

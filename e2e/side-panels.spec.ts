@@ -172,3 +172,46 @@ test("the replies of the open thread have the soft selected fill, and a ring onl
     await expect.poll(look).toEqual({ fill: false, ring: true });
   }
 });
+
+test("a thread resizes, remembers its width and leaves room for the conversation", async ({
+  page,
+}) => {
+  await openMockTeam(page, {
+    design: [mockMessage("m1", sam, "Any updates?", 20), mockMessage("m2", me, "Ready", 12, "m1")],
+  });
+  await openRoom(page, "design");
+  const summary = page.locator("[data-team-thread-summary]");
+  const panel = page.locator("[data-team-thread-panel]");
+  const divider = page.getByRole("separator", { name: "Resize thread" });
+  await summary.press("Enter");
+  await expect(panel).toHaveCSS("width", "520px");
+  await divider.hover();
+  const edge = await divider.boundingBox();
+  if (!edge) throw new Error("Missing thread divider");
+  await page.mouse.down();
+  await page.mouse.move(edge.x + edge.width / 2 - 80, edge.y + edge.height / 2, { steps: 5 });
+  await page.mouse.up();
+  await expect(panel).toHaveCSS("width", "600px");
+  await page.getByRole("button", { name: "Close thread" }).click();
+  await expect(panel).toHaveCount(0);
+  await summary.press("Enter");
+  await expect(panel).toHaveCSS("width", "600px");
+  await divider.press("ArrowLeft");
+  await expect(panel).toHaveCSS("width", "616px");
+  await page.setViewportSize({ width: 1080, height: 780 });
+  await expect
+    .poll(() =>
+      page
+        .locator("[data-team-conversation] > div")
+        .first()
+        .evaluate((el) => el.clientWidth),
+    )
+    .toBe(360);
+  await page.setViewportSize({ width: 580, height: 780 });
+  await expect(divider).toBeHidden();
+  await expect(panel).toHaveCSS("position", "absolute");
+  await page.setViewportSize({ width: 1360, height: 850 });
+  await expect(panel).toHaveCSS("width", "616px");
+  await divider.dblclick();
+  await expect(panel).toHaveCSS("width", "520px");
+});

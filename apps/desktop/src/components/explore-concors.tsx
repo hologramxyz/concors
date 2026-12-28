@@ -1,25 +1,31 @@
 import { ChevronRight, Cloud, Compass, Smartphone } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
+import { SidebarItem } from "./ui/sidebar-item";
 import { BotAvatar } from "@/team/avatars";
 import type { AddBotAction } from "@/team/bot-connect";
+import { DiscoveryItems, type AccountMenu } from "./account-menu";
 import { MobileAppDialog } from "./mobile-app";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
+  DropdownMenuSeparator,
 } from "./ui/dropdown-menu";
 
 export function ExploreConcors({
-  compact = false,
   addBot,
   onMachines,
+  guest,
 }: {
-  compact?: boolean;
   addBot: AddBotAction | null;
   onMachines: () => void;
+  guest:
+    | { canSetup: boolean; whatsNew: React.ComponentProps<typeof AccountMenu>["whatsNew"] }
+    | undefined;
 }) {
   const trigger = useRef<HTMLButtonElement>(null);
+  const openingNews = useRef(false);
   const [phone, setPhone] = useState(false);
   const item = (icon: ReactNode, name: string, detail: string, open: () => void) => (
     <DropdownMenuItem aria-label={name} onSelect={() => open()} className="gap-ds-3 py-ds-3">
@@ -36,21 +42,21 @@ export function ExploreConcors({
   return (
     <>
       <DropdownMenu>
-        <DropdownMenuTrigger
-          ref={trigger}
-          aria-label="Explore Concors"
-          title="Explore Concors"
-          className={`flex min-h-(--ds-size-control-lg) ${compact ? "shrink-0" : "min-w-0 flex-1"} cursor-pointer items-center gap-ds-2 rounded-ds-md px-ds-2 text-ui outline-none hover:bg-sidebar-accent focus-visible:ring-1 focus-visible:ring-focus data-open:bg-sidebar-accent`}
-        >
-          <Compass className="size-ds-icon-sm" />
-          {!compact && <span>Explore</span>}
+        <DropdownMenuTrigger asChild ref={trigger}>
+          <SidebarItem
+            data-whats-new-account={guest?.whatsNew ? "" : undefined}
+            icon={<Compass aria-hidden className="size-ds-icon-sm" />}
+            label="Explore Concors"
+            className="data-open:bg-sidebar-accent"
+          />
         </DropdownMenuTrigger>
         <DropdownMenuContent
           side="top"
           align="start"
           className="w-[310px] max-w-[calc(100vw-16px)] p-ds-2"
           onCloseAutoFocus={(event) => {
-            if (phone) event.preventDefault();
+            if (phone || openingNews.current) event.preventDefault();
+            openingNews.current = false;
           }}
         >
           {addBot &&
@@ -73,6 +79,18 @@ export function ExploreConcors({
             "Concors for iPhone",
             "Follow a task away from your desk.",
             () => setPhone(true),
+          )}
+          {guest && (
+            <>
+              <DropdownMenuSeparator />
+              <DiscoveryItems
+                {...guest}
+                onOpenNews={() => {
+                  openingNews.current = true;
+                  guest.whatsNew?.open(trigger.current);
+                }}
+              />
+            </>
           )}
         </DropdownMenuContent>
       </DropdownMenu>

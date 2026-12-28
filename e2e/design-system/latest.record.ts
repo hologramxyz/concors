@@ -948,7 +948,9 @@ test("design system latest capture: New bot", async ({ page }) => {
     await shot("rest");
     await chooseTemplate(page, "Writer");
     await shot("selected");
-    await dialog.getByRole("button", { name: "Back" }).click();
+    await dialog.getByRole("button", { name: "Edit avatar" }).click();
+    await shot("avatar");
+    await dialog.getByRole("button", { name: "Back to bot setup" }).click();
     await botSettings(page);
     await shot("settings");
     await page.keyboard.press("Escape");
@@ -1517,8 +1519,7 @@ test("design system latest capture: sidebar cards", async ({ page }) => {
           clip: { x: 0, y: 0, width: 480, height: 760 },
         });
       }
-      await page.getByRole("button", { name: "Using this computer without an account" }).click();
-      await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
+      await page.getByRole("button", { name: "Settings" }).click();
       await page
         .getByRole("navigation", { name: "Settings" })
         .getByRole("button", { name: "Concors account", exact: true })

@@ -188,7 +188,7 @@ export function TaskDialog({
                 machine={machine}
                 brief={brief}
                 canEdit={canEdit}
-                waited={age === "now" ? "Waiting since just now" : `Waiting ${age}`}
+                waited={age === "now" ? "Just now" : `Waiting ${age}`}
                 index={position}
                 count={keys.length}
                 onMove={(offset) => {

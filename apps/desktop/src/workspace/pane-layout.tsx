@@ -765,13 +765,13 @@ function Pane({
             if (movable && !(event.target as HTMLElement).closest("button, input"))
               onHeaderPress(event);
           }}
-          className={`min-w-0 flex-1 outline-none ${inline ? "px-0" : ""} ${movable ? "cursor-grab select-none active:cursor-grabbing" : ""}`}
+          className={`min-w-0 flex-1 outline-none ${inline ? "group/inline gap-ds-1 px-0 [&_button]:inline-flex [&_button]:min-h-6 [&_button]:min-w-6 [&_button]:items-center [&_button]:justify-center" : ""} ${movable ? "cursor-grab select-none active:cursor-grabbing" : ""}`}
         >
           {inline ? (
             movable && (
               <GripVertical
                 aria-label="Drag pane"
-                className="size-ds-icon-sm shrink-0 text-fg-secondary"
+                className="size-ds-icon-sm shrink-0 text-fg-secondary opacity-0 group-focus-within/inline:opacity-100 group-hover/inline:opacity-100 [@media(hover:none)]:opacity-100"
               />
             )
           ) : node.profile === "chat" ? (
@@ -1020,17 +1020,20 @@ function Pane({
           {agent && mcpOpen && (
             <McpStatusDialog agent={agent} open={mcpOpen} onOpenChange={setMcpOpen} />
           )}
-          <SidebarTooltip place="title-bar" content="Close pane" shortcut="close-pane">
-            <PaneHeaderButton
-              aria-label="Close pane"
-              data-steady-while-creating
-              {...steadyInSave}
-              disabled={!canEdit}
-              onClick={() => onCommand({ kind: "pane.close", ...target })}
-            >
-              <X />
-            </PaneHeaderButton>
-          </SidebarTooltip>
+          {/* The tab close button already closes the only pane in a merged header. */}
+          {!inline && (
+            <SidebarTooltip place="title-bar" content="Close pane" shortcut="close-pane">
+              <PaneHeaderButton
+                aria-label="Close pane"
+                data-steady-while-creating
+                {...steadyInSave}
+                disabled={!canEdit}
+                onClick={() => onCommand({ kind: "pane.close", ...target })}
+              >
+                <X />
+              </PaneHeaderButton>
+            </SidebarTooltip>
+          )}
         </PaneHeader>,
       )}
       {node.profile !== "chat" ? (

@@ -171,6 +171,12 @@ export function directoryServer(entry: McpDirectoryEntry): McpServerInput {
   return { name: entry.name, type: entry.type, url: entry.url, headers: {} };
 }
 
+/** Only brand a saved endpoint we recognize. A custom command or URL can use any name. */
+export function directoryEntryForUrl(url: string) {
+  const address = url.replace(/\/+$/, "");
+  return MCP_DIRECTORY.find((entry) => entry.url === address);
+}
+
 /** Whether the machine already has this entry, by its address or its name. */
 export function hasDirectoryEntry(
   servers: readonly { name: string; url?: string }[],

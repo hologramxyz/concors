@@ -32,15 +32,16 @@ test("someone with no account goes straight to work on this computer", async ({ 
   }
 });
 
-test("a guest can reach sign-in, is warned what it does, and can come back", async ({ page }) => {
+test("a guest can reach sign-in and return to the workspace", async ({ page }) => {
   await asGuest(page);
   const sidebar = page.getByRole("navigation", { name: "Primary" });
-  await sidebar.getByRole("button", { name: "Using this computer without an account" }).click();
+  await sidebar.getByRole("button", { name: "Explore Concors" }).click();
   await expect(page.getByRole("menuitem", { name: "Set up Concors" })).toBeVisible();
-  await page.getByRole("menuitem", { name: "Sign in", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Sign in" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await sidebar.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Sign in to Concors" })).toBeVisible();
-  await expect(page.getByText(/running terminals and agents restart/)).toBeVisible();
-  await expect(page.getByText("New here? This creates your account.")).toBeVisible();
+  await expect(page.getByText(/New here/)).toHaveCount(0);
   await page.getByRole("button", { name: "Not now" }).click();
   await expect(sidebar).toBeVisible();
   await expect(page.getByRole("heading", { name: "Sign in to Concors" })).toHaveCount(0);
@@ -79,8 +80,7 @@ test("what needs an account says so and offers sign-in, and the rest stays out o
 }) => {
   await asGuest(page);
   const sidebar = page.getByRole("navigation", { name: "Primary" });
-  await sidebar.getByRole("button", { name: "Using this computer without an account" }).click();
-  await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
+  await sidebar.getByRole("button", { name: "Settings" }).click();
 
   const nav = page.getByRole("navigation", { name: "Settings" });
   await expect(nav.getByRole("button", { name: "Appearance" })).toHaveAttribute(

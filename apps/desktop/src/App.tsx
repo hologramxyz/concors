@@ -249,21 +249,19 @@ function AppContent() {
       : guest
         ? GUEST_PROFILE_USER
         : "";
-  // Nothing is charged to this organization, so there is no billing to show.
+  // Bot credits belong to the user. Machine billing belongs to the active organization.
   const billingStatus = useBillingStatus(organizationId ?? "", !!organizationId).data;
   const pilotUser =
     auth.state.status === "signed-in" && auth.state.user.teamPilot ? auth.state.user.id : null;
+  const machineBilling =
+    !!organizationId && !billingStatus?.waived && billingStatus?.configured !== false;
   const hiddenSettings = useMemo(() => {
     const hidden = new Set<SettingsPage>();
-    if (guest || billingStatus?.waived || billingStatus?.configured === false)
-      hidden.add("billing");
+    if (!pilotUser && !machineBilling) hidden.add("billing");
     if (guest) hidden.add("ssh-keys");
-    if (!pilotUser) {
-      hidden.add("team");
-      hidden.add("usage");
-    }
+    if (!pilotUser) hidden.add("team");
     return hidden;
-  }, [guest, pilotUser, billingStatus?.waived, billingStatus?.configured]);
+  }, [guest, pilotUser, machineBilling]);
   // The bundled runtime partitions its data by account, with a partition of its own for a guest.
   const runtimeUser =
     auth.state.status === "signed-in" ? auth.state.user.id : guest ? GUEST_PROFILE_USER : "";
@@ -690,6 +688,7 @@ function AppContent() {
             onSignIn={auth.signIn}
             signInUnavailable={signInUnavailable}
             appleAvailable={appleSignInAvailable}
+            hasLocalProjects={liveWorkspace?.projects.length !== 0}
             onRetry={() => void auth.refresh()}
             {...(guest
               ? {
@@ -853,7 +852,7 @@ function AppContent() {
           personalKey={workspace ? channelKey(account?.user.id ?? null, workspace.machineId) : null}
           user={pilotUser}
           onOpen={() => setView("teams")}
-          onOpenSettings={openSettings}
+          onOpenSettings={(page) => openSettings(page === "usage" ? "billing" : page)}
         >
           <TeamActionRunner machine={selectedMachineId} workspace={workspace} />
           <BackgroundTerminalsContext value={background.actions}>
@@ -1091,6 +1090,7 @@ function AppContent() {
                                       <settings.Component
                                         key={workspace?.machineId ?? endpoint?.url}
                                         page={settingsPage}
+                                        machineBilling={machineBilling}
                                         onOpenLocalFolder={() => openProjectDialog("open")}
                                         onCloudSignIn={(choice) => {
                                           setCloudSetup(choice);
@@ -1100,6 +1100,14 @@ function AppContent() {
                                           initialSetup: cloudSetup,
                                           onSetupOpened: () => setCloudSetup(null),
                                           onSelectLocal: () => selectMachine(LOCAL_HOST),
+                                          onOpenResources: () => setView("resources"),
+                                          canOpen: (machine) =>
+                                            machineAvailability(
+                                              machine,
+                                              machineList.fetchedAt ?? Date.now(),
+                                            ) === "connectable",
+                                          onOpen: async (machine) =>
+                                            selectMachine(machineHost(machine)),
                                           localSelected: selectedHost.machineId === "local",
                                           focusedMachineId: focusedCloudMachineId,
                                           selectedMachineId,

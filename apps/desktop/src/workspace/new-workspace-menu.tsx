@@ -128,7 +128,7 @@ export function NewWorkspaceMenu({
             aria-label="Open project menu"
             data-steady-while-creating
             disabled={disabled}
-            className={`rounded-md text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground disabled:opacity-40 ${rail ? "sidebar-rail-control" : "mr-ds-2 p-1"}`}
+            className={`rounded-md text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground disabled:opacity-40 ${rail ? "sidebar-rail-control" : "mr-ds-1 inline-flex size-(--ds-size-control-sm) items-center justify-center"}`}
           >
             <Plus className="size-ds-icon-sm" />
           </DropdownMenuTrigger>

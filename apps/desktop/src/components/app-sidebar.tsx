@@ -10,7 +10,7 @@ import { recentlyClosed } from "@/workspace/closed-workspaces";
 import { WorkspaceTree } from "@/workspace/workspace-tree";
 import { useState, type ReactNode } from "react";
 import { setWorkspaceExpanded, useCollapsedWorkspaces } from "@/workspace/collapsed-workspaces";
-import { ChevronRight, Plus, FolderOpen, GitBranch } from "lucide-react";
+import { ChevronRight, Plus, FolderOpen, GitBranch, LogIn, Settings } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -41,7 +41,8 @@ import { type SignedInAuth } from "@/auth/auth-state";
 import { AccountMenu } from "@/components/account-menu";
 import type { AddBotAction } from "@/team/bot-connect";
 import { ExploreConcors } from "./explore-concors";
-import { Button } from "./ui/button";
+import { SidebarTooltip } from "./sidebar-tooltip";
+import { SidebarItem } from "./ui/sidebar-item";
 import { SidebarList } from "@/components/ui/sidebar-card";
 import { SidebarNotice } from "@/notifications/provider";
 import { UpdateBadge } from "@/update/update-badge";
@@ -116,10 +117,10 @@ export function AppSidebar(props: AppSidebarProps) {
               {search}
               {toggle}
             </div>
-            <div className="mx-2 flex h-9 shrink-0 items-center">{switcher}</div>
+            <div className="mx-2 mb-ds-3 flex shrink-0 items-center">{switcher}</div>
           </>
         ) : (
-          <div className="m-2 flex h-11 shrink-0 items-center gap-1">
+          <div className="mx-2 mt-2 mb-ds-3 flex h-11 shrink-0 items-center gap-1">
             {switcher}
             <div className="ml-auto flex shrink-0 items-center gap-0.5">
               {search}
@@ -128,10 +129,14 @@ export function AppSidebar(props: AppSidebarProps) {
           </div>
         )}
         <SidebarList
-          className="space-y-4 pt-1"
+          className="space-y-4"
           cards={
             <>
-              <SidebarChatLimit workspace={props.workspace} execute={props.execute} />
+              <SidebarChatLimit
+                hostScope={props.hostScope}
+                workspace={props.workspace}
+                execute={props.execute}
+              />
               <SidebarNotice />
             </>
           }
@@ -153,14 +158,13 @@ export function AppSidebar(props: AppSidebarProps) {
             <div>
               <SidebarSection
                 title="Projects"
-                label
                 action={
                   multiple && fleet ? (
                     <DropdownMenu>
                       <DropdownMenuTrigger
                         aria-label="Open project menu"
                         title="Add project"
-                        className="flex size-(--ds-size-control) shrink-0 items-center justify-center rounded-ds-sm text-fg-secondary outline-none hover:bg-fill-hover hover:text-fg-primary focus-visible:ring-1 focus-visible:ring-focus aria-expanded:bg-fill-active"
+                        className="mr-ds-1 flex size-(--ds-size-control-sm) shrink-0 items-center justify-center rounded-ds-sm text-fg-secondary outline-none hover:bg-fill-hover hover:text-fg-primary focus-visible:ring-1 focus-visible:ring-focus aria-expanded:bg-fill-active"
                       >
                         <Plus className="size-ds-icon-sm" />
                       </DropdownMenuTrigger>
@@ -251,12 +255,12 @@ export function AppSidebar(props: AppSidebarProps) {
                           {...rows.dropTarget(host.machineId)}
                           className={cn(
                             "rounded-(--ds-sidebar-row-radius)",
-                            multiple && "pb-ds-2",
+                            multiple && "pb-ds-1 last:pb-0",
                             rows.over === host.machineId && "ring-1 ring-focus",
                           )}
                         >
                           {multiple && (
-                            <div className="group/host flex h-(--ds-sidebar-row-height) items-center rounded-(--ds-sidebar-row-radius) pl-[6px] text-fg-secondary transition-colors duration-(--ds-motion-duration-fast) hover:bg-sidebar-row-hover">
+                            <div className="group/host flex h-(--ds-size-control) items-center rounded-(--ds-sidebar-row-radius) pl-ds-1 text-fg-secondary transition-colors duration-(--ds-motion-duration-fast) hover:bg-sidebar-row-hover">
                               <button
                                 type="button"
                                 aria-expanded={!collapsed(host.machineId)}
@@ -269,12 +273,12 @@ export function AppSidebar(props: AppSidebarProps) {
                                 <MachineIcon
                                   local={host.machineId === "local"}
                                   icon={source.icon}
-                                  className="size-ds-icon-xs [grid-area:1/1] group-hover/host:invisible group-focus-visible/fold:invisible [@media(hover:none)]:invisible"
+                                  className="size-ds-icon-sm [grid-area:1/1] group-hover/host:invisible group-focus-visible/fold:invisible [@media(hover:none)]:invisible"
                                 />
                                 <ChevronRight
                                   aria-hidden="true"
                                   className={cn(
-                                    "invisible size-ds-icon-xs transition-transform duration-(--ds-motion-duration-quick) ease-ds-move [grid-area:1/1] group-hover/host:visible group-focus-visible/fold:visible motion-reduce:transition-none [@media(hover:none)]:visible",
+                                    "invisible size-ds-icon-sm transition-transform duration-(--ds-motion-duration-quick) ease-ds-move [grid-area:1/1] group-hover/host:visible group-focus-visible/fold:visible motion-reduce:transition-none [@media(hover:none)]:visible",
                                     !collapsed(host.machineId) && "rotate-90",
                                   )}
                                 />
@@ -297,51 +301,57 @@ export function AppSidebar(props: AppSidebarProps) {
                             </div>
                           )}
                           <MachineFold open={!collapsed(host.machineId)}>
-                            <WorkspaceTree
-                              workspace={workspace}
-                              canEdit={canEdit}
-                              collapsed={false}
-                              selection={
-                                here && props.view === "projects"
-                                  ? (workspace?.selection ?? null)
-                                  : null
-                              }
-                              onSelectAgent={(id) => fleet.visit(host, { kind: "agent", id })}
-                              onSelectTab={(id, tab) =>
-                                fleet.visit(host, { kind: "project", id, tab })
-                              }
-                              onSelectProject={(id) => fleet.visit(host, { kind: "project", id })}
-                              onOpenPullRequests={(projectId, repository) =>
-                                fleet.visit(host, { kind: "pull-requests", projectId, repository })
-                              }
-                              execute={execute}
-                              onCommand={command}
-                              onCreateTab={(project, profile, terminalProfileId) => {
-                                const tabId = crypto.randomUUID();
-                                void execute({
-                                  kind: "tab.create",
-                                  projectId: project.id,
-                                  expectedVersion: project.version,
-                                  tabId,
-                                  paneId: crypto.randomUUID(),
-                                  name: nextWorkspaceTabName(project.tabs),
-                                  profile,
-                                  ...(terminalProfileId ? { terminalProfileId } : {}),
-                                }).then(
-                                  // Also leaves the page or machine that was on screen for it.
-                                  () =>
-                                    fleet.visit(host, {
-                                      kind: "project",
-                                      id: project.id,
-                                      tab: tabId,
-                                    }),
-                                  fleet.report,
-                                );
-                              }}
-                            />
-                            {workspace?.projects.length === 0 && (
-                              <EmptyState compact title="No projects yet" />
-                            )}
+                            <div className={multiple ? "pl-ds-2" : undefined}>
+                              <WorkspaceTree
+                                workspace={workspace}
+                                canEdit={canEdit}
+                                collapsed={false}
+                                selection={
+                                  here && props.view === "projects"
+                                    ? (workspace?.selection ?? null)
+                                    : null
+                                }
+                                onSelectAgent={(id) => fleet.visit(host, { kind: "agent", id })}
+                                onSelectTab={(id, tab) =>
+                                  fleet.visit(host, { kind: "project", id, tab })
+                                }
+                                onSelectProject={(id) => fleet.visit(host, { kind: "project", id })}
+                                onOpenPullRequests={(projectId, repository) =>
+                                  fleet.visit(host, {
+                                    kind: "pull-requests",
+                                    projectId,
+                                    repository,
+                                  })
+                                }
+                                execute={execute}
+                                onCommand={command}
+                                onCreateTab={(project, profile, terminalProfileId) => {
+                                  const tabId = crypto.randomUUID();
+                                  void execute({
+                                    kind: "tab.create",
+                                    projectId: project.id,
+                                    expectedVersion: project.version,
+                                    tabId,
+                                    paneId: crypto.randomUUID(),
+                                    name: nextWorkspaceTabName(project.tabs),
+                                    profile,
+                                    ...(terminalProfileId ? { terminalProfileId } : {}),
+                                  }).then(
+                                    // Also leaves the page or machine that was on screen for it.
+                                    () =>
+                                      fleet.visit(host, {
+                                        kind: "project",
+                                        id: project.id,
+                                        tab: tabId,
+                                      }),
+                                    fleet.report,
+                                  );
+                                }}
+                              />
+                              {workspace?.projects.length === 0 && (
+                                <EmptyState compact title="No projects yet" />
+                              )}
+                            </div>
                           </MachineFold>
                         </section>
                       </MachineScope>
@@ -351,37 +361,46 @@ export function AppSidebar(props: AppSidebarProps) {
             </div>
           </>
         </SidebarList>
-        <div className="shrink-0 space-y-1 p-2">
+        <div className="shrink-0 space-y-0.5 p-2">
           <UpdateBadge collapsed={false} />
-          <div className="flex items-center gap-ds-1">
-            {props.guest && (
-              <>
-                <ExploreConcors addBot={props.addBot ?? null} onMachines={props.onViewCloud} />
-                <Button variant="ghost" size="lg" onClick={props.onSignIn}>
-                  Sign in
-                </Button>
-              </>
-            )}
-            <div className={props.guest ? "shrink-0" : "min-w-0 flex-1"}>
-              <AccountMenu
-                collapsed={false}
-                auth={props.auth}
-                canSetup={props.canSetup}
-                whatsNew={props.whatsNew}
-                onSignOut={props.onSignOut}
-                onSignIn={props.onSignIn}
-                onOpenSettings={props.onOpenSettings}
-                onSettingsIntent={settings.preload}
+          {(props.guest || props.auth) && (
+            <ExploreConcors
+              guest={
+                props.guest ? { canSetup: props.canSetup, whatsNew: props.whatsNew } : undefined
+              }
+              addBot={props.addBot ?? null}
+              onMachines={props.onViewCloud}
+            />
+          )}
+          {props.guest ? (
+            <>
+              <SidebarTooltip content="Settings" shortcut="settings" place="above">
+                <SidebarItem
+                  icon={<Settings aria-hidden className="size-ds-icon-sm" />}
+                  label="Settings"
+                  onPointerEnter={settings.preload}
+                  onFocus={settings.preload}
+                  onClick={props.onOpenSettings}
+                />
+              </SidebarTooltip>
+              <SidebarItem
+                icon={<LogIn aria-hidden className="size-ds-icon-sm" />}
+                label="Sign in"
+                onClick={props.onSignIn}
               />
-            </div>
-            {props.auth && (
-              <ExploreConcors
-                compact
-                addBot={props.addBot ?? null}
-                onMachines={props.onViewCloud}
-              />
-            )}
-          </div>
+            </>
+          ) : (
+            <AccountMenu
+              collapsed={false}
+              auth={props.auth}
+              canSetup={props.canSetup}
+              whatsNew={props.whatsNew}
+              onSignOut={props.onSignOut}
+              onSignIn={props.onSignIn}
+              onOpenSettings={props.onOpenSettings}
+              onSettingsIntent={settings.preload}
+            />
+          )}
         </div>
       </nav>
     </div>
@@ -409,8 +428,21 @@ function MachineFold({ open, children }: { open: boolean; children: ReactNode })
 }
 
 /** The near-limit card, apart from the sidebar so chat updates repaint only it. */
-function SidebarChatLimit({ workspace, execute }: Pick<AppSidebarProps, "workspace" | "execute">) {
+function SidebarChatLimit({
+  hostScope,
+  workspace,
+  execute,
+}: Pick<AppSidebarProps, "hostScope" | "workspace" | "execute">) {
   const chats = useAgents();
   const actions = useChatActions(execute);
-  return <ChatLimitBanner workspace={workspace} chats={chats} actions={actions} />;
+  const scope = JSON.stringify([hostScope, workspace?.machineId]);
+  return (
+    <ChatLimitBanner
+      key={scope}
+      scope={scope}
+      workspace={workspace}
+      chats={chats}
+      actions={actions}
+    />
+  );
 }

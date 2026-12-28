@@ -121,7 +121,7 @@ test("the phone provisions a private space once for a first bot and its channel"
   await ui.getByRole("option", { name: "Concors Cloud", exact: true }).click();
   await button("Done").click();
   await button("Reviewer").click();
-  await button("Continue").click();
+  await expect(button("Edit avatar")).toBeVisible();
   await button("Create bot").click();
   await expect(ui.getByPlaceholder("Message @reviewer")).toBeVisible();
   await button("Open sidebar").click();

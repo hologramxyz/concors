@@ -25,7 +25,7 @@ const step = (page: Page, title: string) =>
 const primary = (page: Page) => setup(page).locator("[data-setup-primary]");
 
 async function guidedSetup(page: Page) {
-  await setup(page).getByRole("button", { name: "Guided setup" }).click();
+  await setup(page).getByRole("button", { name: "Set up Concors" }).click();
   await step(page, "Where should your agents run?");
 }
 
@@ -292,6 +292,18 @@ test("setup can be skipped, comes back from the account menu, and leaves existin
     await expect(page.getByRole("navigation", { name: "Primary" })).toBeVisible();
     await expect(setup(page)).toHaveCount(0);
 
+    const start = page
+      .locator('[data-slot="empty-state"]')
+      .filter({ hasText: "Start working on this machine" });
+    for (const name of ["Open folder", "Clone repository", "New project"]) {
+      await expect(start.getByRole("button", { name, exact: true })).toBeEnabled();
+    }
+    await start.getByRole("button", { name: "Clone repository" }).click();
+    await expect(page.getByRole("dialog", { name: "Clone repository" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await start.getByRole("button", { name: "Set up Concors" }).click();
+    await step(page, "Where should your agents run?");
+    await setup(page).getByRole("button", { name: "Skip setup" }).click();
     await page.getByRole("button", { name: /^Account:/ }).click();
     await page.getByRole("menuitem", { name: "Set up Concors" }).click();
     await step(page, "Welcome to Concors");

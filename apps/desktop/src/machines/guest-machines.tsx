@@ -9,21 +9,29 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Section, SettingsCard } from "@/views/settings-primitives";
+import { SettingsCard } from "@/views/settings-primitives";
 
 export type CloudSetup = "rent" | "connect";
 
-export function GuestMachines({
+export function MachineChoices({
+  guest = false,
   onOpenFolder,
-  onSignIn,
+  onSelectLocal,
+  onContinue,
+  canRent = true,
+  canConnect = true,
 }: {
+  guest?: boolean;
   onOpenFolder: (() => void) | undefined;
-  onSignIn: (choice: CloudSetup) => void;
+  onSelectLocal?: (() => void) | undefined;
+  onContinue: (choice: CloudSetup) => void;
+  canRent?: boolean;
+  canConnect?: boolean;
 }) {
   const [options, setOptions] = useState(false);
   const [choice, setChoice] = useState<CloudSetup>("rent");
   return (
-    <Section title="Machines">
+    <>
       <h3 className="mb-ds-4 text-xl font-medium">Where should your agent work?</h3>
       <div className="@container">
         <div className="grid gap-ds-4 @lg:grid-cols-2">
@@ -33,10 +41,10 @@ export function GuestMachines({
             <p className="mb-ds-4 flex-1 text-ui text-fg-secondary">
               Open a local folder. Keep this computer awake and Concors open.
             </p>
-            {onOpenFolder && (
-              <Button size="lg" onClick={onOpenFolder}>
+            {(onOpenFolder || onSelectLocal) && (
+              <Button size="lg" onClick={onOpenFolder ?? onSelectLocal}>
                 <FolderOpen />
-                Open folder
+                {onOpenFolder ? "Open folder" : "Use this computer"}
               </Button>
             )}
           </SettingsCard>
@@ -44,9 +52,17 @@ export function GuestMachines({
             <CloudMoon aria-hidden="true" className="mb-ds-3 size-ds-icon-lg text-fg-secondary" />
             <h4 className="text-lg font-medium">In the cloud</h4>
             <p className="mb-ds-4 flex-1 text-ui text-fg-secondary">
-              Keep working while this computer sleeps. Sign in to set it up.
+              Keep working while this computer sleeps.{guest && " Sign in to set it up."}
             </p>
-            <Button variant="secondary" size="lg" onClick={() => setOptions(true)}>
+            <Button
+              variant="secondary"
+              size="lg"
+              disabled={!canRent && !canConnect}
+              onClick={() => {
+                if (!canRent) setChoice("connect");
+                setOptions(true);
+              }}
+            >
               See options
             </Button>
           </SettingsCard>
@@ -57,7 +73,9 @@ export function GuestMachines({
           <DialogHeader>
             <DialogTitle>Cloud machines</DialogTitle>
             <DialogDescription>
-              Choose how to run your agents, then sign in to continue.
+              {guest
+                ? "Choose how to run your agents, then sign in to continue."
+                : "Choose how to run your agents."}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-ds-2">
@@ -90,6 +108,7 @@ export function GuestMachines({
                   type="radio"
                   className="accent-current"
                   name="cloud-machine"
+                  disabled={value === "rent" ? !canRent : !canConnect}
                   checked={choice === value}
                   onChange={() => setChoice(value)}
                 />
@@ -100,10 +119,18 @@ export function GuestMachines({
             <Button variant="ghost" onClick={() => setOptions(false)}>
               Cancel
             </Button>
-            <Button onClick={() => onSignIn(choice)}>Sign in</Button>
+            <Button
+              disabled={choice === "rent" ? !canRent : !canConnect}
+              onClick={() => {
+                setOptions(false);
+                onContinue(choice);
+              }}
+            >
+              {guest ? "Sign in" : "Continue"}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </Section>
+    </>
   );
 }

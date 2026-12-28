@@ -88,18 +88,28 @@ test("a new bot gets its name and instructions from a template and its look from
   const create = dialog.getByRole("button", { name: "Create bot" });
   await expect(dialog.getByRole("textbox")).toHaveCount(0);
   await expect(dialog.getByRole("button", { name: "Model" })).toHaveCount(0);
-  await expect(create).toHaveCount(0);
+  await expect(create).toBeEnabled();
   const designer = dialog.getByRole("button", { name: "Designer", exact: true });
   await designer.click();
   await expect(designer).toHaveAttribute("aria-pressed", "true");
-  const next = dialog.getByRole("button", { name: "Continue", exact: true });
-  await next.click();
-  await expect(create).toBeEnabled();
-  await dialog.getByRole("button", { name: "Back" }).click();
+  const edit = dialog.locator("[data-bot-board]").getByRole("button", { name: "Edit avatar" });
+  await edit.click();
+  await expect(create).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Bear" }).click();
+  await page.keyboard.press("Escape");
   await expect(designer).toHaveAttribute("aria-pressed", "true");
+  await edit.click();
+  await expect(dialog.getByRole("button", { name: "Dome" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await dialog.getByRole("button", { name: "Back to bot setup" }).click();
   await dialog.getByRole("button", { name: "Reviewer", exact: true }).click();
   await expect(designer).toHaveAttribute("aria-pressed", "false");
-  await next.click();
+  await edit.click();
+  await dialog.getByRole("button", { name: "Dome" }).click();
+  await dialog.getByRole("button", { name: "Use avatar" }).click();
+  await expect(create).toBeEnabled();
   expect(sent).toHaveLength(0);
   await create.click();
   await expect(dialog.getByRole("alert")).toHaveText("Stopped here");
@@ -108,6 +118,6 @@ test("a new bot gets its name and instructions from a template and its look from
     name: "reviewer",
     role: "Code reviewer",
     instructions: expect.stringContaining("Review changes"),
-    appearance: expect.objectContaining({ material: expect.any(String) }),
+    appearance: expect.objectContaining({ body: "dome", material: expect.any(String) }),
   });
 });

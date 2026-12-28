@@ -60,7 +60,7 @@ const pages = {
   webhooks: ["Webhooks", Webhook],
   team: ["Team", UsersRound],
   usage: ["Bot credits", ChartNoAxesColumn],
-  billing: ["Billing", CreditCard],
+  billing: ["Billing & usage", CreditCard],
   "ssh-keys": ["SSH keys", KeyRound],
   about: ["About Concors", Info],
 } as const satisfies Record<Exclude<SettingsPage, "providers">, readonly [string, LucideIcon]>;
@@ -83,7 +83,7 @@ export const SETTINGS_NAV_GROUPS: readonly SettingsNavGroup[] = [
   { label: "Automation", items: [item("schedules"), item("webhooks")] },
   {
     label: "Account & team",
-    items: [item("account"), item("team"), item("usage"), item("billing"), item("ssh-keys")],
+    items: [item("account"), item("team"), item("billing"), item("ssh-keys")],
   },
 ];
 
@@ -123,7 +123,7 @@ const keywords: Partial<Record<SettingsPage, string>> = {
   subscriptions: "subscriptions provider chatgpt claude codex",
   "mcp-servers": "mcp servers integrations",
   usage: "usage balance spending",
-  billing: "payments invoices",
+  billing: "bot credits balance spending payments invoices",
   account: "profile github sign in",
   about: "version updates",
 };

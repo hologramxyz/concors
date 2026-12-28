@@ -1,4 +1,5 @@
-import { useId, useState, type ReactNode } from "react";
+import { CompactLayoutContext } from "./compact-layout";
+import { useContext, useId, useState, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { Collapse } from "@/components/ui/collapse";
 
@@ -8,7 +9,6 @@ export function SidebarSection({
   children,
   compact = false,
   icon,
-  label = false,
   defaultExpanded = true,
 }: {
   title: string;
@@ -17,11 +17,10 @@ export function SidebarSection({
   children: ReactNode;
   compact?: boolean;
   icon?: ReactNode;
-  /** Titled in the small label style, a divider between groups rather than a heading. */
-  label?: boolean;
   /** Whether the section starts open; it is not remembered once toggled. */
   defaultExpanded?: boolean;
 }) {
+  const phone = useContext(CompactLayoutContext);
   const [expanded, setExpanded] = useState(defaultExpanded);
   const action = typeof actionOf === "function" ? actionOf(expanded) : actionOf;
   const id = useId();
@@ -29,7 +28,7 @@ export function SidebarSection({
     <section aria-label={title}>
       <div
         data-sidebar-section-header=""
-        className={`group/section flex items-center gap-1 rounded-md hover:bg-sidebar-row-hover has-[:focus-visible:not([data-pointer-focus])]:bg-sidebar-row-hover ${compact ? "h-[32px] justify-center" : label ? "h-7" : "h-8"}`}
+        className={`flex h-(--ds-size-control-lg) items-center gap-ds-1 ${compact ? "justify-center" : ""}`}
       >
         {compact && action ? (
           <>
@@ -43,13 +42,13 @@ export function SidebarSection({
               aria-expanded={expanded}
               aria-controls={id}
               onClick={() => setExpanded(!expanded)}
-              className={`flex items-center rounded-md font-medium text-muted-foreground group-hover/section:text-sidebar-foreground ${label ? "text-xs" : "text-ui"} ${compact ? "sidebar-rail-control" : `${label ? "h-7" : "h-8"} w-full gap-2 px-2 py-1.5`}`}
+              className={`flex cursor-pointer items-center rounded-ds-sm text-muted-foreground outline-none hover:text-sidebar-foreground focus-visible:text-sidebar-foreground focus-visible:ring-1 focus-visible:ring-focus ${phone ? "gap-ds-2 text-ui font-medium" : "gap-ds-1 text-xs font-semibold"} ${compact ? "sidebar-rail-control" : "h-(--ds-size-control-lg) w-full px-ds-2"}`}
             >
               {compact ? (
                 <span aria-hidden="true">{icon}</span>
               ) : (
                 <ChevronRight
-                  className={`${label ? "order-last size-ds-icon-xs" : "size-ds-icon-sm"} transition-transform duration-(--ds-motion-duration-quick) ease-ds-move motion-reduce:transition-none ${expanded ? "rotate-90" : ""}`}
+                  className={`${phone ? "size-ds-icon-sm" : "order-last size-ds-icon-xs"} transition-transform duration-(--ds-motion-duration-quick) ease-ds-move motion-reduce:transition-none ${expanded ? "rotate-90" : ""}`}
                 />
               )}
               <span className={compact ? "sr-only" : undefined}>{title}</span>

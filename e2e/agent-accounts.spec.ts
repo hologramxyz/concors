@@ -217,6 +217,9 @@ for (const [provider, label] of [
       // The menu gets out of the way, and with one way in the sign-in has already started.
       await expect(page.getByRole("option")).toHaveCount(0);
       await expect(signIn.getByRole("button", { name: "Cancel", exact: true })).toBeVisible();
+      // A code or API key needs user input. Only an external sign-in is waiting.
+      if (provider === "codex") await expect(signIn).toContainText("Waiting for sign-in…");
+      else await expect(signIn.getByRole("status")).toHaveCount(0);
       await signIn.screenshot({ path: test.info().outputPath("account-dialog.png") });
       if (provider === "codex") {
         await expect(signIn).toContainText("TEST-CODE");

@@ -144,10 +144,20 @@ test("popular MCP servers are added from Discover with one click", async ({ page
     const section = page.getByRole("region", { name: "Connected tools (MCP)" });
     const discover = page.getByRole("list", { name: "MCP servers to add" });
     await expect(discover.getByRole("listitem")).toHaveCount(18);
+    const logos = discover.locator("img");
+    await expect(logos).toHaveCount(18);
+    await expect
+      .poll(() =>
+        logos.evaluateAll((images) =>
+          images.every((image) => image instanceof HTMLImageElement && image.naturalWidth > 0),
+        ),
+      )
+      .toBe(true);
     await page.screenshot({ path: test.info().outputPath("mcp-discover.png"), fullPage: true });
     await discover.getByRole("button", { name: "Add Linear", exact: true }).click();
     // On the machine, at Linear's own address, and marked added in Discover.
     await expect(section).toContainText("https://mcp.linear.app/mcp");
+    await expect(section.locator("img")).toHaveCount(19);
     await expect(discover.getByRole("listitem").filter({ hasText: "Linear" })).toContainText(
       "Added",
     );

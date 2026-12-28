@@ -16,7 +16,16 @@ import {
   type ReactNode,
 } from "react";
 import { cn } from "cn";
-import { ArrowLeft, ArrowRight, Check, MessageSquare, Plus, User } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  ChevronRight,
+  MessageSquare,
+  Pencil,
+  Plus,
+  User,
+} from "lucide-react";
 import {
   SupervisorCharacter,
   DEFAULT_APPEARANCE,
@@ -946,7 +955,7 @@ function ChoiceRow({
   name: string;
   icon: ReactNode;
   summary?: string;
-  selected: boolean;
+  selected?: boolean;
   disabled: boolean;
   onSelect: () => void;
 }) {
@@ -960,12 +969,15 @@ function ChoiceRow({
       className="flex min-h-(--ds-size-touch) min-w-0 cursor-pointer items-center gap-ds-2 rounded-ds-md bg-fill-control px-ds-2 py-ds-3 text-left text-ui outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-default aria-pressed:bg-fill-active aria-pressed:ring-1 aria-pressed:ring-border-field aria-pressed:ring-inset"
     >
       <span className="grid shrink-0 place-items-center">{icon}</span>
-      <span className="min-w-0 font-medium">
+      <span className="min-w-0 font-medium wrap-anywhere">
         {name}
         {summary && (
           <span className="mt-ds-1 block text-xs font-normal text-fg-secondary">{summary}</span>
         )}
       </span>
+      {selected === undefined && (
+        <ChevronRight aria-hidden className="ml-auto size-ds-icon-sm shrink-0 text-fg-secondary" />
+      )}
       {selected && <Check aria-hidden className="ml-auto size-ds-icon-sm shrink-0" />}
     </button>
   );
@@ -974,7 +986,6 @@ function ChoiceRow({
 function SampleChat({ template }: { template: Template }) {
   return (
     <div className="mt-ds-4 flex w-full flex-col gap-ds-2 text-left text-ui">
-      <span className="mb-ds-1 self-center text-xs text-fg-secondary">Sample conversation</span>
       <p className="max-w-11/12 self-end rounded-ds-lg rounded-br-ds-sm bg-fill-active px-ds-3 py-ds-2">
         {template.prompt}
       </p>
@@ -1041,9 +1052,13 @@ export function NewBotStudio({
   const { stacked } = useStacked();
   const [step, setStep] = useState<"pick" | "settings" | "avatar" | "connect">("pick");
   const [template, setTemplate] = useState<Template>(TEMPLATES[1]);
-  const [design, setDesign] = useState<CharacterAppearance | null>(null);
+  const [design, setDesign] = useState<{
+    look: CharacterAppearance;
+    overrides: Partial<CharacterAppearance>;
+  } | null>(null);
+  const chosen = design?.look ?? initialLook(template);
+  const [draft, setDraft] = useState(chosen);
   const [overrides, setOverrides] = useState<Partial<CharacterAppearance>>({});
-  const chosen = design ?? initialLook(template);
   const selected = providers?.find((provider) => provider.selected);
   const mark = providerMark({ mark: selected?.value });
   const service = selected?.label ?? external;
@@ -1054,13 +1069,13 @@ export function NewBotStudio({
   const picking = step === "pick";
   const configuring = step === "settings";
   const avatar = step === "avatar";
-  const ready = canCreate && !busy && !action?.waiting && (avatar || step === "connect");
+  const ready = canCreate && !busy && !action?.waiting && (external ? step === "connect" : picking);
   const heading = picking
     ? title
     : configuring
       ? "Bot settings"
       : avatar
-        ? "Customize avatar"
+        ? "Edit avatar"
         : "Connect " + service;
   const summaryId = useId();
   const panel = useRef<HTMLDivElement>(null);
@@ -1076,6 +1091,14 @@ export function NewBotStudio({
     onAppearance({ ...chosen });
   }, [chosen, onAppearance]);
 
+  const character = (
+    <TeamBotCharacterMark
+      name={handle}
+      appearance={{ ...(external ? DEFAULT_APPEARANCE : avatar ? draft : chosen) }}
+      size={stacked ? (avatar ? 96 : 72) : avatar ? 146 : 120}
+      animate
+    />
+  );
   const preview = (
     <section
       data-bot-board=""
@@ -1087,18 +1110,42 @@ export function NewBotStudio({
           : "col-start-2 row-span-2 row-start-1 min-h-0 gap-ds-2 overflow-y-auto p-ds-6",
       )}
     >
-      {mark ? (
+      {picking && !external ? (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              aria-label="Edit avatar"
+              disabled={busy || !!confirmation}
+              className="group relative grid shrink-0 cursor-pointer place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-default"
+              onClick={() => {
+                setDraft(chosen);
+                setOverrides(design?.overrides ?? {});
+                setStep("avatar");
+              }}
+            >
+              {character}
+              <span className="absolute right-ds-1 bottom-ds-1 grid size-ds-8 place-items-center rounded-full bg-surface-raised ring-2 ring-surface-sunken group-hover:bg-fill-active max-sm:right-0 max-sm:bottom-0 max-sm:size-ds-6">
+                <Pencil aria-hidden className="size-ds-icon-sm" />
+              </span>
+            </button>
+          </TooltipTrigger>
+          <TooltipContent>Edit avatar</TooltipContent>
+        </Tooltip>
+      ) : mark && !picking ? (
         <ProviderMark provider={mark} size={stacked ? 40 : 56} className="bg-surface-raised" />
       ) : (
-        <TeamBotCharacterMark
-          name={handle}
-          appearance={{ ...chosen }}
-          size={avatar ? (stacked ? 96 : 146) : stacked ? 40 : 64}
-          animate
-        />
+        character
       )}
-      <h3 className="text-lg font-medium">{service ?? template.name}</h3>
-      {!avatar &&
+      <h3 className="text-lg font-medium">
+        {external && picking ? "Connect your bots" : (service ?? template.name)}
+      </h3>
+      {external && picking ? (
+        <p className="text-ui text-fg-secondary">
+          Keep your existing service and message your bot in Concors.
+        </p>
+      ) : (
+        !avatar &&
         (external ? (
           <>
             <p className="text-ui text-fg-secondary">
@@ -1131,7 +1178,8 @@ export function NewBotStudio({
             <p className="text-ui text-fg-secondary">{template.summary}</p>
             <SampleChat template={template} />
           </>
-        ))}
+        ))
+      )}
     </section>
   );
   const picker = (
@@ -1145,19 +1193,23 @@ export function NewBotStudio({
         aria-label={external ? "Your bot" : "Templates"}
         className={cn(
           "grid gap-ds-2 p-px",
-          external ? "grid-cols-1" : "grid-cols-2 max-[380px]:grid-cols-1",
+          external
+            ? "grid-cols-1"
+            : "grid-cols-2 max-[360px]:grid-cols-1 max-sm:[&>button]:gap-ds-1 max-sm:[&>button]:px-ds-1",
         )}
       >
         {external
-          ? providers?.map(({ value, label, icon: Icon, summary, selected }) => (
+          ? providers?.map(({ value, label, icon: Icon, summary }) => (
               <ChoiceRow
                 key={value}
                 name={label}
                 icon={<Icon className="size-ds-6" />}
                 summary={summary}
-                selected={selected}
-                disabled={busy}
-                onSelect={() => onProvider?.(value)}
+                disabled={busy || !!confirmation}
+                onSelect={() => {
+                  onProvider?.(value);
+                  setStep("connect");
+                }}
               />
             ))
           : TEMPLATES.map((item) => (
@@ -1198,7 +1250,7 @@ export function NewBotStudio({
             onClick={() => setStep("pick")}
           >
             <ArrowLeft />
-            Back
+            {avatar ? "Back to bot setup" : "Back"}
           </Button>
         )}
         <DialogTitle className="text-xl">{heading}</DialogTitle>
@@ -1208,11 +1260,11 @@ export function NewBotStudio({
         picker
       ) : avatar ? (
         <AvatarBuilder
-          chosen={chosen}
+          chosen={draft}
           disabled={busy}
           overrides={overrides}
           setOverrides={setOverrides}
-          choose={setDesign}
+          choose={setDraft}
         />
       ) : (
         setup
@@ -1229,12 +1281,14 @@ export function NewBotStudio({
           aria-describedby={summaryId}
           disabled={busy || !!confirmation}
           onClick={() => setStep("settings")}
-          className="flex w-full cursor-pointer items-center gap-ds-2 rounded-ds-sm p-ds-1 text-left text-ui text-fg-secondary outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
+          className="flex w-full cursor-pointer items-center gap-ds-2 rounded-ds-sm p-ds-2 text-left text-ui text-fg-secondary outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
         >
           <span id={summaryId} className="flex min-w-0 items-center gap-ds-2">
             {runtimeSummary}
           </span>
-          <span className="ml-auto shrink-0 font-medium text-fg-primary">Change</span>
+          <span className="ml-auto flex shrink-0 items-center gap-ds-1 text-xs font-medium text-fg-secondary">
+            Bot settings <ChevronRight aria-hidden className="size-ds-icon-sm" />
+          </span>
         </button>
       )}
       {error && (
@@ -1247,21 +1301,18 @@ export function NewBotStudio({
           {action.hint}
         </span>
       )}
-      {avatar && !canCreate && (
-        <span role="status" className="text-xs text-fg-secondary">
-          Go back to check bot settings.
-        </span>
-      )}
-      {picking ? (
+      {avatar ? (
         <Button
-          key="next"
+          key="use"
           type="button"
           size="xl"
-          disabled={busy || !!confirmation || !canCreate}
-          onClick={() => setStep(external ? "connect" : "avatar")}
+          disabled={busy}
+          onClick={() => {
+            setDesign({ look: draft, overrides });
+            setStep("pick");
+          }}
         >
-          {external ? "Connect " + service : "Continue"}
-          <ArrowRight />
+          Use avatar
         </Button>
       ) : configuring ? (
         <Button
@@ -1274,6 +1325,7 @@ export function NewBotStudio({
           Done
         </Button>
       ) : (
+        !(picking && external) &&
         !action?.inline && (
           <Button key="submit" type="submit" size="xl" disabled={!ready}>
             {action?.label ??
@@ -1298,6 +1350,12 @@ export function NewBotStudio({
     >
       <DialogContent
         data-new-bot=""
+        onEscapeKeyDown={(event) => {
+          if (avatar) {
+            event.preventDefault();
+            setStep("pick");
+          }
+        }}
         className={cn("gap-0 overflow-hidden p-0", stacked ? "max-w-md" : "max-w-[844px]")}
         showCloseButton={!busy}
       >

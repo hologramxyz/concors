@@ -48,7 +48,7 @@ export function SidePanelPresence({ children }: { children: ReactNode }) {
   return <PanelMotionContext value={motion}>{open ? children : kept}</PanelMotionContext>;
 }
 
-/** The line between the pane and the panel: the split line's, to look at only, not to drag. */
+/** The line between the pane and the panel: the same line as between split panes. */
 const DIVIDER = "border-border-subtle";
 
 /**

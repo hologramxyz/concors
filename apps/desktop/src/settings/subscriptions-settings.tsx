@@ -520,6 +520,11 @@ export function SubscriptionsSettings({
 
       <PageSection
         title={compact ? "Your subscriptions" : "Your accounts"}
+        description={
+          !compact && libraryReady && !libraryUnavailable && !subscriptions.length
+            ? "Add the account you use for Codex or Claude Code."
+            : undefined
+        }
         action={
           <Button
             variant="secondary"

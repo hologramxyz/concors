@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
-import { FolderOpen, GitFork, LoaderCircle, Plus } from "lucide-react";
+import { LoaderCircle } from "lucide-react";
 import type { Machine } from "@concors/api-client";
-import { BrandMark } from "@/components/brand-mark";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { describeStatus } from "@/machines/format";
@@ -12,6 +11,7 @@ import { AgentsStep } from "./agents-step";
 import { FirstAgentStep } from "./first-agent-step";
 import { StepRail } from "./frame";
 import { PhoneStep } from "./phone-step";
+import { ProjectStart } from "./project-start";
 import { ProjectStep } from "./project-step";
 import {
   finishSetup,
@@ -110,44 +110,27 @@ function ProjectWelcome(props: FirstRunSetupProps) {
   const busy = props.newWorkspaceBusy || props.openingFolder;
   return (
     <>
-      <div className="m-auto flex w-full flex-col items-center px-6 py-20 text-center">
-        <BrandMark className="mb-6 size-12" />
-        <h2 className="text-3xl font-semibold tracking-tight">Welcome to Concors</h2>
-        <p className="mt-3 text-base text-muted-foreground">
-          Open a project and ask an agent to fix a bug or write tests.
-        </p>
-        <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row sm:flex-wrap">
-          <Button size="xl" disabled={busy} onClick={props.onOpenFolder}>
-            <FolderOpen aria-hidden="true" /> Open folder
-          </Button>
-          <Button size="xl" variant="secondary" disabled={busy} onClick={props.onClone}>
-            <GitFork aria-hidden="true" /> Clone repository
-          </Button>
-          <Button size="xl" variant="secondary" disabled={busy} onClick={props.onNewWorkspace}>
-            <Plus aria-hidden="true" /> New project
-          </Button>
-        </div>
-        {busy ? (
-          <p className="mt-4 text-muted-foreground" role="status">
-            Setting up your project…
-          </p>
-        ) : (
-          props.newWorkspaceError && (
-            <p className="mt-4 text-status-danger" role="alert">
-              {props.newWorkspaceError}
+      <ProjectStart
+        welcome
+        disabled={busy}
+        onOpenFolder={props.onOpenFolder}
+        onClone={props.onClone}
+        onNewWorkspace={props.onNewWorkspace}
+        message={
+          busy ? (
+            <p className="text-fg-secondary" role="status">
+              Setting up your project…
             </p>
+          ) : (
+            props.newWorkspaceError && (
+              <p className="text-status-danger" role="alert">
+                {props.newWorkspaceError}
+              </p>
+            )
           )
-        )}
-      </div>
-      <div className="absolute top-4 right-4 flex gap-1">
-        <Button
-          variant="ghost"
-          className="text-muted-foreground"
-          disabled={busy}
-          onClick={() => saveGuidedSetup({ step: 0 })}
-        >
-          Guided setup
-        </Button>
+        }
+      />
+      <div className="absolute top-4 right-4">
         <Button variant="ghost" onClick={() => finishSetup("skipped")}>
           Skip setup
         </Button>

@@ -194,30 +194,14 @@ export function AccountMenu({
               Create a team
             </DropdownMenuItem>
           )}
-          <DropdownMenuItem disabled={!canSetup} onSelect={startSetup}>
-            <MapIcon aria-hidden="true" />
-            Set up Concors
-          </DropdownMenuItem>
-          {whatsNew && (
-            <DropdownMenuItem
-              onSelect={() => {
-                openingWhatsNew.current = true;
-                whatsNew.open(trigger.current);
-              }}
-            >
-              <Sparkles aria-hidden="true" />
-              What’s new
-              {whatsNew.unread && (
-                <>
-                  <span
-                    className="ml-auto size-1.5 rounded-full bg-[var(--link)]"
-                    aria-hidden="true"
-                  />
-                  <span className="sr-only">Unread</span>
-                </>
-              )}
-            </DropdownMenuItem>
-          )}
+          <DiscoveryItems
+            canSetup={canSetup}
+            whatsNew={whatsNew}
+            onOpenNews={() => {
+              openingWhatsNew.current = true;
+              whatsNew?.open(trigger.current);
+            }}
+          />
           <DropdownMenuItem onSelect={() => setMobileAppOpen(true)}>
             <Smartphone aria-hidden="true" />
             Get the iOS app
@@ -229,6 +213,33 @@ export function AccountMenu({
         </DropdownMenuContent>
       </DropdownMenu>
       <MobileAppDialog open={mobileAppOpen} onOpenChange={setMobileAppOpen} returnFocus={trigger} />
+    </>
+  );
+}
+
+export function DiscoveryItems({
+  canSetup,
+  whatsNew,
+  onOpenNews,
+}: Pick<AccountMenuProps, "whatsNew"> & { canSetup: boolean; onOpenNews: () => void }) {
+  return (
+    <>
+      <DropdownMenuItem disabled={!canSetup} onSelect={startSetup}>
+        <MapIcon aria-hidden="true" />
+        Set up Concors
+      </DropdownMenuItem>
+      {whatsNew && (
+        <DropdownMenuItem onSelect={onOpenNews}>
+          <Sparkles aria-hidden="true" />
+          What’s new
+          {whatsNew.unread && (
+            <>
+              <span className="ml-auto size-1.5 rounded-full bg-[var(--link)]" aria-hidden="true" />
+              <span className="sr-only">Unread</span>
+            </>
+          )}
+        </DropdownMenuItem>
+      )}
     </>
   );
 }

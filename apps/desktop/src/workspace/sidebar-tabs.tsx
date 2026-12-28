@@ -275,7 +275,6 @@ export function SidebarTabRow({
       onClick={onOpen}
       className={cn(
         "flex h-(--ds-sidebar-row-height) min-w-0 flex-1 items-center gap-ds-2 rounded-(--ds-sidebar-row-radius) text-left text-ui outline-none focus-visible:ring-1 focus-visible:ring-ring",
-        // The desktop row's inset already accounts for the project's left padding.
         // A split row shares the icon-to-title gap with its disclosure button.
         phone ? "pl-ds-2" : split && "pl-ds-1",
       )}
@@ -332,7 +331,7 @@ export function SidebarTabRow({
         selected
           ? "ds-row-selected"
           : "hover:bg-sidebar-row-hover has-[[aria-haspopup][aria-expanded=true]]:bg-sidebar-row-hover",
-        phone ? "mobile-sidebar-tab pr-ds-1" : "pr-ds-2",
+        phone ? "mobile-sidebar-tab pr-ds-1" : "px-ds-2",
       )}
     >
       {split && renaming === null && (
@@ -551,7 +550,6 @@ export function SidebarTabRow({
   return (
     <li
       ref={item}
-      className={phone ? undefined : "ml-ds-2"}
       data-sidebar-row={row.key}
       // Where a dragged pane or chat row can join this tab.
       data-drop-tab={row.kind === "tab" ? row.tabId : undefined}
@@ -567,7 +565,7 @@ export function SidebarTabRow({
       {header}
       {split && listed && (
         <Collapse open={expanded} appear onClosed={() => setListed(false)}>
-          <ul className="w-full min-w-0 pl-ds-4">
+          <ul className={cn("w-full min-w-0", phone ? "pl-ds-4" : "pl-ds-6")}>
             {sessions.map(({ name, status }) => (
               <li key={status.id}>
                 <button

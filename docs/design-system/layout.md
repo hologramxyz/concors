@@ -27,6 +27,12 @@ A conversation lines up with its composer: avatars start at the composer's left 
 your own bubbles end at its right one, in channels, direct messages, bot and agent chats, and threads. A
 row's fill under the pointer reaches past both.
 
+## Spacing utilities
+
+Numeric padding, margin, gap and space utilities use 4px per step. For example, `gap-2` and
+`gap-ds-2` both give 8px. Prefer the role names above for new layouts. Use half steps for tight
+control spacing. Widths, heights and icon sizes keep their own sizing rules.
+
 ## Side panels
 
 The band is the page's header. Side panels are part of the page and use the split-pane header at the top
@@ -41,7 +47,8 @@ A panel that opens beside a page or a pane (a thread, a sub-agent's details):
 - **Foot:** its composer is the same height, with the same space under it. A read-only panel's last
   line ends where the pane's composer does.
 - **Divider:** the split panes' line (`--ds-border-subtle`) between the two, the full height of the
-  content area. It is not a handle.
+  content area. For a desktop thread, drag the divider or use the arrow keys to resize. Double-click
+  to reset to 520px. The app remembers the chosen width and keeps room for the main chat.
 
 Where there is no room for both, the panel covers the page or the pane and has no line. `SidePanel`
 (`components/ui/side-panel.tsx`) does this.
@@ -79,7 +86,7 @@ minimum and share the width inside the gutters.
 
 These would need a layout or behaviour change to take the tokens:
 
-- **Pull requests on a phone** (under 520 wide) keep their 9.75 edge. At 16 the Yours chip no longer
+- **Pull requests on a phone** use an 8px edge. At 16 the Yours chip no longer
   fits beside the state switch (`pull-requests.spec.ts`, "on a phone the pull request filters stay in
   reach").
 - **Page-level empty states** (Tasks "No matching tasks", Schedules and Webhooks "No … yet") stay

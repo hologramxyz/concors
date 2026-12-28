@@ -4,6 +4,7 @@ import { MachineIconPicker } from "./machine-icon-picker";
 import type { DaemonUpdate, Machine } from "@concors/api-client";
 import { cn } from "cn";
 import {
+  Activity,
   CalendarX,
   Check,
   CircleAlert,
@@ -73,15 +74,18 @@ import { describeMachinesError, useMachines } from "./use-machines.ts";
 import { useDeviceSsh, type DeviceSsh } from "./device-ssh.ts";
 import { PageSection, SettingsCard, SettingsSectionHeader } from "@/views/settings-primitives";
 import { Notice } from "@/components/ui/notice";
+import { Collapse } from "@/components/ui/collapse";
 import { Details } from "@/components/ui/details";
 
-import type { CloudSetup } from "./guest-machines";
+import { MachineChoices, type CloudSetup } from "./guest-machines";
 
 export interface MachinesViewProps {
   readonly initialSetup?: CloudSetup | null;
   readonly onSetupOpened?: () => void;
   readonly auth: SignedInAuth;
+  readonly onOpenResources?: () => void;
   readonly onSelectLocal?: () => void;
+  readonly onOpenLocalFolder?: (() => void) | undefined;
   readonly localSelected?: boolean;
   readonly focusedMachineId?: string | null;
   /** The machine the app is connected to (`local` for this computer) and that connection. */
@@ -94,7 +98,7 @@ export interface MachinesViewProps {
    * that to the desktop app, as the App Store requires: no prices, plans or payment warnings.
    */
   readonly purchases?: boolean;
-  /** For a client without a machine switcher of its own (the phone): opens a machine. */
+  /** Opens the machine from Settings, using the client's normal switcher. */
   readonly onOpen?: (machine: Machine) => Promise<void>;
   /** Whether `onOpen` can reach this machine now. */
   readonly canOpen?: (machine: Machine) => boolean;
@@ -106,6 +110,8 @@ export function MachinesView({
   onSetupOpened,
   auth,
   onSelectLocal,
+  onOpenLocalFolder,
+  onOpenResources,
   localSelected = false,
   focusedMachineId,
   selectedMachineId,
@@ -157,6 +163,13 @@ export function MachinesView({
 
   const machines = state.machines ?? [];
   const empty = state.machines !== null && machines.length === 0;
+  const showChoices = purchases && empty && !!onSelectLocal;
+  const localDetails = (
+    <LocalDetails
+      connection={localSelected ? connection : undefined}
+      onOpenResources={localSelected ? onOpenResources : undefined}
+    />
+  );
   // Every machine is its own subscription on the same card, so a failed payment puts all of the
   // ones still running at risk. `null` while the list is loading keeps the warning plural.
   const remove = (machine: Machine) => {
@@ -312,34 +325,45 @@ export function MachinesView({
       )}
 
       <div>
-        {onSelectLocal && (
-          <PageSection title="This computer">
-            <div
-              className="overflow-hidden rounded-xl border bg-card/40"
-              aria-label="Local machine"
-            >
-              <div className="flex flex-col items-start justify-between gap-4 p-5 md:flex-row md:items-center md:p-6">
-                <div className="flex min-w-0 items-center gap-3">
-                  <MachineIcon local className="size-6 text-muted-foreground" />
-                  <div className="min-w-0">
-                    <p className="flex flex-wrap items-center gap-2.5 text-ui">
-                      Your local files, terminals, and agents.
-                      {localSelected && <Badge variant="secondary">Current</Badge>}
-                    </p>
+        {showChoices ? (
+          <>
+            <MachineChoices
+              onOpenFolder={localSelected ? onOpenLocalFolder : undefined}
+              onSelectLocal={onSelectLocal}
+              canRent={!!state.catalog && !!organization}
+              canConnect={!!organization && (!!state.catalog || !state.loading)}
+              onContinue={(choice) => (choice === "rent" ? newVps() : connectServer())}
+            />
+            {localDetails}
+          </>
+        ) : (
+          onSelectLocal && (
+            <PageSection title="This computer">
+              <div
+                className="overflow-hidden rounded-xl border bg-card/40"
+                aria-label="Local machine"
+              >
+                <div className="flex flex-col items-start justify-between gap-4 p-5 md:flex-row md:items-center md:p-6">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <MachineIcon local className="size-6 text-muted-foreground" />
+                    <div className="min-w-0">
+                      <p className="flex flex-wrap items-center gap-2.5 text-ui">
+                        Your local files, terminals, and agents.
+                        {localSelected && <Badge variant="secondary">Current</Badge>}
+                      </p>
+                    </div>
                   </div>
+                  <Button variant="outline" size="md" className="shrink-0" onClick={onSelectLocal}>
+                    {localSelected ? "Open project" : "Use this computer"}
+                  </Button>
                 </div>
-                <Button variant="outline" size="md" className="shrink-0" onClick={onSelectLocal}>
-                  {localSelected ? "Open project" : "Use this computer"}
-                </Button>
+                {localDetails}
               </div>
-              <AdvancedDetails>
-                <DaemonDetails connection={localSelected ? connection : undefined} />
-              </AdvancedDetails>
-            </div>
-          </PageSection>
+            </PageSection>
+          )
         )}
 
-        {purchases ? (
+        {showChoices ? null : purchases ? (
           <PageSection
             title="Cloud machines"
             action={
@@ -527,9 +551,9 @@ function MachineCard({
   const external = isExternal(machine);
   return (
     <div className="overflow-hidden rounded-xl border bg-card/40">
-      <div className="p-5 sm:p-6">
-        <div className="flex items-start justify-between gap-4">
-          <div className="min-w-0">
+      <div className="@container p-5 sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-ds-3">
+          <div className="min-w-0 basis-full @md:flex-1">
             <div className="flex flex-wrap items-center gap-2.5">
               <MachineIconPicker machine={machine} onSave={onIconChange} />
               <span
@@ -603,6 +627,17 @@ function MachineCard({
               )}
             </div>
           </div>
+          {purchases && onOpen && !undeployed && !isSettingUp(machine) && (
+            <Button
+              variant="outline"
+              size="md"
+              className="shrink-0"
+              onClick={onOpen}
+              disabled={opening}
+            >
+              Open project
+            </Button>
+          )}
           {!purchases ? (
             onOpen && (
               <Button
@@ -914,6 +949,48 @@ function DaemonUpdateNotice({
         </p>
       </div>
     </Notice>
+  );
+}
+
+function LocalDetails({
+  connection,
+  onOpenResources,
+}: {
+  connection: DaemonConnectionInfo | undefined;
+  onOpenResources: (() => void) | undefined;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-ds-2 px-ds-3 py-ds-2">
+        {onOpenResources && (
+          <Button variant="ghost" onClick={onOpenResources}>
+            <Activity aria-hidden />
+            Resources
+          </Button>
+        )}
+        <Button
+          className="ml-auto text-fg-secondary"
+          variant="ghost"
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
+        >
+          Advanced
+          <ChevronDown
+            aria-hidden
+            className={cn(
+              "transition-transform duration-(--ds-motion-duration-quick) ease-ds-move motion-reduce:transition-none",
+              expanded && "rotate-180",
+            )}
+          />
+        </Button>
+      </div>
+      <Collapse open={expanded}>
+        <div className="px-ds-5 py-ds-4">
+          <DaemonDetails connection={connection} />
+        </div>
+      </Collapse>
+    </>
   );
 }
 
