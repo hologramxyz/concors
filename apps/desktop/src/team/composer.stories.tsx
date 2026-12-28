@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { ArrowUp } from "lucide-react";
 import { useRef, useState } from "react";
-import { expect, fireEvent, waitFor } from "storybook/test";
+import { expect, fireEvent, fn, waitFor } from "storybook/test";
 
 import { cn } from "cn";
 import { StopButton } from "@/agents/stop-button";
@@ -151,8 +151,8 @@ export const StopSquares: Story = {
             size === 44 && "[--stop-square:16px] [&_button]:size-[44px]",
           )}
         >
-          <StopButton place="send" label="Stop in place" onStop={() => {}} />
-          <StopButton place="beside" label="Stop beside" onStop={() => {}} />
+          <StopButton place="send" label="Stop in place" onStop={fn()} />
+          <StopButton place="beside" label="Stop beside" onStop={fn()} />
         </div>
       ))}
     </div>
