@@ -290,7 +290,18 @@ export function TeamConversation({
   });
   const thread = local ? { ...remote, data: local.data } : remote;
   const external = bot?.externalProvider;
+  // A teammate a connected bot is shared with reads about its owner's account, not their own.
+  const lender =
+    external && bot.owner !== user
+      ? (view.members.find((m) => m.id === bot.owner)?.name ?? "a teammate")
+      : undefined;
   const externalBlocked = !!external && !canSubmit(remote.data?.external);
+  const { resource: remoteResource, refresh: refreshRemote } = remote;
+  // Stable, because reply setup polls with it while it waits for the bot.
+  const refreshExternal = useCallback(async () => {
+    remoteResource.invalidate();
+    await refreshRemote();
+  }, [remoteResource, refreshRemote]);
   const conn = useContext(TerminalConnectionContext);
   const target = useContext(TeamBindingContext);
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null),
@@ -1422,10 +1433,9 @@ export function TeamConversation({
           bot={bot}
           teamId={teamId}
           status={remote.data?.external}
-          refresh={async () => {
-            remote.resource.invalidate();
-            await remote.refresh();
-          }}
+          refresh={refreshExternal}
+          open={botSettingsOpen}
+          onOpenChange={setBotSettingsOpen}
         />
       ) : bot ? (
         <BotSettings
@@ -1748,6 +1758,7 @@ export function TeamConversation({
                       key={bot.id}
                       bot={bot}
                       status={remote.data?.external}
+                      {...(lender ? { lender } : {})}
                       empty={!allMessages.length && !sending && !thread.error}
                     />
                   )}
@@ -1863,7 +1874,31 @@ export function TeamConversation({
               />
             )}
             {local?.feedback}
-            {external && <ExternalStatus provider={external} status={remote.data?.external} />}
+            {external && (
+              <ExternalStatus
+                provider={external}
+                status={remote.data?.external}
+                shared={!!lender}
+                onSetUpReplies={() => setBotSettingsOpen(true)}
+              />
+            )}
+            {/* A docked chat has no header, so "Set up replies" needs its settings here. */}
+            {external && bot && docked && (
+              <ExternalSettings
+                key={id}
+                bot={bot}
+                teamId={teamId}
+                status={remote.data?.external}
+                refresh={refreshExternal}
+                open={botSettingsOpen}
+                // With no Settings button to return to, focus goes back to the composer.
+                onOpenChange={(open) => {
+                  setBotSettingsOpen(open);
+                  if (!open) requestAnimationFrame(() => composer.current?.focus());
+                }}
+                trigger={false}
+              />
+            )}
             <TeamComposer
               local={local}
               attachment={attachment}

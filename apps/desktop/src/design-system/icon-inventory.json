@@ -277,7 +277,7 @@
       "text-on-action",
       "text-status-success-mark"
     ],
-    "uses": 49
+    "uses": 50
   },
   {
     "name": "CheckCircle2",
@@ -524,7 +524,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 3
+    "uses": 2
   },
   {
     "name": "Columns2",
@@ -1004,7 +1004,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 3
+    "uses": 4
   },
   {
     "name": "Link2",
@@ -1422,7 +1422,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 42
+    "uses": 44
   },
   {
     "name": "Puzzle",
@@ -1841,7 +1841,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 12
+    "uses": 14
   },
   {
     "name": "UsersRound",
@@ -1913,14 +1913,13 @@
   {
     "name": "Zap",
     "sizes": [
-      "14",
-      "inherits"
+      "14"
     ],
     "colors": [
       "inherits",
       "text-status-warning-mark"
     ],
-    "uses": 6
+    "uses": 5
   },
   {
     "name": "ZoomIn",
