@@ -4,9 +4,11 @@ import {
   headerSharesStatusBar,
   paneColumnCount,
   placePane,
-  shortScreen,
   shownPanes,
   sideNames,
+  tabsShareHeader,
+  tabsStayInSidebar,
+  unfoldedPhone,
 } from "./docked";
 
 test("the sidebar docks on an unfolded phone and a tablet, not on a phone", () => {
@@ -29,13 +31,6 @@ test("an unfolded phone on its side and a tablet show two panes, everything else
   expect(paneColumnCount(669, 256)).toBe(1);
   // Not docked: a folded phone, whatever its width.
   expect(paneColumnCount(678, null)).toBe(1);
-});
-
-test("only an unfolded phone on its side is too short for the tabs' own row", () => {
-  expect(shortScreen(669)).toBe(true);
-  // iPad and iPad mini on their sides.
-  expect(shortScreen(820)).toBe(false);
-  expect(shortScreen(744)).toBe(false);
 });
 
 const chat = (id: string) => ({ id, chat: true });
@@ -132,4 +127,34 @@ test("sides are named by where they are", () => {
   expect(sideNames(1)).toEqual([]);
   expect(sideNames(2)).toEqual(["left", "right"]);
   expect(sideNames(3)).toEqual(["left", "middle", "right"]);
+});
+
+test("only an unfolded phone picks its project in the sidebar", () => {
+  expect(unfoldedPhone(951, 669)).toBe(true);
+  expect(unfoldedPhone(669, 951)).toBe(true);
+  // Folded, either way up: the sidebar is a drawer.
+  expect(unfoldedPhone(466, 678)).toBe(false);
+  expect(unfoldedPhone(678, 466)).toBe(false);
+  // iPad and iPad mini, either way up, keep their project button.
+  expect(unfoldedPhone(1180, 820)).toBe(false);
+  expect(unfoldedPhone(820, 1180)).toBe(false);
+  expect(unfoldedPhone(1133, 744)).toBe(false);
+  expect(unfoldedPhone(744, 1133)).toBe(false);
+});
+
+test("an unfolded phone's tabs share the header's row where the sidebar leaves them room", () => {
+  // On its side, sidebar open or collapsed.
+  expect(tabsShareHeader(951, true, 256)).toBe(true);
+  expect(tabsShareHeader(951, true, 0)).toBe(true);
+  // Upright: in the row once the sidebar is collapsed, left to the sidebar while it is open.
+  expect(tabsShareHeader(669, true, 0)).toBe(true);
+  expect(tabsShareHeader(669, true, 256)).toBe(false);
+  expect(tabsStayInSidebar(669, true, 256)).toBe(true);
+  expect(tabsStayInSidebar(669, true, 0)).toBe(false);
+  expect(tabsStayInSidebar(951, true, 256)).toBe(false);
+  // A phone and a tablet keep their project button and their tab row.
+  expect(tabsShareHeader(466, false, 0)).toBe(false);
+  expect(tabsShareHeader(1180, false, 256)).toBe(false);
+  expect(tabsStayInSidebar(466, false, 0)).toBe(false);
+  expect(tabsStayInSidebar(820, false, 256)).toBe(false);
 });
