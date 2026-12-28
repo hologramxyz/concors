@@ -32,6 +32,8 @@ test("a new bot starts its own DM and offers work to put it to", async ({ page }
   let kickoffs = 0,
     replied = false;
   const sent: string[] = [];
+  // What the person sent, as the server stores it: the card is gone once there is one.
+  const mine: { id: string; userId: string; botId: null; text: string; createdAt: string }[] = [];
   const automations: { name: string; trigger: { days: number[]; time: string } }[] = [];
   await page.addInitScript(() => localStorage.setItem("concors:bot-kickoff:chat", "1"));
   await page.route("**/api/v1/team/**", async (route) => {
@@ -85,11 +87,18 @@ test("a new bot starts its own DM and offers work to put it to", async ({ page }
     if (path.endsWith("/rooms/chat")) {
       if (request.method() === "POST") {
         sent.push(request.postDataJSON().text);
+        mine.push({
+          id: request.postDataJSON().id,
+          userId: user,
+          botId: null,
+          text: request.postDataJSON().text,
+          createdAt: new Date().toISOString(),
+        });
         return route.fulfill({ json: { id: request.postDataJSON().id } });
       }
       return route.fulfill({
         json: {
-          messages: replied ? [...greeting, kickoffReply] : greeting,
+          messages: [...greeting, ...(replied ? [kickoffReply] : []), ...mine],
           turns: replied ? [{ id: "kick", botId: bot, messageId: "g2", status: "done" }] : [],
           actions: [],
         },
