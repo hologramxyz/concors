@@ -672,6 +672,48 @@ export const ShortFirstParagraph: Story = {
 };
 
 /**
+ * However a second line starts, the bubble has its final width from that moment: a list's second
+ * item, a code block or a line break is as good as a wrap, and what follows only makes it taller.
+ */
+const secondLines: Record<string, string[]> = {
+  "a list": ["- One", "- One\n- Two", "- One\n- Two, which goes on for quite a few more words"],
+  "a code block": ["```sh\npnpm test", "```sh\npnpm test\npnpm --filter desktop dev --port 1420"],
+  "a line break": ["Yes.", "Yes.  \nOne", "Yes.  \nOne more detail about that change."],
+};
+export const SecondLines: Story = {
+  render: () => (
+    <>
+      {Object.entries(secondLines).map(([name, steps]) => (
+        <section key={name} aria-label={name}>
+          <Writing steps={steps} />
+        </section>
+      ))}
+    </>
+  ),
+  play: async ({ canvasElement }) => {
+    for (const [name, steps] of Object.entries(secondLines)) {
+      const root = canvasElement.querySelector<HTMLElement>(`[aria-label="${name}"]`);
+      if (!root) throw new Error(name);
+      const box = () => root.querySelector<HTMLElement>("[data-message-box]");
+      const bubble = () => root.querySelector<HTMLElement>("[data-live-bubble]");
+      // One line, or the first of a code block, then each step after it.
+      const widths: number[] = [];
+      for (const _ of steps) {
+        press(root, "More words");
+        await waitFor(() => expect(bubble()).not.toBeNull());
+        await frame();
+        widths.push(bubble()?.offsetWidth ?? 0);
+      }
+      const row = box()?.parentElement?.offsetWidth ?? 0;
+      const last = widths.at(-1) ?? 0;
+      await expect(last).toBeGreaterThan(row * 0.6);
+      // Its final width at its second line, and never another after it.
+      await expect(widths.at(-2)).toBe(last);
+    }
+  },
+};
+
+/**
  * While the turn says what it is doing, one short word follows the dots until the reply starts. The
  * row's accessible name says in full what it does; the row itself names no file.
  */
