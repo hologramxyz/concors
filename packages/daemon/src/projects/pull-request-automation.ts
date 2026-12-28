@@ -341,35 +341,6 @@ export class PullRequestAutomator {
       : null;
   }
 
-  /**
-   * Starts fixing an open pull request nobody has been asked about yet, when a chat is working on
-   * its branch. One that was turned off, or already has its chat, is left as it is.
-   */
-  async enroll(
-    repository: GitHubRepository,
-    number: number,
-    branch: string,
-    checkout: string,
-  ): Promise<void> {
-    const before = this.#store.get(repository, number);
-    if (before && (before.fixChecks || before.sessionId)) return;
-    const chat = await branchChat(checkout, branch, this.#deps.agents());
-    // Read again after the wait: a merge asked for meanwhile must not be written over.
-    const latest = this.#store.get(repository, number);
-    if (!chat || (latest && (latest.fixChecks || latest.sessionId))) return;
-    this.#store.save({
-      repository,
-      number,
-      sessionId: chat.id,
-      fixChecks: true,
-      mergeWhenReady: latest?.mergeWhenReady ?? false,
-      sent: [],
-      stopped: false,
-      message: latest?.message ?? null,
-      queued: null,
-    });
-  }
-
   /** `checkout`: the repository's folder in the workspace, used to find the chat on the branch. */
   async describe(
     repository: GitHubRepository,
@@ -501,7 +472,7 @@ export class PullRequestAutomator {
     }
     let step = nextStep(record, detail, chat);
     // The work tree may have moved to another branch since the chat was found: a chat doing
-    // something else is not asked, and counts as gone so the next one on the branch is.
+    // something else must no longer receive work for this pull request.
     if (
       step.kind === "send" &&
       chat &&
@@ -546,7 +517,7 @@ export class PullRequestAutomator {
       await this.#unqueue(record);
       this.#store.save({ ...record, fixChecks: false, sessionId: null, queued: null });
     } else if (step.kind === "off" && step.switch === "fixChecks") {
-      // The chat is gone: forgotten rather than turned off, so the next chat on the branch is asked.
+      // Consent belongs to that chat. A replacement needs its own opt-in.
       if (record.mergeWhenReady)
         this.#store.save({ ...record, fixChecks: false, sessionId: null, queued: null });
       else this.#store.remove(repository, detail.number);
@@ -570,6 +541,10 @@ export class PullRequestAutomator {
       // A message about an earlier commit that is still waiting is out of date: this replaces it.
       const replaced = !!chat.waiting;
       await this.#unqueue(record);
+      // Looking up the work tree or removing a queued fix may have taken long
+      // enough for the user to turn off fixes or select a different chat.
+      const enabled = latest();
+      if (!enabled?.fixChecks || enabled.sessionId !== chat.sessionId) return false;
       const result = await this.#deps.send(
         {
           type: "agent.request",

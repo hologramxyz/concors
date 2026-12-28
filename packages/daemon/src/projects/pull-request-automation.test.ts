@@ -477,19 +477,31 @@ function branchWithChat(overrides: Partial<AgentInfo> = {}) {
   return { clone, chat: agent({ directory: tree, ...overrides }) };
 }
 
-it("starts fixing by itself where a chat is on the branch, and never merges unasked", async () => {
+// Opt in before a failure arrives. Subsequent ticks use the simulated GitHub status.
+async function enableFixes(service: PullRequestAutomator, clone: string) {
+  await service.set("token", repository, { id: "PR_1", detail: detail() }, clone, {
+    fixChecks: true,
+  });
+}
+
+it("shows the branch chat without starting work until asked and never merges unasked", async () => {
   const { clone, chat } = branchWithChat();
   const { service, sent, merged, store, state } = automator({ checks: [failing()] }, [chat]);
-  await service.enroll(repository, 7, "elsewhere", clone);
+  expect(await service.describe(repository, state.detail, clone)).toMatchObject({
+    chat: { sessionId: chat.id },
+    fixChecks: false,
+  });
+  await service.advance("token", repository, { id: "PR_1", detail: state.detail });
+  await service.tick();
+  expect(sent).toEqual([]);
   expect(store.all()).toEqual([]);
-  await service.enroll(repository, 7, "ship-it", clone);
+  await enableFixes(service, clone);
   expect(store.get(repository, 7)).toMatchObject({ fixChecks: true, mergeWhenReady: false });
   await service.tick();
   expect(sent).toHaveLength(1);
   expect(sent[0]?.operation).toMatchObject({ kind: "send", sessionId: chat.id });
   expect(JSON.stringify(sent[0]?.operation)).toContain("Browser acceptance (3/4)");
-  // Enrolled again, as every listing does: the tries are not counted from zero.
-  await service.enroll(repository, 7, "ship-it", clone);
+  await service.describe(repository, state.detail, clone);
   expect(store.get(repository, 7)?.sent).toHaveLength(1);
   state.detail = { ...state.detail, checks: [passing] };
   await service.tick();
@@ -499,7 +511,7 @@ it("starts fixing by itself where a chat is on the branch, and never merges unas
 it("stops asking after three commits that still fail", async () => {
   const { clone, chat } = branchWithChat();
   const { service, sent, store, state } = automator({ checks: [failing()] }, [chat]);
-  await service.enroll(repository, 7, "ship-it", clone);
+  await enableFixes(service, clone);
   for (const letter of ["a", "b", "c", "d", "e"]) {
     state.detail = { ...state.detail, headSha: sha(letter) };
     await service.tick();
@@ -511,7 +523,7 @@ it("stops asking after three commits that still fail", async () => {
 it("does not send check names or links to a chat with full access", async () => {
   const { clone, chat } = branchWithChat({ settings: { mode: "full-access" } } as never);
   const { service, sent } = automator({ checks: [failing()] }, [chat]);
-  await service.enroll(repository, 7, "ship-it", clone);
+  await enableFixes(service, clone);
   await service.tick();
   const text = JSON.stringify(sent[0]?.operation);
   expect(text).toContain("A check failed on pull request #7");
@@ -522,19 +534,19 @@ it("does not send check names or links to a chat with full access", async () => 
 it("leaves fixing off once turned off, asks the next chat when the first is gone, and skips forks", async () => {
   const { clone, chat } = branchWithChat();
   const { service, sent, store, state, set } = automator({ checks: [failing()] }, [chat]);
-  await service.enroll(repository, 7, "ship-it", clone);
+  await enableFixes(service, clone);
   await set({ fixChecks: false, mergeWhenReady: true });
-  await service.enroll(repository, 7, "ship-it", clone);
+  await service.describe(repository, state.detail, clone);
   expect(store.get(repository, 7)).toMatchObject({ fixChecks: false, mergeWhenReady: true });
   await set({ mergeWhenReady: false });
   expect(store.all()).toEqual([]);
 
-  await service.enroll(repository, 7, "ship-it", clone);
+  await enableFixes(service, clone);
   state.agents = [];
   await service.tick();
   expect(store.all()).toEqual([]);
   state.agents = [agent({ id: "55555555-5555-4555-8555-555555555555", directory: chat.directory })];
-  await service.enroll(repository, 7, "ship-it", clone);
+  await enableFixes(service, clone);
   expect(store.get(repository, 7)?.sessionId).toBe("55555555-5555-4555-8555-555555555555");
 
   await service.advance("token", repository, { id: "PR_1", detail: state.detail, fork: true });
@@ -545,11 +557,11 @@ it("leaves fixing off once turned off, asks the next chat when the first is gone
 it("does not ask a chat whose work tree has moved to another branch", async () => {
   const { clone, chat } = branchWithChat();
   const { service, sent, store, state } = automator({ checks: [failing()] }, [chat]);
-  await service.enroll(repository, 7, "ship-it", clone);
+  await enableFixes(service, clone);
   state.onBranch = false;
   await service.tick();
   expect(sent).toEqual([]);
-  // Forgotten, so a chat that is on the branch later is asked.
+  // The new branch has no permission to start an agent.
   expect(store.all()).toEqual([]);
 });
 
@@ -570,7 +582,7 @@ it("stops waiting to merge a fork's pull request once this account cannot merge 
 it("keeps merging off when it is turned off while the chat's branch is being checked", async () => {
   const { clone, chat } = branchWithChat();
   const { service, store, state, merged } = automator({ checks: [failing()] }, [chat]);
-  await service.enroll(repository, 7, "ship-it", clone);
+  await enableFixes(service, clone);
   store.save({ ...store.get(repository, 7)!, mergeWhenReady: true });
   state.onBranch = false;
   state.checking = async () => {
@@ -581,4 +593,16 @@ it("keeps merging off when it is turned off while the chat's branch is being che
   state.detail = detail();
   await service.tick();
   expect(merged).toEqual([]);
+});
+
+it("does not start a fix when permission is withdrawn during the branch check", async () => {
+  const { clone, chat } = branchWithChat();
+  const { service, sent, store, state } = automator({ checks: [failing()] }, [chat]);
+  await enableFixes(service, clone);
+  state.checking = async () => {
+    store.remove(repository, 7);
+  };
+  await service.tick();
+  expect(sent).toEqual([]);
+  expect(store.all()).toEqual([]);
 });
