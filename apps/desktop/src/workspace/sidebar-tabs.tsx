@@ -10,6 +10,7 @@ import {
   PinOff,
   RotateCcw,
   Square,
+  Terminal,
   Trash2,
 } from "lucide-react";
 import { useAudience } from "@/team/sharing";
@@ -182,6 +183,7 @@ export function SidebarTabRow({
   onOpen,
   onSession,
   onPane,
+  selectedPane,
   onRename,
   onFork,
   onPin,
@@ -205,6 +207,8 @@ export function SidebarTabRow({
    * and not only its agents: for a sidebar that is the only way to a pane.
    */
   onPane?: ((paneId: string) => void) | undefined;
+  /** The pane on screen, marked among the listed panes: there, no tab bar says which it is. */
+  selectedPane?: string | null | undefined;
   /** Absent when the row cannot be renamed right now. */
   onRename: ((name: string) => void) | undefined;
   /** Absent for terminals, and for a chat that cannot be forked right now. */
@@ -237,6 +241,7 @@ export function SidebarTabRow({
         : row.sessions?.map((session) => ({
             ...session,
             id: session.status.id,
+            terminal: false,
             open: () => onSession(session.status.id),
           }));
   const split = !!sessions && sessions.length > 1;
@@ -579,7 +584,7 @@ export function SidebarTabRow({
       {split && listed && (
         <Collapse open={expanded} appear onClosed={() => setListed(false)}>
           <ul className="w-full min-w-0 pl-ds-4">
-            {sessions.map(({ id, name, status, open }) => (
+            {sessions.map(({ id, name, terminal, status, open }) => (
               <li key={id}>
                 <button
                   type="button"
@@ -587,6 +592,7 @@ export function SidebarTabRow({
                   data-sidebar-session={status?.id}
                   data-sidebar-pane={status ? undefined : id}
                   data-provider={status?.provider}
+                  aria-current={selected && id === selectedPane ? "true" : undefined}
                   title={[
                     name,
                     status?.providerName,
@@ -597,16 +603,24 @@ export function SidebarTabRow({
                   ]
                     .filter(Boolean)
                     .join("\n")}
-                  className="flex h-(--ds-sidebar-row-height) w-full min-w-0 items-center gap-ds-2 rounded-(--ds-sidebar-row-radius) px-ds-2 text-left text-ui outline-none hover:bg-sidebar-row-hover focus-visible:ring-1 focus-visible:ring-ring"
+                  className="flex h-(--ds-sidebar-row-height) w-full min-w-0 items-center gap-ds-2 rounded-(--ds-sidebar-row-radius) px-ds-2 text-left text-ui outline-none hover:bg-sidebar-row-hover focus-visible:ring-1 focus-visible:ring-ring aria-[current]:bg-sidebar-row-hover aria-[current]:font-medium"
                   onClick={open}
                 >
-                  <RowDot
-                    session={!!status}
-                    status={status}
-                    state={
-                      status && (status.running || status.background > 0) ? "working" : status?.dot
-                    }
-                  />
+                  {terminal && !status ? (
+                    <span className="flex size-[20px] shrink-0 items-center justify-center">
+                      <Terminal className="size-ds-icon-sm text-fg-secondary" />
+                    </span>
+                  ) : (
+                    <RowDot
+                      session={!!status}
+                      status={status}
+                      state={
+                        status && (status.running || status.background > 0)
+                          ? "working"
+                          : status?.dot
+                      }
+                    />
+                  )}
                   <span className="min-w-0 flex-1 truncate">{name}</span>
                 </button>
               </li>

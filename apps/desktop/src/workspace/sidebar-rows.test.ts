@@ -121,10 +121,11 @@ it("lists each workspace's open tabs in tab-bar order, then its closed chats new
     "Claude Code",
   ]);
   expect(
-    split?.kind === "tab" && split.panes?.map((pane) => [pane.id, pane.name, !!pane.status]),
+    split?.kind === "tab" &&
+      split.panes?.map((pane) => [pane.id, pane.name, pane.terminal, !!pane.status]),
   ).toEqual([
-    ["claude-pane", "Claude Code", true],
-    ["shell-pane", "Terminal", false],
+    ["claude-pane", "Claude Code", true, true],
+    ["shell-pane", "Terminal", true, false],
   ]);
   expect(chat).toMatchObject({ tool: "chat", time: "2026-09-20T00:00:00Z" });
   // Claude Code started on the 21st, the shell beside it on the 22nd.

@@ -337,10 +337,18 @@ test("the open sidebar of an upright unfolded iPhone Duo lists a split tab's ter
   await expect(pane).toHaveAttribute("data-pane-profile", "chat");
   const sidebar = ui.locator(".mobile-sidebar");
   await sidebar.getByRole("button", { name: "Expand sessions in Mobile launch" }).click();
-  await sidebar.locator("[data-sidebar-pane]").click();
+  const terminal = sidebar.locator("[data-sidebar-pane]");
+  const chat = sidebar.locator("[data-sidebar-session]");
+  // No tab bar says which pane is on screen, so the list marks it.
+  await expect(chat).toHaveAttribute("aria-current", "true");
+  await expect(terminal).not.toHaveAttribute("aria-current");
+  await expect(terminal.locator("svg")).toBeVisible();
+  await terminal.click();
   await expect(pane).toHaveAttribute("data-pane-profile", "shell");
+  await expect(terminal).toHaveAttribute("aria-current", "true");
+  await expect(chat).not.toHaveAttribute("aria-current");
   // The sidebar stays, and its chat's row brings the chat back.
-  await sidebar.locator("[data-sidebar-session]").click();
+  await chat.click();
   await expect(pane).toHaveAttribute("data-pane-profile", "chat");
 });
 
