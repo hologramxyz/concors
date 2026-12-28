@@ -271,6 +271,8 @@ it("discards a mint that finishes after backgrounding or switching accounts", as
         resolve = done;
       }),
   );
+  // The first attempt asked for its token as it started; this one waits on the mint above.
+  t.controller.retry();
   await flush();
   t.controller.dispose();
   resolve(json({ token: "late-secret" }));
@@ -278,7 +280,7 @@ it("discards a mint that finishes after backgrounding or switching accounts", as
   expect(t.webSocketFactory).not.toHaveBeenCalled();
   expect(JSON.stringify(t.write.mock.calls)).not.toContain("late-secret");
 });
-it("rejects records outside the active organization before minting", async () => {
+it("rejects records outside the active organization without using the token", async () => {
   const t = setup();
   t.fetch.mockImplementation(async (url) =>
     String(url).endsWith("/me")
@@ -287,6 +289,26 @@ it("rejects records outside the active organization before minting", async () =>
   );
   t.controller.retry();
   await flush();
-  expect(t.mint).not.toHaveBeenCalled();
+  // The mint runs beside the checks; what it returns must go nowhere.
+  expect(t.webSocketFactory).not.toHaveBeenCalled();
+  expect(JSON.stringify(t.write.mock.calls)).not.toContain("secret");
   expect(t.controller.getSnapshot().message).toContain("active organization");
+});
+it("asks for the token while the machine is being checked, not after", async () => {
+  const t = setup();
+  let answer!: (response: Response) => void;
+  t.fetch.mockImplementation(async (url) => {
+    if (String(url).endsWith("/token")) return t.mint();
+    if (String(url).endsWith("/me")) return json(me);
+    return new Promise<Response>((done) => {
+      answer = done;
+    });
+  });
+  t.controller.retry();
+  await flush();
+  expect(t.mint).toHaveBeenCalled();
+  expect(t.webSocketFactory).not.toHaveBeenCalled();
+  answer(json({ machine }));
+  await flush();
+  expect(t.webSocketFactory).toHaveBeenCalledTimes(1);
 });

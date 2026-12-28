@@ -54,11 +54,26 @@ export function TabStrip({
     const list = listRef.current;
     const content = contentRef.current;
     if (!list || !content) return;
-    const onResize = () => revealIfClipped(list, content);
+    // A strip that was hidden (no width) missed every selection made meanwhile, so coming back it
+    // goes to the active tab as a strip just mounted does, however far away that is. A turned
+    // screen comes back through sizes it does not keep, so that holds until a finger scrolls it.
+    let hidden = list.clientWidth === 0;
+    let returning = false;
+    const onResize = () => {
+      if (hidden && list.clientWidth > 0) returning = true;
+      hidden = list.clientWidth === 0;
+      const range = returning && !hidden ? activeRange(content) : null;
+      if (range) list.scrollLeft = revealedScrollLeft(list, range);
+      else revealIfClipped(list, content);
+    };
+    const onTouch = () => {
+      returning = false;
+    };
     // Not React's onWheel, which is passive and could not stop the page taking the same event.
     const onWheel = (event: WheelEvent) => {
       const delta = wheelScrollDelta(event, list.clientWidth);
       if (!delta || list.scrollWidth <= list.clientWidth) return;
+      returning = false;
       event.preventDefault();
       list.scrollLeft += delta;
     };
@@ -66,8 +81,10 @@ export function TabStrip({
     observer.observe(list);
     observer.observe(content);
     list.addEventListener("wheel", onWheel, { passive: false });
+    list.addEventListener("pointerdown", onTouch);
     return () => {
       observer.disconnect();
+      list.removeEventListener("pointerdown", onTouch);
       list.removeEventListener("wheel", onWheel);
     };
   }, [listRef]);

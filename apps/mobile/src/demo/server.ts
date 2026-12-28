@@ -575,8 +575,6 @@ export function createDemoServer({
               });
               break;
             case "workspace.subscribe":
-              this.emit({ type: "workspace.snapshot", snapshot: workspace });
-              if (tree) failSoon(tree.failing);
               this.emit({
                 type: "agent.list",
                 agents: [...conversations.values()].map((entry) => entry.agent),
@@ -584,6 +582,10 @@ export function createDemoServer({
               this.emit({ type: "project.setups", setups: [...setups.values()] });
               for (const terminal of terminals.values())
                 this.emit({ type: "terminal.state", session: terminal.session });
+              // Last, as the daemon sends it: the layout is what ends a client's replay, and one
+              // still waiting for it merges later chat lists instead of replacing its own.
+              this.emit({ type: "workspace.snapshot", snapshot: workspace });
+              if (tree) failSoon(tree.failing);
               break;
             case "resource.request":
               reply(resources(message));
