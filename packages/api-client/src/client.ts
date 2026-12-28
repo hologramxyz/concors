@@ -652,6 +652,17 @@ export class ApiClient {
       schema: null,
     });
   }
+  /**
+   * Tells the signed-in person's phones that a chat on their own computer finished or needs
+   * them. Machines report their own chats; this is for the desktop app's local daemon.
+   */
+  async reportOwnAttention(event: {
+    eventId: string;
+    kind: "done" | "needs_input";
+    reminder?: true;
+  }): Promise<void> {
+    await this.#request("POST", "/api/v1/mobile/attention", { body: event, schema: null });
+  }
   async unregisterPushDevice(installationId: string): Promise<void> {
     await this.#request("DELETE", `/api/v1/mobile/devices/${encodeURIComponent(installationId)}`, {
       schema: null,
