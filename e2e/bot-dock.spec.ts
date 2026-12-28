@@ -139,7 +139,24 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
   await projectDraft.fill("Add the known issues");
   await globalLauncher.click();
   await page.getByRole("button", { name: "New bot", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "New bot" })).toBeVisible();
+  const studio = page.getByRole("dialog", { name: "New bot" });
+  await expect(studio).toBeVisible();
+  const custom = studio.getByRole("button", { name: "Custom", exact: true });
+  await custom.click();
+  const name = studio.getByLabel("Bot name", { exact: true });
+  await name.fill("triage");
+  const instructions = studio.getByRole("textbox", { name: /Instructions/ });
+  await instructions.fill("Summarize issues.");
+  await studio.getByRole("button", { name: "Reviewer", exact: true }).click();
+  await expect(name).toHaveCount(0);
+  await custom.click();
+  await expect(name).toHaveValue("triage");
+  await expect(instructions).toHaveValue("Summarize issues.");
+  expect(
+    await name.evaluate((input) =>
+      Object.fromEntries(new FormData(input.closest("form") ?? undefined)),
+    ),
+  ).toMatchObject({ name: "triage", instructions: "Summarize issues.", template: "Custom" });
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog", { name: "New bot" })).toHaveCount(0);
   await expect(page.getByRole("log")).toContainText("Hello from Codex");
