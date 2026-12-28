@@ -1716,6 +1716,11 @@ html[data-pane-resizing="row"] * {
 .dark [data-attention-colour] {
   --ds-attention-mark: var(--attention-colour);
 }
+/* The agent composer's Send paints its whole 28 (44 on a phone); a Button leaves its clear 1px edge
+   unpainted. Stop paints as much there, so the disc does not shrink as one turns into the other. */
+.mobile-composer-primary button:has(> [data-stop-square]) {
+  background-clip: border-box;
+}
 /* Send in a bot's own chat (team/send-colour.ts): the primary button in the bot's colour, with ink
    or white on it. Only the button's own colours change, so its states and its disabled grey stay the
    button's; under the pointer it takes a little ink, as attention's button does, and pressed twice
