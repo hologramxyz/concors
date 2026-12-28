@@ -402,3 +402,65 @@ export const ReducedMotion: Story = {
     await still();
   },
 };
+
+const QUESTION = "One sentence: what is a skeleton screen?";
+/** Two lines in a floating chat, and in a page's column. */
+const twoLines = (docked: boolean) => (docked ? QUESTION : Array(4).fill(QUESTION).join(" "));
+
+/** The draft fits: no scrollbar while the field grows to it, nor after. */
+const fits = async (root: HTMLElement, draft: string) => {
+  const { field, press, settled } = parts(root);
+  press("Finish");
+  await settled();
+  const width = field.clientWidth;
+  // The test browser never shows native scrollbars, so ask the style as well as the width.
+  await expect(getComputedStyle(field, "::-webkit-scrollbar").display).toBe("none");
+  fireEvent.change(field, { target: { value: draft } });
+  for (let left = 30; left > 0; left--) {
+    await expect(field.offsetWidth - field.clientWidth).toBe(0);
+    await expect(field.clientWidth).toBe(width);
+    await expect(root.querySelector("[data-overlay-scrollbar]")).toBeNull();
+    await frame();
+  }
+  await expect(field.offsetHeight).toBe(field.scrollHeight);
+};
+
+/** Longer than the field grows: it stops at 200 and scrolls, with the overlay thumb off the text. */
+const overflows = async (root: HTMLElement, draft: string) => {
+  const { field, press, settled } = parts(root);
+  press("Finish");
+  await settled();
+  const width = field.clientWidth;
+  fireEvent.change(field, { target: { value: (draft + "\n").repeat(12) } });
+  await waitFor(() => expect(field.offsetHeight).toBe(200));
+  await expect(field.scrollHeight).toBeGreaterThan(200);
+  await expect(field.clientWidth).toBe(width);
+  fireEvent.wheel(field);
+  const thumb = await waitFor(() => {
+    const bar = root.querySelector<HTMLElement>("[data-overlay-scrollbar][data-visible]");
+    expect(bar?.hidden).toBe(false);
+    return bar as HTMLElement;
+  });
+  await expect(thumb.getBoundingClientRect().left).toBeGreaterThanOrEqual(
+    field.getBoundingClientRect().right,
+  );
+  const box = (field.form as HTMLFormElement).getBoundingClientRect();
+  await expect(thumb.getBoundingClientRect().right).toBeLessThan(box.right);
+};
+
+export const TwoLineDraftFloating: Story = {
+  render: () => <Composer docked />,
+  play: ({ canvasElement }) => fits(canvasElement, twoLines(true)),
+};
+export const TwoLineDraft: Story = {
+  render: () => <Composer />,
+  play: ({ canvasElement }) => fits(canvasElement, twoLines(false)),
+};
+export const LongestDraftFloating: Story = {
+  render: () => <Composer docked />,
+  play: ({ canvasElement }) => overflows(canvasElement, twoLines(true)),
+};
+export const LongestDraft: Story = {
+  render: () => <Composer />,
+  play: ({ canvasElement }) => overflows(canvasElement, twoLines(false)),
+};

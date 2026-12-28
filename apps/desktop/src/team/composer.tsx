@@ -33,6 +33,7 @@ import { useDictation } from "@/agents/dictation";
 import { DictationRecording } from "@/agents/dictation-recording";
 import { appendDictation } from "@/agents/dictation-session";
 import { ControlTooltip } from "@/agents/control-tooltip";
+import { HIDE_NATIVE_SCROLLBAR, OverlayScrollbar } from "@/agents/overlay-scrollbar";
 import { SendOrStop } from "@/agents/send-or-stop";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { useCommand } from "@/shortcuts/context";
@@ -47,6 +48,9 @@ import { ModelPicker } from "./model-picker";
 import { mentionCandidates, useMentions } from "./mentions";
 import type { Rgb } from "./attention-colour";
 import { sendVars } from "./send-colour";
+
+/** As tall as the field grows with its draft (its max-h class); a longer draft scrolls. */
+const FIELD_MAX = 200;
 
 function wrapSelection(
   input: HTMLTextAreaElement | null,
@@ -209,13 +213,17 @@ export function TeamComposer({
   // conversation above, which keeps its last line in view as the composer grows (glide-end.ts),
   // glides with it rather than moving a line at once. Elsewhere it simply fits.
   const sized = useRef<{ height: number; stop?: (() => void) | undefined } | null>(null);
+  // While the field eases to a new line its text is taller than it for a few frames, which is not
+  // scrolling: only a draft longer than the field can ever be gets a scrollbar.
+  const [scrolls, setScrolls] = useState(false);
   const fit = useCallback(() => {
     const field = input.current;
     if (!field) return;
     const held = field.style.height;
     const from = field.getBoundingClientRect().height;
     field.style.setProperty("height", "auto");
-    const to = Math.min(field.scrollHeight, 200);
+    const to = Math.min(field.scrollHeight, FIELD_MAX);
+    setScrolls(field.scrollHeight > FIELD_MAX);
     const before = sized.current;
     // Typing on the same line: a move already on its way there carries on as it was.
     if (before?.stop && before.height === to) {
@@ -493,60 +501,73 @@ export function TeamComposer({
           remove={() => attachment.choose(undefined)}
         />
       )}
-      <textarea
-        data-agent-composer=""
-        ref={input}
-        aria-label={compact ? "Thread reply" : "Message"}
-        rows={1}
-        maxLength={4000}
-        value={draft}
-        placeholder={attachment?.selected ? "Add an optional note…" : placeholder}
-        onBlur={() => typing?.stop()}
-        onChange={(e) => {
-          typing?.edit(e.target.value);
-          dictation.dismissError();
-          setHelp(false);
-          onDraft(e.target.value);
-          mentions.changed(e.target.selectionStart);
-        }}
-        onSelect={sync}
-        onClick={sync}
-        onKeyDown={(e) => {
-          if (e.nativeEvent.isComposing) return;
-          if (e.key === "ArrowUp" && !draft && !e.shiftKey && onEditLast) {
-            e.preventDefault();
-            onEditLast();
-            return;
-          }
-          if (
-            (e.metaKey || e.ctrlKey) &&
-            !e.altKey &&
-            mode === "slack" &&
-            ["b", "i"].includes(e.key.toLowerCase())
-          ) {
-            e.preventDefault();
-            const bold = e.key.toLowerCase() === "b",
-              marker = bold ? "**" : "*";
-            wrapSelection(input.current, draft, onDraft, marker, marker, bold ? "bold" : "italic");
-            return;
-          }
-          if (mentions.keyDown(e)) return;
-          if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-            e.preventDefault();
-            onSend(!mobile && (e.metaKey || e.ctrlKey));
-          }
-        }}
-        className={cn(
-          "block max-h-[200px] w-full resize-none bg-transparent text-ui leading-[20px] outline-none placeholder:text-fg-tertiary",
-          inline
-            ? "py-ds-1"
-            : !mobile
-              ? "ds-composer-text"
-              : compact
-                ? "min-h-[42px] px-3.5 pt-2.5 pb-1"
-                : "min-h-[48px] px-4 pt-3 pb-1.5",
-        )}
-      />
+      {/* Its scrollbar is drawn in the 8 past the text (a phone's is in the field's own padding), so
+          it takes none of the text's width and covers none of it. */}
+      <div className={cn("relative", !mobile && "-mr-ds-2 pr-ds-2")}>
+        <textarea
+          data-agent-composer=""
+          ref={input}
+          aria-label={compact ? "Thread reply" : "Message"}
+          rows={1}
+          maxLength={4000}
+          value={draft}
+          placeholder={attachment?.selected ? "Add an optional note…" : placeholder}
+          onBlur={() => typing?.stop()}
+          onChange={(e) => {
+            typing?.edit(e.target.value);
+            dictation.dismissError();
+            setHelp(false);
+            onDraft(e.target.value);
+            mentions.changed(e.target.selectionStart);
+          }}
+          onSelect={sync}
+          onClick={sync}
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return;
+            if (e.key === "ArrowUp" && !draft && !e.shiftKey && onEditLast) {
+              e.preventDefault();
+              onEditLast();
+              return;
+            }
+            if (
+              (e.metaKey || e.ctrlKey) &&
+              !e.altKey &&
+              mode === "slack" &&
+              ["b", "i"].includes(e.key.toLowerCase())
+            ) {
+              e.preventDefault();
+              const bold = e.key.toLowerCase() === "b",
+                marker = bold ? "**" : "*";
+              wrapSelection(
+                input.current,
+                draft,
+                onDraft,
+                marker,
+                marker,
+                bold ? "bold" : "italic",
+              );
+              return;
+            }
+            if (mentions.keyDown(e)) return;
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              onSend(!mobile && (e.metaKey || e.ctrlKey));
+            }
+          }}
+          className={cn(
+            HIDE_NATIVE_SCROLLBAR,
+            "block max-h-[200px] w-full resize-none bg-transparent text-ui leading-[20px] outline-none placeholder:text-fg-tertiary",
+            inline
+              ? "py-ds-1"
+              : !mobile
+                ? "ds-composer-text"
+                : compact
+                  ? "min-h-[42px] px-3.5 pt-2.5 pb-1"
+                  : "min-h-[48px] px-4 pt-3 pb-1.5",
+          )}
+        />
+        {scrolls && <OverlayScrollbar target={input} />}
+      </div>
 
       {mode === "agent" ? (
         <div
