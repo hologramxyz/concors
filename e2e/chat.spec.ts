@@ -133,7 +133,8 @@ test("shared chat streams, handles approvals and removes detached sidebar entrie
     await page.getByRole("button", { name: "Send message", exact: true }).click();
     const approval = second.getByRole("region", { name: "Allow command execution?" });
     await expect(approval).toBeVisible();
-    const waiting = second.locator("[data-chat-footer] [data-live-line]");
+    // The question sits on the composer, so the turn's status is above it rather than between them.
+    const waiting = second.locator("[data-chat-dock] [data-live-line]");
     await expect(waiting).toHaveText("Waiting for your approval");
     await expect(waiting.locator(".agent-shimmer, .braille-spinner")).toHaveCount(0);
     // What an agent asks can be selected and copied, like the messages above it.

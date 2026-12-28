@@ -425,7 +425,35 @@ export class TestAgentProvider implements AgentProvider {
       );
       return { turn: { id: this.turnId, status: "inProgress", items: [] } };
     }
-    if (text === "primitive-form") {
+    if (text === "primitive-long-question") {
+      // A question and a list of choices both taller than a short phone screen.
+      void this.onRequest(
+        "item/tool/requestUserInput",
+        {
+          threadId: this.threadId,
+          turnId: this.turnId,
+          questions: [
+            {
+              id: "validation",
+              header: "Release",
+              question: Array(6)
+                .fill(
+                  "Which validation should run before we release? Consider the behavior in light and dark mode, on narrow displays, and when switching projects.",
+                )
+                .join(" "),
+              multiSelect: true,
+              options: Array.from({ length: 14 }, (_, index) => ({
+                label: `Validation ${index + 1}`,
+                description: "Run it before the release",
+              })),
+            },
+          ],
+        },
+        "primitive-long-question",
+      )
+        .then(() => this.finish())
+        .catch(() => undefined);
+    } else if (text === "primitive-form") {
       void this.onRequest(
         "item/tool/requestUserInput",
         {
@@ -505,6 +533,40 @@ export class TestAgentProvider implements AgentProvider {
         },
       });
       this.finish();
+    } else if (text === "primitive-rich-reply") {
+      // A reply with what a finished fix usually holds: an edit, code, a table and its pull request.
+      this.emit("item/completed", {
+        item: {
+          id: `edit-${this.turnId}`,
+          type: "fileChange",
+          changes: [
+            {
+              path: "src/money.ts",
+              diff: "-return round(cents) + tax;\n+return round(cents + tax);",
+            },
+            { path: "src/money.test.ts", diff: "+test('rounds once', () => {});\n+// after tax" },
+          ],
+        },
+      });
+      this.reply(
+        this.turnId,
+        [
+          "The total was rounded **before** tax was added.",
+          "",
+          "```ts",
+          "export function orderTotal(cents: number, rate: number) {",
+          "  return formatMoney(Math.round(cents + cents * rate)); // rounds once, after tax, so no order loses a cent",
+          "}",
+          "```",
+          "",
+          "| Order | Before | After |",
+          "| :-- | --: | --: |",
+          "| #1042 | $19.98 | $19.99 |",
+          "| #1057 | $7.48 | $7.49 |",
+          "",
+          "Opened [Round order totals once](https://github.com/hologramxyz/concors/pull/512) with the fix.",
+        ].join("\n"),
+      );
     } else if (text === "primitive-empty-reply") {
       // A reply that says nothing, as Claude gives one to a message that asked for none.
       this.reply(this.turnId, "No response requested.");
@@ -567,6 +629,8 @@ export class TestAgentProvider implements AgentProvider {
       });
       this.reply(this.turnId, "The step-groups test failed; I will look at it.");
     } else if (text.includes("approve")) {
+      // "limit-reached" has the account run out while the turn waits, as Claude reports it.
+      if (text.includes("limit-reached")) this.emit("account/limitReached", { resetsAt: null });
       const file = fileRequest(text, this.cwd);
       if (!file)
         this.emit("item/started", {
@@ -878,13 +942,21 @@ export class TestAgentProvider implements AgentProvider {
             changes: [{ path: "example.ts", diff: "-old line\n+new line" }],
           },
         });
+        // "crowd" starts two dozen sub-agents at once, more than a short screen has room for.
+        const crew = text.includes("crowd")
+          ? Array.from({ length: 24 }, (_, index) =>
+              index ? `child-thread-${index}` : "child-thread",
+            )
+          : ["child-thread"];
         this.emit("item/started", {
           item: {
             id: "child",
             type: "collabAgentToolCall",
             tool: "spawnAgent",
-            receiverThreadIds: ["child-thread"],
-            agentsStates: { "child-thread": { status: "running", message: "Inspecting tests" } },
+            receiverThreadIds: crew,
+            agentsStates: Object.fromEntries(
+              crew.map((thread) => [thread, { status: "running", message: "Inspecting tests" }]),
+            ),
             prompt: "Check the test coverage",
           },
         });

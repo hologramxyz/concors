@@ -46,6 +46,17 @@ it("provisions the signed-in user's personal space without accepting a user or t
   ).toBe(false);
 });
 
+it("creates a connected bot's reply key through the host instead of refusing it locally", async () => {
+  const key = { url: "https://example.test/mcp", token: "t".repeat(43) };
+  vi.mocked(hostAction).mockResolvedValueOnce(key);
+  const args = [crypto.randomUUID(), crypto.randomUUID()] as const;
+  await expect(api.issueBotReplyKey(...args)).resolves.toEqual(key);
+  expect(hostAction).toHaveBeenCalledExactlyOnceWith({
+    kind: "api",
+    call: { method: "issueBotReplyKey", args: [...args] },
+  });
+});
+
 it("rejects newly added desktop methods locally without crashing shared settings", async () => {
   for (const method of ["listMachineSubscriptions", "createBillingSetup", "fetch", "constructor"]) {
     const call = Reflect.get(api, method) as () => Promise<unknown>;
