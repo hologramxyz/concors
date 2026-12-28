@@ -33,8 +33,12 @@ Desktop and mobile use the same conversation controller and scroll behavior:
 - New replies do not insert a disconnected tail while the user is reading old history.
 - The optional Latest control returns to the actual newest page, including when
   another history request is pending.
+- A read the machine never answers is asked once more before it counts as failed.
 - Failed page loads preserve the existing messages and show an explicit retry action.
   They do not automatically loop on an unavailable connection.
+- When fetching what arrived while a chat was closed or disconnected fails, retrying or
+  reconnecting loads the latest page. Live replies may already sit past the missing messages, so
+  paging on from the last one would leave a hole.
 - History revision changes invalidate pending reads before reloading the current
   transcript, so truncated history cannot reappear from a late response.
 - The sent-message navigator can jump to either side of the current window. It
