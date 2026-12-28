@@ -51,7 +51,7 @@ const MAX_MS = 3000;
 export async function locateProjectFile(
   root: string,
   path: string,
-  limits: { entries?: number; ms?: number; home?: string } = {},
+  limits: { entries?: number; ms?: number; home?: string; requireComplete?: boolean } = {},
 ): Promise<string[]> {
   // The root arrives resolved, so home is compared resolved too: a home reached through a link
   // would otherwise count as an ordinary folder.
@@ -107,7 +107,9 @@ export async function locateProjectFile(
     return true;
   };
   // Build output and caches only once everything else has been searched.
-  if (await search([root], true)) await search(last, false);
+  const complete = (await search([root], true)) && (await search(last, false));
+  // A single result from a time-limited search is not evidence of uniqueness.
+  if (!complete && limits.requireComplete) return [];
   return newestFirst(found);
 }
 

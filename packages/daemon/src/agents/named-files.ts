@@ -146,12 +146,16 @@ export async function keepNamedFiles(
   const deadline = Date.now() + LOCATE_MS;
   for (const entry of found) {
     if (entry.searched || isAbsolute(entry.name) || !limit) continue;
-    // Not where it was written: the agent's own edit of that name, else the newest match.
-    const own = written.find((path) => path.endsWith(sep + entry.name));
-    let file = own ? real(own) : null;
-    if (!file && Date.now() < deadline)
+    // A live file picker can offer several matches. An automatic attachment has no
+    // such choice, and the most recently modified file can belong to another project.
+    const edits = [...new Set(written.filter((path) => path.endsWith(sep + entry.name)))];
+    if (edits.length > 1) continue;
+    let file = edits[0] ? real(edits[0]) : null;
+    if (!edits.length && Date.now() < deadline)
       try {
-        const [match] = await locate(root, entry.name, deadline - Date.now());
+        const matches = await locate(root, entry.name, deadline - Date.now());
+        if (matches.length !== 1) continue;
+        const [match] = matches;
         const located = match ? real(resolve(root, match)) : null;
         if (located && inside(root, located)) file = located;
       } catch {

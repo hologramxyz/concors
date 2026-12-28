@@ -2736,7 +2736,7 @@ export class AgentManager {
             presentation?.fileOperation === "edit" ? (presentation.files ?? []) : [],
           )
           .map(({ path }) => path),
-        locate: (root, path, ms) => locateProjectFile(root, path, { ms }),
+        locate: (root, path, ms) => locateProjectFile(root, path, { ms, requireComplete: true }),
         // A chat deleted during the search has had its attachments removed: write no more.
         wanted: () => !this.#closed && !!this.#store.agentItem(id, itemId),
         skipped: (source, reason) => {

@@ -33,6 +33,15 @@ it("finds a path written relative to a folder the agent moved into", async () =>
   expect(await locateProjectFile(root, "clips/a.mp4")).toEqual(["render/out/clips/a.mp4"]);
 });
 
+it("does not treat a partial search as a complete list of candidates", async () => {
+  await file("a/report.html");
+  await file("b/report.html");
+  expect(await locateProjectFile(root, "report.html", { entries: 3 })).toHaveLength(1);
+  expect(
+    await locateProjectFile(root, "report.html", { entries: 3, requireComplete: true }),
+  ).toEqual([]);
+});
+
 it("puts the newest match first", async () => {
   await file("old/clips/a.mp4", 1000);
   await file("new/clips/a.mp4", 2000);

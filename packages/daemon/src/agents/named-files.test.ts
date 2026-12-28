@@ -66,6 +66,20 @@ it("keeps a named file as it was, so the link outlives the original", async () =
   expect(kept(copy!)).toBe("first");
 });
 
+it("only keeps an ambiguous name with one unambiguous edit", async () => {
+  const a = join(root, "a/report.html");
+  const b = join(root, "b/report.html");
+  file(a, "intended");
+  file(b, "different project");
+  const text = "See `report.html`.";
+  expect(await keep(text)).toEqual([]);
+  expect(await keep(text, [a, b])).toEqual([]);
+  const [copy] = await keep(text, [a, a]);
+  expect(kept(copy!)).toBe("intended");
+  rmSync(a);
+  expect(await keep(text, [a])).toEqual([]);
+});
+
 it("keeps a bare name found deeper in the agent's folder, as opening its link would", async () => {
   file(join(root, "repos/app/demos/today-demo.html"), "<p>demo</p>");
   const [copy] = await keep("The demo is `today-demo.html`.");
