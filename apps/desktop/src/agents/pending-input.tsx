@@ -1143,7 +1143,8 @@ function PagedQuestions({
       data-skip-settling={skipSettling ? "" : undefined}
       // Capped, as the approval card is, to the room the chat can give it: a tall question keeps its
       // title row and its bottom row in view, only its rows scroll, and never the dock around it.
-      className="selectable flex max-h-[max(calc(100cqh-12rem),12rem)] min-w-0 flex-col gap-ds-3 overflow-hidden rounded-xl border bg-card p-ds-4 shadow-sm"
+      // At its least it still has room for two lines of the question and a choice.
+      className="selectable flex max-h-[max(calc(100cqh-12rem),15rem)] min-w-0 flex-col gap-ds-3 overflow-hidden rounded-xl border bg-card p-ds-4 shadow-sm"
       onClickCapture={(event) => {
         // A pointer's click has a count; one from the keyboard has none and is never held back.
         if (event.detail === 0) return;
@@ -1209,8 +1210,15 @@ function PagedQuestions({
         }
       }}
     >
-      {/* The question, its header above it, and at its right end the X that dismisses it. */}
-      <div className="flex min-w-0 shrink-0 items-start gap-ds-2">
+      {/* The question, its header above it, and at its right end the X that dismisses it. A
+          long question scrolls in the room the card can spare, two lines at the least, so its
+          rows and its bottom row are never squeezed out. */}
+      <div
+        // Each question starts at its first line, wherever the one before was scrolled to.
+        key={`title-${page}`}
+        data-question-title=""
+        className="flex max-h-[max(calc(100cqh-28rem),3rem)] min-w-0 shrink-0 items-start gap-ds-2 overflow-y-auto"
+      >
         <div className="flex min-w-0 flex-1 flex-col">
           {shownHeader && (
             <p
