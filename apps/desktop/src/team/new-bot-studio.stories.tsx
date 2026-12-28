@@ -97,6 +97,45 @@ export const Ready: StoryObj = {
   },
 };
 
+export const Custom: StoryObj = {
+  render: () => <Example />,
+  play: async ({ userEvent }) => {
+    const dialog = within(
+      await screen.findByRole("dialog", { name: "Add a bot" }, { timeout: 8000 }),
+    );
+    await userEvent.click(dialog.getByRole("button", { name: "Custom" }));
+    const name = () => dialog.getByRole("textbox", { name: "Name" });
+    await expect(name()).toHaveValue("bot");
+    // The pencil beside the name puts the caret in it.
+    const pencil = name().parentElement?.querySelector("button");
+    if (!pencil) throw new Error("The name's pencil");
+    await userEvent.click(pencil);
+    await expect(name()).toHaveFocus();
+    submit.mockClear();
+    // A name in use is refused beside the field.
+    await userEvent.clear(name());
+    await userEvent.type(name(), "reviewer");
+    await userEvent.click(dialog.getByRole("button", { name: "Create bot" }));
+    await expect(await dialog.findByText("A bot already has this name.")).toBeVisible();
+    await expect(submit).not.toHaveBeenCalled();
+    await userEvent.clear(name());
+    await userEvent.type(name(), "standup");
+    await userEvent.type(dialog.getByRole("textbox", { name: "Instructions" }), "Keep it short.");
+    // What was typed survives the avatar page and a look at another template.
+    await userEvent.click(dialog.getByRole("button", { name: "Edit avatar" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Back to bot setup" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Writer" }));
+    await expect(dialog.queryByRole("textbox")).toBeNull();
+    await userEvent.click(dialog.getByRole("button", { name: "Custom" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Create bot" }));
+    await expect(submit).toHaveBeenLastCalledWith({
+      name: "standup",
+      instructions: "Keep it short.",
+      template: "Custom",
+    });
+  },
+};
+
 export const External: StoryObj = {
   render: () => <Example external="devin" />,
   play: async ({ userEvent }) => {

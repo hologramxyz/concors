@@ -455,6 +455,26 @@ test.describe("Empty bot launcher", () => {
   });
 });
 
+test("the sidebar's Manage bots lists bots, and a new Custom bot takes a name and instructions", async ({
+  page,
+}, testInfo) => {
+  await signedIn(page);
+  await page.goto("/");
+  await page
+    .getByRole("navigation", { name: "Primary" })
+    .getByRole("button", { name: "Manage bots", exact: true })
+    .click();
+  await expect(page.getByText("No bots yet", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "New bot", exact: true }).click();
+  const dialog = page.locator("[data-new-bot]");
+  await expect(dialog.getByRole("group", { name: "Templates" })).toBeVisible();
+  await expect(dialog.getByRole("textbox")).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Custom", exact: true }).click();
+  await dialog.getByRole("textbox", { name: "Name", exact: true }).fill("standup");
+  await dialog.getByRole("textbox", { name: "Instructions" }).fill("Keep it short.");
+  await page.screenshot({ path: testInfo.outputPath("custom-bot.png"), animations: "disabled" });
+});
+
 test("Explore opens the workspace bot dialog, phone setup and Machines", async ({ page }) => {
   await signedIn(page);
   await page.goto("/");
