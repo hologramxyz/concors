@@ -5,8 +5,18 @@ import type { AgentActivityStep, AgentItem } from "@concors/protocol";
 import { BrailleSpinner } from "./activity";
 import { formatDuration } from "./duration";
 import { AgentMarkdown, CopyButton } from "./markdown";
-import { stepCount, subAgentLabel } from "./running-sub-agents";
-import { LIVE_SUB_AGENT, SubAgentViewContext } from "./sub-agent-context";
+import {
+  FAILED_SUB_AGENT,
+  STOPPED_SUB_AGENT,
+  stepCount,
+  subAgentLabel,
+} from "./running-sub-agents";
+import {
+  LIVE_SUB_AGENT,
+  PinnedRowsContext,
+  SubAgentStepsContext,
+  SubAgentViewContext,
+} from "./sub-agent-context";
 import { Reveal, RevealItems, useRevealItem } from "@/components/ui/reveal";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { useElapsed } from "./use-elapsed";
@@ -30,13 +40,33 @@ export function SubAgentCard({
   const [open, setOpen] = useState(false);
   const data = item.presentation;
   // One sent to the background outlives its turn, and is live until it reports its own end.
-  const running = turnRunning || (!!data?.background && item.status === "running");
-  const steps = data?.activity ?? [];
-  const children = data?.children ?? [];
-  const failed = item.status === "failed";
+  // The strip above the composer holds the ones still working; this row keeps those that ended.
+  const ended = useContext(PinnedRowsContext).get(item.id);
+  const all = (data?.children ?? []).map((child, index) => ({ child, index }));
+  const shown = ended ? all.filter(({ child }) => ended.includes(child.id)) : all;
+  const several = all.length > 1;
+  const running = !ended && (turnRunning || (!!data?.background && item.status === "running"));
+  const steps = (useContext(SubAgentStepsContext).get(item.id) ?? data?.activity ?? []).filter(
+    (step) => !ended || (!!step.childId && ended.includes(step.childId)),
+  );
+  const children = shown.map(({ child }) => child);
+  // A call that waited to the end completed, whatever became of those it waited on, and one with
+  // siblings still working has not ended: the sub-agents shown say how they ended themselves.
+  // One that was stopped did not go wrong: only an error marks the row.
+  const endedBadly = shown.some(
+    ({ child }) => FAILED_SUB_AGENT.test(child.status) && !STOPPED_SUB_AGENT.test(child.status),
+  );
+  const failed = item.status === "failed" || endedBadly;
+  const stopped =
+    !failed &&
+    (item.status === "interrupted" ||
+      shown.some(({ child }) => STOPPED_SUB_AGENT.test(child.status)));
   const elapsed = useElapsed(item.createdAt, running);
   const current = running ? steps.findLast((step) => step.status === "running") : undefined;
-  const label = subAgentLabel(data?.agentType);
+  const label = subAgentLabel(
+    data?.agentType,
+    ended && shown.length === 1 ? shown[0]?.index : undefined,
+  );
   const summary = [
     stepCount(steps),
     running && elapsed > 0 ? formatDuration(elapsed) : null,
@@ -84,8 +114,10 @@ export function SubAgentCard({
                   ))}
                 </span>
               )}
-              {(failed || item.status === "interrupted") && (
-                <span className="shrink-0 text-xs text-muted-foreground">{item.status}</span>
+              {(failed || stopped) && (
+                <span className="shrink-0 text-xs text-muted-foreground">
+                  {failed ? "failed" : "interrupted"}
+                </span>
               )}
               <ChevronRight
                 className={`size-ds-icon-xs shrink-0 text-fg-secondary transition-transform duration-(--ds-motion-duration-quick) ease-ds-move motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
@@ -112,7 +144,7 @@ export function SubAgentCard({
             </Reveal>
           </span>
         </button>
-        {children.length === 1 && children[0] && (
+        {!several && children[0] && (
           <OpenConversation
             item={item}
             childId={children[0].id}
@@ -124,8 +156,8 @@ export function SubAgentCard({
       </div>
       <Reveal show={open}>
         <div className="space-y-ds-3 px-ds-3 pb-ds-3">
-          {children.length > 1 ? (
-            children.map((child, index) => (
+          {several ? (
+            shown.map(({ child, index }) => (
               <section key={child.id} aria-label={`Sub-agent ${index + 1}`} className="space-y-1.5">
                 <p className="flex items-center gap-2 text-xs text-muted-foreground">
                   {LIVE.includes(child.status) ? (

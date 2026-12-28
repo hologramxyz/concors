@@ -91,15 +91,14 @@ test("design system fixes capture", async ({ page }, info) => {
     await shot("12-chat-steps", async () => {
       await composer.fill("rich hold");
       await send.click();
-      await expect(page.getByLabel("Sub-agent activity")).toContainText("Check the test coverage");
+      await expect(page.getByRole("region", { name: "Sub-agents" })).toContainText(
+        "Check the test coverage",
+      );
       await page.waitForTimeout(1500);
       await away();
     });
     await shot("13-sub-agent-split", async () => {
-      await page
-        .getByLabel("Sub-agent activity")
-        .getByRole("button", { name: "Open agent details", exact: true })
-        .click();
+      await page.getByRole("region", { name: "Sub-agents" }).getByRole("button").click();
       await expect(page.getByRole("complementary", { name: "Sub-agent details" })).toBeVisible();
       await away();
     });
