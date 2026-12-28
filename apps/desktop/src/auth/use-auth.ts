@@ -26,6 +26,13 @@ export interface Auth {
  * session afterwards so `state` always mirrors what the API believes. Results of superseded checks
  * are discarded (e.g. a slow startup check finishing after the user already signed out).
  */
+const ACCOUNT_CHANGED = "concors-account-changed";
+
+/** Something that decides what this account may use changed: read the signed-in user again. */
+export function accountChanged() {
+  window.dispatchEvent(new Event(ACCOUNT_CHANGED));
+}
+
 export function useAuth(api: ApiClient): Auth {
   const [state, setState] = useState<AuthState>({ status: "restoring" });
   const generation = useRef(0);
@@ -51,6 +58,14 @@ export function useAuth(api: ApiClient): Auth {
 
   useEffect(() => {
     void refresh();
+  }, [refresh]);
+
+  // What the account may use can change outside a sign-in: connecting GitHub can make it a Teams
+  // pilot's (accountChanged).
+  useEffect(() => {
+    const changed = () => void refresh();
+    window.addEventListener(ACCOUNT_CHANGED, changed);
+    return () => window.removeEventListener(ACCOUNT_CHANGED, changed);
   }, [refresh]);
 
   const signIn = useCallback(

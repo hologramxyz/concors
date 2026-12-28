@@ -2,6 +2,7 @@ import { githubStatusResource } from "./use-github-status";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiCache, useApiResource } from "@/data/api-resource";
 import { api } from "@/auth/api";
+import { accountChanged } from "@/auth/use-auth";
 import { openExternal } from "@/tauri";
 
 export function useGitHub() {
@@ -27,6 +28,15 @@ export function useGitHub() {
   });
   const status = query.data?.status ?? null;
   const accounts = query.data?.accounts ?? null;
+  // The connection a connect() started from; once a newer one arrives the account is read again,
+  // since a pilot's GitHub makes Teams available (team/pilot.ts on the server).
+  const started = useRef<{ from: string | null } | null>(null);
+  const updatedAt = status?.connected ? status.updatedAt : null;
+  useEffect(() => {
+    if (!started.current || !updatedAt || updatedAt === started.current.from) return;
+    started.current = null;
+    accountChanged();
+  }, [updatedAt]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [authorizeUrl, setAuthorizeUrl] = useState<string | null>(null);
@@ -68,6 +78,7 @@ export function useGitHub() {
   }, [refresh, query.resource]);
   const connect = async () => {
     setPreviousConnection(status?.updatedAt ?? null);
+    started.current = { from: status?.updatedAt ?? null };
     setBusy(true);
     setError(null);
     try {
@@ -116,6 +127,7 @@ export function useGitHub() {
       githubStatusResource().set(disconnected);
       query.resource.set({ status: disconnected, accounts: [] });
       apiCache().invalidate("github:repos:", true);
+      accountChanged();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not disconnect GitHub");
     } finally {
