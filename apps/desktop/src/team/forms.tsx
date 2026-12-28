@@ -26,6 +26,7 @@ import { CreateBotDialog } from "./create-bot-dialog";
 import type { BotMachine } from "./use-bot-runtime";
 import { botProfile } from "./bot-profile";
 import { ModelPicker } from "./model-picker";
+import { runners, type Runner } from "./bot-runners";
 import { ModelLogo } from "./model-logo";
 import { useSubmit } from "./use-submit";
 import { shortModelName, useTeam } from "./state";
@@ -420,6 +421,11 @@ function RoomDialog({ mode, roomId, onClose }: ConversationProps & { mode: "chan
 
 const box = "divide-y";
 
+function RunnerIcon({ runner }: { runner: Runner }) {
+  const Icon = runners[runner].icon;
+  return <Icon aria-hidden="true" className="size-ds-icon-sm" />;
+}
+
 function InvitationActions({ teamId, id, email }: { teamId: string; id: string; email: string }) {
   const { data } = useTeam();
   const [sent, setSent] = useState(false);
@@ -663,7 +669,13 @@ export function TeamSettings() {
                       {b.role || b.instructions}
                     </div>
                   </div>
-                  {b.owner === user && info.models.length > 0 ? (
+                  {b.externalProvider ? (
+                    // Its provider picks the model, so there is none to show or replace here.
+                    <span className="inline-flex items-center gap-ds-2 text-xs text-fg-secondary">
+                      <RunnerIcon runner={b.externalProvider} />
+                      {runners[b.externalProvider].label}
+                    </span>
+                  ) : b.owner === user && info.models.length > 0 ? (
                     <ModelPicker
                       label={"Model for @" + b.name}
                       model={b.model}
