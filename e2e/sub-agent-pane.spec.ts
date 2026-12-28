@@ -170,6 +170,12 @@ test("a sub-agent sent to the background stays live after its turn ends, until i
       "Coverage is 82%.",
     );
     await page.keyboard.press("Escape");
+    // Leave live follow the way a reader does before opening an older activity row.
+    await expect(panel).toHaveCount(0);
+    const timeline = page.getByRole("log", { name: "Chat timeline" });
+    await timeline.hover();
+    await page.mouse.wheel(0, -10000);
+    await expect(row).toBeInViewport();
     await row.getByRole("button", { expanded: false }).click();
     await expect(row).toContainText("Coverage is 82%.");
     expect(errors).toEqual([]);
