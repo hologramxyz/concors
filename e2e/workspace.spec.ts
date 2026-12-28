@@ -121,11 +121,17 @@ test("two devices share workspace edits, reconnect, and switch isolated machines
     await expect(first.getByRole("region", { name: "Terminal pane", exact: true })).toHaveCount(1);
     await expect(first.getByRole("separator", { name: "Resize split" })).toHaveCount(0);
 
-    await tab(first, 0).focus();
-    // Chromium opens no context menu from the keyboard on a Mac.
-    if (process.platform === "darwin") await tab(first, 0).click({ button: "right" });
-    else await first.keyboard.press("Shift+F10");
-    await first.getByRole("menuitem", { name: "Close tab", exact: true }).click();
+    const closeTab = first.getByRole("menuitem", { name: "Close tab", exact: true });
+    // The terminal left alone in the tab takes focus when the other device's close arrives,
+    // which can be after the tab was focused. The key then goes to the terminal: ask again.
+    await expect(async () => {
+      await tab(first, 0).focus();
+      // Chromium opens no context menu from the keyboard on a Mac.
+      if (process.platform === "darwin") await tab(first, 0).click({ button: "right" });
+      else await first.keyboard.press("Shift+F10");
+      await expect(closeTab).toBeVisible({ timeout: 1000 });
+    }).toPass();
+    await closeTab.click();
     await expect(second.getByLabel("Project tabs").locator("[data-tab-id]")).toHaveCount(1);
 
     await projectMenu(first);

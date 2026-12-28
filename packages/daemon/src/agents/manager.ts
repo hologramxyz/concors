@@ -236,11 +236,14 @@ export class AgentManager {
     this.accounts = new AgentAccounts(accountFactory ?? accountBackendFactory(registry), (info) => {
       // A provider-scoped sign-in (Settings → Subscriptions) refreshes every directory's sessions.
       const providerScoped = info.id.startsWith("provider-account:");
-      this.refreshSessions(
-        (current) =>
-          (providerScoped || current.directory === info.directory) &&
-          current.provider === info.provider,
-      );
+      const signedIn = (current: AgentInfo) =>
+        (providerScoped || current.directory === info.directory) &&
+        current.provider === info.provider;
+      // The sign-in answers an expired one.
+      for (const current of this.#store.agents())
+        if (current.signInExpired && signedIn(current))
+          this.update(current.id, { signInExpired: false, updatedAt: current.updatedAt });
+      this.refreshSessions(signedIn);
     });
     // A new CLI version can bring new models: rediscover them, and let idle chats restart on the
     // new binary. Conversations keep their threads; only credentials changes restart empty ones.
@@ -2654,6 +2657,7 @@ export class AgentManager {
       status: "working",
       error: null,
       ...(info.limit ? { limit: null } : {}),
+      ...(info.signInExpired ? { signInExpired: false } : {}),
       turnStartedAt: info.turnId?.startsWith("pending:")
         ? info.turnStartedAt
         : new Date().toISOString(),
@@ -2925,6 +2929,10 @@ export class AgentManager {
           },
           updatedAt: info.updatedAt,
         });
+      return;
+    }
+    if (method === "account/signInExpired") {
+      this.update(id, { signInExpired: true, updatedAt: info.updatedAt });
       return;
     }
     if (method === "account/limitReached") {

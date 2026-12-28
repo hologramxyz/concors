@@ -993,6 +993,45 @@ it("/clear queued behind a running turn runs once the turn ends", async () => {
   expect(c.agents.find((a) => a.id === id)?.queuePaused).not.toBe(true);
   await expect.poll(() => runtime.closed).toBe(true);
 });
+it("asks a chat to sign in again when its account is refused, until a new turn or a sign-in", async () => {
+  const { c, id } = await setup();
+  const chat = () => c.agents.find((a) => a.id === id);
+  await c.requestAgent({ kind: "send", sessionId: id, text: "hold" }, randomUUID());
+  await expect.poll(() => chat()?.status).toBe("working");
+  const runtime = instances.at(-1)!.runtime;
+  // Claude refused the account mid-turn; it stays marked once the turn has ended.
+  runtime.emit("account/signInExpired", {});
+  await expect.poll(() => chat()?.signInExpired).toBe(true);
+  runtime.finish();
+  await expect.poll(() => chat()?.status).toBe("done");
+  expect(chat()?.signInExpired).toBe(true);
+
+  // Trying again starts afresh: it is only marked again if the account is still refused.
+  await c.requestAgent({ kind: "send", sessionId: id, text: "hold" }, randomUUID());
+  await expect.poll(() => chat()?.status).toBe("working");
+  expect(chat()?.signInExpired).toBe(false);
+  runtime.emit("account/signInExpired", {});
+  await expect.poll(() => chat()?.signInExpired).toBe(true);
+  runtime.finish();
+  await expect.poll(() => chat()?.status).toBe("done");
+
+  // Signing in from the chat answers it.
+  const flow = await c.requestAgent(
+    { kind: "account", sessionId: id, action: { type: "start", methodId: "fixture" } },
+    randomUUID(),
+  );
+  if (flow.outcome.status !== "ok" || !flow.outcome.account?.challenge)
+    throw new Error("Expected sign-in challenge");
+  await c.requestAgent(
+    {
+      kind: "account",
+      sessionId: id,
+      action: { type: "complete", flowId: flow.outcome.account.challenge.flowId, value: "test-ok" },
+    },
+    randomUUID(),
+  );
+  await expect.poll(() => chat()?.signInExpired).toBe(false);
+});
 it("marks a chat whose account hit its plan limit until a new turn or another account", async () => {
   const { c, id } = await setup();
   const provider = (operation: Parameters<typeof c.requestProvider>[0]) =>

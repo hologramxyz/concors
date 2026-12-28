@@ -835,6 +835,10 @@ export class ClaudeProvider extends EventProvider {
     }
     // Claude's own "You've hit your limit" reply; its text stays in the conversation as usual.
     if (m["type"] === "assistant" && m["error"] === "rate_limit" && !parent) this.reportLimit();
+    // Claude refused the account: an expired or revoked sign-in, while `claude auth status` may
+    // still say it is signed in. The chat then asks to sign in again.
+    if (m["type"] === "assistant" && m["error"] === "authentication_failed" && !parent)
+      this.emit("account/signInExpired", {});
     if (parent) {
       // A sub-agent's own tool calls are steps of the tool call that started it, shown on its
       // row rather than as the main conversation's. Its final report is that call's result.
