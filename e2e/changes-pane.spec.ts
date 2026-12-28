@@ -6,6 +6,9 @@ import { test, expect, signedIn } from "./signed-in.ts";
 import { seedProject } from "./support/projects.ts";
 import { chooseProvider } from "./support/agents.ts";
 
+// These three transitions wait for Git subprocesses and a fresh worktree snapshot.
+const gitWait = { timeout: 20_000 };
+
 const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 
@@ -38,7 +41,7 @@ test("changes beside a chat are read, commented on, committed and pushed", async
     await expect(page.getByRole("log")).toContainText("Hello from");
 
     // Before the pane is opened, the header names the branch and the button says how much changed.
-    await expect(page.locator("[data-chat-branch]")).toHaveText("checkout-copy");
+    await expect(page.locator("[data-chat-branch]")).toHaveText("checkout-copy", gitWait);
     const toggle = page.getByRole("button", { name: "Changes", exact: true });
     await expect(toggle.locator("[data-change-size]")).toHaveText("+2−1");
     await expect(toggle).toHaveAttribute("aria-description", "2 files changed, 2 added, 1 removed");
@@ -112,7 +115,7 @@ test("changes beside a chat are read, commented on, committed and pushed", async
     await expect(dialog.getByText("Commit 2 files")).toBeVisible();
     await dialog.getByLabel("Message").fill("Raise the price");
     await dialog.getByRole("button", { name: "Commit", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Push", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Push", exact: true })).toBeVisible(gitWait);
     expect(git(directory, "log", "-1", "--format=%s")).toBe("Raise the price");
     expect(git(directory, "status", "--porcelain")).toBe("");
     // The size is the branch's whole change, so committing it leaves it in view.
@@ -157,7 +160,7 @@ test("a chosen rename is committed with its old name's removal", async ({ page }
     await page.getByRole("button", { name: "Changes", exact: true }).click();
     const panel = page.getByRole("complementary", { name: "Changes" });
     await expect(panel.getByRole("radio", { name: /Uncommitted/ })).toBeChecked();
-    await expect(panel.getByRole("button", { name: /^cash\.ts .* Renamed$/ })).toBeVisible();
+    await expect(panel.getByRole("button", { name: /^cash\.ts .* Renamed$/ })).toBeVisible(gitWait);
     await page.getByRole("button", { name: "Commit", exact: true }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("tax.ts").uncheck();
