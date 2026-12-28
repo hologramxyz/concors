@@ -84,7 +84,7 @@ function Preview({ entry, draft }: { entry: BotEntry; draft: NonNullable<BotEntr
     <span
       aria-hidden="true"
       data-bot-preview={text ? "" : "loading"}
-      className="block truncate text-xs text-fg-secondary"
+      className="block truncate text-xs text-fg-secondary group-hover/bot-row:text-fg-primary"
     >
       {text ? (
         <span
@@ -196,7 +196,7 @@ export function BotDirectory({
                 .join(". ") || undefined
             }
             onClick={() => openChat(entry)}
-            className="flex min-h-(--ds-size-touch) w-full items-center gap-ds-3 rounded-ds-sm px-ds-2 py-ds-1 text-left text-ui outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
+            className="group/bot-row flex min-h-(--ds-size-touch) w-full items-center gap-ds-3 rounded-ds-sm px-ds-2 py-ds-1 text-left text-ui outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
           >
             {entry.avatar}
             <span className="min-w-0 flex-1">
@@ -204,7 +204,7 @@ export function BotDirectory({
               {entry.draft && <Preview entry={entry} draft={entry.draft} />}
             </span>
             {scopeOf(entry) && (
-              <span className="max-w-[45%] truncate text-xs text-fg-secondary">
+              <span className="max-w-[45%] truncate text-xs text-fg-secondary group-hover/bot-row:text-fg-primary">
                 {scopeOf(entry)}
               </span>
             )}
@@ -218,7 +218,10 @@ export function BotDirectory({
             )}
             {entry.draft && <DraftMark {...entry.draft} />}
             {entry.lastActive > 0 && (
-              <span aria-hidden="true" className="text-xs text-fg-secondary tabular-nums">
+              <span
+                aria-hidden="true"
+                className="text-xs text-fg-secondary tabular-nums group-hover/bot-row:text-fg-primary"
+              >
                 {shortAge(new Date(entry.lastActive).toISOString(), now)}
               </span>
             )}
