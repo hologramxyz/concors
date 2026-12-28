@@ -74,6 +74,7 @@ export function MobileTabStrip({
   shownPaneIds = [],
   onPlace,
   onNewTab,
+  newTabAlone = false,
 }: {
   project: WorkspaceProject;
   tab: WorkspaceTab | null;
@@ -89,6 +90,8 @@ export function MobileTabStrip({
   shownPaneIds?: readonly string[];
   onPlace?(target: MobileTarget, side: number): void;
   onNewTab(): void;
+  /** No tabs are shown beside New tab, so it is drawn as the header's other buttons are. */
+  newTabAlone?: boolean;
 }) {
   const list = useRef<HTMLDivElement>(null);
   // Stays mounted once its sheet has gone, for the rename, close or delete dialog it hands on to;
@@ -348,7 +351,9 @@ export function MobileTabStrip({
         <button
           type="button"
           data-new-tab-trigger
-          className="mobile-tab-strip-new"
+          className={
+            newTabAlone ? "mobile-tab-strip-new mobile-icon mobile-glass" : "mobile-tab-strip-new"
+          }
           aria-label="New tab"
           aria-haspopup="dialog"
           disabled={!canEdit || project.tabs.length >= 32}
