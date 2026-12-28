@@ -70,7 +70,8 @@ test("a bot chat follows a reply being written out and shows its prompt once", a
   });
   await page.waitForTimeout(1000);
   expect(await left()).toBeGreaterThan(300);
-  await expect(page.getByRole("button", { name: "Jump to latest" })).toBeVisible();
+  // "New messages" when the reply was stored after they left.
+  await expect(page.getByRole("button", { name: /^(Jump to latest|New messages)$/ })).toBeVisible();
 });
 
 // The log is brought to its end every frame while a reply is written, so a wheel turned up between
