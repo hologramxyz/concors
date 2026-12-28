@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { lstat, rm, writeFile } from "node:fs/promises";
+import { rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { GitFailure, runGit, tryGit } from "./run.ts";
@@ -58,15 +58,15 @@ export function pushError(error: unknown): string {
 }
 
 /**
- * The chosen files Git can still stage: those on disk or in the index. A file removed or renamed
- * with Git itself is in neither, its removal is staged already, and `git add` refuses its name.
+ * Ask Git which paths it can stage. A staged deletion can still exist on disk as an ignored
+ * file, so a filesystem check alone could bring it back or cause Git to reject the commit.
  */
 async function present(
   top: string,
   paths: readonly string[],
   specs: readonly string[],
 ): Promise<string[]> {
-  const indexed: string[] = [];
+  const stageable: string[] = [];
   // In batches: a command line has a length limit, and Windows has the shortest.
   for (let from = 0; from < specs.length;) {
     let to = from;
@@ -74,23 +74,26 @@ async function present(
       length += (specs[to]?.length ?? 0) + 1;
     const listed = await runGit(
       top,
-      ["ls-files", "--cached", "-z", "--", ...specs.slice(from, to)],
+      [
+        "ls-files",
+        "--cached",
+        "--others",
+        "--exclude-standard",
+        "-z",
+        "--",
+        ...specs.slice(from, to),
+      ],
       { maxBuffer: 16 * 1024 * 1024, timeout: 30_000 },
     );
-    indexed.push(...listed.stdout.split("\0").filter(Boolean));
+    if (listed.truncated) throw new Error("Too many paths to check. Choose fewer files.");
+    stageable.push(...listed.stdout.split("\0").filter(Boolean));
     from = to;
   }
   const kept: string[] = [];
   for (const [position, path] of paths.entries()) {
     const spec = specs[position];
     if (!spec) continue;
-    const onDisk = await lstat(join(top, path)).then(
-      () => true,
-      () => false,
-    );
-    // A folder is in the index only through the files inside it.
-    if (onDisk || indexed.some((file) => file === path || file.startsWith(path + "/")))
-      kept.push(spec);
+    if (stageable.some((file) => file === path || file.startsWith(path + "/"))) kept.push(spec);
   }
   return kept;
 }
@@ -191,12 +194,18 @@ export async function commit(
     };
     if (staging.length)
       await runGit(top, ["add", "--all", ...(await from(staging))], { timeout: SLOW });
-    if (kept.length) {
+    const stagedRemoval = staging.length < specs.length;
+    if (kept.length || stagedRemoval) {
       // From a copy of the index without those edits. Naming files instead would have Git read
       // them from disk again, bringing back a file that was taken out of the index on purpose.
       await copyIndex(index, scratch);
       const env = { GIT_INDEX_FILE: scratch };
-      await runGit(top, ["reset", "--quiet", ...(await from(kept.map(pathspec)))], { env });
+      // A path-limited commit rereads the worktree. For an already staged removal, reset
+      // everything outside the selection in this temporary index and commit its exact contents.
+      const reset = stagedRemoval
+        ? [":/", ...specs.map((spec) => spec.replace(":(top,", ":(top,exclude,"))]
+        : kept.map(pathspec);
+      await runGit(top, ["reset", "--quiet", ...(await from(reset))], { env });
       await runGit(top, ["commit", "--file=-"], { env, input: message, timeout: SLOW });
     } else {
       await runGit(top, ["commit", "--file=-", ...(specs.length ? await from(specs) : [])], {

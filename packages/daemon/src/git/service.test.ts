@@ -439,6 +439,22 @@ describe("commit", () => {
     expect(git(repo, "status", "--porcelain=v1")).toBe("");
   });
 
+  it("commits just a selected ignored removal and preserves other staging", async () => {
+    write(".gitignore", "README.md\n");
+    git(repo, "rm", "--quiet", "--cached", "README.md");
+    write("other.txt", "staged\n");
+    git(repo, "add", "other.txt");
+    write("other.txt", "working copy\n");
+    const done = expectStatus(
+      await ask("commit", { message: "Remove", paths: ["README.md"], scope: "uncommitted" }),
+      "committed",
+    );
+    expect(git(repo, "show", "--name-status", "--format=", done.sha)).toBe("D\tREADME.md");
+    expect(git(repo, "show", ":other.txt")).toBe("staged");
+    expect(readFileSync(join(repo, "README.md"), "utf8")).toBe("one\ntwo\nthree\n");
+    expect(readFileSync(join(repo, "other.txt"), "utf8")).toBe("working copy\n");
+  });
+
   it("keeps a now-ignored file out of the commit while a staged edit stays behind", async () => {
     write("edit.txt", "edit\n");
     write("keep.txt", "staged only\n");
