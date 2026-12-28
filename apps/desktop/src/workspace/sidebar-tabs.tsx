@@ -603,7 +603,7 @@ export function SidebarTabRow({
                   ]
                     .filter(Boolean)
                     .join("\n")}
-                  className="flex h-(--ds-sidebar-row-height) w-full min-w-0 items-center gap-ds-2 rounded-(--ds-sidebar-row-radius) px-ds-2 text-left text-ui outline-none hover:bg-sidebar-row-hover focus-visible:ring-1 focus-visible:ring-ring aria-[current]:bg-sidebar-row-hover aria-[current]:font-medium"
+                  className="flex h-(--ds-sidebar-row-height) w-full min-w-0 items-center gap-ds-2 rounded-(--ds-sidebar-row-radius) px-ds-2 text-left text-ui outline-none hover:bg-sidebar-row-hover focus-visible:ring-1 focus-visible:ring-ring aria-[current]:bg-fill-hover aria-[current]:font-medium"
                   onClick={open}
                 >
                   {terminal && !status ? (
