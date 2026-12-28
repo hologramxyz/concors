@@ -10,6 +10,7 @@ import {
   sidebarRows,
   stableOrder,
   showInSidebar,
+  workspaceRowFolds,
 } from "./sidebar-rows";
 
 const workspace: Pick<WorkspaceSnapshot, "projects"> = {
@@ -602,4 +603,14 @@ it("resolves personal bots from the same machine and workspace only", () => {
   });
   expect(projectChatBots([chat], team).size).toBe(0);
   expect(projectChatBots([profile, chat], { ...team, activeTeam: undefined }).size).toBe(0);
+});
+
+it("a workspace row opens another project wherever the row is how a project is picked", () => {
+  // Desktop, and an unfolded phone, whose header has no project button.
+  expect(workspaceRowFolds(undefined, false)).toBe(false);
+  expect(workspaceRowFolds("open", false)).toBe(false);
+  expect(workspaceRowFolds("open", true)).toBe(true);
+  // A phone picks its project in the header, so its rows only fold.
+  expect(workspaceRowFolds("toggle", false)).toBe(true);
+  expect(workspaceRowFolds("toggle", true)).toBe(true);
 });

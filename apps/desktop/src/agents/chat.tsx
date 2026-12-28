@@ -1057,8 +1057,13 @@ export function Chat({
             className={`chat-timeline-shell relative flex flex-1 ${compact || fresh ? "min-h-0" : "min-h-12"}`}
           >
             {agentHeader && <FloatingAgentHeader>{agentHeader}</FloatingAgentHeader>}
-            {/* Messages fade out at the pane's top and above the composer. */}
-            <EdgeFade scroller={scroll} size="large" className="flex-1 bg-background">
+            {/* Messages fade out at the pane's top and above the composer: over the short length on
+                a phone, whose header already covers the top of the chat. */}
+            <EdgeFade
+              scroller={scroll}
+              size={compact ? "small" : "large"}
+              className="flex-1 bg-background"
+            >
               <div
                 ref={scroll}
                 role="log"

@@ -48,6 +48,8 @@ import {
   useMinuteClock,
   type OpenTabRow,
   type SidebarRow,
+  workspaceRowFolds,
+  type WorkspaceTap,
 } from "./sidebar-rows";
 import { mainPane } from "./tab-title";
 import { renameOperation, renameTarget } from "./tab-rename";
@@ -70,9 +72,11 @@ export interface WorkspaceTreeProps {
   onCommand: (operation: WorkspaceOperation) => void;
   /**
    * What choosing a workspace row does. Desktop switches to it, or folds it when it is the one on
-   * screen; "toggle" only folds it, for a phone, whose tabs open from their own rows.
+   * screen; "toggle" only folds it, for a phone, whose tabs open from their own rows and whose
+   * header picks the project; "open" is desktop's on a touch screen whose header has no project
+   * button, so the row keeps the fold chevron touch cannot hover for.
    */
-  workspaceTap?: "select" | "toggle";
+  workspaceTap?: WorkspaceTap;
   /** Starts a tab in a workspace from its row's menu, which only a phone offers. */
   onNewTab?: ((projectId: string) => void) | undefined;
   /**
@@ -148,7 +152,7 @@ export function WorkspaceTree(props: WorkspaceTreeProps) {
   const collapsedWorkspaces = useCollapsedWorkspaces();
   const isExpanded = (id: string) => !collapsedWorkspaces.has(id);
   const selectWorkspace = (id: string) => {
-    if (props.workspaceTap === "toggle" || id === currentProjectId) {
+    if (workspaceRowFolds(props.workspaceTap, id === currentProjectId)) {
       setWorkspaceExpanded(id, !isExpanded(id));
       return;
     }
@@ -479,7 +483,7 @@ export function WorkspaceTree(props: WorkspaceTreeProps) {
                         : undefined
                     }
                     onSelect={selectWorkspace}
-                    toggles={props.workspaceTap === "toggle"}
+                    toggles={props.workspaceTap === "toggle" || props.workspaceTap === "open"}
                     onNewTab={props.onNewTab}
                     newTab={
                       props.onCreateTab && {

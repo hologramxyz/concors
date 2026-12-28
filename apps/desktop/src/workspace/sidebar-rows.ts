@@ -364,3 +364,13 @@ export function useMinuteClock() {
   }, []);
   return now;
 }
+
+export type WorkspaceTap = "select" | "toggle" | "open";
+
+/**
+ * Whether choosing a workspace's row folds it rather than switching to it. The one on screen always
+ * folds; another does only where the row is not how a project is picked ("toggle").
+ */
+export function workspaceRowFolds(tap: WorkspaceTap | undefined, current: boolean): boolean {
+  return tap === "toggle" || current;
+}
