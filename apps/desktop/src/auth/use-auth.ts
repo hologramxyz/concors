@@ -5,6 +5,7 @@ import { clearApiCache } from "@/data/api-resource";
 
 import { interpretProbe, type AuthState, type SessionProbe } from "./auth-state.ts";
 import { signInWithBrowser } from "./sign-in.ts";
+import { ACCOUNT_CHANGED } from "./account-changed";
 
 export interface Auth {
   readonly state: AuthState;
@@ -26,13 +27,6 @@ export interface Auth {
  * session afterwards so `state` always mirrors what the API believes. Results of superseded checks
  * are discarded (e.g. a slow startup check finishing after the user already signed out).
  */
-const ACCOUNT_CHANGED = "concors-account-changed";
-
-/** Something that decides what this account may use changed: read the signed-in user again. */
-export function accountChanged() {
-  window.dispatchEvent(new Event(ACCOUNT_CHANGED));
-}
-
 export function useAuth(api: ApiClient): Auth {
   const [state, setState] = useState<AuthState>({ status: "restoring" });
   const generation = useRef(0);

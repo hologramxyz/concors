@@ -2,7 +2,7 @@ import { githubStatusResource } from "./use-github-status";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiCache, useApiResource } from "@/data/api-resource";
 import { api } from "@/auth/api";
-import { accountChanged } from "@/auth/use-auth";
+import { accountChanged } from "@/auth/account-changed";
 import { openExternal } from "@/tauri";
 
 export function useGitHub() {
