@@ -306,6 +306,19 @@ export function AgentComposer({
     dictation.start();
   };
   const showDictate = compact && !looksActive && empty;
+  // Stop beside Send adds a seventh 44px target and a 4px gap. Keep both
+  // actions within reach on narrow panes by moving dictation into More.
+  const [narrowToolbar, setNarrowToolbar] = useState(false);
+  useLayoutEffect(() => {
+    const row = toolbar.current;
+    if (!row || !compact || !expanded) return;
+    const measure = () => setNarrowToolbar(row.clientWidth < 7 * 44 + 4);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, [compact, expanded]);
+  const dictateInMenu = compact && narrowToolbar && looksActive && !empty;
   useCommand(
     "start-dictation",
     visible && !compact && canDictate,
@@ -1135,7 +1148,7 @@ export function AgentComposer({
     <>
       <BillingBadge agent={agent} />
       <ContextMeter agent={agent} />
-      {!showDictate && microphone()}
+      {!showDictate && !dictateInMenu && microphone()}
     </>
   );
   const durableRows = agent.queue?.map((entry, i, all) => (
@@ -1682,7 +1695,7 @@ export function AgentComposer({
                     {!compact && settingControls}
                     {!compact ? (
                       extraControls
-                    ) : hasComposerOptions(agent, effortModel) ? (
+                    ) : dictateInMenu || hasComposerOptions(agent, effortModel) ? (
                       <Popover.Root>
                         <ControlTooltip text="More options">
                           <Popover.Trigger
@@ -1705,6 +1718,7 @@ export function AgentComposer({
                             <div className="mobile-composer-options-grid">
                               {settingControls}
                               {extraControls}
+                              {dictateInMenu && microphone()}
                             </div>
                           </Popover.Content>
                         </Popover.Portal>
