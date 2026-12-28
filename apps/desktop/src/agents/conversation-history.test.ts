@@ -694,3 +694,28 @@ it("keeps showing the chat while a changed history reloads, then replaces it who
   await vi.waitFor(() => expect(history.getSnapshot().items).toEqual([item(900)]));
   expect(history.getSnapshot().reset).toBe(shown.reset + 1);
 });
+
+it.each(["the next reconnect", "Retry"])(
+  "settles a prompt above the latest page when %s fills in a failed catch-up",
+  async (how) => {
+    const { history, read, all } = fixture(300);
+    all[180] = { ...item(180), kind: "user", turnId: "pending:request" };
+    await history.load("latest");
+    await history.load("earlier");
+    history.setFollowing(false);
+    history.cancel();
+    all[180] = { ...item(180), kind: "user", turnId: "turn", revision: 1 };
+    for (let position = 300; position < 305; position++) all.push(item(position));
+    read.mockRejectedValueOnce(new Error("The machine didn’t answer"));
+    await history.resume();
+    expect(history.getSnapshot().behind).toBe(299);
+    await (how === "Retry" ? history.load("newer") : history.resume());
+    const { items, behind, error } = history.getSnapshot();
+    expect({ behind, error }).toEqual({ behind: null, error: null });
+    expect(items.map((row) => row.position)).toEqual(all.slice(140).map((row) => row.position));
+    const before = items.find((row) => row.position === 180)?.turnId;
+    await history.resume();
+    const after = history.getSnapshot().items.find((row) => row.position === 180)?.turnId;
+    expect({ before, after }).toEqual({ before: "turn", after: "turn" });
+  },
+);

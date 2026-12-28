@@ -238,7 +238,7 @@ export class ConversationHistory {
   load = async (direction: HistoryDirection, stillWanted?: () => boolean): Promise<void> => {
     const current = this.snapshot;
     if (direction === "newer" && current.behind !== null) {
-      if (!current.loading) await this.fetch("latest", true, stillWanted);
+      if (!current.loading) await this.recover(stillWanted);
       return;
     }
     if (direction !== "latest") {
@@ -277,7 +277,7 @@ export class ConversationHistory {
   resume = async (): Promise<void> => {
     const current = this.snapshot;
     if (!current.ready || !current.items.length || this.stale) return this.load("latest");
-    if (current.behind !== null) return this.fetch("latest", true);
+    if (current.behind !== null) return this.recover();
     // A reader paged away from the tail keeps paging forward from where they are.
     if (this.bidirectional && current.hasNewer) return;
     // The daemon restamps a prompt from its `pending:` turn to the real one once the turn starts.
@@ -285,6 +285,16 @@ export class ConversationHistory {
     // not only past the last one. Otherwise the prompt never matches its agent's turn.
     const open = current.items.find((item) => item.turnId?.startsWith("pending:"));
     return this.fetch(this.bidirectional ? "newer" : "latest", true, undefined, open?.position);
+  };
+  /**
+   * Closes the hole a failed catch-up left. A prompt still on its `pending:` turn can sit above
+   * the latest page in a window kept for its reader, so it is read again once the hole is closed.
+   */
+  private recover = async (stillWanted?: () => boolean): Promise<void> => {
+    await this.fetch("latest", true, stillWanted);
+    const { behind, error, items } = this.snapshot;
+    if (behind === null && !error && items.some((item) => item.turnId?.startsWith("pending:")))
+      return this.resume();
   };
   private fetch = async (
     direction: HistoryDirection,
