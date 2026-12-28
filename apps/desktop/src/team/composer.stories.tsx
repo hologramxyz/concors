@@ -205,3 +205,45 @@ export const DoublePress: Story = {
     await expect(stops()).toBe("1");
   },
 };
+
+/** Reduced motion: Send, Stop and the Stop beside Send swap at once, with no fade and no slide. */
+export const ReducedMotion: Story = {
+  render: () => <Composer />,
+  beforeEach: () => {
+    const real = window.matchMedia.bind(window);
+    window.matchMedia = (query: string) => {
+      const list = real(query);
+      if (!query.includes("prefers-reduced-motion")) return list;
+      return new Proxy(list, {
+        get: (target, key) => {
+          if (key === "matches") return true;
+          const value: unknown = Reflect.get(target, key, target);
+          return typeof value === "function" ? (value.bind(target) as unknown) : value;
+        },
+      });
+    };
+    return () => {
+      window.matchMedia = real;
+    };
+  },
+  play: async ({ canvasElement }) => {
+    const { send, stop, field, press } = parts(canvasElement);
+    const still = async () => {
+      await expect(canvasElement.querySelector("form [inert]")).toBeNull();
+      const row = field.form?.querySelector("button[aria-label='Start dictation']")?.parentElement;
+      const fades = (row?.getAnimations({ subtree: true }) ?? []).filter(
+        (animation) => animation instanceof CSSAnimation,
+      );
+      await expect(fades).toHaveLength(0);
+    };
+    fireEvent.change(field, { target: { value: "ok" } });
+    await expect([send().length, stop().length]).toEqual([1, 1]);
+    await still();
+    fireEvent.change(field, { target: { value: "" } });
+    await expect([send().length, stop().length]).toEqual([0, 1]);
+    await still();
+    press("Finish");
+    await expect([send().length, stop().length]).toEqual([1, 0]);
+    await still();
+  },
+};

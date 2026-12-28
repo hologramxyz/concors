@@ -60,9 +60,7 @@ export function SendOrStop({
         onFocus={() => (held.current = true)}
         onBlur={() => (held.current = false)}
       >
-        <CrossFade id={shown}>
-          {inPlace ? <FreshStop {...stop} /> : children}
-        </CrossFade>
+        <CrossFade id={shown}>{inPlace ? <FreshStop {...stop} /> : children}</CrossFade>
       </span>
     </>
   );

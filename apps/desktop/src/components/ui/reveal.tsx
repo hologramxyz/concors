@@ -8,14 +8,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import {
-  contentOpacity,
-  duration,
-  leaveCurve,
-  move,
-  moveCurve,
-  reducedMotion,
-} from "@/lib/motion";
+import { contentOpacity, duration, leaveCurve, move, moveCurve, reducedMotion } from "@/lib/motion";
 import { Collapse } from "./collapse";
 
 /**
