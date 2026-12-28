@@ -65,7 +65,7 @@ test("project tree distinguishes section, machine, project, chat and metadata", 
         ]);
         return host && folder && name && [folder.x - host.x, name.x - folder.x];
       })
-      .toEqual([16, 16]);
+      .toEqual([16, 0]);
     await expect(projects.evaluate((el) => el.scrollWidth <= el.clientWidth)).resolves.toBe(true);
     await projects.screenshot({
       path: info.outputPath("projects-" + width + ".png"),

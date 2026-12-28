@@ -331,8 +331,8 @@ export function SidebarTabRow({
         selected
           ? "ds-row-selected"
           : "hover:bg-sidebar-row-hover has-[[aria-haspopup][aria-expanded=true]]:bg-sidebar-row-hover",
-        // Indent content one step while keeping the entire row available for selection.
-        phone ? "mobile-sidebar-tab pr-ds-1" : "pr-ds-2 pl-ds-6",
+        // Keep the status and title in the same columns as the project icon and name.
+        phone ? "mobile-sidebar-tab pr-ds-1" : "px-ds-2",
       )}
     >
       {split && renaming === null && (
@@ -566,7 +566,7 @@ export function SidebarTabRow({
       {header}
       {split && listed && (
         <Collapse open={expanded} appear onClosed={() => setListed(false)}>
-          <ul className={cn("w-full min-w-0", phone ? "pl-ds-4" : "pl-ds-8")}>
+          <ul className="w-full min-w-0 pl-ds-4">
             {sessions.map(({ name, status }) => (
               <li key={status.id}>
                 <button

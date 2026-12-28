@@ -25,7 +25,9 @@ gutters. Content is centred in the area left of any side panel.
 
 A conversation lines up with its composer: avatars start at the composer's left edge, and text, cards and
 your own bubbles end at its right one, in channels, direct messages, bot and agent chats, and threads. A
-row's fill under the pointer reaches past both.
+row's fill under the pointer reaches past both. Project replies keep equal side gutters even
+in a split. If the bot launcher would overlap the reply box, leave room below the box in
+the pane containing the launcher.
 
 ## Desktop project sidebar
 
@@ -39,9 +41,11 @@ reordered, so they have the same emphasis as the projects they contain.
 | Chat or session name                         | 14px regular  | `ds-sidebar-chat`    |
 | Connection status, age or pull request count | 12px regular  | `ds-sidebar-meta`    |
 
-Indent each child by 16px. When only one machine is available, omit its row and start at
-the project level. Use 36px rows for machines, projects and chats. Keep the project's and
-its chats' hover and selection fills aligned, with actions at the right edge.
+Indent projects 16px under their machine. Omit the machine row when there is only one.
+Align chat titles with the project name and status icons with the project icon. Indent
+individual sessions 16px under an expanded split chat. Use 36px rows for machines, projects
+and chats. Keep the project's and its chats' hover and selection fills aligned, with actions
+at the right edge.
 Use secondary colour for supporting icons and metadata. Keep the phone drawer's touch layout.
 
 ## Spacing utilities
