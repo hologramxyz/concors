@@ -110,7 +110,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 7
+    "uses": 10
   },
   {
     "name": "AtSign",
@@ -300,7 +300,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 34
+    "uses": 35
   },
   {
     "name": "ChevronLeft",
@@ -325,7 +325,7 @@
       "text-fg-secondary",
       "text-fg-tertiary"
     ],
-    "uses": 31
+    "uses": 32
   },
   {
     "name": "ChevronsDownUp",
@@ -535,7 +535,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 2
+    "uses": 3
   },
   {
     "name": "Command",

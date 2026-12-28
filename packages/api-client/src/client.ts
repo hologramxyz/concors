@@ -8,6 +8,7 @@ import {
 } from "./chat-shares.ts";
 import {
   teamHome,
+  devinSessions,
   teamAutomations,
   type TeamAutomationCommand,
   teamView,
@@ -652,6 +653,17 @@ export class ApiClient {
       schema: null,
     });
   }
+  /**
+   * Tells the signed-in person's phones that a chat on their own computer finished or needs
+   * them. Machines report their own chats; this is for the desktop app's local daemon.
+   */
+  async reportOwnAttention(event: {
+    eventId: string;
+    kind: "done" | "needs_input";
+    reminder?: true;
+  }): Promise<void> {
+    await this.#request("POST", "/api/v1/mobile/attention", { body: event, schema: null });
+  }
   async unregisterPushDevice(installationId: string): Promise<void> {
     await this.#request("DELETE", `/api/v1/mobile/devices/${encodeURIComponent(installationId)}`, {
       schema: null,
@@ -740,6 +752,13 @@ export class ApiClient {
   async teamView(id: string) {
     return (
       await this.#request("GET", "/api/v1/team/" + encodeURIComponent(id), { schema: teamView })
+    ).data;
+  }
+  async devinSessions(team: string) {
+    return (
+      await this.#request("GET", "/api/v1/team/" + encodeURIComponent(team) + "/devin-sessions", {
+        schema: devinSessions,
+      })
     ).data;
   }
   async botJobs(team: string) {

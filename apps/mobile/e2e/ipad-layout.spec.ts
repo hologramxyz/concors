@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { drag, hold } from "./support/swipe";
 
 // The app runs on iPad, so the workspace must use a landscape screen without stretching
 // phone-shaped pieces across it: the chat keeps its readable column and sheets stay centered.
@@ -139,8 +140,18 @@ test("an unfolded iPhone Duo on its side shows the project's panes side by side"
   await columns.nth(1).click({ position: { x: 40, y: 300 } });
   await expect(tabs.nth(1)).toHaveAttribute("aria-pressed", "true");
   await expect(columns).toHaveCount(2);
+  // The strip marks both panes on screen: the selected one, and the one beside it.
+  const marks = ui.locator(".mobile-tab-strip-tab");
+  await expect(marks.nth(1)).toHaveAttribute("data-active-tab", "");
+  await expect(columns.nth(1)).toHaveCSS("outline-style", "solid");
+  await expect(marks.nth(0)).toHaveAttribute("data-shown-tab", "");
+  await expect(tabs.nth(0)).toHaveAttribute("aria-description", /^On screen/);
+  const fill = (index: number) =>
+    marks.nth(index).evaluate((tab) => getComputedStyle(tab, "::before").backgroundColor);
+  expect(await fill(0)).toBe(await fill(1));
   expect((await columns.nth(0).boundingBox())?.x).toBe(256);
   await tabs.nth(0).click();
+  await expect(columns.nth(1)).not.toHaveAttribute("data-focused-terminal");
   await expect(tabs.nth(0)).toHaveAttribute("aria-pressed", "true");
   expect(await profiles()).toEqual(["chat", "shell"]);
 
@@ -158,6 +169,31 @@ test("an unfolded iPhone Duo on its side shows the project's panes side by side"
   await expect.poll(profiles).toEqual(["chat", "chat"]);
   await expect(columns.nth(0).locator("form")).toBeVisible();
   await expect(columns.nth(1).locator("form")).toBeVisible();
+  // The panes say which side the next tab takes: the other chat's composer steps back, and a
+  // touch on its side swaps them.
+  const faded = () =>
+    columns.evaluateAll((panes) =>
+      panes.map((pane) => getComputedStyle(pane.querySelector("form") ?? pane).opacity),
+    );
+  const sides = await faded();
+  expect([...sides].sort()).toEqual(["0.72", "1"]);
+  // Only the selected side's composer has a filled button, whatever that button does.
+  const faces = await columns.evaluateAll((panes) =>
+    panes.map(
+      (pane) =>
+        getComputedStyle(pane.querySelector(".mobile-composer-primary button") ?? pane)
+          .backgroundColor,
+    ),
+  );
+  expect(faces[0]).not.toBe(faces[1]);
+  await columns.nth(sides.indexOf("0.72")).click({ position: { x: 40, y: 300 } });
+  await expect.poll(faded).toEqual([...sides].reverse());
+  await columns.nth(sides.indexOf("1")).click({ position: { x: 40, y: 300 } });
+  await expect.poll(faded).toEqual(sides);
+  // The terminal is not on screen, so its tab has no mark.
+  await expect(marks.nth(0)).toHaveAttribute("data-shown-tab", "");
+  await expect(marks.nth(1)).not.toHaveAttribute("data-shown-tab");
+  await expect(marks.nth(1)).not.toHaveAttribute("data-active-tab");
   await page.screenshot({ path: test.info().outputPath("duo-chat-per-side.png") });
 
   // Its tab shows the terminal in the selected chat's place, beside the other chat, and going
@@ -176,6 +212,122 @@ test("an unfolded iPhone Duo on its side shows the project's panes side by side"
   await expect(tabs.nth(1)).toHaveAttribute("aria-pressed", "false");
   await expect.poll(profiles).toEqual(["chat", "chat"]);
   expect((await ids())[1 - at]).toBe(before[1 - at]);
+});
+
+async function center(target: Locator) {
+  const box = await target.boundingBox();
+  if (!box) throw new Error("Missing drag target");
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+test("an unfolded iPhone Duo on its side takes a dragged tab on either side and keeps it there", async ({
+  page,
+}) => {
+  // Many real gestures, each waited out.
+  test.slow();
+  const ui = await openDuo(page, duo.unfoldedLandscape);
+  const columns = ui.locator(".mobile-pane-column");
+  const tabs = ui.locator(".mobile-tab-strip [data-pane-choice]");
+  const drop = ui.getByTestId("tab-drop");
+  const profiles = () =>
+    columns.evaluateAll((panes) => panes.map((pane) => (pane as HTMLElement).dataset.paneProfile));
+  const ids = () =>
+    columns.evaluateAll((panes) => panes.map((pane) => (pane as HTMLElement).dataset.paneId));
+  await ui
+    .locator(".mobile-tab-strip")
+    .getByRole("button", { name: "New tab", exact: true })
+    .click();
+  await ui
+    .getByRole("dialog", { name: "New tab", exact: true })
+    .getByRole("button", { name: "New chat", exact: true })
+    .click();
+  await expect(tabs).toHaveCount(3);
+  await expect.poll(profiles).toEqual(["chat", "chat"]);
+  const [first, second] = await ids();
+
+  // Pulled down out of the strip, the terminal's tab shows both sides, marks the one under the
+  // finger, and lands there.
+  await drag(page, await center(tabs.nth(1)), await center(columns.nth(0)), {
+    held: async () => {
+      await expect(drop.locator("[data-side]")).toHaveCount(2);
+      await expect(drop.locator('[data-side="left"]')).toHaveAttribute("data-over", "");
+      await expect(drop.locator('[data-side="right"]')).not.toHaveAttribute("data-over");
+      await page.screenshot({ path: test.info().outputPath("duo-drag-left.png") });
+    },
+  });
+  await expect(drop).toHaveCount(0);
+  await expect.poll(profiles).toEqual(["shell", "chat"]);
+  await expect(tabs.nth(1)).toHaveAttribute("aria-pressed", "true");
+  expect((await ids())[1]).toBe(second);
+  // Placed there, it stays when the other side is touched; a terminal a tap showed would give
+  // way to a chat.
+  await columns.nth(1).click({ position: { x: 40, y: 300 } });
+  await expect(tabs.nth(1)).toHaveAttribute("aria-pressed", "false");
+  expect(await profiles()).toEqual(["shell", "chat"]);
+  const terminal = (await ids())[0];
+
+  // Dragged across after a rest, a tab that is showing swaps the two sides.
+  await drag(page, await center(tabs.nth(1)), await center(columns.nth(1)), { rest: 300 });
+  await expect.poll(ids).toEqual([second, terminal]);
+
+  // Let go over the header, the tab goes nowhere.
+  const header = await center(ui.locator("#mobile-sidebar-toggle"));
+  await drag(page, await center(tabs.nth(0)), { x: header.x, y: header.y }, { rest: 300 });
+  await expect(drop).toHaveCount(0);
+  expect(await ids()).toEqual([second, terminal]);
+
+  // A tap still takes the side last used.
+  await tabs.nth(0).click();
+  await expect.poll(ids).toEqual([second, first]);
+  await drag(page, await center(tabs.nth(1)), await center(columns.nth(0)));
+  await expect.poll(ids).toEqual([terminal, first]);
+
+  // Holding a tab still opens its menu, which offers the same.
+  const menu = ui.getByRole("dialog");
+  // The menu reaches up under the finger: lifting it, however late, picks nothing there.
+  await hold(page, await center(tabs.nth(2)), 1500);
+  await page.waitForTimeout(500);
+  await expect(menu.getByRole("menuitem", { name: "Show on left" })).toBeVisible();
+  await menu.getByRole("menuitem", { name: "Show on right" }).click();
+  await expect.poll(ids).toEqual([terminal, second]);
+  await page.screenshot({ path: test.info().outputPath("duo-placed.png") });
+});
+
+test("an iPhone Duo keeps a placed tab's side through a fold and a restart", async ({ page }) => {
+  const ui = await openDuo(page, duo.unfoldedLandscape);
+  const columns = ui.locator(".mobile-pane-column");
+  const tabs = ui.locator(".mobile-tab-strip [data-pane-choice]");
+  const drop = ui.getByTestId("tab-drop");
+  const profiles = () =>
+    columns.evaluateAll((panes) => panes.map((pane) => (pane as HTMLElement).dataset.paneProfile));
+  await expect.poll(profiles).toEqual(["chat", "shell"]);
+  await drag(page, await center(tabs.nth(1)), await center(columns.nth(0)));
+  await expect.poll(profiles).toEqual(["shell", "chat"]);
+  const terminal = await columns.nth(0).getAttribute("data-pane-id");
+
+  // Folded there is one pane and nothing to drag onto; unfolded again, the sides are as left.
+  await page.setViewportSize({
+    width: duo.foldedLandscape.width,
+    height: duo.foldedLandscape.height,
+  });
+  await expect(columns).toHaveCount(1);
+  await drag(page, await center(tabs.nth(0)), await center(columns.nth(0)), {
+    rest: 300,
+    held: async () => expect(drop).toHaveCount(0),
+  });
+  await page.setViewportSize({
+    width: duo.unfoldedLandscape.width,
+    height: duo.unfoldedLandscape.height,
+  });
+  await expect.poll(profiles).toEqual(["shell", "chat"]);
+
+  // The phone keeps the sides, so a restart shows them as they were.
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem("concors.mobile.appearance.v1")))
+    .toMatch(new RegExp(`"placed":\\[[^\\]]*"${terminal}"`));
+  await page.reload();
+  await page.getByRole("button", { name: "Explore demo" }).click();
+  await expect.poll(profiles).toEqual(["shell", "chat"]);
 });
 
 test("an unfolded iPhone Duo upright shows one pane beside the sidebar", async ({ page }) => {
@@ -280,6 +432,37 @@ test("choosing the project in the sidebar from Tasks returns to the tab it was o
   await expect(ui.locator(".mobile-header .mobile-tab-strip")).toHaveCount(0);
   await sidebar.locator("[data-workspace-row] > button").first().click();
   await expect(choices.nth(1)).toHaveAttribute("aria-pressed", "true");
+});
+
+// A relaunch resumes the last chat even when a terminal was the last tab opened. Nothing is picked
+// by that, so a page opened over the chat must not hand the project back to the terminal.
+test("choosing the project from Tasks returns to the chat a relaunch resumed", async ({ page }) => {
+  let ui = await openDuo(page, duo.unfoldedPortrait);
+  const choices = () => ui.locator(".mobile-header .mobile-tab-strip [data-pane-choice]");
+  const pane = () => ui.locator(".mobile-pane-column");
+  const stored = () =>
+    page.evaluate(() => localStorage.getItem("concors.mobile.last-target.v1") ?? "");
+  await ui.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
+  // Visit the chat, then leave on the terminal: the chat is bookmarked, the terminal is last.
+  await choices().nth(1).click();
+  await expect.poll(stored).toContain("paneId");
+  await choices().nth(0).click();
+  await expect.poll(stored).toContain("sessionId");
+  const chat = await stored();
+  await choices().nth(1).click();
+  await expect(pane()).toHaveAttribute("data-pane-profile", "shell");
+  await expect.poll(stored).not.toBe(chat);
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "Explore demo" }).click();
+  ui = page.frameLocator('iframe[title="Concors project"]');
+  await expect(pane()).toHaveAttribute("data-pane-profile", "chat");
+
+  const sidebar = ui.locator(".mobile-sidebar");
+  await sidebar.getByRole("button", { name: "Tasks", exact: true }).click();
+  await expect(pane()).toHaveCount(0);
+  await sidebar.locator("[data-workspace-row] > button").first().click();
+  await expect(pane()).toHaveAttribute("data-pane-profile", "chat");
 });
 
 test("the tabs come back into the header at the one picked while the sidebar listed them", async ({
