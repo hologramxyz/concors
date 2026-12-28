@@ -45,6 +45,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import {
   CHARACTER_MIN,
   canDrawCharacter,
+  drawsCharacterSlowly,
   useMediaQuery,
   useReducedMotion,
 } from "./bot-character-support";
@@ -179,7 +180,7 @@ export function TeamBotCharacterMark({
       state={state ?? (working ? "thinking" : glancing === "look" ? "attentive" : "idle")}
       size={size}
       label=""
-      bodyMotion={moved && !reduced}
+      bodyMotion={moved && !reduced && !drawsCharacterSlowly()}
       furMotion={false}
       brushing={false}
       cursorTracking={(animate || !!glancing) && !working && !reduced}
