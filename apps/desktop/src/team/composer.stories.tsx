@@ -2,6 +2,8 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useRef, useState } from "react";
 import { expect, fireEvent, waitFor } from "storybook/test";
 
+import { cn } from "cn";
+import { StopButton } from "@/agents/stop-button";
 import { Button } from "@/components/ui/button";
 import { ShortcutProvider } from "@/shortcuts/provider";
 import { TeamComposer } from "./composer";
@@ -114,6 +116,48 @@ export const WorkingEmptyDraft: Story = {
     await expect(stop()[0]?.dataset["variant"]).toBe("default");
     const box = stop()[0]?.getBoundingClientRect();
     await expect([box?.width, box?.height]).toEqual([28, 28]);
+  },
+};
+
+/**
+ * The square in Stop, in Send's place and beside it: 10 in the 28 button, 16 in a phone's 44, its
+ * middle the button's.
+ */
+export const StopSquares: Story = {
+  render: () => (
+    <div className="grid gap-ds-4 bg-surface p-ds-6">
+      {[28, 44].map((size) => (
+        <div
+          key={size}
+          data-size={size}
+          className={cn(
+            "flex gap-ds-4",
+            // What mobile.css gives a phone.
+            size === 44 && "[--stop-square:16px] [&_button]:size-[44px]",
+          )}
+        >
+          <StopButton place="send" label="Stop in place" onStop={() => {}} />
+          <StopButton place="beside" label="Stop beside" onStop={() => {}} />
+        </div>
+      ))}
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    for (const [button, square] of [
+      [28, 10],
+      [44, 16],
+    ] as const) {
+      const all = canvasElement.querySelectorAll(`[data-size="${button}"] button`);
+      await expect(all).toHaveLength(2);
+      for (const each of all) {
+        const box = each.getBoundingClientRect();
+        const mark = each.querySelector("[data-stop-square]")?.getBoundingClientRect();
+        if (!mark) throw new Error("The square");
+        await expect([box.width, mark.width, mark.height]).toEqual([button, square, square]);
+        const edge = (button - square) / 2;
+        await expect([mark.left - box.left, mark.top - box.top]).toEqual([edge, edge]);
+      }
+    }
   },
 };
 

@@ -1,4 +1,3 @@
-import { Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ControlTooltip } from "./control-tooltip";
 
@@ -18,8 +17,24 @@ export interface StopAction {
 }
 
 /**
+ * A square a little over a third of its button: 10 in 28, and 16 in a phone's 44 (mobile.css sets
+ * `--stop-square`), both even, so it is centred on whole pixels. Drawn here because the icon set's
+ * square fills its box and has sharper corners. Its corners are the smallest radius, and never more
+ * than 40% of it, or the rounded corner preference would make it a dot.
+ */
+function StopSquare() {
+  return (
+    <span
+      aria-hidden="true"
+      data-stop-square=""
+      className="block size-[var(--stop-square,10px)] shrink-0 rounded-[min(var(--ds-radius-xs),40%)] bg-current"
+    />
+  );
+}
+
+/**
  * The one Stop of every composer: the size and shape of the Send button it stands with (28px and
- * round; a phone's composer makes both its touch size), with a filled square. In Send's `place` it
+ * round; a phone's composer makes both its touch size), with a filled square (StopSquare). In Send's `place` it
  * is the primary action and has Send's fill; `beside` Send it is as quiet as the composer's other
  * tools, so Send stays the main action.
  */
@@ -47,8 +62,7 @@ export function StopButton({
       disabled={disabled}
       onClick={onStop}
     >
-      {/* All fill: the quiet colour is translucent, so a stroke over it would show as an edge. */}
-      <Square className="fill-current stroke-none" />
+      <StopSquare />
     </Button>
   );
   if (!hint) return button;

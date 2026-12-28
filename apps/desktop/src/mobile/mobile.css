@@ -69,7 +69,11 @@ body {
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior: none;
 }
-/* Shared actions keep the desktop styling with room to tap, including portaled dialogs. */
+/* Shared actions keep the desktop styling with room to tap, including portaled dialogs. The square
+   in Stop (agents/stop-button.tsx) grows with its button. */
+:root {
+  --stop-square: 16px;
+}
 [data-slot="button"] {
   min-height: 44px;
 }
