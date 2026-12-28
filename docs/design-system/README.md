@@ -42,7 +42,8 @@ What was settled and why is in [decisions.md](decisions.md).
    Everything else is neutral grey; dark greys have red = green = blue.
 5. **A monochrome primary, one per view.** The primary action is ink with white text in light and
    white with ink text in dark; the send button, the List/Board thumb and the focus ring follow
-   it. The selected sidebar row is an ink pill in light and a lighter grey pill with white text in
+   it. In a bot's own chat Send alone is in the bot's colour, as your messages there are, with ink or
+   white on it at 3:1 or more; Stop stays primary. The selected sidebar row is an ink pill in light and a lighter grey pill with white text in
    dark. No button but the next step on a Needs you
    card, and no switch, focus ring or selection, is in the attention colour. At
    most one primary action per screen, popup or dialog. Actions on rows and cards are secondary

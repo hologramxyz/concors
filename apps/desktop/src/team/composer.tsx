@@ -45,6 +45,8 @@ import { useTeam } from "./state";
 import { addressedBots, money } from "./credits";
 import { ModelPicker } from "./model-picker";
 import { mentionCandidates, useMentions } from "./mentions";
+import type { Rgb } from "./attention-colour";
+import { sendVars } from "./send-colour";
 
 function wrapSelection(
   input: HTMLTextAreaElement | null,
@@ -95,6 +97,7 @@ function prefixLine(
  */
 export function TeamComposer({
   local,
+  tint,
   attachment,
   teamId,
   threadId,
@@ -119,6 +122,8 @@ export function TeamComposer({
   threadId: string | null;
   input: RefObject<HTMLTextAreaElement | null>;
   local?: Pick<MachineChat, "disabled" | "model" | "running" | "stop"> | undefined;
+  /** The colour of the one bot this chat is with, for Send; none where there is no such bot. */
+  tint?: Rgb | null | undefined;
   mode?: "slack" | "agent";
   compact?: boolean;
   docked?: boolean;
@@ -570,6 +575,8 @@ export function TeamComposer({
               size="icon"
               aria-label={compact ? "Send reply" : "Send message"}
               disabled={!canSend}
+              data-bot-send={tint ? "" : undefined}
+              style={tint ? sendVars(tint) : undefined}
               // On its way, it keeps its fill until Stop takes its place, rather than blinking grey.
               className={
                 local && pending ? "disabled:bg-action disabled:text-on-action" : undefined

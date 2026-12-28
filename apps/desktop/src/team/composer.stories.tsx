@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { ArrowUp } from "lucide-react";
 import { useRef, useState } from "react";
 import { expect, fireEvent, waitFor } from "storybook/test";
 
@@ -6,7 +7,12 @@ import { cn } from "cn";
 import { StopButton } from "@/agents/stop-button";
 import { Button } from "@/components/ui/button";
 import { ShortcutProvider } from "@/shortcuts/provider";
+import { primitive } from "@/design-system/tokens";
+import { contrastRatio } from "@/theme/color-math";
+import { hex, type Rgb } from "./attention-colour";
+import { BOT_PALETTES } from "./bot-palette";
 import { TeamComposer } from "./composer";
+import { sendArrow, sendVars } from "./send-colour";
 import { TeamContext } from "./state";
 import { storyTeam, view } from "./story-fixtures";
 
@@ -28,7 +34,15 @@ const meta: Meta = {
 export default meta;
 type Story = StoryObj;
 
-function Composer({ docked = false, draft: first = "" }: { docked?: boolean; draft?: string }) {
+function Composer({
+  docked = false,
+  draft: first = "",
+  tint,
+}: {
+  docked?: boolean;
+  draft?: string;
+  tint?: Rgb;
+}) {
   const input = useRef<HTMLTextAreaElement>(null);
   const [draft, setDraft] = useState(first);
   const [working, setWorking] = useState(true);
@@ -45,6 +59,7 @@ function Composer({ docked = false, draft: first = "" }: { docked?: boolean; dra
           input={input}
           mode="agent"
           docked={docked}
+          tint={tint}
           room={room}
           view={view}
           user={null}
@@ -158,6 +173,74 @@ export const StopSquares: Story = {
         await expect([mark.left - box.left, mark.top - box.top]).toEqual([edge, edge]);
       }
     }
+  },
+};
+
+/** Hex, from a computed rgb() colour. */
+const computedHex = (css: string) => {
+  const [r = 0, g = 0, b = 0] = (css.match(/\d+/g) ?? []).map(Number);
+  return hex([r, g, b]);
+};
+
+/** Send in every bot colour, with what its arrow measures against it; disabled it is grey as ever. */
+export const SendInBotColours: Story = {
+  render: () => (
+    <div className="grid w-[640px] grid-cols-3 gap-ds-4 bg-surface p-ds-6">
+      {BOT_PALETTES.map(({ id, label, rgb }) => (
+        <div key={id} data-colour={id} className="flex items-center gap-ds-2 text-xs">
+          {[false, true].map((disabled) => (
+            <Button
+              key={String(disabled)}
+              size="icon"
+              data-bot-send=""
+              style={sendVars(rgb)}
+              disabled={disabled}
+              aria-label={`Send to ${label}${disabled ? ", nothing typed" : ""}`}
+            >
+              <ArrowUp className="size-ds-icon-md" />
+            </Button>
+          ))}
+          <span className="text-fg-secondary">
+            {label} {sendArrow(rgb) === primitive.color.ink ? "ink" : "white"}{" "}
+            {contrastRatio(sendArrow(rgb), hex(rgb)).toFixed(2)}
+          </span>
+        </div>
+      ))}
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    for (const { id, rgb } of BOT_PALETTES) {
+      const [send, off] = canvasElement.querySelectorAll(`[data-colour="${id}"] button`);
+      if (!send || !off) throw new Error(id);
+      const { backgroundColor, color } = getComputedStyle(send);
+      await expect(computedHex(backgroundColor)).toBe(hex(rgb));
+      await expect(
+        contrastRatio(computedHex(color), computedHex(backgroundColor)),
+      ).toBeGreaterThanOrEqual(3);
+      await expect(getComputedStyle(off).backgroundColor).not.toBe(backgroundColor);
+    }
+  },
+};
+
+/** In a bot's chat Send has the bot's colour, and the Stop that takes its place the primary fill. */
+export const BotColourToStop: Story = {
+  render: () => <Composer tint={[51, 106, 255]} draft="Is it done?" />,
+  play: async ({ canvasElement }) => {
+    const { send, stop, press, settled } = parts(canvasElement);
+    const fill = (button: HTMLElement | undefined) =>
+      button && computedHex(getComputedStyle(button).backgroundColor);
+    press("Finish");
+    await settled();
+    await expect(fill(send()[0])).toBe("#336aff");
+    send()[0]?.click();
+    await waitFor(() => expect(stop()).toHaveLength(1));
+    // The Send that fades out keeps the bot's colour, and Stop is the primary fill from the start.
+    const primary = fill(stop()[0]);
+    await expect(["#121212", "#ededed"]).toContain(primary);
+    const leaving = canvasElement.querySelector<HTMLElement>("form [inert] button[type=submit]");
+    if (leaving) await expect(fill(leaving)).toBe("#336aff");
+    await settled();
+    await expect(fill(stop()[0])).toBe(primary);
   },
 };
 

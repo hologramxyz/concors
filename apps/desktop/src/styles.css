@@ -1716,6 +1716,16 @@ html[data-pane-resizing="row"] * {
 .dark [data-attention-colour] {
   --ds-attention-mark: var(--attention-colour);
 }
+/* Send in a bot's own chat (team/send-colour.ts): the primary button in the bot's colour, with ink
+   or white on it. Only the button's own colours change, so its states and its disabled grey stay the
+   button's; under the pointer it takes a little ink, as attention's button does, and pressed twice
+   that. */
+[data-bot-send] {
+  --ds-action: var(--send-fill);
+  --ds-action-hover: color-mix(in srgb, var(--send-fill) 94%, var(--ds-color-ink));
+  --ds-action-pressed: color-mix(in srgb, var(--send-fill) 88%, var(--ds-color-ink));
+  --ds-text-on-action: var(--send-arrow);
+}
 /* Your message to a bot in the bot's colour (components/ui/own-message.tsx): the palette colour at
    own-bubble-tint over the surface, with the ink or white text worked out for each theme. */
 [data-own-bubble][data-tinted] {

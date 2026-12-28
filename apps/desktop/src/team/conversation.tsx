@@ -277,7 +277,7 @@ export function TeamConversation({
   const bot = room?.kind === "dm" ? view.bots.find((b) => room.bots.includes(b.id)) : undefined;
   /** A bot conversation: bubbles, followed at its foot (glide-end.ts). */
   const bubbleChat = !!bot;
-  // Your messages to a bot sit in its colour (the colour of its avatar).
+  // Your messages to a bot, and the Send that sends them, are in its colour (its avatar's).
   const botColor = useBotColor(bot?.name, bot?.appearance);
   const remote = useApiResource("team-room:" + teamId + ":" + id, () => api.teamRoom(teamId, id), {
     enabled: !onMachine,
@@ -1777,6 +1777,7 @@ export function TeamConversation({
             {external && <ExternalStatus provider={external} status={remote.data?.external} />}
             <TeamComposer
               local={local}
+              tint={botColor}
               attachment={attachment}
               docked={docked}
               teamId={teamId}

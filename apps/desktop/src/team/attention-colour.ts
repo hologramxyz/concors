@@ -2,9 +2,9 @@ import type { CSSProperties } from "react";
 import { primitive, resolveSemantic } from "@/design-system/tokens";
 import { contrastRatio, mixColor, perceivedContrast } from "@/theme/color-math";
 
-type Rgb = readonly [number, number, number];
+export type Rgb = readonly [number, number, number];
 
-const hex = (rgb: Rgb) =>
+export const hex = (rgb: Rgb) =>
   `#${rgb.map((c) => Math.round(c).toString(16).padStart(2, "0")).join("")}`;
 
 /** What a pill's label needs to read well: the lightness contrast Lc of APCA. */
