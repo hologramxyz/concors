@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import {
   ArrowLeft,
   ArrowUpRight,
+  Bot,
   ChevronDown,
   CircleAlert,
   CircleCheck,
@@ -17,6 +18,7 @@ import {
 } from "lucide-react";
 import { cn } from "cn";
 import type {
+  PullRequestAutomation,
   PullRequestCheck,
   PullRequestDetail,
   PullRequestTimelineEntry,
@@ -25,6 +27,13 @@ import type {
 import { AgentMarkdown } from "@/agents/markdown";
 import { Button } from "@/components/ui/button";
 import { Collapse } from "@/components/ui/collapse";
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { SplitButton, SplitButtonAction, SplitButtonMenu } from "@/components/ui/split-button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Textarea } from "@/components/ui/textarea";
 import { openExternal } from "@/tauri";
@@ -32,7 +41,7 @@ import { ProjectImage } from "@/workspace/project-image";
 import { projectIconKey } from "@/workspace/project-icons";
 import { useProjectIcons } from "@/workspace/use-project-icons";
 import { CloseDialog, MergeDialog } from "./actions";
-import { ageLabel, mergeReadiness, reviewLabel, splitChecks } from "./labels";
+import { ageLabel, automationStatus, mergeReadiness, reviewLabel, splitChecks } from "./labels";
 import { usePullRequest } from "./use-pull-request";
 import type { PullRequestTarget } from "./view";
 
@@ -45,12 +54,15 @@ export function PullRequestView({
   target,
   onBack,
   onChanged,
+  onOpenChat,
 }: {
   workspace: WorkspaceSnapshot | null;
   target: PullRequestTarget;
   onBack: () => void;
   /** A merge, close or comment changed what the list shows. */
   onChanged: () => void;
+  /** Shows the chat working on this pull request's branch; without it the chat is only named. */
+  onOpenChat?: ((sessionId: string) => void) | undefined;
 }) {
   const { project, detail, error, loading, reload, run } = usePullRequest(workspace, target);
   const icons = useProjectIcons(workspace);
@@ -59,6 +71,22 @@ export function PullRequestView({
   const [commenting, setCommenting] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [automating, setAutomating] = useState(false);
+  const mergeWhenReady = (on: boolean) => {
+    setAutomating(true);
+    setActionError(null);
+    setNotice(null);
+    void run({ kind: "automate", mergeWhenReady: on })
+      .then(({ detail: after }) => {
+        // Asking can merge at once, when nothing was left to wait for.
+        if (after.state === "merged") setNotice(`Merged into ${after.baseBranch}.`);
+        if (after.state !== "open") onChanged();
+      })
+      .catch((cause: unknown) =>
+        setActionError(cause instanceof Error ? cause.message : "Could not change this."),
+      )
+      .finally(() => setAutomating(false));
+  };
   const icon = project && workspace && icons.get(projectIconKey(workspace.epoch, project));
   const submitComment = () => {
     const body = comment.trim();
@@ -146,13 +174,12 @@ export function PullRequestView({
                   )}
                   {/* Without write access there is nothing to press; the merge status says why. */}
                   {detail.canMerge && (
-                    <Button
-                      disabled={!mergeReadiness(detail).allowed || !detail.mergeMethods.length}
-                      onClick={() => setDialog("merge")}
-                    >
-                      <GitMerge />
-                      Merge
-                    </Button>
+                    <MergeButton
+                      detail={detail}
+                      busy={automating}
+                      onMerge={() => setDialog("merge")}
+                      onMergeWhenReady={mergeWhenReady}
+                    />
                   )}
                 </div>
               )}
@@ -176,6 +203,9 @@ export function PullRequestView({
                 <span className="text-status-danger">−{detail.deletions}</span>
               </span>
               <span>Updated {ageLabel(detail.updatedAt)}</span>
+              {detail.automation?.chat && (
+                <ChatLink chat={detail.automation.chat} onOpen={onOpenChat} />
+              )}
             </p>
             {detail.labels.length > 0 && (
               <ul aria-label="Labels" className="mt-ds-3 flex flex-wrap gap-ds-2">
@@ -205,7 +235,7 @@ export function PullRequestView({
               {actionError}
             </p>
           )}
-          {detail.state === "open" && <MergeStatus detail={detail} />}
+          {detail.state === "open" && <MergeStatus detail={detail} onOpenChat={onOpenChat} />}
           <section aria-label="Description" className="mt-ds-6 rounded-ds-lg bg-surface-raised">
             <h3 className="px-ds-4 py-ds-3 text-ui font-normal text-fg-secondary">
               <span className="font-medium text-fg-primary">{detail.author ?? "Someone"}</span>{" "}
@@ -331,8 +361,111 @@ const checkIcon = {
   skipped: [CircleDot, "text-muted-foreground"],
 } as const;
 
-function MergeStatus({ detail }: { detail: PullRequestDetail }) {
-  const readiness = mergeReadiness(detail);
+/** The chat working on the pull request's branch, beside the other facts about it. */
+function ChatLink({
+  chat,
+  onOpen,
+}: {
+  chat: NonNullable<PullRequestAutomation["chat"]>;
+  onOpen?: ((sessionId: string) => void) | undefined;
+}) {
+  const content = (
+    <>
+      <Bot aria-hidden="true" className="size-ds-icon-sm shrink-0" />
+      <span className="truncate">{chat.name}</span>
+    </>
+  );
+  const shape =
+    "inline-flex max-w-full min-w-0 items-center gap-ds-1 rounded-ds-pill bg-fill-control px-ds-2 text-fg-primary";
+  if (!onOpen)
+    return (
+      <span className={shape} title={chat.name}>
+        {content}
+      </span>
+    );
+  return (
+    <button
+      type="button"
+      title={chat.name}
+      onClick={() => onOpen(chat.sessionId)}
+      className={cn(
+        shape,
+        "outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus",
+      )}
+    >
+      {content}
+      <span className="sr-only">, open chat</span>
+    </button>
+  );
+}
+
+/**
+ * Merge, with merging by itself once the checks pass in its menu. The menu works while Merge
+ * cannot be pressed, which is when waiting for the checks is what someone wants.
+ */
+export function MergeButton({
+  detail,
+  busy,
+  onMerge,
+  onMergeWhenReady,
+}: {
+  detail: PullRequestDetail;
+  busy: boolean;
+  onMerge: () => void;
+  onMergeWhenReady: (on: boolean) => void;
+}) {
+  const action = {
+    disabled: !mergeReadiness(detail).allowed || !detail.mergeMethods.length,
+    onClick: onMerge,
+  };
+  const automation = detail.automation;
+  // A machine that cannot merge by itself offers the button alone.
+  if (!automation)
+    return (
+      <Button {...action}>
+        <GitMerge />
+        Merge
+      </Button>
+    );
+  return (
+    <SplitButton variant="default">
+      <SplitButtonAction {...action}>
+        <GitMerge />
+        Merge
+      </SplitButtonAction>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <SplitButtonMenu aria-label="More ways to merge">
+            <ChevronDown />
+          </SplitButtonMenu>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-auto min-w-56">
+          <DropdownMenuCheckboxItem
+            checked={automation.mergeWhenReady}
+            // It can always be turned off: a draft marked ready would otherwise merge unasked.
+            disabled={
+              busy || (!automation.mergeWhenReady && (detail.draft || !detail.mergeMethods.length))
+            }
+            onCheckedChange={onMergeWhenReady}
+          >
+            Merge when checks pass
+          </DropdownMenuCheckboxItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </SplitButton>
+  );
+}
+
+export function MergeStatus({
+  detail,
+  onOpenChat,
+}: {
+  detail: PullRequestDetail;
+  onOpenChat?: ((sessionId: string) => void) | undefined;
+}) {
+  const automation = detail.automation;
+  const readiness = automationStatus(detail) ?? mergeReadiness(detail);
+  const stopped = automation?.fixing?.state === "stopped" ? automation.chat : null;
   const [expanded, setExpanded] = useState(false);
   const Icon =
     readiness.tone === "ready"
@@ -362,13 +495,18 @@ function MergeStatus({ detail }: { detail: PullRequestDetail }) {
             )}
           />
         )}
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <p className="font-medium">{readiness.title}</p>
           <p className="text-muted-foreground">{readiness.description}</p>
           {detail.review && !readiness.review && (
             <p className="mt-1 text-muted-foreground">{reviewLabel[detail.review]}</p>
           )}
         </div>
+        {stopped && onOpenChat && (
+          <Button variant="outline" size="sm" onClick={() => onOpenChat(stopped.sessionId)}>
+            Open chat
+          </Button>
+        )}
       </div>
       {failing.length > 0 && (
         <ul aria-label="Failing checks" className="px-ds-1 pb-ds-1">
@@ -402,6 +540,11 @@ function MergeStatus({ detail }: { detail: PullRequestDetail }) {
             </ul>
           </Collapse>
         </div>
+      )}
+      {automation?.message && (
+        <p role="status" className="px-ds-4 pb-ds-3 text-fg-secondary">
+          {automation.message}
+        </p>
       )}
     </section>
   );

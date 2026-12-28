@@ -1322,6 +1322,7 @@ function MobileWorkspaceContent({
                                       onNavigate={(view) =>
                                         setPage({ kind: "pull-requests", view })
                                       }
+                                      onOpenChat={openAgent}
                                     />
                                   </div>
                                 ) : project && tab && pane ? (

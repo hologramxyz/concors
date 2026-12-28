@@ -6,7 +6,8 @@ import type { PullRequestTarget } from "./view";
 type Action =
   | { kind: "merge"; method: "squash" | "merge" | "rebase"; expectedHeadSha: string }
   | { kind: "close"; comment?: string }
-  | { kind: "comment"; body: string };
+  | { kind: "comment"; body: string }
+  | { kind: "automate"; fixChecks?: boolean; mergeWhenReady?: boolean };
 interface Loaded {
   readonly detail: PullRequestDetail | null;
   readonly error: string | null;
@@ -15,6 +16,8 @@ interface Loaded {
 /** GitHub computes mergeability lazily; ask again briefly while it reports unknown. */
 const MERGEABILITY_RETRIES = 5;
 const MERGEABILITY_DELAY_MS = 2500;
+/** The machine acts by itself while it fixes or waits to merge, so the page keeps up with it. */
+const AUTOMATION_REFRESH_MS = 15_000;
 
 /**
  * One pull request, read through the machine that has the workspace. Results are kept per pull
@@ -115,6 +118,13 @@ export function usePullRequest(
     void load().finally(() => setRetrying(false));
   }, [load]);
   const loaded = key ? results[key] : undefined;
+  const automation = loaded?.detail?.state === "open" ? loaded.detail.automation : undefined;
+  const watching = !!automation && (automation.fixChecks || automation.mergeWhenReady);
+  useEffect(() => {
+    if (!watching) return;
+    const timer = setInterval(() => void load(), AUTOMATION_REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [watching, load]);
   return {
     project,
     detail: loaded?.detail ?? null,

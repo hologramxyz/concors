@@ -156,6 +156,63 @@ export function mergeReadiness(detail: PullRequestDetail): MergeReadiness {
   };
 }
 
+/**
+ * What the machine is doing about the pull request, which replaces the merge status while it is
+ * doing it: a chat fixing a check, a chat that stopped, or waiting to merge.
+ */
+export function automationStatus(detail: PullRequestDetail): MergeReadiness | null {
+  const automation = detail.automation;
+  if (!automation) return null;
+  // The chat's name is its first message, so it is quoted: unquoted it reads as part of the line.
+  const chat = automation.chat ? `Chat "${automation.chat.name}"` : "The chat";
+  if (automation.fixing?.state === "queued")
+    return {
+      tone: "pending",
+      title: `Waiting to fix ${automation.fixing.check}`,
+      description: `Queued in ${automation.chat ? `chat "${automation.chat.name}"` : "the chat"} ${ageLabel(automation.fixing.startedAt)}`,
+      allowed: mergeReadiness(detail).allowed,
+    };
+  if (automation.fixing?.state === "fixing")
+    return {
+      tone: "pending",
+      title: `Fixing ${automation.fixing.check}`,
+      description: `${chat} started ${ageLabel(automation.fixing.startedAt)}`,
+      allowed: mergeReadiness(detail).allowed,
+    };
+  if (automation.fixing?.state === "stopped")
+    return {
+      tone: "blocked",
+      title: automation.fixing.check.startsWith("conflicts")
+        ? `Still ${automation.fixing.check}`
+        : `${automation.fixing.check} still fails`,
+      description: `${chat} stopped without a fix`,
+      allowed: mergeReadiness(detail).allowed,
+    };
+  if (!automation.mergeWhenReady) return null;
+  const readiness = mergeReadiness(detail);
+  // Conflicts and failures say more than "waiting" does, and the merge cannot happen until they go.
+  if (readiness.tone === "blocked" || detail.checks.some((check) => check.state === "failing"))
+    return null;
+  if (detail.review === "changes-requested")
+    return {
+      tone: "warning",
+      review: true,
+      title: "Waiting for requested changes",
+      description: "Merges once the reviewer approves and checks pass.",
+      allowed: readiness.allowed,
+    };
+  const total = Math.max(detail.checkCount, detail.checks.length);
+  const done = detail.checks.filter((check) => check.state !== "pending").length;
+  return {
+    tone: "pending",
+    title: "Merges when checks pass",
+    description: total
+      ? `${done} of ${total} check${total === 1 ? "" : "s"} done`
+      : readiness.title,
+    allowed: readiness.allowed,
+  };
+}
+
 /** Failing checks are always listed; the others wait behind a line that counts them. */
 export function splitChecks({
   checks,
