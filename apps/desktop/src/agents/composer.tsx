@@ -1187,6 +1187,7 @@ export function AgentComposer({
     label: "Interrupt agent",
     hint: { text: "Stop agent", shortcut: "Esc" },
     disabled: !connected || !agent.turnId || agent.turnId.startsWith("pending:"),
+    waiting: connected,
     onStop: onInterrupt,
   };
   // Keep the tooltip anchored while the send button is disabled between turns.

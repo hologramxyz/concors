@@ -560,6 +560,7 @@ export function TeamComposer({
             stop={{
               label: "Stop response",
               disabled: !local?.stop,
+              waiting: !local?.disabled,
               onStop: () => local?.stop?.(),
             }}
             field={mobile ? undefined : input}

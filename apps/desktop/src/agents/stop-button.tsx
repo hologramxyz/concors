@@ -9,6 +9,11 @@ export interface StopAction {
   hint?: { text: string; shortcut?: string | undefined } | undefined;
   /** It is there but cannot stop anything yet, such as a turn the machine has not confirmed. */
   disabled?: boolean | undefined;
+  /**
+   * Disabled only while the machine answers. In Send's place it keeps its fill then, so Send turns
+   * into Stop without the button blinking grey between the two.
+   */
+  waiting?: boolean | undefined;
   onStop: () => void;
 }
 
@@ -23,6 +28,7 @@ export function StopButton({
   label,
   hint,
   disabled,
+  waiting,
   onStop,
 }: StopAction & { place: "send" | "beside" }) {
   const button = (
@@ -30,7 +36,13 @@ export function StopButton({
       type="button"
       size="icon"
       variant={place === "send" ? "default" : "ghost"}
-      className={place === "send" ? undefined : "text-fg-secondary"}
+      className={
+        place === "beside"
+          ? "text-fg-secondary"
+          : waiting
+            ? "disabled:bg-action disabled:text-on-action"
+            : undefined
+      }
       aria-label={label}
       disabled={disabled}
       onClick={onStop}
