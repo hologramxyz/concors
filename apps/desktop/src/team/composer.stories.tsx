@@ -1,0 +1,207 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useRef, useState } from "react";
+import { expect, fireEvent, waitFor } from "storybook/test";
+
+import { Button } from "@/components/ui/button";
+import { ShortcutProvider } from "@/shortcuts/provider";
+import { TeamComposer } from "./composer";
+import { TeamContext } from "./state";
+import { storyTeam, view } from "./story-fixtures";
+
+/**
+ * Send and Stop in a bot's composer, on SendOrStop (agents/send-or-stop.tsx), which the agent
+ * composer shares. While the bot works and there is nothing to send, Send turns into Stop in its own
+ * place; with a draft Send is back there and Stop stands beside it.
+ */
+const meta: Meta = {
+  title: "Team/Bot composer",
+  decorators: [
+    (Story) => (
+      <ShortcutProvider>
+        <Story />
+      </ShortcutProvider>
+    ),
+  ],
+};
+export default meta;
+type Story = StoryObj;
+
+function Composer({ docked = false, draft: first = "" }: { docked?: boolean; draft?: string }) {
+  const input = useRef<HTMLTextAreaElement>(null);
+  const [draft, setDraft] = useState(first);
+  const [working, setWorking] = useState(true);
+  const [stops, setStops] = useState(0);
+  const room = view.rooms.find((candidate) => candidate.bots.length) ?? view.rooms[0];
+  if (!room) throw new Error("A conversation with a bot");
+  return (
+    <TeamContext.Provider value={storyTeam()}>
+      {/* A floating chat at its narrowest, or a page's column. */}
+      <div className={docked ? "w-[288px] bg-surface p-ds-4" : "w-[640px] bg-canvas p-ds-6"}>
+        <TeamComposer
+          teamId="team"
+          threadId={null}
+          input={input}
+          mode="agent"
+          docked={docked}
+          room={room}
+          view={view}
+          user={null}
+          local={{
+            disabled: false,
+            model: null,
+            running: working,
+            stop: working
+              ? () => {
+                  setStops((count) => count + 1);
+                  setWorking(false);
+                }
+              : undefined,
+          }}
+          draft={draft}
+          onDraft={setDraft}
+          pending={false}
+          onSend={() => {
+            if (!draft.trim()) return;
+            setDraft("");
+            setWorking(true);
+          }}
+          placeholder="Message @scout"
+        />
+        <div className="mt-ds-4 flex gap-ds-2">
+          <Button size="sm" variant="secondary" onClick={() => setWorking((now) => !now)}>
+            {working ? "Finish" : "Work"}
+          </Button>
+          <output aria-label="Stops">{stops}</output>
+        </div>
+      </div>
+    </TeamContext.Provider>
+  );
+}
+
+const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+const parts = (root: HTMLElement) => {
+  const find = (name: string) =>
+    [...root.querySelectorAll<HTMLButtonElement>(`form button[aria-label="${name}"]`)].filter(
+      (button) => !button.closest("[inert]"),
+    );
+  return {
+    send: () => find("Send message"),
+    stop: () => find("Stop response"),
+    mic: () => find("Start dictation")[0]?.getBoundingClientRect().left ?? 0,
+    field: root.querySelector("textarea") as HTMLTextAreaElement,
+    stops: () => root.querySelector("output")?.textContent,
+    settled: () =>
+      waitFor(() => {
+        expect(root.querySelector("form [inert]")).toBeNull();
+        expect(root.querySelector("[data-stop-settling]")).toBeNull();
+      }),
+    press: (name: string) => {
+      const button = [...root.querySelectorAll("button")].find((b) => b.textContent === name);
+      if (!button) throw new Error(name);
+      fireEvent.click(button);
+    },
+  };
+};
+
+/** Working with nothing to send: Stop alone, in Send's place and with its fill. */
+export const WorkingEmptyDraft: Story = {
+  render: () => <Composer />,
+  play: async ({ canvasElement }) => {
+    const { send, stop, settled } = parts(canvasElement);
+    await settled();
+    await expect(send()).toHaveLength(0);
+    await expect(stop()).toHaveLength(1);
+    await expect(stop()[0]?.dataset["variant"]).toBe("default");
+    const box = stop()[0]?.getBoundingClientRect();
+    await expect([box?.width, box?.height]).toEqual([28, 28]);
+  },
+};
+
+/** Working with a draft: Send in its place, and the quieter Stop beside it. */
+export const WorkingWithDraft: Story = {
+  render: () => <Composer draft="And the changelog?" />,
+  play: async ({ canvasElement }) => {
+    const { send, stop } = parts(canvasElement);
+    await expect(send()).toHaveLength(1);
+    await expect(stop()).toHaveLength(1);
+    await expect(stop()[0]?.dataset["variant"]).toBe("ghost");
+    await expect(stop()[0]?.getBoundingClientRect().right).toBeLessThan(
+      send()[0]?.getBoundingClientRect().left ?? 0,
+    );
+  },
+};
+
+/** The reply finishes: Stop fades back into Send where it stands, and the row holds still. */
+export const Finishing: Story = {
+  render: () => <Composer />,
+  play: async ({ canvasElement }) => {
+    const { send, stop, mic, press, settled } = parts(canvasElement);
+    await settled();
+    const place = stop()[0]?.getBoundingClientRect().left;
+    const before = mic();
+    press("Finish");
+    // Both are there while one fades into the other, in one place, and nothing beside them moves.
+    await expect(canvasElement.querySelectorAll("form [inert] button")).toHaveLength(1);
+    while (canvasElement.querySelector("form [inert]")) {
+      await expect(mic()).toBe(before);
+      await expect(send()[0]?.getBoundingClientRect().left).toBe(place);
+      await frame();
+    }
+    await expect(stop()).toHaveLength(0);
+    await expect(send()[0]).toBeDisabled();
+  },
+};
+
+/**
+ * In a floating chat at its narrowest: typing brings Send back with Stop beside it, clearing turns
+ * Send into Stop again, always on one line and inside the box.
+ */
+export const FloatingNarrow: Story = {
+  render: () => <Composer docked />,
+  play: async ({ canvasElement }) => {
+    const { send, stop, field, mic, settled } = parts(canvasElement);
+    await settled();
+    const form = field.form as HTMLFormElement;
+    const height = form.offsetHeight;
+    const before = mic();
+    fireEvent.change(field, { target: { value: "ok" } });
+    await waitFor(() => expect(send()).toHaveLength(1));
+    await settled();
+    await expect(stop()).toHaveLength(1);
+    await expect(form.offsetHeight).toBe(height);
+    await expect(form.scrollWidth).toBeLessThanOrEqual(form.clientWidth);
+    fireEvent.change(field, { target: { value: "" } });
+    await settled();
+    await expect(send()).toHaveLength(0);
+    await expect(stop()[0]?.dataset["variant"]).toBe("default");
+    await waitFor(() => expect(mic()).toBe(before));
+  },
+};
+
+/** The second press of a double press on Send does not stop the reply it asked for. */
+export const DoublePress: Story = {
+  render: () => <Composer draft="Is it done?" />,
+  play: async ({ canvasElement }) => {
+    const { send, stop, stops, field, press, settled } = parts(canvasElement);
+    press("Finish");
+    await settled();
+    const button = send()[0];
+    if (!button) throw new Error("Send");
+    fireEvent.click(button);
+    await waitFor(() => expect(stop()).toHaveLength(1));
+    const early = stop()[0];
+    if (!early) throw new Error("Stop");
+    // While Send is still turning into Stop.
+    fireEvent.click(early, { detail: 1 });
+    await expect(stops()).toBe("0");
+    await settled();
+    // Later, but still the same double click.
+    fireEvent.click(early, { detail: 2 });
+    await expect(stops()).toBe("0");
+    // Enter with nothing typed never stops it either.
+    fireEvent.keyDown(field, { key: "Enter" });
+    await expect(stops()).toBe("0");
+    fireEvent.click(early, { detail: 1 });
+    await expect(stops()).toBe("1");
+  },
+};

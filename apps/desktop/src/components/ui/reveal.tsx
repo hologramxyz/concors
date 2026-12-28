@@ -237,6 +237,9 @@ export function RevealInline({
       return;
     }
     element.inert = !show;
+    // On its way out it is no longer a control to anyone, as what a CrossFade replaces is not.
+    if (show) element.removeAttribute("aria-hidden");
+    else element.setAttribute("aria-hidden", "true");
     // Cut at its edge only while it moves: at rest a small button's tap area reaches past it.
     element.style.overflow = "clip";
     const full = inner.offsetWidth;

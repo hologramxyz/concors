@@ -878,8 +878,10 @@ test("composer expands on focus, preserves portaled controls, and collapses afte
   await expect(form).toHaveAttribute("data-expanded", "true");
   await ui.getByText(/cumulative tokens/).press("Escape");
   await input.fill("Keep this multiline\ndraft");
-  await expect(primary).toHaveCount(1);
-  await expect(primary).toHaveAttribute("aria-label", "Queue message");
+  // Stop stays, beside Send, so a turn can be interrupted with a draft in hand.
+  await expect(primary).toHaveCount(2);
+  await expect(primary.first()).toHaveAttribute("aria-label", "Interrupt agent");
+  await expect(primary.last()).toHaveAttribute("aria-label", "Queue message");
   await switcher(ui).tap();
   await expect(form).toHaveAttribute("data-expanded", "false");
   await closePickerSheet(ui, "Projects");

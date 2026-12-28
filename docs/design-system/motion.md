@@ -7,12 +7,12 @@ these rules, entry by entry, is in [motion-audit.md](motion-audit.md).
 
 ## Lengths
 
-| Token   | Enter | Exit  | For                                                                                                          |
-| ------- | ----- | ----- | ------------------------------------------------------------------------------------------------------------ |
-| `fast`  | 100ms | 70ms  | Hover, press, colour                                                                                         |
-| `quick` | 150ms | 100ms | Menus, tooltips, a change of icon                                                                            |
-| `base`  | 200ms | 140ms | Anything that changes size or place: folds, cards arriving, things landing above the composer, Send and Stop |
-| `slow`  | 240ms | 160ms | Dialogs, side panels, sidebars, a pane splitting or closing, page-level changes                              |
+| Token   | Enter | Exit  | For                                                                                           |
+| ------- | ----- | ----- | --------------------------------------------------------------------------------------------- |
+| `fast`  | 100ms | 70ms  | Hover, press, colour                                                                          |
+| `quick` | 150ms | 100ms | Menus, tooltips, a change of icon, Send turning into Stop                                     |
+| `base`  | 200ms | 140ms | Anything that changes size or place: folds, cards arriving, things landing above the composer |
+| `slow`  | 240ms | 160ms | Dialogs, side panels, sidebars, a pane splitting or closing, page-level changes               |
 
 In CSS: `--ds-motion-duration-base` to enter and `--ds-motion-duration-base-out` to leave; in a
 class, `duration-(--ds-motion-duration-base)`. In code: `duration("base")` and
@@ -40,18 +40,21 @@ class, `duration-(--ds-motion-duration-base)`. In code: `duration("base")` and
 5. **Reversing halfway carries on** from where it is, never from the end.
 6. **A drag follows the pointer** with no animation. Letting go settles with `base` and `move`. A
    swiped phone panel carries on at the finger's speed and settles on `out`, at `slow`.
-7. **Reduced motion:** size and place change at once. Fades stay, at `fast`.
+7. **Reduced motion:** size and place change at once. Fades stay, at `fast`, except one control taking
+   another's place (`CrossFade`), which swaps at once.
 8. **Selection is always instant.** The highlight, and the page or tab it opens, change at once.
 
 ## What to use
 
-| For                            | Use                                                                       |
-| ------------------------------ | ------------------------------------------------------------------------- |
-| A fold                         | `Collapse` (`components/ui/collapse.tsx`)                                 |
-| Something that comes and goes  | `Reveal` (`components/ui/reveal.tsx`)                                     |
-| A list whose items come and go | `RevealList` (`components/ui/reveal.tsx`)                                 |
-| A panel beside a pane          | `SidePanelPresence` around a `SidePanel` (`components/ui/side-panel.tsx`) |
-| A size CSS cannot animate      | `move` (`lib/motion.ts`)                                                  |
+| For                                | Use                                                                       |
+| ---------------------------------- | ------------------------------------------------------------------------- |
+| A fold                             | `Collapse` (`components/ui/collapse.tsx`)                                 |
+| Something that comes and goes      | `Reveal` (`components/ui/reveal.tsx`)                                     |
+| A list whose items come and go     | `RevealList` (`components/ui/reveal.tsx`)                                 |
+| One control taking another's place | `CrossFade` (`components/ui/reveal.tsx`)                                  |
+| Send and Stop in a composer        | `SendOrStop` (`agents/send-or-stop.tsx`)                                  |
+| A panel beside a pane              | `SidePanelPresence` around a `SidePanel` (`components/ui/side-panel.tsx`) |
+| A size CSS cannot animate          | `move` (`lib/motion.ts`)                                                  |
 
 Keep the gap to the next item inside what opens (padding, not a margin on the neighbour), so it opens
 and closes with it.

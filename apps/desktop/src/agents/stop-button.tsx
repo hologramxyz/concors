@@ -35,7 +35,8 @@ export function StopButton({
       disabled={disabled}
       onClick={onStop}
     >
-      <Square className="fill-current" />
+      {/* All fill: the quiet colour is translucent, so a stroke over it would show as an edge. */}
+      <Square className="fill-current stroke-none" />
     </Button>
   );
   if (!hint) return button;
