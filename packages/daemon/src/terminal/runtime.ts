@@ -55,32 +55,76 @@ function run(command: { command: string; args: string[] }, timeout: number): Pro
 }
 
 /**
- * Ends a program a Windows shell was creating at the moment its tree was killed, which the tree
- * kill misses (see `windowsOrphanEndCommand`). One look takes every terminal given. Resolves when
- * the look is over, or after `wait`.
+ * One look for the programs Windows shells were creating at the moment their trees were killed,
+ * which the tree kill misses (see `windowsOrphanEndCommand`). Resolves when it is over, or after
+ * `wait`.
+ *
+ * `outliving` the daemon is for its close, which may have no time left to wait: the look is then
+ * detached and never killed, and goes on after the daemon has exited rather than leaving the
+ * program it was looking for. A detached process has no console, and PowerShell without one exits
+ * without running its script, so it is given a headless one of its own, which costs a core for as
+ * long as the look takes. A look the daemon stays for does without.
  */
-export function endLeftovers(trees: EndedTree[], wait = LEFTOVERS_MS): Promise<void> {
-  if (trees.length === 0) return Promise.resolve();
+function look(trees: EndedTree[], wait: number, outliving: boolean): Promise<void> {
   const { command, args } = windowsOrphanEndCommand(trees);
   return new Promise((resolve) => {
-    // Detached and never killed: a look the daemon's close has no time left to wait for goes on
-    // after the daemon has exited, rather than leaving the program it was looking for. A detached
-    // process has no console, and PowerShell without one exits without running its script, so it
-    // is given a headless one of its own.
-    const look = spawn("conhost.exe", ["--headless", command, ...args], {
-      stdio: "ignore",
-      windowsHide: true,
-      detached: true,
-    });
+    const child = outliving
+      ? spawn("conhost.exe", ["--headless", command, ...args], {
+          stdio: "ignore",
+          windowsHide: true,
+          detached: true,
+        })
+      : spawn(command, args, { stdio: "ignore", windowsHide: true });
     const done = () => {
       clearTimeout(timer);
-      look.unref();
+      if (outliving) child.unref();
+      else child.kill();
       resolve();
     };
     const timer = setTimeout(done, wait);
-    look.once("error", done);
-    look.once("exit", done);
+    child.once("error", done);
+    child.once("exit", done);
   });
+}
+
+/** What was ended and not looked under yet, and what the look now running is looking under. */
+const waiting: EndedTree[] = [];
+let looking: EndedTree[] = [];
+let turn: Promise<void> = Promise.resolve();
+
+/**
+ * Looks for what was left under `trees`, one look at a time: a look is a PowerShell that takes
+ * seconds of processor time, and eight terminals stopped together used to start eight of them at
+ * once. Whatever is ended while a look runs is taken together by the next one. Resolves when the
+ * look that took `trees` is over, or after `wait`.
+ */
+export function endLeftovers(trees: EndedTree[], wait = LEFTOVERS_MS): Promise<void> {
+  if (trees.length === 0) return Promise.resolve();
+  waiting.push(...trees);
+  turn = turn.then(async () => {
+    // Empty when an earlier turn took these along.
+    if (waiting.length === 0) return;
+    looking = waiting.splice(0);
+    await look(looking, LEFTOVERS_MS, false);
+    looking = [];
+  });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([
+    turn,
+    new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, wait);
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * The daemon's last look, under `trees` and everything a stop ended that has not been looked
+ * under to the end: those looks end with the daemon. Out of time, it is only started.
+ */
+export function endLeftoversOutliving(trees: EndedTree[], wait: number): Promise<void> {
+  const all = [...looking, ...waiting.splice(0), ...trees];
+  if (all.length === 0) return Promise.resolve();
+  return look(all, wait, true);
 }
 
 export class TerminalRuntime {
@@ -446,8 +490,8 @@ export class TerminalRuntime {
   async #escalate(): Promise<void> {
     this.#stopped = true;
     if (process.platform === "win32") {
-      // Not waited for, by the daemon's close either: it takes seconds, and goes on by itself
-      // after the daemon has exited.
+      // Not waited for: it takes seconds. The daemon's close looks again under whatever is not
+      // done by then.
       void endLeftovers(await this.#endTree());
     } else this.#pty.kill();
     if (this.#disposed) return;

@@ -11,7 +11,7 @@ import type {
 } from "@concors/protocol";
 import type { WorkspaceStore } from "../workspace/store.ts";
 import { resolveProfile, resolveTerminalCommand } from "./profiles.ts";
-import { endLeftovers, TerminalRuntime, type TerminalViewer } from "./runtime.ts";
+import { endLeftoversOutliving, TerminalRuntime, type TerminalViewer } from "./runtime.ts";
 
 /** How long closing every terminal may take, look for leftovers included. */
 const CLOSE_MS = 5000;
@@ -362,6 +362,6 @@ export class TerminalManager {
     this.#runtimes.clear();
     const trees = await TerminalRuntime.disposeAll(runtimes);
     // Out of time, the look is only started: it goes on after the daemon has exited.
-    await endLeftovers(trees, Math.max(0, deadline - Date.now()));
+    await endLeftoversOutliving(trees, Math.max(0, deadline - Date.now()));
   }
 }
