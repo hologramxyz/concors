@@ -10,6 +10,7 @@ import {
   sidebarRows,
   stableOrder,
   showInSidebar,
+  workspaceRowFolds,
 } from "./sidebar-rows";
 
 const workspace: Pick<WorkspaceSnapshot, "projects"> = {
@@ -115,6 +116,17 @@ it("lists each workspace's open tabs in tab-bar order, then its closed chats new
   const [chat, split, shell] = rows.get("p") ?? [];
   expect(chat).toMatchObject({ chats: 1 });
   expect(split).toMatchObject({ chats: 0 });
+  // Its agents leave the plain shell out; its panes do not, for a sidebar that is the only way to it.
+  expect(split?.kind === "tab" && split.sessions?.map((session) => session.name)).toEqual([
+    "Claude Code",
+  ]);
+  expect(
+    split?.kind === "tab" &&
+      split.panes?.map((pane) => [pane.id, pane.name, pane.terminal, !!pane.status]),
+  ).toEqual([
+    ["claude-pane", "Claude Code", true, true],
+    ["shell-pane", "Terminal", true, false],
+  ]);
   expect(chat).toMatchObject({ tool: "chat", time: "2026-09-20T00:00:00Z" });
   // Claude Code started on the 21st, the shell beside it on the 22nd.
   expect(split).toMatchObject({ tool: "claude", time: "2026-09-22T00:00:00Z" });
@@ -602,4 +614,14 @@ it("resolves personal bots from the same machine and workspace only", () => {
   });
   expect(projectChatBots([chat], team).size).toBe(0);
   expect(projectChatBots([profile, chat], { ...team, activeTeam: undefined }).size).toBe(0);
+});
+
+it("a workspace row opens another project wherever the row is how a project is picked", () => {
+  // Desktop, and an unfolded phone, whose header has no project button.
+  expect(workspaceRowFolds(undefined, false)).toBe(false);
+  expect(workspaceRowFolds("open", false)).toBe(false);
+  expect(workspaceRowFolds("open", true)).toBe(true);
+  // A phone picks its project in the header, so its rows only fold.
+  expect(workspaceRowFolds("toggle", false)).toBe(true);
+  expect(workspaceRowFolds("toggle", true)).toBe(true);
 });

@@ -32,7 +32,7 @@ async function event(
   await frame.evaluate((message) => (window as TestWindow).concorsMobileReceive?.(message), {
     type: "native-event",
     scope: state.scope,
-    connectionId: state.connectionId,
+    machineId: state.machineId,
     surfaceId: surface.id,
     event: action,
   } satisfies MobileHostMessage);
@@ -396,14 +396,14 @@ test("native surface bridge preserves navigation, drafts, settings, attachments 
       {
         type: "native-event",
         scope: typing.scope,
-        connectionId: typing.connectionId,
+        machineId: typing.machineId,
         surfaceId: field.id,
         event: { kind: "text", text: "Native draft survives navigation", sequence: 3 },
       },
       {
         type: "native-event",
         scope: typing.scope,
-        connectionId: typing.connectionId,
+        machineId: typing.machineId,
         surfaceId: field.id,
         event: { kind: "text", text: "Stale keystroke must not win", sequence: 2 },
       },
@@ -445,7 +445,7 @@ test("native surface bridge preserves navigation, drafts, settings, attachments 
   await frame.evaluate((message) => (window as TestWindow).concorsMobileReceive?.(message), {
     type: "native-event",
     scope: initial.scope,
-    connectionId: initial.connectionId,
+    machineId: initial.machineId,
     surfaceId: oldFiles.id,
     event: { kind: "press", control: "activate" },
   } satisfies MobileHostMessage);

@@ -266,7 +266,8 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
     Math.round(anchor.y + anchor.height),
   );
   await expect(pmWindow).toHaveCSS("width", "384px");
-  const reply = dock.locator("[data-bot-bubble]").first();
+  // The reply is drawn a bubble per paragraph; the third is its longest.
+  const reply = dock.locator("[data-team-message] [data-bot-bubble]").nth(2);
   // The desktop conversation's 70% cap would squeeze long replies inside the dock.
   await expect.poll(async () => (await reply.boundingBox())?.width ?? 0).toBeGreaterThan(300);
   await page.screenshot({ path: testInfo.outputPath("chat.png"), animations: "disabled" });
