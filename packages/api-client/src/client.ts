@@ -945,6 +945,18 @@ export class ApiClient {
     return (await this.#request("POST", this.teamRoomPath(id, room), { body, schema: teamReceipt }))
       .data;
   }
+  /**
+   * Starts a new bot's first turn in the direct message just made for it: the bot opens the
+   * conversation itself. Runs once per bot; `turn` is null when it already ran or cannot.
+   */
+  async kickoffTeamBot(id: string, room: string, binding: TeamBinding | null) {
+    return (
+      await this.#request("POST", this.teamRoomPath(id, room) + "/kickoff", {
+        body: { binding },
+        schema: z.object({ turn: z.string().nullable() }),
+      })
+    ).data;
+  }
   async teamAction(
     id: string,
     machine: string,

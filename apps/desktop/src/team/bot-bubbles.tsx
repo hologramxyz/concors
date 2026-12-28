@@ -126,6 +126,27 @@ export function BotBubble({ className, ...props }: ComponentProps<"div">) {
 }
 
 /**
+ * A reply written as chat, in its bubbles (reply-parts.ts), 4 apart as a group's are. The wrapper
+ * holds the message's text for its row; each bubble holds one paragraph.
+ */
+export function BubbleParts({
+  parts,
+  className,
+  ...props
+}: Omit<ComponentProps<"div">, "children"> & { parts: ReactNode[] }) {
+  return (
+    <div
+      className={cn("flex max-w-full min-w-0 flex-col items-start gap-ds-1", className)}
+      {...props}
+    >
+      {parts.map((part, index) => (
+        <BotBubble key={index}>{part}</BotBubble>
+      ))}
+    </div>
+  );
+}
+
+/**
  * Where a new stretch starts (the first message, a new day, an hour or more of quiet): its moment,
  * centred in the column, 12px secondary, with no lines.
  */
@@ -373,6 +394,11 @@ export function BubbleWorking({
  * - while words stream, the bubble grows to fit them (useBubbleGrow) and each new run of words
  *   fades in from dim (useFreshText). What is already shown never changes.
  *
+ * - a reply written as chat (reply-parts.ts) is drawn in its bubbles as they come: the paragraphs
+ *   already finished above (`earlier`), each new one arriving as its own bubble (`paragraph`);
+ * - while a tool runs after its first words (`working`), what it is doing shows under them, beside
+ *   the avatar, as the dots did before.
+ *
  * Reduced motion: the bubble replaces the status at once, at its size, and words simply appear.
  */
 export function BubbleLive({
@@ -382,6 +408,9 @@ export function BubbleLive({
   text,
   arriveAfter,
   grouped = false,
+  earlier,
+  paragraph = 0,
+  working,
   children,
   className,
   ...props
@@ -399,6 +428,12 @@ export function BubbleLive({
   arriveAfter?: number | undefined;
   /** The reply's words so far; empty while it works. */
   text: string;
+  /** The reply's finished bubbles, above the one being written. */
+  earlier?: ReactNode;
+  /** Which of the reply's bubbles is being written: a new one arrives on its own. */
+  paragraph?: number;
+  /** What it is doing while a tool runs after its first words; undefined while it writes. */
+  working?: string | undefined;
   /** Those words, drawn. */
   children?: ReactNode;
 }) {
@@ -463,10 +498,30 @@ export function BubbleLive({
               <WorkingStatus label={status} loader={loader} wordless={talking} />
             </div>
           )}
+          {talking && earlier}
           {talking && (
-            <LiveBubble from={statusRef} text={text} arrive={quietAtFirst}>
+            <LiveBubble
+              key={paragraph}
+              // The first bubble grows out of the dots; a later one arrives below the last.
+              from={paragraph ? undefined : statusRef}
+              text={text}
+              arrive={paragraph ? true : quietAtFirst}
+              className={paragraph ? "mt-ds-1" : undefined}
+            >
               {children}
             </LiveBubble>
+          )}
+          {talking && working !== undefined && (
+            <div
+              data-live-working=""
+              className={cn(
+                "mt-ds-1 flex max-w-full min-w-0 items-center",
+                ARRIVE,
+                ONE_LINE_BUBBLE,
+              )}
+            >
+              <WorkingStatus label={working || status} loader={loader} />
+            </div>
           )}
         </div>
       </div>
@@ -487,7 +542,7 @@ export function LiveBubble({
   children,
   ...props
 }: ComponentProps<"div"> & {
-  from?: RefObject<HTMLElement | null>;
+  from?: RefObject<HTMLElement | null> | undefined;
   text: string;
   arrive?: boolean;
 }) {
