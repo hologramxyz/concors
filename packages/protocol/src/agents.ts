@@ -345,6 +345,12 @@ export const AgentInfoSchema = z.object({
     .object({ resetsAt: z.string().max(40).nullable() })
     .nullable()
     .optional(),
+  /**
+   * The provider refused the chat's account during its last turn (an expired or revoked sign-in),
+   * though the machine may still report it as signed in, so the chat asks to sign in again. A new
+   * turn or a sign-in clears it.
+   */
+  signInExpired: z.boolean().optional(),
   startedAt: z.string().datetime(),
   turnStartedAt: z.string().datetime().nullable(),
   updatedAt: z.string().datetime(),
