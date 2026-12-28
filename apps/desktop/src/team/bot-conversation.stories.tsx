@@ -812,6 +812,78 @@ export const ReducedMotion: Story = {
 };
 
 /**
+ * A reply stored 100ms after its first words, before any of them had been drawn: the stored row
+ * carries on the hand-over from there, so its words still fade in, beside an avatar that holds still
+ * and with the dots already gone.
+ */
+export const StoredAtOnce: Story = {
+  render: function Render() {
+    const [phase, setPhase] = useState<"working" | "writing" | "stored">("working");
+    const text = "Done, the checklist is up to date.";
+    return (
+      <Column>
+        <Own first minutes={0}>
+          Update the checklist
+        </Own>
+        {phase === "stored" ? (
+          <BubbleRow
+            side="bot"
+            first
+            last
+            takesOver={{ into: 100 }}
+            avatar={avatar()}
+            bubble={
+              <BotBubble>
+                <AgentMarkdown>{text}</AgentMarkdown>
+              </BotBubble>
+            }
+          />
+        ) : (
+          <BubbleLive
+            status={THINKING.word}
+            text={phase === "writing" ? text : ""}
+            avatar={avatar(true)}
+          >
+            {phase === "writing" && <AgentMarkdown>{text}</AgentMarkdown>}
+          </BubbleLive>
+        )}
+        <div className="mt-ds-6 flex justify-center">
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => {
+              setPhase("writing");
+              setTimeout(() => setPhase("stored"), 100);
+            }}
+          >
+            Reply
+          </Button>
+        </div>
+      </Column>
+    );
+  },
+  play: async ({ canvasElement }) => {
+    press(canvasElement, "Reply");
+    const stored = await waitFor(() => {
+      const box = canvasElement.querySelector<HTMLElement>(
+        '[data-bubble-row="bot"] [data-message-box]',
+      );
+      if (!box || canvasElement.querySelector("[data-live-bubble], [data-live-status]"))
+        throw new Error("Not stored yet");
+      return box;
+    });
+    // What is left of the hand-over: all of the bubble's own fade, from nothing.
+    const [fade] = stored.getAnimations();
+    if (!fade) throw new Error("The stored reply's entrance");
+    await expect(fade.effect?.getComputedTiming()).toMatchObject({ delay: 0, duration: 100 });
+    const row = stored.closest<HTMLElement>("[data-bubble-row]");
+    await expect(row?.getAnimations()).toHaveLength(0);
+    await fade.finished;
+    await expect(getComputedStyle(stored).opacity).toBe("1");
+  },
+};
+
+/**
  * Right after you send, the working row arrives like a message (fade and rise), starting once
  * your message's own entrance has finished, rather than appearing at full in one frame.
  */

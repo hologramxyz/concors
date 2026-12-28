@@ -869,6 +869,7 @@ export function TeamConversation({
                   keptAvatar(prompt, index === 0, talking.has(prompt) ? "success" : undefined)
                 }
                 arriveAfter={bot && arrivals.entranceLeft(prompt, duration("base"))}
+                fresh={arrivals.opened}
                 team={teamId}
                 room={id}
                 turn={turn}
@@ -901,6 +902,7 @@ export function TeamConversation({
                 })}
             className="selectable wrap-anywhere"
             grouped={personalTurn.grouped}
+            fresh={arrivals.opened}
             status={personalTurn.shown.word}
             loader={personalTurn.shown.loader}
             arriveAfter={
@@ -1079,6 +1081,7 @@ export function TeamConversation({
       const resumed = arrivals.resume(m.id, duration("base"));
       // A reply that was streaming keeps the avatar it streamed beside.
       const replyTo = m.botId ? arrivals.replyTo(m.id) : undefined;
+      const carriesOn = resumed ?? undefined;
       return (
         <BubbleArticle
           key={m.id}
@@ -1092,7 +1095,12 @@ export function TeamConversation({
           <BubbleRow
             side={mine ? "own" : "bot"}
             still={!arriving && resumed === null}
-            style={resumed === null ? undefined : { animationDelay: `-${Math.round(resumed)}ms` }}
+            takesOver={replyTo ? { into: carriesOn } : undefined}
+            style={
+              carriesOn === undefined || replyTo
+                ? undefined
+                : { animationDelay: `-${Math.round(carriesOn)}ms` }
+            }
             first={!grouped}
             last={last}
             avatar={

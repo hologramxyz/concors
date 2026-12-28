@@ -3,6 +3,7 @@ import {
   useRef,
   useState,
   type ComponentProps,
+  type CSSProperties,
   type ReactNode,
   type RefObject,
 } from "react";
@@ -92,6 +93,23 @@ function holdForAvatar(status: HTMLElement | null) {
  */
 const HAND_OVER =
   "motion-safe:animate-in motion-safe:[--tw-animation-delay:var(--ds-motion-duration-quick-out)] motion-safe:animation-duration-(--ds-motion-duration-fast) motion-safe:fill-mode-backwards motion-safe:ease-ds-out motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1";
+
+/**
+ * A reply that takes the working row's place in a row of its own, the moment it is stored. Its avatar
+ * is the one that was working, already there, so only what is beside it arrives. `into` is how far
+ * (ms) its hand-over from the dots had got while it was still being written: the stored row carries
+ * on from exactly there, on the same delay and length, so a reply stored before its first words had
+ * faded in still fades in. Without it nothing was on screen but the dots, and it arrives whole.
+ */
+export interface TakesOver {
+  into?: number | undefined;
+}
+
+function takeOver({ into }: TakesOver) {
+  if (into === undefined) return { className: ARRIVE };
+  const left = `calc(var(--ds-motion-duration-quick-out) - ${Math.round(into)}ms)`;
+  return { className: HAND_OVER, style: { "--tw-animation-delay": left } as CSSProperties };
+}
 
 /**
  * A working row's entrance: the fade and rise of a message (ARRIVE), held back `after` ms so it
@@ -256,6 +274,7 @@ export function BubbleRow({
   above,
   below,
   still = false,
+  takesOver,
   className,
   ...props
 }: Omit<ComponentProps<"div">, "children"> & {
@@ -269,8 +288,11 @@ export function BubbleRow({
   below?: ReactNode;
   /** It does not slide in when it mounts. */
   still?: boolean;
+  /** A bot's reply in the place of the row it was working in: its avatar holds still (TakesOver). */
+  takesOver?: TakesOver | undefined;
 }) {
   const own = side === "own";
+  const entrance = takesOver && !still ? takeOver(takesOver) : undefined;
   return (
     <div
       data-bubble-row={side}
@@ -278,7 +300,7 @@ export function BubbleRow({
       data-last={last || undefined}
       className={cn(
         "flex min-w-0 flex-col",
-        !still && ARRIVE,
+        !still && !entrance && ARRIVE,
         own ? "items-end" : "items-stretch",
         first ? "mt-ds-4" : "mt-ds-1",
         className,
@@ -305,7 +327,11 @@ export function BubbleRow({
           {/* At most 70% of the column. */}
           <div
             data-message-box=""
-            className="relative flex max-w-[70%] min-w-0 flex-col items-start max-sm:max-w-full"
+            className={cn(
+              "relative flex max-w-[70%] min-w-0 flex-col items-start max-sm:max-w-full",
+              entrance?.className,
+            )}
+            style={entrance?.style}
           >
             {bubble}
             {toolbar}
@@ -317,7 +343,9 @@ export function BubbleRow({
           className={cn(
             "flex min-w-0 flex-col",
             own ? "items-end" : cn("items-start", AVATAR_COLUMN),
+            entrance?.className,
           )}
+          style={entrance?.style}
         >
           {below}
         </div>
@@ -382,6 +410,7 @@ export function BubbleLive({
   text,
   arriveAfter,
   grouped = false,
+  fresh = false,
   children,
   className,
   ...props
@@ -393,6 +422,11 @@ export function BubbleLive({
    * as the reply will have once it is stored with that group, so nothing moves when it is.
    */
   grouped?: boolean;
+  /**
+   * It is new to a conversation already on screen, so a row that mounts with words in it (they came
+   * with the news of the turn) arrives too.
+   */
+  fresh?: boolean;
   /** How the dots move while it works (working-face.ts): a personal bot's turn says. */
   loader?: WorkingLoaderKind | undefined;
   /** The row arrives like a message, this many ms from now (useArrival). */
@@ -405,9 +439,9 @@ export function BubbleLive({
   const reduced = useReducedMotion();
   const statusRef = useRef<HTMLDivElement>(null);
   const talking = !!text;
-  // A reply already being written when the conversation opened is simply there; only one that
-  // takes over from this row's own dots arrives.
-  const [quietAtFirst] = useState(!talking);
+  // A reply already being written when the conversation opened is simply there; one that takes over
+  // from this row's own dots, or that is new here, arrives.
+  const [arrives] = useState(!talking || fresh);
   // The status stays a moment after the first words, to fade out under the arriving bubble.
   const [leaving, setLeaving] = useState(false);
   const [wasTalking, setWasTalking] = useState(talking);
@@ -464,7 +498,7 @@ export function BubbleLive({
             </div>
           )}
           {talking && (
-            <LiveBubble from={statusRef} text={text} arrive={quietAtFirst}>
+            <LiveBubble from={statusRef} text={text} arrive={arrives}>
               {children}
             </LiveBubble>
           )}

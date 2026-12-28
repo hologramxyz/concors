@@ -188,6 +188,7 @@ export function StreamingReply({
   onTalking,
   avatar,
   arriveAfter,
+  fresh = false,
 }: {
   team: string;
   room: string;
@@ -211,6 +212,8 @@ export function StreamingReply({
   avatar?: ReactNode;
   /** In a bot conversation the row arrives like a message, after your own (BubbleLive). */
   arriveAfter?: number | undefined;
+  /** It is new to a bot conversation already on screen (BubbleLive). */
+  fresh?: boolean;
 }) {
   const text = useReply(team, room, turn, resource);
   const bot = (turn && view.bots.find((b) => b.id === turn.botId)) ?? botOf;
@@ -237,6 +240,7 @@ export function StreamingReply({
             })}
         className="selectable wrap-anywhere"
         arriveAfter={arriveAfter}
+        fresh={fresh}
         status={THINKING.word}
         text={text}
         avatar={
