@@ -4,8 +4,9 @@ import { AgentMarkdown } from "@/agents/markdown";
 import { api } from "@/auth/api";
 import type { Resource } from "@/data/resource-cache";
 import { BotAvatar } from "./avatars";
-import { BubbleLive, BubbleWorking } from "./bot-bubbles";
+import { BubbleLive, BubbleParts, BubbleWorking } from "./bot-bubbles";
 import { MentionText } from "./parts";
+import { replyParts } from "./reply-parts";
 import { showEnd } from "./show-end";
 import { workingLabel } from "./working-label";
 import { THINKING, type WorkingFace } from "./working-face";
@@ -81,7 +82,7 @@ function useReply(
   }, [team, room, id, enabled, resource]);
   const frame = live.id === id ? live.frame : undefined;
   const current = frame && (!turn?.stream || frame.seq > turn.stream.seq) ? frame : turn?.stream;
-  return current?.text ?? "";
+  return { text: current?.text ?? "", status: current?.status };
 }
 
 export function WorkingRow({
@@ -215,7 +216,8 @@ export function StreamingReply({
   /** It is new to a bot conversation already on screen (BubbleLive). */
   fresh?: boolean;
 }) {
-  const text = useReply(team, room, turn, resource);
+  // `status`: what it is doing while a tool runs ("" before it says), from servers that say.
+  const { text, status } = useReply(team, room, turn, resource);
   const bot = (turn && view.bots.find((b) => b.id === turn.botId)) ?? botOf;
   if (turn && text) onText?.(turn.messageId, text);
   const talking = !!text;
@@ -227,7 +229,10 @@ export function StreamingReply({
     if (text && nearEnd.current) showEnd(end.current);
   }, [text, nearEnd, end]);
 
-  // A bot conversation: one row from working to the last word (BubbleLive).
+  // A bot conversation: one row from working to the last word (BubbleLive), in the bubbles its
+  // stored reply will have.
+  const parts = replyParts(text);
+  const writing = parts.at(-1) ?? "";
   if (direct && (text || showWorking))
     return (
       <BubbleLive
@@ -235,14 +240,25 @@ export function StreamingReply({
           ? { "data-team-stream": turn?.id, "aria-busy": true, "aria-live": "off" as const }
           : {
               role: "status",
-              "aria-label": workingLabel(THINKING.label),
+              "aria-label": workingLabel(status || THINKING.label),
               "data-team-working": "",
             })}
         className="selectable wrap-anywhere"
         arriveAfter={arriveAfter}
         fresh={fresh}
-        status={THINKING.word}
-        text={text}
+        status={status || THINKING.word}
+        text={writing}
+        earlier={
+          parts.length > 1 && (
+            <BubbleParts
+              parts={parts.slice(0, -1).map((part) => (
+                <AgentMarkdown key={part}>{part}</AgentMarkdown>
+              ))}
+            />
+          )
+        }
+        paragraph={parts.length - 1}
+        working={text ? status : undefined}
         avatar={
           avatar ?? (
             <BotAvatar
@@ -254,11 +270,20 @@ export function StreamingReply({
           )
         }
       >
-        {text && <AgentMarkdown>{text}</AgentMarkdown>}
+        {writing && <AgentMarkdown>{writing}</AgentMarkdown>}
       </BubbleLive>
     );
   if (!text && !showWorking)
     return <span role="status" aria-label="Agent is working" className="sr-only" />;
   // A channel: one row from working to the last word, so the avatar stays where it is.
-  return <ChannelReply bot={bot} text={text} view={view} turn={turn?.id} />;
+  return (
+    <ChannelReply
+      bot={bot}
+      text={text}
+      view={view}
+      turn={turn?.id}
+      status={status || undefined}
+      label={status || undefined}
+    />
+  );
 }
