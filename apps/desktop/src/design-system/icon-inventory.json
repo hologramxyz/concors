@@ -720,17 +720,29 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 4
+    "uses": 5
+  },
+  {
+    "name": "FileArchive",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
   },
   {
     "name": "FileCode",
     "sizes": [
-      "12"
+      "12",
+      "inherits"
     ],
     "colors": [
+      "inherits",
       "text-fg-secondary"
     ],
-    "uses": 1
+    "uses": 2
   },
   {
     "name": "FileDiff",
@@ -743,6 +755,16 @@
     "uses": 7
   },
   {
+    "name": "FileImage",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
     "name": "FilePlus2",
     "sizes": [
       "inherits"
@@ -751,6 +773,16 @@
       "inherits"
     ],
     "uses": 2
+  },
+  {
+    "name": "FileSpreadsheet",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
   },
   {
     "name": "FileText",
@@ -763,7 +795,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 5
+    "uses": 6
   },
   {
     "name": "Folder",
@@ -1323,6 +1355,16 @@
     "uses": 1
   },
   {
+    "name": "Music",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
     "name": "Option",
     "sizes": [
       "inherits"
@@ -1448,6 +1490,7 @@
   {
     "name": "Play",
     "sizes": [
+      "12",
       "14",
       "16",
       "inherits"
@@ -1455,7 +1498,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 4
+    "uses": 5
   },
   {
     "name": "Plug",
@@ -1483,6 +1526,16 @@
       "inherits"
     ],
     "uses": 43
+  },
+  {
+    "name": "Presentation",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
   },
   {
     "name": "Puzzle",
@@ -1926,6 +1979,16 @@
       "inherits"
     ],
     "uses": 2
+  },
+  {
+    "name": "Video",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
   },
   {
     "name": "Waypoints",

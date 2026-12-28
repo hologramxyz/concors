@@ -84,6 +84,7 @@ import { SlashCommandMenu } from "./slash-menu";
 import { clipboardHasImage, readClipboardImage } from "@/tauri";
 import { useFileDrop } from "@/window/use-file-drop";
 import { ATTACHMENT_LIMIT_BYTES, fileBase64, fitImage, fitImageFile } from "./image-attachment";
+import { AttachmentCard } from "./attachment-card";
 import { ImageViewer } from "./attachment-preview";
 import { readDraggedFiles } from "@/files/dropped-files";
 import { useChatInsert } from "./chat-insert";
@@ -1455,7 +1456,11 @@ export function AgentComposer({
           <Reveal show={attachments.length > 0 || reading > 0}>
             <div
               data-composer-attachments
-              className={`flex flex-wrap gap-2 pb-2 ${compact ? "px-2 pt-1" : "pt-[5px]"}`}
+              className={
+                compact
+                  ? "flex flex-wrap gap-2 px-2 pt-1 pb-2"
+                  : "flex flex-wrap gap-ds-2 overflow-y-auto pb-ds-2"
+              }
             >
               <RevealList inline>
                 {[
@@ -1477,7 +1482,7 @@ export function AgentComposer({
                       role="status"
                       aria-label="Reading attachment"
                       data-composer-attachment-reading
-                      className="flex size-12 shrink-0 items-center justify-center rounded-lg border bg-muted/50 text-muted-foreground"
+                      className="flex size-ds-12 shrink-0 items-center justify-center rounded-lg border bg-muted/50 text-muted-foreground"
                     >
                       <LoaderCircle className="size-ds-icon-sm animate-spin" aria-hidden="true" />
                     </div>
@@ -1825,11 +1830,15 @@ function AttachmentChip({
 }) {
   const upload = isUpload(file) ? file : null;
   const progress = useUploadProgress(upload?.id ?? "");
-  const image = isUpload(file)
-    ? filePreview(file.id)
-    : file.mime.startsWith("image/")
-      ? file
-      : null;
+  const [broken, setBroken] = useState<DraftAttachment | null>(null);
+  const image =
+    broken === file
+      ? null
+      : isUpload(file)
+        ? filePreview(file.id)
+        : file.mime.startsWith("image/")
+          ? file
+          : null;
   const state = !upload
     ? undefined
     : upload.upload
@@ -1839,10 +1848,30 @@ function AttachmentChip({
         : "uploading";
   const percent =
     upload && upload.size ? Math.min(100, Math.round((progress.received / upload.size) * 100)) : 0;
+  const card = !compact && !image;
   const label = upload?.error ? `${file.name}: ${upload.error}` : file.name;
+  const remove = (
+    <SidebarTooltip place="above" content="Remove">
+      <button
+        type="button"
+        aria-label={`Remove ${file.name}`}
+        disabled={disabled}
+        onClick={onRemove}
+        className={`flex shrink-0 items-center justify-center rounded-full focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-50 ${compact ? "mobile-attachment-remove absolute -top-1.5 -left-1.5 size-5 border bg-background text-foreground shadow-sm" : card ? "size-(--ds-size-control) text-muted-foreground hover:bg-fill-hover hover:text-foreground" : "absolute top-0 right-0 size-(--ds-size-control-sm) bg-background/80 text-foreground hover:bg-background"}`}
+      >
+        <X className="size-ds-icon-sm" />
+      </button>
+    </SidebarTooltip>
+  );
   return (
-    <div data-composer-attachment data-upload={state} className="group relative size-12 shrink-0">
-      <div className="relative size-full overflow-hidden rounded-lg border bg-muted/50">
+    <div
+      data-composer-attachment
+      data-upload={state}
+      className={`group relative shrink-0 ${compact ? "size-12" : card ? "h-ds-12 w-64 max-w-[100cqw]" : "h-ds-12 w-[calc(var(--ds-space-8)*2)]"}`}
+    >
+      <div
+        className={`relative size-full overflow-hidden rounded-lg bg-muted/50 ${card ? "flex items-center pr-ds-1" : "border"}`}
+      >
         {image ? (
           <ImageViewer
             file={image}
@@ -1859,10 +1888,13 @@ function AttachmentChip({
               <img
                 className="size-full object-cover"
                 alt={file.name}
+                onError={() => setBroken(file)}
                 src={`data:${image.mime};base64,${image.data}`}
               />
             </button>
           </ImageViewer>
+        ) : card ? (
+          <AttachmentCard file={file} error={upload?.error} />
         ) : (
           <SidebarTooltip place="above" content={label}>
             <div className="flex size-full flex-col items-center justify-center gap-0.5 px-1 text-muted-foreground">
@@ -1887,7 +1919,9 @@ function AttachmentChip({
           </div>
         )}
         {state === "failed" && (
-          <div className="absolute inset-0 flex items-center justify-center bg-background/80 text-destructive">
+          <div
+            className={`flex items-center justify-center text-destructive ${card ? "size-(--ds-size-control) shrink-0" : "absolute inset-0 bg-background/80"}`}
+          >
             {onRetry ? (
               <SidebarTooltip
                 place="above"
@@ -1912,18 +1946,9 @@ function AttachmentChip({
             )}
           </div>
         )}
+        {card && remove}
       </div>
-      <SidebarTooltip place="above" content="Remove">
-        <button
-          type="button"
-          aria-label={`Remove ${file.name}`}
-          disabled={disabled}
-          onClick={onRemove}
-          className={`mobile-attachment-remove absolute -top-1.5 -left-1.5 flex size-5 items-center justify-center rounded-full border bg-background text-foreground shadow-sm hover:bg-raised-opaque focus-visible:opacity-100 disabled:opacity-50 ${compact ? "" : "opacity-0 group-hover:opacity-100"}`}
-        >
-          <X className="size-ds-icon-xs" />
-        </button>
-      </SidebarTooltip>
+      {!card && remove}
     </div>
   );
 }

@@ -1066,6 +1066,16 @@ html[data-pane-resizing="row"] * {
 .agent-composer-toolbar .agent-control-value > span:not(.agent-control-mark) {
   min-width: 0;
 }
+/* Scroll a long tray in whole rows, keeping the editor clear in narrow panes. */
+.agent-composer-form [data-composer-attachments] {
+  --attachment-row: calc(var(--ds-space-12) + var(--ds-space-2));
+  max-height: 25dvh;
+  max-height: max(var(--attachment-row), round(down, min(25dvh, 30cqh), var(--attachment-row)));
+  scroll-snap-type: y proximity;
+}
+.agent-composer-form [data-composer-attachment] {
+  scroll-snap-align: start;
+}
 @container agent-composer (max-width: 585px) {
   .agent-composer-toolbar .agent-control-value:not(.agent-control-primary) {
     width: 28px;
