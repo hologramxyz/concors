@@ -63,6 +63,7 @@ const meta: Meta<{ detail: PullRequestDetail; width?: number }> = {
             busy={false}
             onMerge={onMerge}
             onMergeWhenReady={onAutomate}
+            onFixChecks={fn()}
           />
         </div>
       )}
@@ -78,7 +79,7 @@ const meta: Meta<{ detail: PullRequestDetail; width?: number }> = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** Nothing to turn on: merging by itself is asked for from the Merge button's menu. */
+/** The merge action is independent of chat fixes. */
 export const ChecksFailing: Story = {
   args: { detail: detail(broken) },
   play: async ({ canvasElement }) => {

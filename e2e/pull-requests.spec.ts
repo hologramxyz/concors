@@ -652,7 +652,7 @@ test("a failing check is named on the pull request and opens its log", async ({ 
   }
 });
 
-test("a pull request names its chat, sends it the failing check by itself and opens it when it stops", async ({
+test("a pull request names its chat, sends it the failing check on request and opens it when it stops", async ({
   page,
 }, info) => {
   test.setTimeout(120_000);
@@ -683,9 +683,12 @@ test("a pull request names its chat, sends it the failing check by itself and op
     await page.locator('[data-pull-request="7"]').click();
     const chat = view.locator("header").getByRole("button", { name: /open chat$/ });
     await expect(chat).toBeVisible();
-    // Nothing to turn on: the failing check goes to the chat by itself. The fixture chat answers
-    // at once without pushing a fix, which is a chat that stopped.
     await expect(status.getByRole("switch")).toHaveCount(0);
+    await more.click();
+    const fix = page.getByRole("menuitemcheckbox", { name: "Auto-fix and push from chat" });
+    await expect(fix).toHaveAttribute("aria-checked", "false");
+    await fix.click();
+    // The fixture chat answers without pushing, so it is shown as stopped.
     await expect(status.getByText("Browser acceptance (3/4) still fails")).toBeVisible({
       timeout: 60_000,
     });

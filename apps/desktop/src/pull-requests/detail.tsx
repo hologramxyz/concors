@@ -72,11 +72,11 @@ export function PullRequestView({
   const [notice, setNotice] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [automating, setAutomating] = useState(false);
-  const mergeWhenReady = (on: boolean) => {
+  const automate = (change: { mergeWhenReady?: boolean; fixChecks?: boolean }) => {
     setAutomating(true);
     setActionError(null);
     setNotice(null);
-    void run({ kind: "automate", mergeWhenReady: on })
+    void run({ kind: "automate", ...change })
       .then(({ detail: after }) => {
         // Asking can merge at once, when nothing was left to wait for.
         if (after.state === "merged") setNotice(`Merged into ${after.baseBranch}.`);
@@ -178,7 +178,8 @@ export function PullRequestView({
                       detail={detail}
                       busy={automating}
                       onMerge={() => setDialog("merge")}
-                      onMergeWhenReady={mergeWhenReady}
+                      onMergeWhenReady={(on) => automate({ mergeWhenReady: on })}
+                      onFixChecks={(on) => automate({ fixChecks: on })}
                     />
                   )}
                 </div>
@@ -408,11 +409,13 @@ export function MergeButton({
   busy,
   onMerge,
   onMergeWhenReady,
+  onFixChecks,
 }: {
   detail: PullRequestDetail;
   busy: boolean;
   onMerge: () => void;
   onMergeWhenReady: (on: boolean) => void;
+  onFixChecks: (on: boolean) => void;
 }) {
   const action = {
     disabled: !mergeReadiness(detail).allowed || !detail.mergeMethods.length,
@@ -440,6 +443,15 @@ export function MergeButton({
           </SplitButtonMenu>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-auto min-w-56">
+          {(automation.chat || automation.fixChecks) && (
+            <DropdownMenuCheckboxItem
+              checked={automation.fixChecks}
+              disabled={busy}
+              onCheckedChange={onFixChecks}
+            >
+              Auto-fix and push from chat
+            </DropdownMenuCheckboxItem>
+          )}
           <DropdownMenuCheckboxItem
             checked={automation.mergeWhenReady}
             // It can always be turned off: a draft marked ready would otherwise merge unasked.
