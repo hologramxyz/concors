@@ -417,7 +417,15 @@ export const Compact: StoryObj = {
     await expectFits(launcher, 40);
     await expectDot(launcher, 1);
     await userEvent.click(launcher);
+    // A phone on its side keeps a strip of its own down one edge: Close stays out from under it.
+    document.documentElement.style.setProperty("--mobile-safe-right", "84px");
     const directory = within(await screen.findByRole("dialog", { name: "Bots" }));
+    const close = directory.getByRole("button", { name: "Close bot chats" });
+    // Once it has finished growing into place.
+    await waitFor(() =>
+      expect(close.getBoundingClientRect().right).toBeLessThanOrEqual(window.innerWidth - 84),
+    );
+    document.documentElement.style.removeProperty("--mobile-safe-right");
     await userEvent.click(directory.getByRole("button", { name: "Scout" }));
     await expect(openBot).toHaveBeenCalledWith("room", "dm-Scout");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull(), { timeout: 5000 });
