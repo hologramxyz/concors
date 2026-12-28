@@ -2,6 +2,7 @@ export { HydratedTokenStore, type CredentialStorage } from "./token-store.ts";
 export {
   ConnectionController,
   ConnectionAccessError,
+  CONNECTION_RETRYING,
   configureRequestIds,
   newRequestId,
   type ConnectionSnapshot,

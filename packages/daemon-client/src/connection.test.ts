@@ -880,6 +880,36 @@ describe("workspace replica lifecycle", () => {
     outcome: { status: "accepted" as const, revision: 3 },
   };
 
+  it("asks for the workspace behind the hello, not a round trip later", async () => {
+    const { connection, socket, ready } = startConnection();
+    const listener = vi.fn();
+    connection.subscribeWorkspace(listener);
+    socket.serverOpen();
+    // Nothing has come back from the daemon yet.
+    expect(socket.sent.map((raw) => JSON.parse(raw).type)).toEqual([
+      "client.hello",
+      "workspace.subscribe",
+    ]);
+    socket.serverSend(READY);
+    await ready;
+    expect(socket.sent).toHaveLength(2);
+    socket.serverSend({ type: "workspace.snapshot", snapshot });
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks for the workspace once ready when nothing was watching it before", async () => {
+    const { connection, socket, ready } = startConnection();
+    socket.serverOpen();
+    expect(socket.sent).toHaveLength(1);
+    socket.serverSend(READY);
+    await ready;
+    connection.subscribeWorkspace(vi.fn());
+    expect(socket.sent.map((raw) => JSON.parse(raw).type)).toEqual([
+      "client.hello",
+      "workspace.subscribe",
+    ]);
+  });
+
   it("ignores stale snapshots, and sends a pending command again after a reconnect", async () => {
     const { connection, socket, sockets, ready } = startConnection();
     const listener = vi.fn();
