@@ -83,6 +83,8 @@ import {
   SubAgentViewContext,
   type SubAgentTarget,
 } from "./sub-agent-context";
+import { ChangesPanel } from "@/changes/changes-panel";
+import { setChangesOpen, useChangesOpen } from "@/changes/open";
 import { SubAgentPanel } from "./sub-agent-view";
 import { EdgeFade } from "@/components/ui/edge-fade";
 import { JumpToLatest } from "@/components/ui/jump-to-latest";
@@ -648,6 +650,7 @@ export function Chat({
   const [subAgent, setSubAgent] = useState<SubAgentTarget | null>(null);
   // The turn whose tasks the reader shut. The dock moves above a question and back, which mounts
   // it again, and the tasks stay as they were left.
+  const changesOpen = useChangesOpen(sessionId);
   const [tasksShut, setTasksShut] = useState<string | null>(null);
   // Where the queued messages show while a question is up: above it, so it stays on the composer.
   const [queueHost, setQueueHost] = useState<HTMLElement | null>(null);
@@ -1325,6 +1328,24 @@ export function Chat({
               )}
             </div>
             <SidePanelPresence>
+              {subAgent && (
+                <SubAgentPanel
+                  key={`${subAgent.item.id}:${subAgent.childId}`}
+                  sessionId={sessionId}
+                  target={subAgent}
+                  item={subAgentRows.find((item) => item.id === subAgent.item.id)}
+                  turnActive={!!active}
+                  hasConversation={!!agent?.controls?.childHistory}
+                  onClose={() => setSubAgent(null)}
+                />
+              )}
+              {changesOpen && agent && !subAgent && (
+                <ChangesPanel
+                  key={`changes:${sessionId}`}
+                  agent={agent}
+                  onClose={() => setChangesOpen(sessionId, false)}
+                />
+              )}
               {subAgent && (
                 <SubAgentPanel
                   key={`${subAgent.item.id}:${subAgent.childId}`}

@@ -23,6 +23,7 @@ import {
   commentOnPullRequest,
   mergePullRequest,
 } from "../github/pull-request-actions.ts";
+import type { CreatePullRequestApi } from "../github/create-pull-request.ts";
 import type { WorkspaceStore } from "../workspace/store.ts";
 import { childRepositories, workTreeRoot } from "./repositories.ts";
 import { heldBranches, readCheckout, type Checkout } from "./held-branches.ts";
@@ -95,6 +96,7 @@ export interface GitHubSource {
   readonly token: () => Promise<string | null>;
   readonly fetch: Fetcher;
   readonly pullRequest?: PullRequestApi;
+  readonly createPullRequest?: CreatePullRequestApi;
 }
 type Outcome = PullRequestResult["outcome"];
 type List = Extract<PullRequestOperation, { kind: "list" }>;
@@ -120,6 +122,12 @@ export class WorkspacePullRequests {
     this.#credentials = credentials;
     this.#fetch = fetcher;
     this.#api = api;
+  }
+
+  /** Something outside changed `owner/name`'s pull requests, so its listings are read again. */
+  forget(repository: string): void {
+    for (const state of ["open", "merged", "closed"])
+      this.#cache.delete(`${state}:${repository.toLowerCase()}`);
   }
 
   async request(request: PullRequestRequest): Promise<PullRequestResult> {

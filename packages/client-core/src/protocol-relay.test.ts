@@ -94,6 +94,11 @@ function setup(beforeSend?: Parameters<typeof createProtocolRelay>[2]) {
       requestId,
       outcome: { status: "signed-out", message: "fixture" },
     })),
+    requestGit: vi.fn<RelayConnection["requestGit"]>(async (_, requestId) => ({
+      type: "git.result",
+      requestId,
+      outcome: { status: "no-repository" },
+    })),
     onUpload: vi.fn(() => off),
     requestUpload: vi.fn<RelayConnection["requestUpload"]>(async (_, requestId) => ({
       type: "upload.result",
@@ -235,6 +240,14 @@ describe("offline UI protocol relay", () => {
     await relay.receive({ type: "pull-request.request", requestId: id, operation });
     expect(connection.requestPullRequests).toHaveBeenCalledWith(operation, id);
     expect(messages.at(-1)).toMatchObject({ type: "pull-request.result", requestId: id });
+  });
+  it("relays Git review and ship requests with the original request ID", async () => {
+    const { connection, relay, messages } = setup();
+    await relay.receive(hello);
+    const operation = { kind: "commit", epoch: id, projectId: id, message: "Ship it" } as const;
+    await relay.receive({ type: "git.request", requestId: id, operation });
+    expect(connection.requestGit).toHaveBeenCalledWith(operation, id);
+    expect(messages.at(-1)).toMatchObject({ type: "git.result", requestId: id });
   });
   it("relays opt-in resource usage and detaches on disposal", async () => {
     const { connection, relay, messages, off } = setup();
