@@ -8,6 +8,7 @@ import {
   listedTree,
   treeKillCommand,
   windowsOrphanEndCommand,
+  WINDOWS_ORPHAN_TREES,
   windowsTreesListCommand,
   windowsTreesKillCommand,
 } from "./kill-tree.ts";
@@ -116,4 +117,15 @@ it("reads a Windows tree without ending it, then ends every process it read", ()
     command: "taskkill",
     args: ["/PID", "5980", "/PID", "2176", "/PID", "5328", "/T", "/F"],
   });
+});
+
+it("keeps one look's command line inside what Windows accepts", () => {
+  const trees = Array.from({ length: WINDOWS_ORPHAN_TREES }, (_, index) => ({
+    pid: 4_194_000 + index,
+    since: 1_798_424_517_000,
+    ended: 1_798_424_527_000,
+  }));
+  const { command, args } = windowsOrphanEndCommand(trees);
+  // Half of the 32,767 characters, as the look that outlives the daemon is wrapped in another command.
+  expect([command, ...args].join(" ").length).toBeLessThan(16_000);
 });

@@ -85,6 +85,12 @@ export interface EndedTree {
   ended: number;
 }
 
+/**
+ * How many trees one look takes. Its script names each of them, and Windows refuses a command
+ * line over 32,767 characters, which a few dozen terminals closed together would pass.
+ */
+export const WINDOWS_ORPHAN_TREES = 40;
+
 export function windowsOrphanEndCommand(trees: EndedTree[]): { command: string; args: string[] } {
   // Windows hands a pid out again, and a table that names one twice does not run at all: the
   // process that had it last is the one whose children can still be there.

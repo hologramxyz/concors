@@ -11,6 +11,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import {
   listedTree,
   windowsOrphanEndCommand,
+  WINDOWS_ORPHAN_TREES,
   windowsTreesListCommand,
   windowsTreesKillCommand,
   type EndedTree,
@@ -68,23 +69,37 @@ function run(command: { command: string; args: string[] }, timeout: number): Pro
 function look(trees: EndedTree[], wait: number, outliving: boolean): Promise<void> {
   const { command, args } = windowsOrphanEndCommand(trees);
   return new Promise((resolve) => {
-    const child = outliving
-      ? spawn("conhost.exe", ["--headless", command, ...args], {
-          stdio: "ignore",
-          windowsHide: true,
-          detached: true,
-        })
-      : spawn(command, args, { stdio: "ignore", windowsHide: true });
     const done = () => {
       clearTimeout(timer);
-      if (outliving) child.unref();
-      else child.kill();
+      if (outliving) child?.unref();
+      else child?.kill();
       resolve();
     };
     const timer = setTimeout(done, wait);
-    child.once("error", done);
-    child.once("exit", done);
+    let child: ReturnType<typeof spawn> | undefined;
+    try {
+      child = outliving
+        ? spawn("conhost.exe", ["--headless", command, ...args], {
+            stdio: "ignore",
+            windowsHide: true,
+            detached: true,
+          })
+        : spawn(command, args, { stdio: "ignore", windowsHide: true });
+      child.once("error", done);
+      child.once("exit", done);
+    } catch {
+      // A look that cannot be started must not keep a stop or the daemon's close from finishing.
+      done();
+    }
   });
+}
+
+/** As many looks as it takes to name every tree (see `WINDOWS_ORPHAN_TREES`), together. */
+function looks(trees: EndedTree[], wait: number, outliving: boolean): Promise<void> {
+  const parts: Promise<void>[] = [];
+  for (let from = 0; from < trees.length; from += WINDOWS_ORPHAN_TREES)
+    parts.push(look(trees.slice(from, from + WINDOWS_ORPHAN_TREES), wait, outliving));
+  return Promise.all(parts).then(() => undefined);
 }
 
 /** What was ended and not looked under yet, and what the look now running is looking under. */
@@ -105,7 +120,7 @@ export function endLeftovers(trees: EndedTree[], wait = LEFTOVERS_MS): Promise<v
     // Empty when an earlier turn took these along.
     if (waiting.length === 0) return;
     looking = waiting.splice(0);
-    await look(looking, LEFTOVERS_MS, false);
+    await looks(looking, LEFTOVERS_MS, false);
     looking = [];
   });
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -124,7 +139,7 @@ export function endLeftovers(trees: EndedTree[], wait = LEFTOVERS_MS): Promise<v
 export function endLeftoversOutliving(trees: EndedTree[], wait: number): Promise<void> {
   const all = [...looking, ...waiting.splice(0), ...trees];
   if (all.length === 0) return Promise.resolve();
-  return look(all, wait, true);
+  return looks(all, wait, true);
 }
 
 export class TerminalRuntime {
