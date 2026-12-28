@@ -143,6 +143,6 @@ export function usePacedText(text: string, fromStart = false, id?: string) {
       if (end < text.length) request = requestAnimationFrame(step);
     });
     return () => cancelAnimationFrame(request);
-  }, [text, behind]);
+  }, [text, behind, id]);
   return { text: behind ? text.slice(0, count) : text, writing: behind };
 }
