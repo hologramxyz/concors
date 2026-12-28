@@ -98,11 +98,15 @@ export function useMachines(
     refreshMachines,
     machines,
     catalog: catalog.data,
-    error: list.error || catalog.error ? describeMachinesError(list.error ?? catalog.error) : null,
+    error: list.error
+      ? describeListError(list.error)
+      : catalog.error
+        ? describeMachinesError(catalog.error)
+        : null,
     loading: list.pending || catalog.pending || (machines === null && !list.error),
     reload: () => {
       void list.refresh();
-      void catalog.refresh();
+      if (withCatalog) void catalog.refresh();
     },
     create: async (input) => {
       const machine = await api.createMachine({ ...input, ...scope });
@@ -151,6 +155,16 @@ export function describeMachinesError(cause: unknown): string {
   }
   if (cause instanceof ApiError && cause.status < 500) return cause.message;
   return describeAuthError(cause);
+}
+
+/**
+ * What to say when the machine list did not load. An answer from the API says why. No answer says
+ * which list is missing, not which address was tried.
+ */
+export function describeListError(cause: unknown): string {
+  return cause instanceof ApiError
+    ? describeMachinesError(cause)
+    : "Could not load machines. Check your connection and try again.";
 }
 
 const machineListKey = (organizationId: string | undefined) => `machines:${organizationId ?? ""}`;
