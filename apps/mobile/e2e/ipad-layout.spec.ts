@@ -282,6 +282,37 @@ test("choosing the project in the sidebar from Tasks returns to the tab it was o
   await expect(choices.nth(1)).toHaveAttribute("aria-pressed", "true");
 });
 
+// A relaunch resumes the last chat even when a terminal was the last tab opened. Nothing is picked
+// by that, so a page opened over the chat must not hand the project back to the terminal.
+test("choosing the project from Tasks returns to the chat a relaunch resumed", async ({ page }) => {
+  let ui = await openDuo(page, duo.unfoldedPortrait);
+  const choices = () => ui.locator(".mobile-header .mobile-tab-strip [data-pane-choice]");
+  const pane = () => ui.locator(".mobile-pane-column");
+  const stored = () =>
+    page.evaluate(() => localStorage.getItem("concors.mobile.last-target.v1") ?? "");
+  await ui.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
+  // Visit the chat, then leave on the terminal: the chat is bookmarked, the terminal is last.
+  await choices().nth(1).click();
+  await expect.poll(stored).toContain("paneId");
+  await choices().nth(0).click();
+  await expect.poll(stored).toContain("sessionId");
+  const chat = await stored();
+  await choices().nth(1).click();
+  await expect(pane()).toHaveAttribute("data-pane-profile", "shell");
+  await expect.poll(stored).not.toBe(chat);
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "Explore demo" }).click();
+  ui = page.frameLocator('iframe[title="Concors project"]');
+  await expect(pane()).toHaveAttribute("data-pane-profile", "chat");
+
+  const sidebar = ui.locator(".mobile-sidebar");
+  await sidebar.getByRole("button", { name: "Tasks", exact: true }).click();
+  await expect(pane()).toHaveCount(0);
+  await sidebar.locator("[data-workspace-row] > button").first().click();
+  await expect(pane()).toHaveAttribute("data-pane-profile", "chat");
+});
+
 test("the tabs come back into the header at the one picked while the sidebar listed them", async ({
   page,
 }) => {
