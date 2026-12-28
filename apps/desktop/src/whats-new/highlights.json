@@ -120,5 +120,19 @@
       "body": "Strip the Windows verbatim path prefix before starting the bundled daemon so Concors launches cleanly on Windows."
     }
   ],
-  "0.20.23": []
+  "0.20.23": [],
+  "0.20.24": [
+    {
+      "title": "New bots get to work",
+      "body": "A new bot introduces itself, checks what it can reach, starts on work in its area, and offers starters and a twice-daily check-in."
+    },
+    {
+      "title": "Bot replies read like chat",
+      "body": "Bots say what they are doing while they work and answer in a few short messages that end with what they can do next."
+    },
+    {
+      "title": "Sign in again when it expires",
+      "body": "When a machine's Claude sign-in expires, chats and personal bots now ask you to sign in again instead of failing."
+    }
+  ]
 }
