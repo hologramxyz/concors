@@ -116,6 +116,17 @@ it("lists each workspace's open tabs in tab-bar order, then its closed chats new
   const [chat, split, shell] = rows.get("p") ?? [];
   expect(chat).toMatchObject({ chats: 1 });
   expect(split).toMatchObject({ chats: 0 });
+  // Its agents leave the plain shell out; its panes do not, for a sidebar that is the only way to it.
+  expect(split?.kind === "tab" && split.sessions?.map((session) => session.name)).toEqual([
+    "Claude Code",
+  ]);
+  expect(
+    split?.kind === "tab" &&
+      split.panes?.map((pane) => [pane.id, pane.name, pane.terminal, !!pane.status]),
+  ).toEqual([
+    ["claude-pane", "Claude Code", true, true],
+    ["shell-pane", "Terminal", true, false],
+  ]);
   expect(chat).toMatchObject({ tool: "chat", time: "2026-09-20T00:00:00Z" });
   // Claude Code started on the 21st, the shell beside it on the 22nd.
   expect(split).toMatchObject({ tool: "claude", time: "2026-09-22T00:00:00Z" });

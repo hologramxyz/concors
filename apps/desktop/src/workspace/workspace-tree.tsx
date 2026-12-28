@@ -61,10 +61,20 @@ export interface WorkspaceTreeProps {
   /** The sidebar's rail: workspace icons only. */
   collapsed: boolean;
   /** The workspace and tab on screen; null while a page such as Schedules covers them. */
-  selection: { projectId: string | null; tabId: string | null } | null;
+  selection: {
+    projectId: string | null;
+    tabId: string | null;
+    /** The pane on screen, for a sidebar that lists a split tab's panes (`onSelectPane`). */
+    paneId?: string | null;
+  } | null;
   onSelectAgent: (id: string) => void;
   /** Switches to one tab of a workspace, as clicking it in that workspace's tab bar does. */
   onSelectTab: (projectId: string, tabId: string) => void;
+  /**
+   * Opens one pane of a tab. Given, a split tab's row lists every pane, a plain shell included: for
+   * a sidebar that is the only way to a pane, as on an unfolded phone.
+   */
+  onSelectPane?: ((projectId: string, tabId: string, paneId: string) => void) | undefined;
   onSelectProject: (id: string) => void;
   onOpenPullRequests: (projectId?: string, repository?: string) => void;
   execute: (operation: WorkspaceOperation) => Promise<void>;
@@ -412,6 +422,12 @@ export function WorkspaceTree(props: WorkspaceTreeProps) {
                     row={row}
                     chatBots={chatBots}
                     onSession={props.onSelectAgent}
+                    onPane={
+                      row.kind === "tab" && props.onSelectPane
+                        ? (paneId) => props.onSelectPane?.(row.projectId, row.tabId, paneId)
+                        : undefined
+                    }
+                    selectedPane={props.selection?.paneId}
                     moveTargets={moveTargets(project.id)}
                     onMove={move}
                     draggable={!!move || !!join}

@@ -10,6 +10,7 @@ import {
   PinOff,
   RotateCcw,
   Square,
+  Terminal,
   Trash2,
 } from "lucide-react";
 import { useAudience } from "@/team/sharing";
@@ -181,6 +182,8 @@ export function SidebarTabRow({
   scheduled,
   onOpen,
   onSession,
+  onPane,
+  selectedPane,
   onRename,
   onFork,
   onPin,
@@ -199,6 +202,13 @@ export function SidebarTabRow({
   scheduled: boolean;
   onOpen: () => void;
   onSession: (id: string) => void;
+  /**
+   * Opens one pane of the row's tab. Given, a split tab lists every pane, a plain shell included,
+   * and not only its agents: for a sidebar that is the only way to a pane.
+   */
+  onPane?: ((paneId: string) => void) | undefined;
+  /** The pane on screen, marked among the listed panes: there, no tab bar says which it is. */
+  selectedPane?: string | null | undefined;
   /** Absent when the row cannot be renamed right now. */
   onRename: ((name: string) => void) | undefined;
   /** Absent for terminals, and for a chat that cannot be forked right now. */
@@ -223,7 +233,17 @@ export function SidebarTabRow({
     setExpanded(open);
     if (open) setListed(true);
   };
-  const sessions = row.kind === "tab" ? row.sessions : undefined;
+  const sessions =
+    row.kind !== "tab"
+      ? undefined
+      : onPane
+        ? row.panes?.map((pane) => ({ ...pane, open: () => onPane(pane.id) }))
+        : row.sessions?.map((session) => ({
+            ...session,
+            id: session.status.id,
+            terminal: false,
+            open: () => onSession(session.status.id),
+          }));
   const split = !!sessions && sessions.length > 1;
   const closed = row.kind !== "tab";
   const title = row.kind === "closed" ? row.chat.title : row.title;
@@ -281,7 +301,9 @@ export function SidebarTabRow({
     >
       {split ? (
         <span className="sr-only">
-          {sessions.map(({ status }) => status.status + " " + status.providerName).join(", ")}
+          {sessions
+            .flatMap(({ status }) => (status ? [status.status + " " + status.providerName] : []))
+            .join(", ")}
         </span>
       ) : (
         <RowDot state={state} status={status} />
@@ -562,29 +584,43 @@ export function SidebarTabRow({
       {split && listed && (
         <Collapse open={expanded} appear onClosed={() => setListed(false)}>
           <ul className="w-full min-w-0 pl-ds-4">
-            {sessions.map(({ name, status }) => (
-              <li key={status.id}>
+            {sessions.map(({ id, name, terminal, status, open }) => (
+              <li key={id}>
                 <button
                   type="button"
                   data-tab-row=""
-                  data-sidebar-session={status.id}
-                  data-provider={status.provider}
+                  data-sidebar-session={status?.id}
+                  data-sidebar-pane={status ? undefined : id}
+                  data-provider={status?.provider}
+                  aria-current={selected && id === selectedPane ? "true" : undefined}
                   title={[
                     name,
-                    status.providerName,
-                    status.status,
-                    chatBots.has(status.id) && "Started by " + chatBots.get(status.id)?.name,
+                    status?.providerName,
+                    status?.status,
+                    status &&
+                      chatBots.has(status.id) &&
+                      "Started by " + chatBots.get(status.id)?.name,
                   ]
                     .filter(Boolean)
                     .join("\n")}
-                  className="flex h-(--ds-sidebar-row-height) w-full min-w-0 items-center gap-ds-2 rounded-(--ds-sidebar-row-radius) px-ds-2 text-left text-ui outline-none hover:bg-sidebar-row-hover focus-visible:ring-1 focus-visible:ring-ring"
-                  onClick={() => onSession(status.id)}
+                  className="flex h-(--ds-sidebar-row-height) w-full min-w-0 items-center gap-ds-2 rounded-(--ds-sidebar-row-radius) px-ds-2 text-left text-ui outline-none hover:bg-sidebar-row-hover focus-visible:ring-1 focus-visible:ring-ring aria-[current]:bg-fill-hover aria-[current]:font-medium"
+                  onClick={open}
                 >
-                  <RowDot
-                    session
-                    status={status}
-                    state={status.running || status.background > 0 ? "working" : status.dot}
-                  />
+                  {terminal && !status ? (
+                    <span className="flex size-[20px] shrink-0 items-center justify-center">
+                      <Terminal className="size-ds-icon-sm text-fg-secondary" />
+                    </span>
+                  ) : (
+                    <RowDot
+                      session={!!status}
+                      status={status}
+                      state={
+                        status && (status.running || status.background > 0)
+                          ? "working"
+                          : status?.dot
+                      }
+                    />
+                  )}
                   <span className="min-w-0 flex-1 truncate">{name}</span>
                 </button>
               </li>

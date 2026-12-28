@@ -32,6 +32,18 @@ export interface OpenTabRow {
    */
   readonly chats: number;
   readonly sessions?: { name: string; status: AgentStatus }[];
+  /**
+   * Every pane it holds, in reading order, a plain shell included. `sessions` leaves a shell out,
+   * so where the sidebar is the only way to a pane (an unfolded phone, whose header has no tabs
+   * while the sidebar is open) the row lists these instead.
+   */
+  readonly panes?: {
+    id: string;
+    name: string;
+    /** Whether it is a terminal, which has no agent's logo to stand for it. */
+    terminal: boolean;
+    status: AgentStatus | null;
+  }[];
   /** The terminal its main pane runs, once it has started. */
   readonly terminal?: TerminalInfo | undefined;
   /** What runs in the main pane when it is a terminal: a coding agent's CLI, or a shell. */
@@ -123,6 +135,12 @@ export function sidebarRows(
           const status = paneAgentStatus(node, chats, terminals);
           return status ? [{ name: paneTitle(node, chats, terminals), status }] : [];
         }),
+        panes: tabPanes(tab).map((node) => ({
+          id: node.id,
+          name: paneTitle(node, chats, terminals),
+          terminal: node.profile !== "chat",
+          status: paneAgentStatus(node, chats, terminals),
+        })),
         chats: tabPanes(tab).filter((node) => node.profile === "chat").length,
         terminal,
         tool,
