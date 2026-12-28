@@ -58,7 +58,8 @@ import { accountName } from "./account-name";
 import { useProviderUpdate } from "./provider-update-state";
 import { openExternal } from "@/tauri/open-external";
 import { ControlTooltip } from "./control-tooltip";
-import { StopButton, type StopAction } from "./stop-button";
+import { SendOrStop } from "./send-or-stop";
+import type { StopAction } from "./stop-button";
 import { useClippedControls } from "./use-clipped-controls";
 import { useComposerWheel } from "./composer-wheel";
 import { useTextareaAutosize } from "./use-textarea-autosize";
@@ -110,7 +111,7 @@ import {
   type UploadAttachment,
   type UploadOutcome,
 } from "./attachment-uploads";
-import { CrossFade, Reveal, RevealInline, RevealList } from "@/components/ui/reveal";
+import { Reveal, RevealList } from "@/components/ui/reveal";
 /** What an older machine is told when a file is past its limits; it has no uploads. */
 const UPDATE_FOR_MORE = "This machine needs a Concors update to attach more or larger files.";
 const UPLOAD_LIMIT = `${MAX_UPLOAD_BYTES / 1024 / 1024} MB`;
@@ -257,7 +258,8 @@ export function AgentComposer({
     (!files || !!agent.controls.steerAttachments);
   // A quick workspace save leaves a queued message's Steer in place, unusable, rather than hiding it.
   const steerShown = useShownThroughQuickSave(connected);
-  const showStop = looksActive && (!compact || (!draft.trim() && !attachments.length));
+  // Nothing to send: Send's place is then Stop's while a turn runs (SendOrStop).
+  const empty = !draft.trim() && !attachments.length;
   const sendLabel = !looksActive
     ? "Send message"
     : followUps === "steer" && canSteer(draft, attachments.length)
@@ -303,7 +305,7 @@ export function AgentComposer({
     dictationBase.current = base;
     dictation.start();
   };
-  const showDictate = compact && !showStop && !draft.trim() && !attachments.length;
+  const showDictate = compact && !looksActive && empty;
   useCommand(
     "start-dictation",
     visible && !compact && canDictate,
@@ -1196,7 +1198,7 @@ export function AgentComposer({
     busy ||
     configuring ||
     uncertain ||
-    (!draft.trim() && !attachments.length) ||
+    empty ||
     (!agent.threadId && !agentStarting);
   const sendButton = (
     <ControlTooltip
@@ -1717,25 +1719,15 @@ export function AgentComposer({
                   )}
                   <div className="mobile-composer-primary ml-auto flex shrink-0 items-center gap-1">
                     {!compact && <div className="agent-composer-utilities">{utilityControls}</div>}
-                    {compact ? (
-                      // One button, whose work changes: the old one fades into the new.
-                      <CrossFade id={showStop ? "stop" : showDictate ? "dictate" : "send"}>
-                        {showStop ? (
-                          <StopButton place="send" {...stop} />
-                        ) : showDictate ? (
-                          microphone(true)
-                        ) : (
-                          sendButton
-                        )}
-                      </CrossFade>
-                    ) : (
-                      <>
-                        <RevealInline show={showStop}>
-                          <StopButton place="beside" {...stop} />
-                        </RevealInline>
-                        {sendButton}
-                      </>
-                    )}
+                    <SendOrStop
+                      running={looksActive}
+                      empty={empty}
+                      stop={stop}
+                      id={showDictate ? "dictate" : "send"}
+                      field={compact ? undefined : textarea}
+                    >
+                      {showDictate ? microphone(true) : sendButton}
+                    </SendOrStop>
                   </div>
                 </div>
               </div>

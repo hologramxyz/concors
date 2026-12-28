@@ -220,6 +220,9 @@ export interface MachineChat {
   edit?: (() => void) | undefined;
   model: ReactNode;
   feedback: ReactNode;
+  /** Its turn runs, or waits for you: Stop stands in the composer, whether or not it can stop yet. */
+  running: boolean;
+  /** Stops that turn; none while the machine has yet to confirm it, or is already asked to. */
   stop: (() => void) | undefined;
   prepare: (
     text: string,

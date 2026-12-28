@@ -275,6 +275,7 @@ function MachineConversation({
           const operation = taskOperation(agent, text, followUps, alternate);
           return { key: JSON.stringify(operation), send: (id) => perform(operation, id) };
         },
+        running: canEdit && (working || agent.status === "needs_input"),
         stop:
           (working || agent.status === "needs_input") &&
           agent.turnId &&

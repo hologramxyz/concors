@@ -8,7 +8,14 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { contentOpacity, duration, leaveCurve, move, moveCurve } from "@/lib/motion";
+import {
+  contentOpacity,
+  duration,
+  leaveCurve,
+  move,
+  moveCurve,
+  reducedMotion,
+} from "@/lib/motion";
 import { Collapse } from "./collapse";
 
 /**
@@ -263,12 +270,15 @@ export function RevealInline({
   );
 }
 
-/** One control taking another's place: the old one fades out as the new one fades in over it. */
+/**
+ * One control taking another's place: the old one fades out as the new one fades in over it.
+ * Reduced motion: the new one is simply there.
+ */
 export function CrossFade({ id, children }: { id: string; children: ReactElement }) {
   const [current, setCurrent] = useState({ id, node: children });
   const [leaving, setLeaving] = useState<{ id: string; node: ReactElement } | null>(null);
   if (current.node !== children) {
-    if (current.id !== id) setLeaving(current);
+    if (current.id !== id) setLeaving(reducedMotion() ? null : current);
     setCurrent({ id, node: children });
   }
   return (

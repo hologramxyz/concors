@@ -1,6 +1,14 @@
 import { AttachedChat, AttachChat, type ChatAttachment } from "./share-controls";
 import type { MachineChat } from "./conversation";
-import { useContext, useId, useRef, useLayoutEffect, useState, type RefObject } from "react";
+import {
+  useCallback,
+  useContext,
+  useId,
+  useRef,
+  useLayoutEffect,
+  useState,
+  type RefObject,
+} from "react";
 import { duration, move, moveCurve } from "@/lib/motion";
 import type { TeamView } from "@concors/api-client";
 import {
@@ -25,7 +33,7 @@ import { useDictation } from "@/agents/dictation";
 import { DictationRecording } from "@/agents/dictation-recording";
 import { appendDictation } from "@/agents/dictation-session";
 import { ControlTooltip } from "@/agents/control-tooltip";
-import { StopButton } from "@/agents/stop-button";
+import { SendOrStop } from "@/agents/send-or-stop";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { useCommand } from "@/shortcuts/context";
 import { useShortcutLabels } from "@/shortcuts/preferences-context";
@@ -110,7 +118,7 @@ export function TeamComposer({
   teamId: string;
   threadId: string | null;
   input: RefObject<HTMLTextAreaElement | null>;
-  local?: Pick<MachineChat, "disabled" | "model" | "stop"> | undefined;
+  local?: Pick<MachineChat, "disabled" | "model" | "running" | "stop"> | undefined;
   mode?: "slack" | "agent";
   compact?: boolean;
   docked?: boolean;
@@ -196,7 +204,7 @@ export function TeamComposer({
   // conversation above, which keeps its last line in view as the composer grows (glide-end.ts),
   // glides with it rather than moving a line at once. Elsewhere it simply fits.
   const sized = useRef<{ height: number; stop?: (() => void) | undefined } | null>(null);
-  useLayoutEffect(() => {
+  const fit = useCallback(() => {
     const field = input.current;
     if (!field) return;
     const held = field.style.height;
@@ -227,7 +235,22 @@ export function TeamComposer({
       },
       moveCurve,
     );
-  }, [draft, input, dictation.active, mode]);
+  }, [input, mode]);
+  useLayoutEffect(fit, [draft, dictation.active, fit]);
+  // A docked bot's field shares its line with the actions, so Stop sliding in beside Send can wrap
+  // its words onto another line, and leaving can bring them back.
+  useLayoutEffect(() => {
+    const field = input.current;
+    if (!field || !docked || mode !== "agent") return;
+    let width = field.clientWidth;
+    const resized = new ResizeObserver(() => {
+      if (field.clientWidth === width) return;
+      width = field.clientWidth;
+      fit();
+    });
+    resized.observe(field);
+    return () => resized.disconnect();
+  }, [input, docked, mode, dictation.active, fit]);
   const roomMembers = view.members.filter(
     (m) => (room.kind === "channel" && room.visibility === "public") || room.people.includes(m.id),
   );
@@ -531,15 +554,25 @@ export function TeamComposer({
           {!inline && <span className="flex-1" />}
           {!inline && usage}
           {microphone}
-          {local?.stop && <StopButton place="beside" label="Stop response" onStop={local.stop} />}
-          <Button
-            type="submit"
-            size="icon"
-            aria-label={compact ? "Send reply" : "Send message"}
-            disabled={!canSend}
+          <SendOrStop
+            running={!!local?.running}
+            empty={!draft.trim() && !attachment?.selected}
+            stop={{
+              label: "Stop response",
+              disabled: !local?.stop,
+              onStop: () => local?.stop?.(),
+            }}
+            field={mobile ? undefined : input}
           >
-            <ArrowUp className="size-ds-icon-md" />
-          </Button>
+            <Button
+              type="submit"
+              size="icon"
+              aria-label={compact ? "Send reply" : "Send message"}
+              disabled={!canSend}
+            >
+              <ArrowUp className="size-ds-icon-md" />
+            </Button>
+          </SendOrStop>
         </div>
       ) : (
         <div
