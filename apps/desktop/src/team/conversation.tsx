@@ -1,5 +1,7 @@
 import { ThreadJobs } from "./thread-jobs";
 import { BotGreeting } from "./bot-greeting";
+import { BotStartersCard } from "./bot-starters-card";
+import { takeKickoff } from "./greeting-memory";
 import {
   type ReactNode,
   Fragment,
@@ -526,6 +528,19 @@ export function TeamConversation({
   const cardsOf = (m: TeamMessage) =>
     m.cards.filter((c) => c.kind !== "action" || actionHome.get(c.id) === m.id);
 
+  // A bot made a moment ago speaks first: its first turn starts once its new DM has loaded.
+  const loaded = !!thread.data;
+  const threadResource = thread.resource;
+  useEffect(() => {
+    if (!bot || bot.externalProvider || !loaded || !takeKickoff(id)) return;
+    void api
+      .kickoffTeamBot(teamId, id, target)
+      .then(({ turn }) => {
+        if (turn) return threadResource.load(0, true);
+      })
+      // An older server has no first turn; the greeting stands on its own.
+      .catch(() => undefined);
+  }, [bot, loaded, id, teamId, target, threadResource]);
   const workingTurns = (thread.data?.turns ?? []).filter((t) => t.status === "reserved");
   const mainWorking = workingTurns.filter((t) => !messageById.get(t.messageId)?.threadId);
   const threadWorking = activeThreadId
@@ -600,6 +615,17 @@ export function TeamConversation({
   if (!room) return <p className="p-6 text-muted-foreground">This conversation is unavailable.</p>;
 
   const name = roomName(room, view, user);
+  // A new bot's DM, before the person has written: what it can be put to work on (Devin-style).
+  const showStarters =
+    !!bot &&
+    !bot.externalProvider &&
+    !local &&
+    !!thread.data &&
+    !before &&
+    !sending &&
+    !mainWorking.length &&
+    allMessages.length > 0 &&
+    allMessages.every((m) => m.botId === bot.id);
 
   const sendMessage = async (threadId: string | null, alternate = false) => {
     const busy = threadId ? threadPending : pending;
@@ -1729,6 +1755,19 @@ export function TeamConversation({
                   </div>
                 ) : (
                   renderWorking(false)
+                )}
+                {showStarters && bot && (
+                  <BotStartersCard
+                    bot={bot}
+                    teamId={teamId}
+                    roomId={id}
+                    disabled={!!pending || publishing}
+                    onSend={(prompt) => {
+                      setDraft(prompt);
+                      void sendMessage(null);
+                    }}
+                    onType={() => composer.current?.focus()}
+                  />
                 )}
                 <div ref={end} />
               </div>
