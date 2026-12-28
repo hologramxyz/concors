@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { ControlTooltip } from "./control-tooltip";
 
@@ -33,6 +34,12 @@ function StopSquare() {
 }
 
 /**
+ * Send and Stop paint the whole of their button: the icon button's 28 (44 on a phone). A Button
+ * leaves its clear 1px edge unpainted, which made the discs 26 in one composer and 28 in the other.
+ */
+export const WHOLE_DISC = "bg-clip-border";
+
+/**
  * The one Stop of every composer: the size and shape of the Send button it stands with (28px and
  * round; a phone's composer makes both its touch size), with a filled square (StopSquare). In Send's `place` it
  * is the primary action and has Send's fill; `beside` Send it is as quiet as the composer's other
@@ -51,13 +58,12 @@ export function StopButton({
       type="button"
       size="icon"
       variant={place === "send" ? "default" : "ghost"}
-      className={
+      className={cn(
+        WHOLE_DISC,
         place === "beside"
           ? "text-fg-secondary"
-          : waiting
-            ? "disabled:bg-action disabled:text-on-action"
-            : undefined
-      }
+          : waiting && "disabled:bg-action disabled:text-on-action",
+      )}
       aria-label={label}
       disabled={disabled}
       onClick={onStop}

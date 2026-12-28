@@ -124,13 +124,20 @@ const parts = (root: HTMLElement) => {
 export const WorkingEmptyDraft: Story = {
   render: () => <Composer />,
   play: async ({ canvasElement }) => {
-    const { send, stop, settled } = parts(canvasElement);
+    const { send, stop, press, settled } = parts(canvasElement);
     await settled();
     await expect(send()).toHaveLength(0);
     await expect(stop()).toHaveLength(1);
     await expect(stop()[0]?.dataset["variant"]).toBe("default");
     const box = stop()[0]?.getBoundingClientRect();
     await expect([box?.width, box?.height]).toEqual([28, 28]);
+    // Painted to its edge, as the agent composer's is, and the Send that comes back too.
+    const paint = (button: HTMLElement | undefined) =>
+      button && getComputedStyle(button).backgroundClip;
+    await expect(paint(stop()[0])).toBe("border-box");
+    press("Finish");
+    await settled();
+    await expect(paint(send()[0])).toBe("border-box");
   },
 };
 

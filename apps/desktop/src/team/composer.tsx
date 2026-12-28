@@ -35,6 +35,7 @@ import { appendDictation } from "@/agents/dictation-session";
 import { ControlTooltip } from "@/agents/control-tooltip";
 import { HIDE_NATIVE_SCROLLBAR, OverlayScrollbar } from "@/agents/overlay-scrollbar";
 import { SendOrStop } from "@/agents/send-or-stop";
+import { WHOLE_DISC } from "@/agents/stop-button";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { useCommand } from "@/shortcuts/context";
 import { useShortcutLabels } from "@/shortcuts/preferences-context";
@@ -599,9 +600,10 @@ export function TeamComposer({
               data-bot-send={tint ? "" : undefined}
               style={tint ? sendVars(tint) : undefined}
               // On its way, it keeps its fill until Stop takes its place, rather than blinking grey.
-              className={
-                local && pending ? "disabled:bg-action disabled:text-on-action" : undefined
-              }
+              className={cn(
+                WHOLE_DISC,
+                local && pending && "disabled:bg-action disabled:text-on-action",
+              )}
             >
               <ArrowUp className="size-ds-icon-md" />
             </Button>
