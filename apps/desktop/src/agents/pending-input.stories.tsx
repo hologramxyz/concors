@@ -149,6 +149,15 @@ const settled = (canvas: HTMLElement) =>
     expect(card(canvas)).not.toHaveAttribute("data-skip-settling");
   });
 
+/**
+ * A pointer's click, dispatched at once. The card holds a click back for a quarter of a second
+ * after the question changes, and `userEvent.click` takes several turns of the page to land: on a
+ * slow runner the wait was over by then and the click counted. Called inside the `waitFor` that
+ * sees the change, this lands in the same turn, however slow the page is.
+ */
+const pointerClick = (target: HTMLElement) =>
+  target.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
+
 export const FirstOfThree: Story = {
   args: { paged: true, pending: three },
   play: async ({ canvasElement }) => {
@@ -433,20 +442,25 @@ export const StrayClickIgnored: Story = {
   play: async ({ canvasElement, args }) => {
     const region = within(card(canvasElement));
     await userEvent.click(region.getByRole("radio", { name: /On this computer/ }));
-    await waitFor(() => expect(region.getByText("2 of 3")).toBeVisible());
+    await waitFor(() => {
+      const row = region.getByRole("checkbox", { name: /Unit tests/ });
+      expect(row).toBeEnabled();
+      pointerClick(row);
+    });
     const tests = region.getByRole("checkbox", { name: /Unit tests/ });
-    await expect(tests).toBeEnabled();
-    await userEvent.click(tests);
     await expect(tests).not.toBeChecked();
+    await waitFor(() => expect(region.getByText("2 of 3")).toBeVisible());
     await waitFor(() => expect(region.getByText("0 selected")).toBeVisible());
     await userEvent.keyboard("a");
     await expect(tests).toBeChecked();
     await settled(canvasElement);
     await userEvent.click(region.getByRole("button", { name: "Next" }));
+    await waitFor(() => {
+      region.getByText("3 of 3");
+      pointerClick(region.getByRole("button", { name: "Previous question" }));
+      pointerClick(region.getByRole("button", { name: /^(Skip|Submit answers)$/ }));
+    });
     await waitFor(() => expect(region.getByText("3 of 3")).toBeVisible());
-    await userEvent.click(region.getByRole("button", { name: "Previous question" }));
-    await userEvent.click(region.getByRole("button", { name: /^(Skip|Submit answers)$/ }));
-    await expect(region.getByText("3 of 3")).toBeVisible();
     await expect(args.onRespond).not.toHaveBeenCalled();
   },
 };
@@ -929,10 +943,12 @@ export const SkipOmitsTheAnswer: Story = {
     const region = within(card(canvasElement));
     await userEvent.type(region.getByRole("textbox", { name: /^Other answer/ }), "Shared");
     await userEvent.click(region.getByRole("button", { name: "Skip" }));
-    await waitFor(() => expect(region.getByText("2 of 3")).toBeVisible());
     // A second click right after the change is held back, Skip's too.
-    await userEvent.click(region.getByRole("button", { name: "Skip" }));
-    await expect(region.getByText("2 of 3")).toBeVisible();
+    await waitFor(() => {
+      region.getByText("2 of 3");
+      pointerClick(region.getByRole("button", { name: "Skip" }));
+    });
+    await waitFor(() => expect(region.getByText("2 of 3")).toBeVisible());
     await settled(canvasElement);
     await userEvent.click(region.getByRole("checkbox", { name: /Unit tests/ }));
     await userEvent.click(region.getByRole("button", { name: "Previous question" }));
@@ -1034,11 +1050,13 @@ export const SkipWaitsLonger: Story = {
     await userEvent.click(region.getByRole("radio", { name: /On this computer/ }));
     await waitFor(() => expect(region.getByText("2 of 3")).toBeVisible());
     // The other controls' wait is over; Skip's is not.
-    await waitFor(() => expect(section).not.toHaveAttribute("data-settling"));
-    await expect(section).toHaveAttribute("data-skip-settling");
-    const skip = region.getByRole("button", { name: "Skip" });
-    await expect(skip).toBeEnabled();
-    await userEvent.click(skip);
+    await waitFor(() => {
+      expect(section).not.toHaveAttribute("data-settling");
+      expect(section).toHaveAttribute("data-skip-settling");
+      const skip = region.getByRole("button", { name: "Skip" });
+      expect(skip).toBeEnabled();
+      pointerClick(skip);
+    });
     await expect(region.getByText("2 of 3")).toBeVisible();
     await userEvent.click(region.getByRole("checkbox", { name: /Unit tests/ }));
     await expect(region.getByRole("checkbox", { name: /Unit tests/ })).toBeChecked();
