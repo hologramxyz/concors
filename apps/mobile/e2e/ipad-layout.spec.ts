@@ -681,6 +681,9 @@ test("turning a folded iPhone Duo on its side keeps one pane", async ({ page }) 
   const ui = await openDuo(page, { ...duo.foldedLandscape, width: 466, height: 678 });
   // The turn passes through a size it does not keep, wide and still tall.
   await page.setViewportSize({ width: 678, height: 678 });
+  await expect(ui.locator(".mobile-sidebar")).toHaveAttribute("aria-hidden", "false");
+  // Hold the intermediate frame beyond the keyboard settling window.
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 350)));
   await page.setViewportSize({ width: 678, height: 466 });
   await expect(ui.locator(".mobile-sidebar")).toHaveAttribute("aria-hidden", "true");
   await expect(ui.locator("#mobile-sidebar-toggle")).toBeVisible();

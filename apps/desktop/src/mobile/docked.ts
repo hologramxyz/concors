@@ -47,8 +47,20 @@ function useSettledWindow() {
   useEffect(() => {
     const seen = { width: window.innerWidth, height: window.innerHeight };
     let settling: number | undefined;
+    // A rotation can deliver width and height in separate layout passes. Even
+    // after a slow square frame, the old width becoming the new height is a
+    // rotation completing, so it must replace the keyboard height baseline.
+    let rotatedHeight: number | undefined;
     const resize = () => {
-      if (seen.width !== window.innerWidth || settling !== undefined) {
+      const changedWidth = seen.width !== window.innerWidth;
+      const finishedTurn = window.innerHeight === rotatedHeight;
+      if (changedWidth || finishedTurn || window.innerHeight !== seen.height) {
+        rotatedHeight =
+          changedWidth && window.innerWidth === seen.height && window.innerHeight === seen.height
+            ? seen.width
+            : undefined;
+      }
+      if (changedWidth || finishedTurn || settling !== undefined) {
         window.clearTimeout(settling);
         settling = window.setTimeout(() => (settling = undefined), SETTLE_MS);
         seen.width = window.innerWidth;
@@ -59,6 +71,7 @@ function useSettledWindow() {
       );
     };
     window.addEventListener("resize", resize);
+    resize();
     return () => {
       window.removeEventListener("resize", resize);
       window.clearTimeout(settling);
@@ -119,6 +132,7 @@ function useWindowWidth() {
   useEffect(() => {
     const resize = () => setWidth(window.innerWidth);
     window.addEventListener("resize", resize);
+    resize();
     return () => window.removeEventListener("resize", resize);
   }, []);
   return width;
