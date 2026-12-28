@@ -719,3 +719,34 @@ it.each(["the next reconnect", "Retry"])(
     expect({ before, after }).toEqual({ before: "turn", after: "turn" });
   },
 );
+
+it.each(["the next reconnect", "Retry"])(
+  "settles a prompt in a full window when %s fills in a failed catch-up",
+  async (how) => {
+    const { history, read, all } = fixture(400);
+    all[180] = { ...item(180), kind: "user", turnId: "pending:request" };
+    await history.load("latest");
+    await history.load("earlier");
+    await history.load("earlier");
+    history.setFollowing(false);
+    history.cancel();
+    all[180] = { ...item(180), kind: "user", turnId: "turn", revision: 1 };
+    for (let position = 400; position < 405; position++) all.push(item(position));
+    read.mockRejectedValueOnce(new Error("The machine didn’t answer"));
+    await history.resume();
+    await (how === "Retry" ? history.load("newer") : history.resume());
+    const { items, behind, error, hasNewer } = history.getSnapshot();
+    expect({ behind, error, hasNewer }).toEqual({ behind: null, error: null, hasNewer: true });
+    expect(items.map((row) => row.position)).toEqual(
+      all.slice(160, 400).map((row) => row.position),
+    );
+    expect(items.find((row) => row.position === 180)?.turnId).toBe("turn");
+    await history.load("newer");
+    const paged = history.getSnapshot();
+    expect(paged.hasNewer).toBe(false);
+    expect(paged.items.map((row) => row.position)).toEqual(
+      all.slice(165).map((row) => row.position),
+    );
+    expect(paged.items.find((row) => row.position === 180)?.turnId).toBe("turn");
+  },
+);

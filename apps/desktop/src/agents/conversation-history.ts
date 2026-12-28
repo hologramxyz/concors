@@ -288,13 +288,17 @@ export class ConversationHistory {
   };
   /**
    * Closes the hole a failed catch-up left. A prompt still on its `pending:` turn can sit above
-   * the latest page in a window kept for its reader, so it is read again once the hole is closed.
+   * the latest page in a window kept for its reader, so it is read again once the hole is closed,
+   * even when the recovered rows did not fit and wait past the window's end.
    */
   private recover = async (stillWanted?: () => boolean): Promise<void> => {
     await this.fetch("latest", true, stillWanted);
     const { behind, error, items } = this.snapshot;
-    if (behind === null && !error && items.some((item) => item.turnId?.startsWith("pending:")))
-      return this.resume();
+    const open = items.find((item) => item.turnId?.startsWith("pending:"));
+    if (!this.bidirectional || behind !== null || error || !open) return;
+    // The reread caches what it evicts, which would repeat the rows already waiting there.
+    this.cache.newer = [];
+    return this.fetch("newer", true, undefined, open.position);
   };
   private fetch = async (
     direction: HistoryDirection,
