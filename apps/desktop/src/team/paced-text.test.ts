@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LONGEST, paceOf, pacedEnd, SLOWEST, startOf, HELD, stepOf } from "./paced-text";
+import { FASTEST, LONGEST, paceOf, pacedEnd, SLOWEST, startOf, HELD, stepOf } from "./paced-text";
 
 describe("pacedEnd", () => {
   const text = "The shop on the corner opens at seven";
@@ -52,8 +52,12 @@ describe("paceOf", () => {
   it("writes a short piece at the slowest pace", () => {
     expect(paceOf(20)).toBe(1 / SLOWEST);
   });
-  it("writes a long one within the longest wait", () => {
-    expect(2000 / paceOf(2000)).toBeCloseTo(LONGEST);
+  it("writes a longer one within the longest wait", () => {
+    expect(400 / paceOf(400)).toBeCloseTo(LONGEST);
+  });
+  it("writes a long one no faster than a few words a frame", () => {
+    expect(paceOf(3800)).toBe(FASTEST);
+    expect(paceOf(3800) * 16).toBeLessThan(24);
   });
 });
 
