@@ -1,3 +1,4 @@
+import { mockMessage, openMockTeam, openRoom } from "./support/mock-team.ts";
 import { execFileSync } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -113,7 +114,7 @@ test("a room keeps loaded history and retries a merge claim and its final report
       .getAttribute("data-workspace-id");
     await channel.click();
     const log = page.getByRole("log", { name: "Conversation" });
-    await log.getByRole("button", { name: "Load earlier messages" }).click();
+    await expect(log.getByRole("button", { name: /Load (earlier|newer) messages/ })).toHaveCount(0);
     await expect(log.getByText("Older", { exact: true })).toBeVisible();
     arrived = true;
     await expect(log.getByText("New arrival")).toBeVisible({ timeout: 10000 });
@@ -153,4 +154,71 @@ test("a room keeps loaded history and retries a merge claim and its final report
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
+});
+
+test("a channel pages on scroll, keeps the visible row and stops at a failed request", async ({
+  page,
+}) => {
+  const older = crypto.randomUUID(),
+    oldest = crypto.randomUUID();
+  const rows = Array.from({ length: 60 }, (_, i) =>
+    mockMessage(
+      "row-" + i,
+      { userId: "sam" },
+      "Channel message " + i + "\nA second line\nAnd a third",
+      60 - i,
+    ),
+  );
+  await openMockTeam(page, { design: rows.slice(40), scout: [] });
+  const requests: string[] = [];
+  let resume!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    resume = resolve;
+  });
+  await page.route("**/rooms/design*", async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const before = new URL(route.request().url()).searchParams.get("before");
+    if (before) {
+      requests.push(before);
+      if (before === older) await pending;
+      else if (requests.length === 2)
+        return route.fulfill({ status: 400, json: { message: "Try again" } });
+    }
+    const start = before === older ? 20 : before === oldest ? 0 : 40;
+    return route.fulfill({
+      json: {
+        messages: rows.slice(start, start + 20),
+        before: start === 40 ? older : start === 20 ? oldest : null,
+        reactions: [],
+        turns: [],
+        actions: [],
+      },
+    });
+  });
+  await openRoom(page, "design");
+  const log = page.getByRole("log", { name: "Conversation" });
+  await expect(log.locator('[data-team-message="row-59"]')).toBeInViewport();
+  await expect.poll(() => log.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  expect(requests).toEqual([]);
+  await log.hover();
+  await page.mouse.wheel(0, -5000);
+  await expect(log.getByText("Loading earlier messages…")).toBeVisible();
+  await expect.poll(() => log.evaluate((el) => el.scrollTop)).toBe(0);
+  const row = log.locator('[data-team-message="row-40"]');
+  const top = () => row.evaluate((el) => el.getBoundingClientRect().top);
+  const start = await top();
+  await page.mouse.wheel(0, -100);
+  resume();
+  await expect(log.locator("[data-team-message]")).toHaveCount(40);
+  await expect.poll(async () => Math.abs((await top()) - start)).toBeLessThan(2);
+  expect(requests).toEqual([older]);
+  await log.press("Home");
+  const retry = page.getByRole("button", { name: "Retry loading messages" });
+  await expect(retry).toBeVisible();
+  await page.mouse.wheel(0, -100);
+  expect(requests).toEqual([older, oldest]);
+  await retry.click();
+  await expect(log.locator("[data-team-message]")).toHaveCount(60);
+  await expect(retry).toHaveCount(0);
+  expect(requests).toEqual([older, oldest, oldest]);
 });

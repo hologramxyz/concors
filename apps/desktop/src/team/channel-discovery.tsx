@@ -6,6 +6,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { TaskMarkdown } from "@/personal/task-markdown";
 import { openExternal } from "@/tauri";
+import { useOlderResults } from "./room-paging";
 import { isLive } from "./share-choices";
 import { ShareCard } from "./share-controls";
 import { authorOf } from "./state";
@@ -18,6 +19,7 @@ interface Props {
   view: TeamView;
   jump: (message: TeamMessage) => void;
   earlier: ReactNode;
+  loadEarlier?: (() => void) | undefined;
   children: ReactNode;
   tab: string;
   change: (tab: string) => void;
@@ -50,12 +52,14 @@ export function ChannelDiscovery({
   view,
   jump,
   earlier,
+  loadEarlier,
   children,
   tab,
   change,
   header,
   className,
 }: Props) {
+  const paging = useOlderResults(loadEarlier);
   if (!sharing?.discovery)
     return (
       <div className={className}>
@@ -144,7 +148,7 @@ export function ChannelDiscovery({
           })}
         </div>
       </TabsContent>
-      <TabsContent value="Artifacts" className={panel}>
+      <TabsContent value="Artifacts" className={panel} {...paging}>
         <div className={content}>
           {!items.length && <EmptyState compact title="No artifacts yet" />}
           {items.map((item) => {
@@ -190,7 +194,7 @@ export function ChannelDiscovery({
           {earlier}
         </div>
       </TabsContent>
-      <TabsContent value="Pins" className={panel}>
+      <TabsContent value="Pins" className={panel} {...paging}>
         <div className={content}>
           {!pins.length && <EmptyState compact title="No pinned messages" />}
           {pins.map((m) => (

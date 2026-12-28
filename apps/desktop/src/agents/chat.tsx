@@ -676,7 +676,7 @@ export function Chat({
   }, [asked]);
   const changesOpen = useChangesOpen(sessionId);
   const root = useRef<HTMLDivElement>(null);
-  const { scroll, onScroll, atBottom, latest, jumpToMessage, manualPaging } = useConversationScroll(
+  const { scroll, onScroll, atBottom, latest, jumpToMessage, historyInput } = useConversationScroll(
     conversation,
     visible,
   );
@@ -1168,6 +1168,8 @@ export function Chat({
                     data-agent-log={agentHeader ? "" : undefined}
                     // Room for what floats there; a jump to a message stops below it too.
                     style={agentHeader ? UNDER_AGENT_HEADER : undefined}
+                    tabIndex={0}
+                    {...historyInput}
                     onScroll={onScroll}
                   >
                     <ChatBotContext value={bot ?? null}>
@@ -1193,20 +1195,11 @@ export function Chat({
                               className="h-5 text-center text-xs text-muted-foreground"
                               role="status"
                             >
-                              {manualPaging && conversation.hasEarlier ? (
-                                <button
-                                  className="hover:underline"
-                                  onClick={() => void conversation.load("earlier")}
-                                >
-                                  Load earlier messages
-                                </button>
-                              ) : conversation.loading === "earlier" ? (
-                                "Loading earlier messages…"
-                              ) : slowLoad ? (
-                                "Loading messages…"
-                              ) : (
-                                ""
-                              )}
+                              {conversation.loading === "earlier"
+                                ? "Loading earlier messages…"
+                                : slowLoad
+                                  ? "Loading messages…"
+                                  : ""}
                             </div>
                           )}
                           {conversation.error && conversation.error.direction !== "newer" && (
@@ -1224,18 +1217,7 @@ export function Chat({
                               className="h-5 text-center text-xs text-muted-foreground"
                               role="status"
                             >
-                              {manualPaging && conversation.hasNewer ? (
-                                <button
-                                  className="hover:underline"
-                                  onClick={() => void conversation.load("newer")}
-                                >
-                                  Load newer messages
-                                </button>
-                              ) : conversation.loading === "newer" ? (
-                                "Loading newer messages…"
-                              ) : (
-                                ""
-                              )}
+                              {conversation.loading === "newer" ? "Loading newer messages…" : ""}
                             </div>
                           )}
                           {conversation.error?.direction === "newer" && (

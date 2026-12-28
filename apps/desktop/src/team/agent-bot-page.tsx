@@ -268,9 +268,7 @@ function MachineConversation({
           : undefined,
         disabled,
         revision: history.items.at(-1)?.revision ?? 0,
-        loading: !!history.loading,
-        earlier: history.hasEarlier ? () => history.load("earlier") : undefined,
-        newer: history.hasNewer ? () => history.load("newer") : undefined,
+        history,
         prepare: (text, alternate) => {
           const operation = taskOperation(agent, text, followUps, alternate);
           return {
