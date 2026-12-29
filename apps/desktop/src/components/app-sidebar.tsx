@@ -10,7 +10,8 @@ import { recentlyClosed } from "@/workspace/closed-workspaces";
 import { WorkspaceTree } from "@/workspace/workspace-tree";
 import { useRef, useState, type ReactNode } from "react";
 import { setWorkspaceExpanded, useCollapsedWorkspaces } from "@/workspace/collapsed-workspaces";
-import { ChevronRight, Plus, FolderOpen, GitBranch } from "lucide-react";
+import { SidebarItem } from "./ui/sidebar-item";
+import { Bot, ChevronRight, Plus, FolderOpen, GitBranch } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -49,6 +50,7 @@ import { WorkspaceSwitcher } from "@/team/workspace-switcher";
 import { settings, pullRequests } from "@/startup/desktop-chunks";
 
 interface AppSidebarProps {
+  onManageBots?: (() => void) | undefined;
   hostScope: string;
   collapsed: boolean;
   onCollapse: () => void;
@@ -153,6 +155,14 @@ export function AppSidebar(props: AppSidebarProps) {
               onIntent={pullRequests.preload}
             />
             <TeamNav section="artifacts" active={props.view === "teams"} />
+            {props.onManageBots && (
+              <SidebarItem
+                icon={<Bot aria-hidden className="size-ds-icon-sm" />}
+                label="Manage bots"
+                className="text-fg-secondary"
+                onClick={props.onManageBots}
+              />
+            )}
           </div>
           <TeamConversations active={props.view === "teams"} />
           <>

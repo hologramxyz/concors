@@ -3,6 +3,7 @@ import {
   useContext,
   useEffect,
   useEffectEvent,
+  useImperativeHandle,
   useLayoutEffect,
   useRef,
   useState,
@@ -109,11 +110,16 @@ type ChatEntry = BotEntry & {
   face: (size: number, glance?: number) => ReactNode;
 };
 
+export interface BotDirectory {
+  open: () => void;
+}
+
 // `returnHere` leads back to this page from a full bot chat; on Teams pages the dock knows the way.
 // `onTeams`: the dock is over the Teams page, where a bot's full chat may be what is showing (never
 // the phone's, which sits in a project's header).
 // `page`: which page this is, outside Teams: each keeps its own floating chats.
 type Props = PersonalWorkspace & {
+  directoryRef?: React.Ref<BotDirectory | null>;
   machine: string;
   returnHere?: (() => void) | undefined;
   onTeams?: boolean | undefined;
@@ -1071,6 +1077,21 @@ function Dock(props: Props & { page: string }) {
     wasOpen.current = open;
   }, [open]);
 
+  // Only the active dock offers the desktop shortcut. A narrow pane can have a chat
+  // in place of its launcher, but the same directory is still available there.
+  useImperativeHandle(
+    available ? props.directoryRef : null,
+    () => {
+      return {
+        open() {
+          if (busy) return;
+          if (launcherRef.current) launcherRef.current.click();
+          else setOpen(true);
+        },
+      };
+    },
+    [busy],
+  );
   if (!available) return null;
   const lookup = (keys: string[]) =>
     keys.flatMap((key) => entries.find((e) => e.key === key) ?? []);

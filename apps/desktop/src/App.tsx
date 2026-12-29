@@ -60,6 +60,7 @@ import { GUEST_PROFILE_USER } from "@concors/protocol";
 import { UnreachableHelpButton } from "@/daemon/unreachable-dialog";
 import { useAuth } from "@/auth/use-auth";
 import { useSignInOptions } from "@/auth/sign-in";
+import type { BotDirectory } from "@/team/bot-dock";
 import { AppSidebar } from "@/components/app-sidebar";
 import { SidebarToggle } from "@/components/sidebar-toggle";
 import { SearchButton } from "@/components/search-button";
@@ -180,6 +181,7 @@ function AppContent() {
   const lastPanes = useRef(new Map<string, string>());
   const [paneFocus, setPaneFocus] = useState<PaneFocusRequest | null>(null);
   const [view, setActiveView] = useState(initialView);
+  const [botDirectory, setBotDirectory] = useState<BotDirectory | null>(null);
   // The page the bot dock belongs to. Settings hides the dock rather than replacing it, so its
   // launcher and any floating chats come back as they were.
   const [dockView, setDockView] = useState(view);
@@ -902,6 +904,7 @@ function AppContent() {
                               />
                             ) : (
                               <AppSidebar
+                                onManageBots={botDirectory?.open}
                                 hostScope={hostScope}
                                 canEdit={canEdit && !newWorkspace.busy}
                                 onAddProject={startWorkspace}
@@ -1187,6 +1190,7 @@ function AppContent() {
                                   <Activity mode={view === "settings" ? "hidden" : "visible"}>
                                     <Suspense fallback={null}>
                                       <workspaceBotDock.Component
+                                        directoryRef={setBotDirectory}
                                         key={dockView}
                                         {...teamProps}
                                         // A full bot chat opens on Teams; its way back to this page.
