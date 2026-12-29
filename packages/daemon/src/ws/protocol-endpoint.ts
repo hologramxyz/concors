@@ -411,7 +411,7 @@ export function registerProtocolEndpoint(
     await agents.close();
     await closingSchedules;
     projects.close();
-    terminals.close();
+    await terminals.close();
   });
 
   app.get(WS_PATH, { websocket: true }, (socket, request) => {
@@ -718,7 +718,7 @@ export function registerProtocolEndpoint(
     await uploads.close();
     await agents.close();
     projects.close();
-    terminals.close();
+    await terminals.close();
     for (const socket of connections) {
       socket.close(CLOSE_GOING_AWAY, "daemon shutting down");
     }

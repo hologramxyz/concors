@@ -204,6 +204,8 @@ test("Open folder picks a folder with a click, goes in with a double click or En
     await page.keyboard.press("Enter");
     await expect(dialog.getByRole("button", { name: "Open alpha", exact: true })).toBeEnabled();
     await expect(option("inner")).toHaveAttribute("aria-selected", "false");
+    // The next shortcut belongs to the newly focused folder, after navigation.
+    await expect(option("inner")).toBeFocused();
     // ⌘↑ goes back up; a double click goes in.
     await page.keyboard.press("ControlOrMeta+ArrowUp");
     await expect(option("gamma")).toBeVisible();

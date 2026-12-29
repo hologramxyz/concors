@@ -519,6 +519,12 @@ test("the open sidebar of an upright unfolded iPhone Duo lists a split tab's ter
   const pane = ui.locator(".mobile-pane-column").filter({ visible: true });
   await expect(pane).toHaveAttribute("data-pane-profile", "chat");
   const sidebar = ui.locator(".mobile-sidebar");
+  // Mobile starts with the split expanded. Exercise both directions before
+  // navigating, so a collapsed default cannot slip back in unnoticed.
+  const collapse = sidebar.getByRole("button", { name: "Collapse sessions in Mobile launch" });
+  await expect(collapse).toHaveAttribute("aria-expanded", "true");
+  await collapse.click();
+  await expect(sidebar.locator("[data-sidebar-pane]")).toHaveCount(0);
   await sidebar.getByRole("button", { name: "Expand sessions in Mobile launch" }).click();
   const terminal = sidebar.locator("[data-sidebar-pane]");
   const chat = sidebar.locator("[data-sidebar-session]");
@@ -542,7 +548,7 @@ test("a folded iPhone Duo's sidebar keeps a split tab as one row with no list", 
   await ui.locator("#mobile-sidebar-toggle").click();
   await expect(ui.locator(".mobile-sidebar [data-sidebar-tab-id]").first()).toBeVisible();
   await expect(
-    ui.locator(".mobile-sidebar").getByRole("button", { name: /^Expand sessions in/ }),
+    ui.locator(".mobile-sidebar").getByRole("button", { name: /^(Expand|Collapse) sessions in/ }),
   ).toHaveCount(0);
 });
 
