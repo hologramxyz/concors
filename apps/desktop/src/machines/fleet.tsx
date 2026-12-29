@@ -10,7 +10,11 @@ import { useAgents, AgentsContext, AgentStartedContext } from "@/agents/context"
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { TerminalProfilesContext } from "@/terminal/profiles-context";
 import { BackgroundTerminalsContext } from "@/terminal/background-terminals";
-import { useDaemonConnection, type DaemonConnectionHandle } from "@/daemon/use-daemon-connection";
+import {
+  hasEstablishedConnection,
+  useDaemonConnection,
+  type DaemonConnectionHandle,
+} from "@/daemon/use-daemon-connection";
 import { resolveHostEndpoint } from "@/daemon/resolve-endpoint";
 import { TeamBindingContext } from "@/team/state";
 import { TeamActionRunner } from "@/team/runner";
@@ -19,12 +23,19 @@ import { channelKey, usePersonalChannels } from "@/personal/channels";
 import { TeamContext, useTeam } from "@/team/state";
 
 // Machine discovery is account-scoped. Only API records may supply remote URLs.
-function hosts(machines: readonly Machine[], fetchedAt: number, current: Host) {
+function hosts(machines: readonly Machine[], fetchedAt: number, current: Host, scope: string) {
   const entries = new Map([[LOCAL_HOST.machineId, LOCAL_HOST]]);
   for (const m of machines) {
-    if (m.id === "local" || machineAvailability(m, fetchedAt) !== "connectable") continue;
+    if (m.id === "local" || m.status !== "running" || !m.hostname) continue;
     try {
-      entries.set(m.id, machineHost(m));
+      const host = machineHost(m);
+      // A late heartbeat must not unmount a live or reconnecting workspace on refresh.
+      if (
+        machineAvailability(m, fetchedAt) !== "connectable" &&
+        !hasEstablishedConnection(resolveHostEndpoint(host, null), m.id, scope)
+      )
+        continue;
+      entries.set(m.id, host);
     } catch {
       /* Ignore an invalid endpoint. */
     }
@@ -115,8 +126,8 @@ export function FleetProvider({
   const agents = useAgents();
   const { personal } = useTeam();
   const list = useMemo(
-    () => hosts(machines ?? [], fetchedAt ?? 0, current),
-    [machines, fetchedAt, current],
+    () => hosts(machines ?? [], fetchedAt ?? 0, current, scope),
+    [machines, fetchedAt, current, scope],
   );
   const [others, setOthers] = useState(new Map<string, Source>());
   const publish = useMemo<Publish>(
