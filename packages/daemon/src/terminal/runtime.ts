@@ -329,7 +329,7 @@ export class TerminalRuntime {
     }
     if (process.platform === "win32") {
       this.#console = {
-        pid: this.#pty.pid,
+        pid: 0,
         since: spawning - CONSOLE_MARGIN_MS,
         until: spawned + CONSOLE_MARGIN_MS,
       };
@@ -363,7 +363,11 @@ export class TerminalRuntime {
         liveConsoles.delete(this.#console);
         // A terminal that was closed keeps what it had: node-pty closes its console, or, having
         // put that off for a silent one, leaves it for the daemon's exit.
-        if (!this.#closed) leftConsoles.add(this.#console);
+        // On Windows node-pty returns before its pipe connects. The shell PID at spawn is
+        // still zero. Looking for children of zero would keep every console alive forever.
+        const pid = this.#pty.pid;
+        if (!this.#closed && Number.isSafeInteger(pid) && pid > 0)
+          leftConsoles.add({ ...this.#console, pid });
         endLeftConsoles();
       }
       if (this.#disposed) return;
