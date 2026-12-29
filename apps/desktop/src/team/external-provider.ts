@@ -26,11 +26,19 @@ export function externalConfig(provider: ExternalProvider, form: FormData): Conf
   return { provider, webhook, key };
 }
 
-export function introduction(provider: ExternalProvider, status: TeamRoomView["external"]) {
+/** The server gives a Devin bot no chat access while it is shared, whatever its switch says. */
+export const sharedBot = (bot: { sharedWith: string[]; sharedWithTeam?: boolean | undefined }) =>
+  bot.sharedWith.length > 0 || !!bot.sharedWithTeam;
+
+export function introduction(
+  provider: ExternalProvider,
+  status: TeamRoomView["external"],
+  shared = false,
+) {
   if (provider === "devin" && !status?.replyState)
     return (
       "Start a private Devin session. " +
-      (status?.control === "on"
+      (status?.control === "on" && !shared
         ? "Chat access is on, so Devin can also read and work the chats in your projects. "
         : "Only the text you send here goes to Devin. ") +
       "Your Devin organization pays for this session."

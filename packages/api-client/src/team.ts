@@ -193,6 +193,8 @@ export const teamView = z.object({
       model: z.string(),
       appearance: z.record(z.string(), z.unknown()).nullable().default(null),
       sharedWith: id.array(),
+      // Shared with the whole team. Older servers leave it out.
+      sharedWithTeam: z.boolean().optional(),
       canDm: z.boolean(),
       externalProvider: z.enum(["devin", "grok-bot"]).optional(),
       workspaceId: id.optional(),

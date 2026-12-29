@@ -1,6 +1,6 @@
 import { teamCommandSchema } from "@concors/api-client";
 import { expect, it } from "vitest";
-import { externalConfig } from "./external-provider";
+import { externalConfig, introduction, sharedBot } from "./external-provider";
 
 function devinForm(organization: string) {
   const form = new FormData();
@@ -25,3 +25,17 @@ it.each(["org_", "org-", "org:test", "org_test/foo", "org_abc?foo"])(
     expect(() => externalConfig("devin", devinForm(organization))).toThrow(/organization ID/);
   },
 );
+
+it("does not tell the owner of a shared Devin bot that it can work their chats", () => {
+  const status = {
+    state: "ready",
+    sessionUrl: null,
+    detail: null,
+    control: "on",
+  } as const;
+  expect(introduction("devin", status)).toMatch(/Chat access is on/);
+  expect(introduction("devin", status, true)).toMatch(/Only the text you send here/);
+  expect(sharedBot({ sharedWith: [] })).toBe(false);
+  expect(sharedBot({ sharedWith: ["teammate"] })).toBe(true);
+  expect(sharedBot({ sharedWith: [], sharedWithTeam: true })).toBe(true);
+});

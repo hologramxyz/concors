@@ -8,7 +8,7 @@ import { ExternalReplies } from "./external-replies";
 import { ExternalControl } from "./external-control";
 import { useTeam } from "./state";
 import { BotSettingsPanel } from "./bot-settings-panel";
-import type { ExternalProvider } from "./external-provider";
+import { sharedBot, type ExternalProvider } from "./external-provider";
 
 type Status = TeamRoomView["external"];
 function label(status: NonNullable<Status>, provider: ExternalProvider) {
@@ -121,7 +121,10 @@ export function ExternalSettings({
                   provider={bot.externalProvider}
                   state={status.replyState}
                   chatAccess={
-                    control && bot.externalProvider === "devin" && status.control !== "off"
+                    control &&
+                    bot.externalProvider === "devin" &&
+                    status.control !== "off" &&
+                    !sharedBot(bot)
                   }
                   refresh={refresh}
                 />
@@ -132,6 +135,7 @@ export function ExternalSettings({
                   teamId={teamId}
                   botId={bot.id}
                   state={status.control}
+                  shared={sharedBot(bot)}
                   replies={!!status.replyState}
                   refresh={refresh}
                 />
