@@ -37,6 +37,7 @@ import { remarkFileMentions } from "./file-mentions";
 import { remarkHideBrowserComplete } from "./browser-complete-markers";
 import { AttachmentPreview, InlineImage } from "./attachment-preview";
 import { messageImageIndex } from "./message-images";
+import { languageLabel } from "./language-label";
 import { linkedSession } from "./linked-session";
 import { pullRequestLink } from "./pull-request-link";
 import { SessionLink } from "./session-link";
@@ -98,7 +99,7 @@ function CodeBlock({ children }: { children?: ReactNode }) {
         data-code-header
         className="chat-code-header flex items-center gap-1 py-1 pr-2 pl-3 text-xs text-muted-foreground"
       >
-        <span className="mr-auto">{language ?? "Code"}</span>
+        <span className="mr-auto">{language ? languageLabel(language) : "Code"}</span>
         <SidebarTooltip place="above" content={wrap ? "Scroll long lines" : "Wrap long lines"}>
           <button
             type="button"
