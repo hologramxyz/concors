@@ -135,38 +135,43 @@ export function AccountMenu({
           )}
           {auth && team?.team && (
             <>
-              <DropdownMenuLabel className="flex gap-ds-2 px-ds-2 pt-[6px] pb-ds-1 text-xs font-normal text-fg-secondary">
-                <span className="min-w-0 truncate">{team.team.name}</span>
-                {members.length > 0 && (
-                  <span className="shrink-0">
-                    {members.length + (members.length === 1 ? " member" : " members")}
-                  </span>
-                )}
-              </DropdownMenuLabel>
-              {members.map((m) => (
-                <div
-                  key={m.id}
-                  className="flex min-h-(--ds-size-menu-item) items-center gap-ds-2 px-ds-2 text-sm"
-                >
-                  <PersonAvatar id={m.id} name={m.name} image={m.image} size={20} />
-                  {/* The name truncates; tags never do. Only the exceptions are tagged: your own row
-                      says You (your role is in Team settings), and the owner says Owner. */}
-                  <span className="flex min-w-0 flex-1 items-center gap-ds-2">
-                    <span className="truncate">{m.name}</span>
-                    {m.id === auth.user.id && (
-                      <Badge variant="secondary" size="sm">
-                        You
-                      </Badge>
+              {/* Personal has no members: the team here is only the one Settings manages. */}
+              {team.activeTeam && (
+                <>
+                  <DropdownMenuLabel className="flex gap-ds-2 px-ds-2 pt-[6px] pb-ds-1 text-xs font-normal text-fg-secondary">
+                    <span className="min-w-0 truncate">{team.activeTeam.name}</span>
+                    {members.length > 0 && (
+                      <span className="shrink-0">
+                        {members.length + (members.length === 1 ? " member" : " members")}
+                      </span>
                     )}
-                  </span>
-                  {m.id !== auth.user.id && m.id === owner && (
-                    <Badge variant="secondary" size="sm">
-                      Owner
-                    </Badge>
-                  )}
-                </div>
-              ))}
-              <DropdownMenuSeparator />
+                  </DropdownMenuLabel>
+                  {members.map((m) => (
+                    <div
+                      key={m.id}
+                      className="flex min-h-(--ds-size-menu-item) items-center gap-ds-2 px-ds-2 text-sm"
+                    >
+                      <PersonAvatar id={m.id} name={m.name} image={m.image} size={20} />
+                      {/* The name truncates; tags never do. Only the exceptions are tagged: your own row
+                          says You (your role is in Team settings), and the owner says Owner. */}
+                      <span className="flex min-w-0 flex-1 items-center gap-ds-2">
+                        <span className="truncate">{m.name}</span>
+                        {m.id === auth.user.id && (
+                          <Badge variant="secondary" size="sm">
+                            You
+                          </Badge>
+                        )}
+                      </span>
+                      {m.id !== auth.user.id && m.id === owner && (
+                        <Badge variant="secondary" size="sm">
+                          Owner
+                        </Badge>
+                      )}
+                    </div>
+                  ))}
+                  <DropdownMenuSeparator />
+                </>
+              )}
               <DropdownMenuItem onSelect={team.openSettings}>
                 <UserPlus aria-hidden="true" />
                 Invite people
