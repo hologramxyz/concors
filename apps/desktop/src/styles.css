@@ -656,9 +656,9 @@
   text-align: left;
   vertical-align: top;
 }
-/* Code elsewhere breaks at any letter; in a column that would let "id" fold to a letter a line. */
-.chat-markdown :is(th, td) code {
-  overflow-wrap: break-word;
+/* Elsewhere a long word may break at any letter; in a column that would fold short ones too. */
+.chat-markdown :is(th, td, td code, th code) {
+  overflow-wrap: normal;
 }
 .chat-markdown :is(th, td):last-child {
   padding-right: 0;
