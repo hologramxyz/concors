@@ -92,6 +92,8 @@ export function ExternalReplies({
     try {
       const key = await api.issueBotReplyKey(teamId, botId);
       setIssued((previous) => ({ key, version: (previous?.version ?? 0) + 1 }));
+      // The person may have gone back to the address while this ran: the key still has to show.
+      setManual(true);
       setConfirm(false);
       setVia("key");
       await refresh().catch(() =>
