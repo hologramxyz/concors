@@ -11,6 +11,7 @@ export async function managedHost(
   let processes: MachineProcess[] | undefined;
   let losing: string | undefined;
   let lost = 0;
+  let reconnect: Promise<void> | undefined;
   let rewrite: ((message: Record<string, unknown>) => unknown) | undefined;
   let availability: "connectable" | "offline" | "provisioning" = "connectable";
   let name = "Second machine";
@@ -117,7 +118,9 @@ export async function managedHost(
     server.addEventListener("message", (event) => {
       const message = String(event.data);
       const parsed = JSON.parse(message) as { type?: string };
-      if (parsed.type === "workspace.snapshot" && workspaceSnapshotDelayMs)
+      if (parsed.type === "workspace.snapshot" && reconnect)
+        void reconnect.then(() => client.send(message));
+      else if (parsed.type === "workspace.snapshot" && workspaceSnapshotDelayMs)
         setTimeout(() => client.send(message), workspaceSnapshotDelayMs);
       else if (parsed.type === losing) lost++;
       else client.send(rewrite ? JSON.stringify(rewrite(parsed)) : message);
@@ -128,7 +131,8 @@ export async function managedHost(
   return {
     tokenCount: () => tokens,
     /** Drops every open socket to the machine, as a network change does. */
-    dropSockets: async () => {
+    dropSockets: async (resume?: Promise<void>) => {
+      reconnect = resume;
       for (const socket of sockets) await socket.close();
       sockets.clear();
     },
