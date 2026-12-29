@@ -456,7 +456,7 @@ export function CreateBotDialog({
           <AgentBotSetup runtime={runtime} />
         </MachineScope>
       ) : model ? (
-        <p className={fieldHelp}>Runs even when your computer is off. Uses Concors credits.</p>
+        <p className={fieldHelp}>Runs even when this computer is off. Uses Concors credits.</p>
       ) : (
         <EmptyState
           compact
@@ -606,7 +606,7 @@ export function CreateBotDialog({
           <>
             {fields}
             <p className={fieldHelp}>
-              Switching between your computer and Concors Cloud later requires a new bot.
+              Switching between this computer and Concors Cloud later requires a new bot.
             </p>
           </>
         )
