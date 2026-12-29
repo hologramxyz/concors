@@ -37,6 +37,11 @@ export async function createManagedConnection(
   if (options.signal.aborted) throw new Error("Connection cancelled");
   options.signal.addEventListener("abort", clear, { once: true });
   try {
+    // The token is asked for alongside the checks below instead of after them: one round trip to
+    // the API before the socket opens rather than two, on every launch and every reconnect. The
+    // server authorizes the mint itself, and a token whose checks fail here is never saved or used.
+    const minted = api.mintMachineToken(machineId);
+    minted.catch(() => undefined);
     const [me, machine] = await Promise.all([api.getMe(), api.getMachine(machineId)]);
     if (options.signal.aborted) throw new Error("Connection cancelled");
     if (machine.id !== machineId || machine.organizationId !== me.session.activeOrganizationId)
@@ -45,9 +50,7 @@ export async function createManagedConnection(
     const direct = preferredConnection(host);
     if (!direct || direct.kind !== "direct")
       throw new ConnectionAccessError("No managed connection is available.");
-    await options.saveHost?.(host);
-    if (options.signal.aborted) throw new Error("Connection cancelled");
-    const { token } = await api.mintMachineToken(machineId);
+    const [{ token }] = await Promise.all([minted, options.saveHost?.(host)]);
     if (options.signal.aborted) throw new Error("Connection cancelled");
     try {
       await credential.save(token);
