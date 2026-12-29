@@ -284,7 +284,10 @@ test("two teammates have separate session boards and can chat in the dock withou
     await expect(
       page.getByRole("log").getByText("Hi, I’m researcher.", { exact: true }),
     ).toBeVisible();
-    await expect(page.locator("[data-team-message]")).toHaveCount(3);
+    await expect(page.getByRole("log")).toContainText(
+      "I checked the board. Which task should I take on?",
+    );
+    await expect(page.locator("[data-team-message]")).toHaveCount(4);
     await expect(page.locator("[data-bot-greeting]")).toHaveCount(0);
     // The directory excludes the bot currently open in the main view.
     await button(page, "Tasks").click();
