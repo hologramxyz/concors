@@ -201,11 +201,12 @@ foreach ($process in ([wmisearcher]"SELECT ProcessId,CreationDate FROM Win32_Pro
             [Math]::Abs(($candidate.StartTime.ToUniversalTime() - $created).TotalMilliseconds) -lt 1) {
           $candidate.Kill()
         }
-      } catch {} finally { if ($candidate) { $candidate.Dispose() } }
+      } catch { return } finally { if ($candidate) { $candidate.Dispose() } }
       break
     }
   }
 }
+[Console]::WriteLine('done')
 `;
   return {
     command: "powershell.exe",

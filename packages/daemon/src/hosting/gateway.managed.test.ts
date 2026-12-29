@@ -786,6 +786,7 @@ it.each([false, true])(
     const pidPath = join(f.directory, "preview-wrappers");
     const readyPath = join(f.directory, "allow-wrapper-listen");
     const checkedPath = join(f.directory, "wrapper-readiness-checked");
+    const exitedPath = join(f.directory, "wrapper-child-exited");
     const listener = `
     const fs = require("node:fs");
     const timer = setInterval(() => {
@@ -809,6 +810,7 @@ it.each([false, true])(
         `
       const {spawn} = require("node:child_process");
       const child = spawn(process.execPath, ["-e", ${JSON.stringify(listener)}]);
+      child.once("exit", () => require("node:fs").writeFileSync(${JSON.stringify(exitedPath)}, String(child.pid)));
       require("node:fs").appendFileSync(${JSON.stringify(pidPath)}, process.pid + " " + child.pid + "\\n");
       setInterval(() => {}, 1000);
     `,
@@ -857,6 +859,9 @@ it.each([false, true])(
     const [[wrapper, child]] = (await pairs()) as [[number, number]];
     process.kill(child);
     stopped.add(child);
+    // Windows can acknowledge termination before releasing the port. A timed-out
+    // HTTP probe alone does not establish that the first listener has exited.
+    await expect.poll(() => readFile(exitedPath, "utf8").catch(() => "")).toBe(String(child));
     await expect
       .poll(async () => {
         const response = await fetch(`http://127.0.0.1:${port}`, {
