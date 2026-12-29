@@ -506,7 +506,7 @@ function JoinInvitation({ id, name }: { id: string; name: string }) {
 }
 
 export function TeamSettings() {
-  const { user, home, data, team, switchTeam } = useTeam();
+  const { user, home, data, team, activeTeam, switchTeam } = useTeam();
   const info = home.data;
   const view = data.data;
   const [notice, setNotice] = useState("");
@@ -567,12 +567,16 @@ export function TeamSettings() {
             </div>
           </SettingsCard>
         )}
-        {team ? (
+        {/* In Personal, `team` is only the one invites go to: nothing of it is shown. */}
+        {activeTeam ? (
           <SettingsCard className="mb-3">
-            <TeamProfile team={team} key={JSON.stringify([team.id, team.name, team.logo])} />
+            <TeamProfile
+              team={activeTeam}
+              key={JSON.stringify([activeTeam.id, activeTeam.name, activeTeam.logo])}
+            />
           </SettingsCard>
         ) : (
-          <SettingsCard className="mb-3">{createForm}</SettingsCard>
+          !team && <SettingsCard className="mb-3">{createForm}</SettingsCard>
         )}
       </SettingsSection>
       {team && view && (
@@ -582,7 +586,7 @@ export function TeamSettings() {
         >
           <SettingsCard>
             <div className={box}>
-              {view.members.map((m) => (
+              {(activeTeam ? view.members : []).map((m) => (
                 <div
                   key={m.id}
                   className="flex min-h-(--ds-size-row-avatar) items-center gap-ds-3 px-ds-4 py-ds-2"
@@ -595,7 +599,7 @@ export function TeamSettings() {
                   {m.id === team.owner && <Badge variant="secondary">Owner</Badge>}
                 </div>
               ))}
-              {view.invites.map((i) => (
+              {(activeTeam ? view.invites : []).map((i) => (
                 <div
                   key={i.id}
                   data-team-invite
@@ -644,7 +648,7 @@ export function TeamSettings() {
           </SettingsCard>
         </SettingsSection>
       )}
-      {team && view && (
+      {activeTeam && team && view && (
         <SettingsSection
           title="Bots"
           description="Bots can start coding sessions on the machine of the person who asks them."

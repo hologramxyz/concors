@@ -1,0 +1,49 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, within } from "storybook/test";
+import { TeamSettings } from "./forms";
+import { TeamContext } from "./state";
+import { storyTeam, view } from "./story-fixtures";
+
+const meta: Meta = { title: "Team/Team settings", parameters: { layout: "fullscreen" } };
+export default meta;
+type Story = StoryObj;
+
+const invites = [{ id: "invite", email: "noor@example.com", canRevoke: false }];
+
+const show = (personal: boolean) => () => {
+  const team = storyTeam({ personal });
+  const data = { ...team.data, data: { ...view, invites } } as unknown as typeof team.data;
+  return (
+    <TeamContext.Provider value={{ ...team, data }}>
+      <main className="min-h-screen bg-surface p-ds-6">
+        <div className="mx-auto max-w-3xl">
+          <TeamSettings />
+        </div>
+      </main>
+    </TeamContext.Provider>
+  );
+};
+
+/** Nothing of the team, but people can still be invited. */
+export const Personal: Story = {
+  render: show(true),
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement);
+    await expect(page.queryByText("Sam Okafor")).toBeNull();
+    await expect(page.queryByText("noor@example.com")).toBeNull();
+    await expect(page.queryByText("@scout")).toBeNull();
+    await expect(page.queryByDisplayValue("Northwind")).toBeNull();
+    await expect(page.getByRole("button", { name: "Send invite" })).toBeVisible();
+  },
+};
+
+export const InATeam: Story = {
+  render: show(false),
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement);
+    await expect(page.getByText("Sam Okafor")).toBeVisible();
+    await expect(page.getByText("noor@example.com")).toBeVisible();
+    await expect(page.getByText("@scout")).toBeVisible();
+    await expect(page.getByDisplayValue("Northwind")).toBeVisible();
+  },
+};

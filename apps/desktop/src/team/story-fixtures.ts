@@ -213,10 +213,13 @@ export function storyTeam({
   current,
   starred = [],
   seen = {},
+  personal = false,
 }: {
   current?: string;
   starred?: string[];
   seen?: Record<string, string>;
+  /** Personal is the workspace selected; the team is still the one Settings manages. */
+  personal?: boolean;
 } = {}) {
   const team = { id: uuid(100), name: "Northwind", owner: ids.you };
   return {
@@ -236,7 +239,7 @@ export function storyTeam({
     },
     goSolo: noop,
     team,
-    activeTeam: team,
+    activeTeam: personal ? undefined : team,
     place: current ? { section: "room", room: current } : { section: "tasks" },
     go: noop,
     switchTeam: noop,
