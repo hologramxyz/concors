@@ -113,7 +113,7 @@ export function ExternalControl({
       {state === "setup" && !issued && (
         <p className="text-fg-secondary">
           {replies
-            ? "It starts when you create the reply key above."
+            ? "It starts once the connector above is added to Devin."
             : "Devin needs a key to reach Concors. Create one to start."}
         </p>
       )}
