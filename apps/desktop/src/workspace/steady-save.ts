@@ -14,7 +14,7 @@ export function afterBusyDelay(show: () => void, delay = BUSY_LOOK_DELAY_MS): ()
 }
 
 /** Whether controls should look busy: only once `pending` has lasted `delay`. */
-function useBusyLook(pending: boolean, delay = BUSY_LOOK_DELAY_MS): boolean {
+export function useBusyLook(pending: boolean, delay = BUSY_LOOK_DELAY_MS): boolean {
   const [shown, setShown] = useState(false);
   useEffect(() => {
     if (!pending) return;

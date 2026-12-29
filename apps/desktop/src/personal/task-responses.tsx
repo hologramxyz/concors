@@ -1,8 +1,10 @@
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { LoaderCircle } from "lucide-react";
 import type { AgentItem, AgentPending, AgentInfo, quickChoices } from "@concors/protocol";
 import { PendingInput } from "@/agents/pending-input";
 import { Button } from "@/components/ui/button";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
+import { useBusyLook } from "@/workspace/steady-save";
 import type { QuickResponse, ResponseValue } from "./quick-responses";
 import { useTurnPrompt } from "./turn-prompt";
 
@@ -155,10 +157,11 @@ const canResend = (item: AgentItem | undefined): item is AgentItem =>
   !!item?.text.trim() && !item.origin && !item.attachments?.length;
 
 /** Retry the actual text of a failed personal turn. When the machine could not be asked for that
- * text, the button stays and pressing it asks again first. */
+ * text, the button stays and pressing it asks again first. While a slow machine is being asked, it
+ * waits beside a line saying so. */
 export function TryAgain({ agent, canEdit }: { agent: AgentInfo; canEdit: boolean }) {
   const connection = useContext(TerminalConnectionContext);
-  const { prompt, failed, find } = useTurnPrompt(agent);
+  const { prompt, looking, failed, find } = useTurnPrompt(agent);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   // Asking can take a while. Send nothing if the review closed or another turn began meanwhile.
@@ -169,7 +172,8 @@ export function TryAgain({ agent, canEdit }: { agent: AgentInfo; canEdit: boolea
       turn.current = null;
     };
   }, [agent.turnId]);
-  const offered = failed || canResend(prompt);
+  const slow = useBusyLook(looking || busy);
+  const offered = failed || canResend(prompt) || (looking && slow);
   if (agent.queue?.length || (!offered && !error)) return null;
   const retry = async () => {
     if (!connection || !canEdit || busy) return;
@@ -199,11 +203,23 @@ export function TryAgain({ agent, canEdit }: { agent: AgentInfo; canEdit: boolea
           {error}
         </span>
       )}
+      {slow && !prompt && (
+        <span role="status" className="text-xs text-fg-secondary">
+          Finding message…
+        </span>
+      )}
       {offered && (
         <Button
-          disabled={!canEdit || busy || connection?.state.status !== "ready"}
+          disabled={!canEdit || busy || looking || connection?.state.status !== "ready"}
+          aria-busy={slow || undefined}
           onClick={() => void retry()}
         >
+          {slow && (
+            <LoaderCircle
+              className="size-ds-icon-sm animate-spin motion-reduce:animate-none"
+              aria-hidden="true"
+            />
+          )}
           Try again
         </Button>
       )}
