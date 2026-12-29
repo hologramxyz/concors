@@ -1,10 +1,10 @@
 import { useContext, useRef, useState, type ReactNode } from "react";
 import type { AgentPending, AgentInfo, quickChoices } from "@concors/protocol";
-import { useConversation } from "@/agents/conversation";
 import { PendingInput } from "@/agents/pending-input";
 import { Button } from "@/components/ui/button";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import type { QuickResponse, ResponseValue } from "./quick-responses";
+import { useTurnPrompt } from "./turn-prompt";
 
 interface RequestProps {
   sessionId: string;
@@ -154,8 +154,7 @@ export function ReviewRequest(
  * needs the original context, so take the person back to that conversation. */
 export function TryAgain({ agent, canEdit }: { agent: AgentInfo; canEdit: boolean }) {
   const connection = useContext(TerminalConnectionContext);
-  const { items } = useConversation(agent.id);
-  const first = items.find((item) => item.turnId === agent.turnId && item.kind === "user");
+  const first = useTurnPrompt(agent);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   if (!first?.text.trim() || first.origin || first.attachments?.length || agent.queue?.length)

@@ -1,0 +1,74 @@
+import { useContext, useEffect, useState } from "react";
+import type { AgentInfo, AgentItem } from "@concors/protocol";
+import type { DaemonConnection } from "@concors/daemon-client";
+import { useConversation } from "@/agents/conversation";
+import { TerminalConnectionContext } from "@/terminal/connection-context";
+
+/**
+ * Asks the machine for the message that started a turn, however far back it is. The message index
+ * jumps from one sent message to the one before, so a long turn's steps are never paged through.
+ * Messages sent while the turn ran belong to it too, so this goes back until another turn's shows.
+ */
+export async function findTurnPrompt(
+  request: Pick<DaemonConnection, "requestAgent">["requestAgent"],
+  sessionId: string,
+  turnId: string,
+): Promise<AgentItem | undefined> {
+  const listed = await request({ kind: "list-messages", sessionId }, crypto.randomUUID());
+  if (listed.outcome.status === "error") throw new Error(listed.outcome.message);
+  const index = listed.outcome.messageIndex;
+  let first: AgentItem | undefined;
+  let next = index?.messages.at(-1);
+  while (next) {
+    const page = await request(
+      { kind: "read", sessionId, before: next.position + 1 },
+      crypto.randomUUID(),
+    );
+    if (page.outcome.status === "error") throw new Error(page.outcome.message);
+    const { items } = page.outcome.conversation;
+    const sent = items.filter((item) => item.kind === "user");
+    first = sent.find((item) => item.turnId === turnId) ?? first;
+    if (sent.some((item) => item.turnId !== turnId)) return first;
+    const start = items[0]?.position ?? 0;
+    next = index?.messages.findLast((message) => message.position < start);
+  }
+  return index?.hasMore ? undefined : first;
+}
+
+/** The message that started the agent's latest turn, from the loaded chat when it is there. */
+export function useTurnPrompt(agent: AgentInfo): AgentItem | undefined {
+  const connection = useContext(TerminalConnectionContext);
+  const { items, ready, hasEarlier } = useConversation(agent.id);
+  const { id, turnId, historyRevision = 0 } = agent;
+  const loaded = items.find((item) => item.turnId === turnId && item.kind === "user");
+  // A window that starts inside the turn may only hold a message sent later in it.
+  const whole = loaded && !(hasEarlier && items[0]?.turnId === turnId);
+  const supported =
+    connection?.state.status === "ready" &&
+    connection.state.daemon.capabilities?.includes("agent-message-navigation");
+  const missing = ready && !whole && supported;
+  const key = `${id} ${turnId} ${historyRevision}`;
+  const [found, setFound] = useState<{ key: string; item: AgentItem | undefined }>();
+  useEffect(() => {
+    if (!connection || !missing || !turnId) return;
+    let disposed = false;
+    // `ready` precedes the workspace snapshot, and requests are refused until it arrives.
+    let requested = false;
+    const off = connection.subscribeWorkspace(() => {
+      if (requested) return;
+      requested = true;
+      findTurnPrompt((...args) => connection.requestAgent(...args), id, turnId).then(
+        (item) => {
+          if (!disposed) setFound({ key, item });
+        },
+        // Reopening the review or reconnecting asks again; the chat itself stays reachable.
+        () => undefined,
+      );
+    });
+    return () => {
+      disposed = true;
+      off();
+    };
+  }, [connection, missing, id, turnId, key]);
+  return whole ? loaded : found?.key === key ? found.item : undefined;
+}
