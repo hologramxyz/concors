@@ -11,10 +11,13 @@ type Runtime = ReturnType<typeof useBotRuntime>;
 
 export function BotRuntimeChoice({
   runner,
+  machine,
   options,
   onChange,
 }: {
   runner: Runner;
+  /** The machine a bot on one's own agent runs on. */
+  machine: string;
   options: Runner[];
   onChange: (value: Runner) => void;
 }) {
@@ -27,7 +30,8 @@ export function BotRuntimeChoice({
         className="[&_small]:hidden"
       >
         {options.map((id) => {
-          const { icon: Icon, label, description } = runners[id];
+          const { icon: Icon, description } = runners[id];
+          const label = id === "local" ? machine : runners[id].label;
           return (
             <SelectOption key={id} value={id} aria-description={description} textValue={label}>
               <span className="flex items-center gap-ds-2">

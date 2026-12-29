@@ -1,4 +1,5 @@
-import { useFleet } from "@/machines/fleet-context";
+import { useFleet, type Fleet } from "@/machines/fleet-context";
+import { LOCAL_HOST } from "@/workspace/machines";
 import { PERSONAL_BOTS_CAPABILITY, WORKSPACE_BOTS_CAPABILITY } from "@concors/protocol";
 import { useTeam } from "./state";
 import { useEffect, useState } from "react";
@@ -20,6 +21,17 @@ export function noAgentHint(cloud: boolean): string {
     : "Install Codex, Claude Code or OpenCode on this machine to use your own agent.";
 }
 
+/** A machine by the name the Machines list gives it, connected or not. */
+export function machineName(
+  fleet: { sources: Pick<Fleet["sources"][number], "host">[] } & Pick<Fleet, "unavailable">,
+  id: string | undefined,
+): string | undefined {
+  return (
+    fleet.sources.find((s) => s.host.machineId === id)?.host.label ??
+    fleet.unavailable.find((m) => m.id === id)?.label
+  );
+}
+
 /** A live provider list can change while the dialog is open. Never switch billing modes
  * or silently substitute a different agent after the person chooses one. */
 export function useBotRuntime(personal: BotMachine | undefined, cloud = false) {
@@ -29,6 +41,15 @@ export function useBotRuntime(personal: BotMachine | undefined, cloud = false) {
   const local = useAgentBots();
   const source = fleet?.sources.find((s) => s.host.machineId === machine);
   const connection = fleet ? source?.connection.transport : local.connection;
+  const endpoint = connection?.endpoint;
+  const found = fleet
+    ? machineName(fleet, machine)
+    : endpoint && endpoint.kind !== "local"
+      ? endpoint.label
+      : LOCAL_HOST.label;
+  // A machine removed while the dialog is open keeps the name it had.
+  const [name, setName] = useState(found);
+  if (found && found !== name) setName(found);
   const available =
     connection?.state.status === "ready" &&
     !!connection.state.daemon.capabilities?.includes(PERSONAL_BOTS_CAPABILITY) &&
@@ -102,6 +123,7 @@ export function useBotRuntime(personal: BotMachine | undefined, cloud = false) {
   return {
     source,
     machine,
+    name: found ?? name ?? LOCAL_HOST.label,
     machines: fleet?.sources,
     pick: (id: string) => {
       const origin = fleet?.sources.find((m) => m.host.machineId === id);

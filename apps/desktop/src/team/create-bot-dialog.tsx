@@ -12,6 +12,7 @@ import { Field, fieldHelp, fieldStack } from "@/components/ui/form-field";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Select, SelectOption } from "@/components/ui/select";
 import { MachineScope } from "@/machines/fleet";
+import { LOCAL_HOST } from "@/workspace/machines";
 import { useFleet } from "@/machines/fleet-context";
 import { NewBotDialog, PersonAvatar } from "./avatars";
 import { botProfile } from "./bot-profile";
@@ -69,6 +70,8 @@ export function CreateBotDialog({
   if (personalBot) options.push("local");
   if (canConnect) options.push("grok-bot", "devin");
   const runtime = useBotRuntime(personalBot, options.includes("cloud"));
+  // Inside a sentence: "Runs even when this computer is off".
+  const machine = runtime.name === LOCAL_HOST.label ? "this computer" : runtime.name;
 
   // Only remember the runtime, never access, connection fields or credentials.
   const preference = "concors:bot-runner:" + (user ?? "local");
@@ -400,7 +403,14 @@ export function CreateBotDialog({
   );
   const fields = (
     <fieldset disabled={busy} className={cn(fieldStack, "p-px pb-ds-3")}>
-      {!external && <BotRuntimeChoice runner={runner} options={hosts} onChange={choose} />}
+      {!external && (
+        <BotRuntimeChoice
+          runner={runner}
+          machine={runtime.name}
+          options={hosts}
+          onChange={choose}
+        />
+      )}
       {external ? (
         <>
           {accessFields}
@@ -456,7 +466,7 @@ export function CreateBotDialog({
           <AgentBotSetup runtime={runtime} />
         </MachineScope>
       ) : model ? (
-        <p className={fieldHelp}>Runs even when this computer is off. Uses Concors credits.</p>
+        <p className={fieldHelp}>Runs even when {machine} is off. Uses Concors credits.</p>
       ) : (
         <EmptyState
           compact
@@ -585,7 +595,7 @@ export function CreateBotDialog({
         <>
           <RunnerIcon aria-hidden className="size-ds-icon-md shrink-0" />
           <span className="min-w-0 wrap-anywhere text-fg-primary">
-            {runner === "cloud" ? "Concors Cloud" : runtime.source?.host.label || "This computer"}
+            {runner === "cloud" ? "Concors Cloud" : runtime.name}
             <small className="block text-xs text-fg-secondary">
               {access}
               {runner === "cloud"
@@ -606,7 +616,7 @@ export function CreateBotDialog({
           <>
             {fields}
             <p className={fieldHelp}>
-              Switching between this computer and Concors Cloud later requires a new bot.
+              Switching between {machine} and Concors Cloud later requires a new bot.
             </p>
           </>
         )
