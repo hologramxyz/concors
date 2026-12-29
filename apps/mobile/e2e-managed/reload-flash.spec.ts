@@ -200,23 +200,25 @@ test("a phone says its only machine is starting up, or that none of several is o
   }
 });
 
-test("a link to a machine that is off says so, offers one that is on, and opens it once it is back", async ({
-  page: desktop,
-  browser,
-}) => {
-  const directory = await mkdtemp(join(tmpdir(), "concors-phone-linked-"));
-  const shots = process.env["CONCORS_OFFLINE_SHOTS"];
-  const banner = "This machine is offline.";
-  try {
-    await signedIn(desktop);
-    await managedHost(desktop);
-    await desktop.goto("/");
-    await seedProject(desktop, "Phone linked", directory, {
-      url: "ws://127.0.0.1:7430/ws",
-      initialPane: "default",
-    });
-    await desktop.close();
-    for (const colorScheme of ["light", "dark"] as const) {
+// Each theme opens two separate phone sessions and waits for a real inventory refresh.
+// Keep their time budgets independent so a slow first pair cannot starve the second.
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`a link to a machine that is off offers another and recovers automatically (${colorScheme})`, async ({
+    page: desktop,
+    browser,
+  }) => {
+    const directory = await mkdtemp(join(tmpdir(), "concors-phone-linked-"));
+    const shots = process.env["CONCORS_OFFLINE_SHOTS"];
+    const banner = "This machine is offline.";
+    try {
+      await signedIn(desktop);
+      await managedHost(desktop);
+      await desktop.goto("/");
+      await seedProject(desktop, "Phone linked", directory, {
+        url: "ws://127.0.0.1:7430/ws",
+        initialPane: "default",
+      });
+      await desktop.close();
       // Another machine is online: the link is not followed to it, and it is one tap away.
       const several = await browser.newContext({ ...phoneContext, colorScheme });
       try {
@@ -280,11 +282,11 @@ test("a link to a machine that is off says so, offers one that is on, and opens 
       } finally {
         await only.close();
       }
+    } finally {
+      await rm(directory, { recursive: true, force: true });
     }
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
-});
+  });
+}
 
 test("a saved machine link recovers when that machine comes back online", async ({
   page: desktop,
