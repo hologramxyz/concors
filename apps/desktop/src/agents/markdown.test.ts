@@ -205,8 +205,8 @@ describe("chat markdown presentation", () => {
     );
     expect(html).toContain(">TypeScript<");
     expect(html).toContain(">Diff<");
-    expect(html).toContain("<span>--- a.ts");
-    expect(html).toContain("<span>+++ b.ts");
+    expect(html).toContain('<span class="block">--- a.ts');
+    expect(html).toContain('<span class="block">+++ b.ts');
     expect(html).toContain('bg-status-danger-bg text-fg-primary">-old');
     expect(html).toContain('bg-status-success-bg text-fg-primary">+new');
   });

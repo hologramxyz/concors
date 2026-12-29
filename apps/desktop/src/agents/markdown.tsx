@@ -37,6 +37,7 @@ import { remarkFileMentions } from "./file-mentions";
 import { remarkHideBrowserComplete, remarkHideIncompleteLink } from "./browser-complete-markers";
 import { AttachmentPreview, InlineImage } from "./attachment-preview";
 import { messageImageIndex } from "./message-images";
+import { diffLineKinds } from "./diff-lines";
 import { linkedSession } from "./linked-session";
 import { pullRequestLink } from "./pull-request-link";
 import { SessionLink } from "./session-link";
@@ -119,21 +120,21 @@ const languageLabels = new Map(
   }),
 );
 
+const DIFF_LINE = {
+  added: "bg-status-success-bg text-fg-primary",
+  removed: "bg-status-danger-bg text-fg-primary",
+};
+
+/** Each line is a block as wide as the longest, so its fill runs the whole width when it scrolls. */
 function DiffCode({ code }: { code: string }) {
   const lines = code.split("\n");
+  const kinds = diffLineKinds(lines);
   return (
-    <code>
+    <code className="inline-block min-w-full">
       {lines.map((line, index) => {
-        const meta = /^(?:\+\+\+|---)\s/.test(line);
-        const tint = meta
-          ? undefined
-          : line.startsWith("+")
-            ? "bg-status-success-bg text-fg-primary"
-            : line.startsWith("-")
-              ? "bg-status-danger-bg text-fg-primary"
-              : undefined;
+        const kind = kinds[index];
         return (
-          <span key={index} className={tint}>
+          <span key={index} className={kind ? `block ${DIFF_LINE[kind]}` : "block"}>
             {line}
             {index < lines.length - 1 ? "\n" : ""}
           </span>
