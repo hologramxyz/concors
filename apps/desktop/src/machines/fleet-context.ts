@@ -36,7 +36,12 @@ export interface Source {
 
 export interface Fleet {
   sources: Source[];
-  unavailable: { id: string; label: string }[];
+  unavailable: {
+    id: string;
+    label: string;
+    icon?: string | null | undefined;
+    status: string;
+  }[];
   focused: string;
   visit: (host: Host, target: Destination) => void;
   report: (error: unknown) => void;

@@ -22,6 +22,58 @@ test("an empty computer stays available in Add project and Resources", async ({ 
   await expect(local).toBeVisible();
 });
 
+test("project tree distinguishes section, machine, project, chat and metadata", async ({
+  page,
+}, info) => {
+  await signedIn(page);
+  await managedHost(page);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto("/");
+  await seedProject(page, "Local studio", process.cwd());
+  await seedProject(page, "Remote studio", process.cwd(), { url: "ws://127.0.0.1:7430/ws" });
+  await page.getByRole("button", { name: "New tab", exact: true }).click();
+  await chooseProvider(page);
+  await expect(page.getByRole("textbox", { name: "Message Codex" })).toBeEnabled();
+
+  const projects = page.getByRole("region", { name: "Projects", exact: true });
+  const header = projects.getByRole("button", { name: "Projects", exact: true });
+  const machine = projects.getByRole("button", { name: "Second machine", exact: true });
+  const project = projects.getByText("Remote studio", { exact: true }).first();
+  const chat = projects
+    .getByRole("list", { name: "Remote studio tabs" })
+    .locator("button[data-agent-id]")
+    .first();
+  await expect(header).toHaveCSS("font-size", "12px");
+  await expect(header).toHaveCSS("font-weight", "600");
+  for (const label of [machine, project]) {
+    await expect(label).toHaveCSS("font-size", "14px");
+    await expect(label).toHaveCSS("font-weight", "500");
+  }
+  await expect(chat).toHaveCSS("font-size", "14px");
+  await expect(chat).toHaveCSS("font-weight", "400");
+  const age = projects.locator("[data-tab-row] .tabular-nums").first();
+  await expect(age).toHaveCSS("font-size", "12px");
+  await expect(age).toHaveCSS("font-weight", "400");
+  for (const width of [1360, 560]) {
+    await page.setViewportSize({ width, height: 850 });
+    await expect
+      .poll(async () => {
+        const [host, folder, name] = await Promise.all([
+          machine.locator("span").first().boundingBox(),
+          project.boundingBox(),
+          chat.locator(".truncate").first().boundingBox(),
+        ]);
+        return host && folder && name && [folder.x - host.x, name.x - folder.x];
+      })
+      .toEqual([16, 0]);
+    await expect(projects.evaluate((el) => el.scrollWidth <= el.clientWidth)).resolves.toBe(true);
+    await projects.screenshot({
+      path: info.outputPath("projects-" + width + ".png"),
+      animations: "disabled",
+    });
+  }
+});
+
 test("fold and reorder machine groups independently across reloads", async ({ page }, info) => {
   await signedIn(page);
   await managedHost(page);
@@ -70,7 +122,11 @@ test("projects on both machines stay visible when opening and searching across h
     page.getByRole("heading", { name: "Remote test studio", exact: true }),
   ).toBeVisible();
   await expect(local).toContainText("Local test studio");
-  await page.keyboard.press("ControlOrMeta+k");
+  // The button, not the shortcut: Control+K belongs to a terminal that has the focus.
+  await page
+    .getByRole("navigation", { name: "Primary" })
+    .getByRole("button", { name: "Search", exact: true })
+    .click();
   const search = page.getByRole("dialog", { name: "Search" });
   await expect(search).toContainText("This computer");
   await expect(search).toContainText("Second machine");
@@ -196,4 +252,64 @@ test("the same project name on two machines keeps tasks and responses separate",
   await card("Second machine").getByRole("button").filter({ hasText: project }).click();
   await dialog.getByRole("link").click();
   await expect(page.locator("[data-pending-input]:visible")).toBeVisible();
+});
+
+test("Projects shows a cold offline machine without opening a connection", async ({ page }) => {
+  await signedIn(page);
+  const vm = await managedHost(page);
+  vm.setAvailability("offline");
+  await page.goto("/");
+  const tree = page.getByRole("region", { name: "Projects", exact: true });
+  await expect(tree.getByRole("button", { name: /^Second machine/ })).toContainText("Offline");
+  expect(vm.tokenCount()).toBe(0);
+});
+
+test("Projects keeps a background VM through stale heartbeats and reconnects", async ({ page }) => {
+  await page.clock.install();
+  await signedIn(page);
+  const vm = await managedHost(page);
+  await page.goto("/");
+  await seedProject(page, "Local work", process.cwd());
+  await seedProject(page, "VM work", process.cwd(), { url: "ws://127.0.0.1:7430/ws" });
+  const tree = page.getByRole("region", { name: "Projects", exact: true });
+  const vmRow = tree.getByRole("button", { name: /^Second machine/ });
+  await expect(tree.getByText("VM work", { exact: true }).first()).toBeVisible();
+  // The foreground host stays mounted even if its last heartbeat is stale.
+  await tree.getByText("Local work", { exact: true }).first().click();
+  await expect(page.getByRole("heading", { name: "Local work", exact: true })).toBeVisible();
+  // Wait for a changed name to prove the stale listing reached the tree.
+  vm.setListing({ name: "Second machine renamed" });
+  vm.setAvailability("offline");
+  await page.clock.fastForward(16_000);
+  await expect(vmRow).toContainText("Second machine renamed");
+  await expect(vmRow).not.toContainText("Offline");
+  await expect(tree.getByText("VM work", { exact: true }).first()).toBeVisible();
+
+  // Keep the VM unreachable through another discovery poll, then let it recover.
+  const before = vm.tokenCount();
+  const tokenUrl = "**/api/v1/machines/second-machine/token";
+  await page.route(tokenUrl, (route) => route.abort());
+  await vm.dropSockets();
+  await page.clock.fastForward(16_000);
+  await expect(vmRow).toContainText("Reconnecting");
+  vm.setListing({ name: "Second machine reconnecting" });
+  await page.clock.fastForward(16_000);
+  await expect(vmRow).toContainText("Second machine reconnecting");
+  await expect(tree.getByText("VM work", { exact: true }).first()).toBeVisible();
+  await page.unroute(tokenUrl);
+  await page.clock.fastForward(16_000);
+  await expect.poll(() => vm.tokenCount()).toBeGreaterThan(before);
+  await expect(vmRow).not.toContainText("Reconnecting");
+  await expect(tree.getByText("VM work", { exact: true }).first()).toBeVisible();
+
+  vm.setAvailability("provisioning");
+  await page.clock.fastForward(16_000);
+  await expect(vmRow).toContainText("Setting up");
+  await expect(tree.getByText("Local work", { exact: true }).first()).toBeVisible();
+  await expect(tree.getByText("VM work", { exact: true })).toHaveCount(0);
+  vm.setAvailability("connectable");
+  await page.clock.fastForward(16_000);
+  await expect(tree.getByText("VM work", { exact: true }).first()).toBeVisible();
+  await expect(vmRow).toHaveCount(1);
+  await expect(vmRow).not.toContainText("Offline");
 });

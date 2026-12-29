@@ -51,7 +51,7 @@ test("CPU and RAM stay out of settings and appear only in machine resources", as
   await expect(page.getByRole("navigation", { name: "Settings" })).toBeVisible();
   await page
     .getByRole("navigation", { name: "Settings" })
-    .getByRole("button", { name: "Shortcuts", exact: true })
+    .getByRole("button", { name: "Keyboard shortcuts", exact: true })
     .click();
   await page.getByRole("main").evaluate((element) => {
     element.scrollTop = element.scrollHeight;
