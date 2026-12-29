@@ -445,3 +445,27 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
   await dock.getByRole("button", { name: "Close bot chats" }).click();
   await expect(all).toHaveAccessibleDescription("bot-0 has unread messages");
 });
+
+test("Manage bots opens the active page's directory and reaches Custom setup", async ({
+  page,
+}, testInfo) => {
+  await signedIn(page);
+  await page.goto("/");
+  const shortcut = page
+    .getByRole("navigation", { name: "Primary" })
+    .getByRole("button", { name: "Manage bots", exact: true });
+  const dock = page.getByRole("complementary", { name: "Bot chats" });
+  await shortcut.click();
+  await expect(dock.getByText("No bots yet", { exact: true })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("bots-shortcut.png"), animations: "disabled" });
+  await dock.getByRole("button", { name: "New bot", exact: true }).click();
+  const studio = page.getByRole("dialog", { name: "New bot" });
+  await studio.getByRole("button", { name: "Custom", exact: true }).click();
+  await expect(studio.getByLabel("Bot name", { exact: true })).toBeEditable();
+  await expect(studio.getByRole("textbox", { name: /Instructions/ })).toBeEditable();
+  await page.keyboard.press("Escape");
+  await expect(studio).toHaveCount(0);
+  await shortcut.focus();
+  await page.keyboard.press("Enter");
+  await expect(dock.getByText("No bots yet", { exact: true })).toBeVisible();
+});
