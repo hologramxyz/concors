@@ -66,6 +66,7 @@ export function WorkspaceSwitcher({
           <DropdownMenuItem key={m.id} onSelect={() => machines(m.id)}>
             <Monitor />
             <span className="truncate">{m.label}</span>
+            <span className="ml-auto shrink-0 ds-sidebar-meta text-fg-secondary">{m.status}</span>
           </DropdownMenuItem>
         ))}
         <DropdownMenuItem onSelect={() => machines()}>

@@ -81,8 +81,8 @@ interface AppSidebarProps {
 
 export function AppSidebar(props: AppSidebarProps) {
   const fleet = useFleet();
-  const rows = useMachineRows(props.hostScope, fleet?.sources ?? [], props.view === "resources");
-  const multiple = rows.sources.length > 1;
+  const rows = useMachineRows(props.hostScope, fleet, props.view === "resources");
+  const multiple = rows.sources.length + (fleet?.unavailable.length ?? 0) > 1;
   const folded = useCollapsedWorkspaces();
   // Machine preferences live alongside project expansion, scoped to the signed-in account.
   const foldKey = (id: string) => JSON.stringify(["machine", props.auth?.user.id, id]);
@@ -159,7 +159,7 @@ export function AppSidebar(props: AppSidebarProps) {
               <SidebarSection
                 title="Projects"
                 action={
-                  multiple && fleet ? (
+                  rows.sources.length > 1 && fleet ? (
                     <DropdownMenu>
                       <DropdownMenuTrigger
                         aria-label="Open project menu"
@@ -239,7 +239,24 @@ export function AppSidebar(props: AppSidebarProps) {
                 }
               >
                 {fleet &&
-                  rows.groups.map((source) => {
+                  rows.groups.map((row) => {
+                    if (!("source" in row)) {
+                      return (
+                        <SidebarItem
+                          key={row.id}
+                          icon={<MachineIcon icon={row.icon} className="size-ds-icon-md" />}
+                          label={<span className="ds-sidebar-name">{row.label}</span>}
+                          trailing={
+                            <span className="shrink-0 ds-sidebar-meta text-fg-secondary">
+                              {row.status}
+                            </span>
+                          }
+                          className="mb-ds-2 gap-ds-3 last:mb-0"
+                          onClick={() => props.onViewCloud(row.id)}
+                        />
+                      );
+                    }
+                    const { source } = row;
                     const { host, connection, canEdit } = source;
                     const here = host.machineId === fleet.focused;
                     const workspace = here ? props.workspace : connection.workspace;
@@ -294,7 +311,11 @@ export function AppSidebar(props: AppSidebarProps) {
                                 <span className="truncate">{host.label}</span>
                                 {connection.link !== "connected" && (
                                   <span className="ml-auto shrink-0 ds-sidebar-meta text-fg-tertiary">
-                                    {connection.failed ? "Offline" : "Connecting…"}
+                                    {connection.link === "reconnecting"
+                                      ? "Reconnecting…"
+                                      : connection.failed
+                                        ? "Offline"
+                                        : "Connecting…"}
                                   </span>
                                 )}
                               </button>

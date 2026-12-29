@@ -75,6 +75,19 @@ function connectionKey(endpoint: DaemonEndpoint | null, machineId: string, scope
   return `${scope}:${machineId}:${endpoint?.url}:${endpoint?.token ?? ""}`;
 }
 
+/** During discovery, only keep a session for this exact account, machine and endpoint. */
+export function hasEstablishedConnection(
+  endpoint: DaemonEndpoint,
+  machineId: string,
+  scope: string,
+) {
+  const session = pool.peek(connectionKey(endpoint, machineId, scope));
+  return (
+    !!session &&
+    (session.state.status === "ready" || (session.restoringSince !== null && !!session.workspace))
+  );
+}
+
 function acquire(
   endpoint: DaemonEndpoint,
   machineId: string,

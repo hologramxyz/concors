@@ -1,6 +1,6 @@
 import { useState, type DragEvent, type KeyboardEvent } from "react";
 import { z } from "zod";
-import type { Source } from "@/machines/fleet-context";
+import type { Fleet } from "@/machines/fleet-context";
 
 const layout = z.object({ order: z.array(z.string()) });
 type Layout = z.infer<typeof layout>;
@@ -22,25 +22,32 @@ export function placeMachines(saved: string[], visible: string[]) {
 }
 
 // FleetProvider remounts on account changes. Only the sidebar uses this order.
-export function useMachineRows(scope: string, fleet: Source[], showEmpty: boolean) {
+export function useMachineRows(scope: string, fleet: Fleet | null, showEmpty: boolean) {
   const key = `concors.machine-rows.v1:${scope}`;
   const [saved, setSaved] = useState(() => load(key));
   const [dragging, setDragging] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
   const rank = new Map(saved.order.map((id, index) => [id, index]));
-  const position = (source: Source) => rank.get(source.host.machineId) ?? saved.order.length;
-  const sources = [...fleet].sort((a, b) => position(a) - position(b));
+  const position = (id: string) => rank.get(id) ?? saved.order.length;
+  const sources = [...(fleet?.sources ?? [])].sort(
+    (a, b) => position(a.host.machineId) - position(b.host.machineId),
+  );
   // Keep all machines in the Add project menu. In the tree only skip confirmed
   // empty machines, and only once there is a project to show elsewhere.
   // Resources also uses the machine headers to switch hosts.
-  const groups =
+  const connected =
     !showEmpty && sources.some(({ connection }) => connection.workspace?.projects.length)
       ? sources.filter(
           ({ connection }) =>
-            connection.link !== "connected" || connection.workspace?.projects.length !== 0,
+            connection.state.status !== "ready" || connection.workspace?.projects.length !== 0,
         )
       : sources;
-  const ids = groups.map((source) => source.host.machineId);
+  const ids = connected.map((source) => source.host.machineId);
+  // Status rows occupy their saved slots, but cannot accept project actions or drops.
+  const groups = [
+    ...connected.map((source) => ({ id: source.host.machineId, source })),
+    ...(fleet?.unavailable ?? []),
+  ].sort((a, b) => position(a.id) - position(b.id));
 
   function save(next: Layout) {
     setSaved(next);

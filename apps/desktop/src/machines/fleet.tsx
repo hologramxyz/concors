@@ -10,7 +10,11 @@ import { useAgents, AgentsContext, AgentStartedContext } from "@/agents/context"
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { TerminalProfilesContext } from "@/terminal/profiles-context";
 import { BackgroundTerminalsContext } from "@/terminal/background-terminals";
-import { useDaemonConnection, type DaemonConnectionHandle } from "@/daemon/use-daemon-connection";
+import {
+  hasEstablishedConnection,
+  useDaemonConnection,
+  type DaemonConnectionHandle,
+} from "@/daemon/use-daemon-connection";
 import { resolveHostEndpoint } from "@/daemon/resolve-endpoint";
 import { TeamBindingContext } from "@/team/state";
 import { TeamActionRunner } from "@/team/runner";
@@ -19,12 +23,21 @@ import { channelKey, usePersonalChannels } from "@/personal/channels";
 import { TeamContext, useTeam } from "@/team/state";
 
 // Machine discovery is account-scoped. Only API records may supply remote URLs.
-function hosts(machines: readonly Machine[], fetchedAt: number, current: Host) {
+function hosts(machines: readonly Machine[], fetchedAt: number, current: Host, scope: string) {
   const entries = new Map([[LOCAL_HOST.machineId, LOCAL_HOST]]);
   for (const m of machines) {
-    if (m.id === "local" || machineAvailability(m, fetchedAt) !== "connectable") continue;
+    if (m.id === "local" || m.status !== "running") continue;
     try {
-      entries.set(m.id, machineHost(m));
+      const host = machineHost(m);
+      const availability = machineAvailability(m, fetchedAt);
+      if (availability === "provisioning") continue;
+      // A delayed heartbeat must not unmount a live or recovering workspace.
+      // Still require a fresh heartbeat before opening a new background session.
+      if (availability === "offline") {
+        const endpoint = resolveHostEndpoint(host, null);
+        if (!endpoint || !hasEstablishedConnection(endpoint, m.id, scope)) continue;
+      }
+      entries.set(m.id, host);
     } catch {
       /* Ignore an invalid endpoint. */
     }
@@ -115,8 +128,8 @@ export function FleetProvider({
   const agents = useAgents();
   const { personal } = useTeam();
   const list = useMemo(
-    () => hosts(machines ?? [], fetchedAt ?? 0, current),
-    [machines, fetchedAt, current],
+    () => hosts(machines ?? [], fetchedAt ?? 0, current, scope),
+    [machines, fetchedAt, current, scope],
   );
   const [others, setOthers] = useState(new Map<string, Source>());
   const publish = useMemo<Publish>(
@@ -140,9 +153,20 @@ export function FleetProvider({
         : [];
     })
     .map((s) => ({ ...s, icon: machines?.find((m) => m.id === s.host.machineId)?.icon }));
+  // Keep the account's machines visible while a daemon is offline or its
+  // background connection has yet to publish its first snapshot.
   const unavailable = (machines ?? [])
-    .filter((m) => m.status !== "deleted" && !list.some((h) => h.machineId === m.id))
-    .map((m) => ({ id: m.id, label: m.name + " " + machineAvailability(m, fetchedAt ?? 0) }));
+    .filter((m) => m.status !== "deleted" && !sources.some((s) => s.host.machineId === m.id))
+    .map((m) => ({
+      id: m.id,
+      label: m.name,
+      icon: m.icon,
+      status: list.some((host) => host.machineId === m.id)
+        ? "Connecting…"
+        : machineAvailability(m, fetchedAt ?? 0) === "provisioning"
+          ? "Setting up"
+          : "Offline",
+    }));
   return (
     <FleetContext value={{ sources, focused, visit, report, unavailable }}>
       {list.map(

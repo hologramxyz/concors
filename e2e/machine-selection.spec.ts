@@ -209,3 +209,63 @@ test("the same project name on two machines keeps tasks and responses separate",
   await dialog.getByRole("link").click();
   await expect(page.locator("[data-pending-input]:visible")).toBeVisible();
 });
+
+test("Projects shows a cold offline machine without opening a connection", async ({ page }) => {
+  await signedIn(page);
+  const vm = await managedHost(page);
+  vm.setAvailability("offline");
+  await page.goto("/");
+  const tree = page.getByRole("region", { name: "Projects", exact: true });
+  await expect(tree.getByRole("button", { name: /^Second machine/ })).toContainText("Offline");
+  expect(vm.tokenCount()).toBe(0);
+});
+
+test("Projects keeps a background VM through stale heartbeats and reconnects", async ({ page }) => {
+  await page.clock.install();
+  await signedIn(page);
+  const vm = await managedHost(page);
+  await page.goto("/");
+  await seedProject(page, "Local work", process.cwd());
+  await seedProject(page, "VM work", process.cwd(), { url: "ws://127.0.0.1:7430/ws" });
+  const tree = page.getByRole("region", { name: "Projects", exact: true });
+  const vmRow = tree.getByRole("button", { name: /^Second machine/ });
+  await expect(tree.getByText("VM work", { exact: true }).first()).toBeVisible();
+  // The foreground host stays mounted even if its last heartbeat is stale.
+  await tree.getByText("Local work", { exact: true }).first().click();
+  await expect(page.getByRole("heading", { name: "Local work", exact: true })).toBeVisible();
+  // Wait for a changed name to prove the stale listing reached the tree.
+  vm.setListing({ name: "Second machine renamed" });
+  vm.setAvailability("offline");
+  await page.clock.fastForward(16_000);
+  await expect(vmRow).toContainText("Second machine renamed");
+  await expect(vmRow).not.toContainText("Offline");
+  await expect(tree.getByText("VM work", { exact: true }).first()).toBeVisible();
+
+  // Keep the VM unreachable through another discovery poll, then let it recover.
+  const before = vm.tokenCount();
+  const tokenUrl = "**/api/v1/machines/second-machine/token";
+  await page.route(tokenUrl, (route) => route.abort());
+  await vm.dropSockets();
+  await page.clock.fastForward(16_000);
+  await expect(vmRow).toContainText("Reconnecting");
+  vm.setListing({ name: "Second machine reconnecting" });
+  await page.clock.fastForward(16_000);
+  await expect(vmRow).toContainText("Second machine reconnecting");
+  await expect(tree.getByText("VM work", { exact: true }).first()).toBeVisible();
+  await page.unroute(tokenUrl);
+  await page.clock.fastForward(16_000);
+  await expect.poll(() => vm.tokenCount()).toBeGreaterThan(before);
+  await expect(vmRow).not.toContainText("Reconnecting");
+  await expect(tree.getByText("VM work", { exact: true }).first()).toBeVisible();
+
+  vm.setAvailability("provisioning");
+  await page.clock.fastForward(16_000);
+  await expect(vmRow).toContainText("Setting up");
+  await expect(tree.getByText("Local work", { exact: true }).first()).toBeVisible();
+  await expect(tree.getByText("VM work", { exact: true })).toHaveCount(0);
+  vm.setAvailability("connectable");
+  await page.clock.fastForward(16_000);
+  await expect(tree.getByText("VM work", { exact: true }).first()).toBeVisible();
+  await expect(vmRow).toHaveCount(1);
+  await expect(vmRow).not.toContainText("Offline");
+});
