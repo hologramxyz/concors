@@ -50,7 +50,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { SegmentedControl } from "@/components/ui/segmented-control";
-import { InlineErrorForm } from "@/components/ui/inline-errors";
+import { InlineError, InlineErrorForm } from "@/components/ui/inline-errors";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   CHARACTER_MIN,
@@ -996,6 +996,55 @@ function SampleChat({ template }: { template: Template }) {
   );
 }
 
+/**
+ * Text that is edited where it stands: it looks like the text of the other templates, and only the
+ * caret says it is being typed. An unseen copy of the text sizes it, so it stays centred and grows
+ * by the line. The pencil hangs outside, so it does not push the text off centre.
+ */
+function EditableText({
+  text,
+  className,
+  children,
+}: {
+  text: string;
+  className: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className={cn("group/edit relative grid max-w-full min-w-0", className)}>
+      <span
+        aria-hidden="true"
+        className="invisible max-h-30 min-w-ds-2 overflow-hidden wrap-anywhere whitespace-pre-wrap [grid-area:1/1]"
+      >
+        {text.endsWith("\n") ? text + " " : text}
+      </span>
+      {children}
+      {/* For the mouse: the text itself is what a keyboard or screen reader reaches. */}
+      <button
+        type="button"
+        aria-hidden="true"
+        tabIndex={-1}
+        // On the press, not the click: the caret is there at once, at the end of the text.
+        onMouseDown={(event) => {
+          event.preventDefault();
+          const field = event.currentTarget.parentElement?.querySelector<
+            HTMLInputElement | HTMLTextAreaElement
+          >("input, textarea");
+          field?.focus();
+          field?.setSelectionRange(field.value.length, field.value.length);
+        }}
+        className="absolute top-0 left-full flex h-ds-6 cursor-pointer items-center px-ds-2 text-fg-tertiary group-focus-within/edit:invisible group-hover/edit:text-fg-primary"
+      >
+        <Pencil className="size-ds-icon-xs" />
+      </button>
+    </div>
+  );
+}
+
+const INSTRUCTIONS_HINT = "Tell it what to do in every chat.";
+const editable =
+  "absolute inset-0 size-full resize-none cursor-text border-0 bg-transparent p-0 text-center outline-none placeholder:text-fg-tertiary";
+
 export function NewBotStudio({
   title,
   description,
@@ -1062,11 +1111,14 @@ export function NewBotStudio({
   const selected = providers?.find((provider) => provider.selected);
   const mark = providerMark({ mark: selected?.value });
   const service = selected?.label ?? external;
-  const handle = freeBotName(
-    external ?? (template.name === "Custom" ? "bot" : template.name.toLowerCase()),
-    taken,
-  );
+  const custom = !external && template.name === "Custom";
+  // Kept here, so what was typed survives the avatar and settings pages and another template.
+  const [customName, setCustomName] = useState<string | null>(null);
+  const [customInstructions, setCustomInstructions] = useState("");
+  const freeName = freeBotName(external ?? (custom ? "bot" : template.name.toLowerCase()), taken);
+  const handle = custom ? (customName ?? freeName) : freeName;
   const picking = step === "pick";
+  const editing = custom && step !== "avatar" && (!stacked || picking);
   const configuring = step === "settings";
   const avatar = step === "avatar";
   const ready = canCreate && !busy && !action?.waiting && (external ? step === "connect" : picking);
@@ -1102,12 +1154,15 @@ export function NewBotStudio({
   const preview = (
     <section
       data-bot-board=""
-      aria-live="polite"
+      aria-live={editing ? "off" : "polite"}
       className={cn(
         "flex min-w-0 flex-col items-center justify-center-safe rounded-ds-lg bg-surface-sunken text-center",
         stacked
           ? "shrink-0 gap-ds-1 p-ds-3"
           : "col-start-2 row-span-2 row-start-1 min-h-0 gap-ds-2 overflow-y-auto p-ds-6",
+        // Starts where the other templates' centred text does, so only what is under the
+        // instructions moves as they grow by a line.
+        editing && !stacked && "justify-start pt-[calc(2*var(--ds-space-12))]",
       )}
     >
       {picking && !external ? (
@@ -1125,7 +1180,7 @@ export function NewBotStudio({
               }}
             >
               {character}
-              <span className="absolute right-ds-1 bottom-ds-1 grid size-ds-8 place-items-center rounded-full bg-surface-raised ring-2 ring-surface-sunken group-hover:bg-fill-active max-sm:right-0 max-sm:bottom-0 max-sm:size-ds-6">
+              <span className="absolute right-ds-1 bottom-ds-1 grid size-ds-8 place-items-center rounded-full border border-border-default bg-surface-raised shadow-(--ds-shadow-floating) max-sm:right-0 max-sm:bottom-0 max-sm:size-ds-6">
                 <Pencil aria-hidden className="size-ds-icon-sm" />
               </span>
             </button>
@@ -1137,9 +1192,40 @@ export function NewBotStudio({
       ) : (
         character
       )}
-      <h3 className="text-lg font-medium">
-        {external && picking ? "Connect your bots" : (service ?? template.name)}
-      </h3>
+      {editing ? (
+        <>
+          <EditableText text={handle || "Name"} className="text-lg font-medium">
+            <input
+              required
+              aria-label="Name"
+              name="name"
+              className={editable}
+              value={handle}
+              ref={(input) =>
+                input?.setCustomValidity(
+                  taken.some((name) => name.toLowerCase() === handle.trim().toLowerCase())
+                    ? "A bot already has this name."
+                    : "",
+                )
+              }
+              onChange={(event) => setCustomName(event.currentTarget.value)}
+              placeholder="Name"
+              maxLength={31}
+              pattern="[a-zA-Z][a-zA-Z0-9_\-]*"
+              title="Start with a letter. Use letters, numbers, underscores or hyphens."
+              autoCapitalize="none"
+              autoComplete="off"
+              spellCheck={false}
+              disabled={busy}
+            />
+          </EditableText>
+          <InlineError name="name" />
+        </>
+      ) : (
+        <h3 className="text-lg font-medium">
+          {external && picking ? "Connect your bots" : (service ?? template.name)}
+        </h3>
+      )}
       {external && picking ? (
         <p className="text-ui text-fg-secondary">
           Keep your existing service and message your bot in Concors.
@@ -1175,7 +1261,25 @@ export function NewBotStudio({
           </>
         ) : (
           <>
-            <p className="text-ui text-fg-secondary">{template.summary}</p>
+            {editing ? (
+              <EditableText
+                text={customInstructions || INSTRUCTIONS_HINT}
+                className="text-ui text-fg-secondary"
+              >
+                <textarea
+                  aria-label="Instructions"
+                  name="instructions"
+                  className={editable}
+                  value={customInstructions}
+                  onChange={(event) => setCustomInstructions(event.currentTarget.value)}
+                  placeholder={INSTRUCTIONS_HINT}
+                  maxLength={1800}
+                  disabled={busy}
+                />
+              </EditableText>
+            ) : (
+              <p className="text-ui text-fg-secondary">{template.summary}</p>
+            )}
             <SampleChat template={template} />
           </>
         ))
@@ -1374,7 +1478,7 @@ export function NewBotStudio({
             onSubmit(event);
           }}
         >
-          <input type="hidden" name="name" value={handle} />
+          {!editing && <input type="hidden" name="name" value={handle} />}
           <input type="hidden" name="template" value={external ? "" : template.name} />
           <div
             key={step}

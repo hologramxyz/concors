@@ -218,7 +218,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 11
+    "uses": 12
   },
   {
     "name": "Box",
@@ -1467,7 +1467,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 27
+    "uses": 28
   },
   {
     "name": "Pin",

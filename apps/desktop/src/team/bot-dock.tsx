@@ -215,6 +215,11 @@ function Dock(props: Props & { page: string }) {
         setOpen(false);
         setCreating(true);
       },
+      // As the launcher itself does. It is away while a chat fills a narrow pane.
+      list: () => {
+        if (launcherRef.current) launcherRef.current.click();
+        else setOpen(true);
+      },
     });
     return () => onAddBotChange(null);
   }, [canCreate, connects, onAddBotChange]);

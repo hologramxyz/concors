@@ -30,9 +30,9 @@ To share a running project preview, choose **Share with team** beside the previe
 
 ## Personal bots
 
-On desktop, choose **Explore Concors → Add a bot** in the sidebar. You can also open **Bots → New bot** in the lower right on desktop or in the phone header.
+On desktop, choose **Manage bots → New bot** or **Explore Concors → Add a bot** in the sidebar. You can also open **Bots → New bot** in the lower right on desktop or in the phone header.
 
-Pick a template under **Create on Concors**. If external connections are unavailable, the dialog opens directly to templates. Select **Change** to adjust where it runs and who has access. Choose **Continue** to customize the avatar, then **Create bot**. If **Connect your bots** is available, you can also connect Devin or Grok Bot. Those bots run on their own service. Rename the bot and adjust its model or instructions later. A private bot in a team workspace stays private. It cannot join team channels.
+Pick a template under **Create on Concors**. **Custom** also takes a name and instructions. If external connections are unavailable, the dialog opens directly to templates. Select **Change** to adjust where it runs and who has access. Choose **Continue** to customize the avatar, then **Create bot**. If **Connect your bots** is available, you can also connect Devin or Grok Bot. Those bots run on their own service. Rename the bot and adjust its model or instructions later. A private bot in a team workspace stays private. It cannot join team channels.
 
 - **Your computer** is the first choice on a connected, updated machine. A saved runtime takes priority. Pick an installed agent such as Codex or Claude Code and a model. The bot has its own private chat and folder on that machine. You can start without any projects. It can find and read coding chats, start agents and send work across projects. You handle approvals. Keep the machine online. Sign in through the chat if prompted. Provider limits and charges apply. You can edit the role and responsibilities in **Bot settings**. Removing the bot takes it out of the directory and stops its access to coding chats.
 - **Concors Cloud** uses bot credits and can reply while your machine is offline. Coding work still needs a connected machine. Managed bots require access to the Teams pilot.
