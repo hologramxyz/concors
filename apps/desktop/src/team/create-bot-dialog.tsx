@@ -183,6 +183,16 @@ export function CreateBotDialog({
     if (inTeam) go("room", room.id);
     else goSolo("room", room.id);
   };
+  // The directory combines bots from every connected computer in this workspace.
+  // Changing the machine that will run this bot must not free up an existing handle.
+  const localBots = fleet
+    ? fleet.sources.flatMap((source) => workspaceBots(source.agents, activeTeam?.id))
+    : runtime.bots;
+  const taken = [
+    ...(soloData.resource.getSnapshot().data?.bots.map((b) => b.name) ?? []),
+    ...(data.data?.bots.map((b) => b.name) ?? []),
+    ...localBots.map((a) => a.personalBot.name),
+  ];
   // A connected bot wears its provider's mark; only a new bot has an avatar to choose.
   const look = external ? markAppearance(external) : appearance;
   const { busy, error, onSubmit } = useSubmit(async (form) => {
@@ -316,16 +326,6 @@ export function CreateBotDialog({
         : external
           ? "Only me"
           : "Team channels";
-  // The directory combines bots from every connected computer in this workspace.
-  // Changing the machine that will run this bot must not free up an existing handle.
-  const localBots = fleet
-    ? fleet.sources.flatMap((source) => workspaceBots(source.agents, activeTeam?.id))
-    : runtime.bots;
-  const taken = [
-    ...(soloData.resource.getSnapshot().data?.bots.map((b) => b.name) ?? []),
-    ...(data.data?.bots.map((b) => b.name) ?? []),
-    ...localBots.map((a) => a.personalBot.name),
-  ];
   // For a connected bot Access goes above the prompt or the webhook fields, not under them: the
   // fields fill the form, and a person in a team should see it without scrolling, in one place.
   const accessFields = (
