@@ -202,16 +202,7 @@ export function FirstAgentStep({
     );
 
   const panels: Record<StartOptionId, React.ReactNode> = {
-    machine: (
-      <>
-        {composer(4)}
-        {target && (
-          <p className="mt-3 text-xs text-fg-secondary">
-            Setup closes and the chat opens as soon as the agent starts.
-          </p>
-        )}
-      </>
-    ),
+    machine: composer(4),
     bots: (
       <div className={fieldStack}>
         <Field label="Bot name">
@@ -254,7 +245,7 @@ export function FirstAgentStep({
         />
         <p role="status" className="text-xs text-fg-secondary">
           {runtime.status ||
-            `Runs on this machine with ${runtime.selected?.label ?? "your agent"}. Setup closes on its chat.`}
+            `Runs on this machine with ${runtime.selected?.label ?? "your agent"}.`}
         </p>
       </div>
     ),
