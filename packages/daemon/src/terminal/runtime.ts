@@ -10,11 +10,13 @@ import { execFile, spawn } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 import {
   listedTree,
+  windowsConsoleEndCommand,
   windowsOrphanEndCommand,
   WINDOWS_ORPHAN_TREES,
   windowsTreesListCommand,
   windowsTreesKillCommand,
   type EndedTree,
+  type LeftConsole,
 } from "../host/kill-tree.ts";
 
 export interface TerminalViewer {
@@ -66,8 +68,11 @@ function run(command: { command: string; args: string[] }, timeout: number): Pro
  * without running its script, so it is given a headless one of its own, which costs a core for as
  * long as the look takes. A look the daemon stays for does without.
  */
-function look(trees: EndedTree[], wait: number, outliving: boolean): Promise<void> {
-  const { command, args } = windowsOrphanEndCommand(trees);
+function look(
+  { command, args }: { command: string; args: string[] },
+  wait: number,
+  outliving: boolean,
+): Promise<void> {
   return new Promise((resolve) => {
     const done = () => {
       clearTimeout(timer);
@@ -98,7 +103,13 @@ function look(trees: EndedTree[], wait: number, outliving: boolean): Promise<voi
 function looks(trees: EndedTree[], wait: number, outliving: boolean): Promise<void> {
   const parts: Promise<void>[] = [];
   for (let from = 0; from < trees.length; from += WINDOWS_ORPHAN_TREES)
-    parts.push(look(trees.slice(from, from + WINDOWS_ORPHAN_TREES), wait, outliving));
+    parts.push(
+      look(
+        windowsOrphanEndCommand(trees.slice(from, from + WINDOWS_ORPHAN_TREES)),
+        wait,
+        outliving,
+      ),
+    );
   return Promise.all(parts).then(() => undefined);
 }
 
@@ -142,6 +153,42 @@ export function endLeftoversOutliving(trees: EndedTree[], wait: number): Promise
   return looks(all, wait, true);
 }
 
+/**
+ * How far a console host's creation time is looked for around the call that started its terminal.
+ * The two are read from clocks that differ: the host's ran up to 12ms past the call on Windows 11.
+ */
+const CONSOLE_MARGIN_MS = 50;
+
+/** The consoles of running terminals, and those whose shell has exited that are not ended yet. */
+const liveConsoles = new Set<LeftConsole>();
+const leftConsoles = new Set<LeftConsole>();
+
+/**
+ * The consoles that can be ended: those no running terminal was started close enough to for its
+ * console host to be taken for theirs. The others wait for those terminals to exit.
+ */
+export function clearConsoles(left: Iterable<LeftConsole>, live: Iterable<LeftConsole>) {
+  const running = [...live];
+  return [...left].filter((console) =>
+    running.every((other) => other.since > console.until || other.until < console.since),
+  );
+}
+
+/**
+ * Ends the console host a Windows terminal left when its shell exited (see
+ * `windowsConsoleEndCommand`), in the same line as the looks for leftovers, and with every other
+ * console left by then.
+ */
+function endLeftConsoles(): void {
+  if (leftConsoles.size === 0) return;
+  turn = turn.then(async () => {
+    const clear = clearConsoles(leftConsoles, liveConsoles);
+    if (clear.length === 0) return;
+    for (const console of clear) leftConsoles.delete(console);
+    await look(windowsConsoleEndCommand(process.pid, clear), LEFTOVERS_MS, false);
+  });
+}
+
 export class TerminalRuntime {
   info: TerminalInfo;
   readonly #pty: pty.IPty;
@@ -159,6 +206,8 @@ export class TerminalRuntime {
   #heard = false;
   #closed = false;
   readonly #started = Date.now();
+  /** When the terminal's console was created, on Windows: around the call that started it. */
+  #console: LeftConsole | undefined;
   #stopping: Promise<void> | undefined;
   #title = "";
   #agentTurnActive = false;
@@ -219,6 +268,13 @@ export class TerminalRuntime {
       this.#screen.dispose();
       throw error;
     }
+    if (process.platform === "win32") {
+      this.#console = {
+        since: this.#started - CONSOLE_MARGIN_MS,
+        until: Date.now() + CONSOLE_MARGIN_MS,
+      };
+      liveConsoles.add(this.#console);
+    }
     this.info = { ...info, status: "running" };
     try {
       this.#save(this.info);
@@ -252,6 +308,13 @@ export class TerminalRuntime {
       // closed under a busy machine. Typed as a number, it is then undefined, which cannot be saved.
       const exitCode = (exit.exitCode as number | undefined) ?? null;
       this.#exited = true;
+      if (this.#console) {
+        liveConsoles.delete(this.#console);
+        // A terminal that was closed keeps what it had: node-pty closes its console, or, having
+        // put that off for a silent one, leaves it for the daemon's exit.
+        if (!this.#closed) leftConsoles.add(this.#console);
+        endLeftConsoles();
+      }
       if (this.#disposed) return;
       this.#screen.write("", () => {
         if (this.#disposed) return;
