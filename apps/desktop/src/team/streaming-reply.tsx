@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useState, type ReactNode, type RefObject } from "react";
 import { ApiError, type TeamRoomView, type TeamView } from "@concors/api-client";
 import { AgentMarkdown } from "@/agents/markdown";
+import { withoutUnfinishedLink } from "@/agents/unfinished-link";
 import { api } from "@/auth/api";
 import type { Resource } from "@/data/resource-cache";
 import { BotAvatar } from "./avatars";
@@ -160,7 +161,7 @@ function ChannelReply({
         <div className="min-w-0 text-ui leading-[24px]">
           <div className="font-semibold">{bot?.name}</div>
           {text && view ? (
-            <MentionText text={text} view={view} />
+            <MentionText text={withoutUnfinishedLink(text)} view={view} />
           ) : (
             // The first line of the reply, where the words will be.
             <div className="flex h-[24px] items-center">
@@ -250,7 +251,7 @@ export function StreamingReply({
           )
         }
       >
-        {(written) => <AgentMarkdown>{written}</AgentMarkdown>}
+        {(written) => <AgentMarkdown writing>{written}</AgentMarkdown>}
       </BubbleLive>
     );
   if (!text && !showWorking)

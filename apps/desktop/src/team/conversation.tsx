@@ -977,7 +977,7 @@ export function TeamConversation({
               personalTurn.live ? "success" : personalTurn.shown.state,
             )}
           >
-            {(written) => <BotAnswer>{written}</BotAnswer>}
+            {(written) => <BotAnswer writing>{written}</BotAnswer>}
           </BubbleLive>
         )}
         {turns.length === 0 &&
@@ -1129,9 +1129,9 @@ export function TeamConversation({
         // A personal bot's reply is written in place: one bubble while it is written and after, so
         // finishing mounts nothing again. It grows and fades its new words in.
         <WrittenBubble data-team-text="" text={m.text} fromStart={arriving} id={m.id}>
-          {(written) => (
+          {(written, writing) => (
             <>
-              <BotAnswer>{written}</BotAnswer>
+              <BotAnswer writing={writing}>{written}</BotAnswer>
               {edited}
             </>
           )}

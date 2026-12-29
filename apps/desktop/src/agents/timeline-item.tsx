@@ -61,11 +61,13 @@ import {
  */
 function WrittenMessage({
   item,
+  running,
   copy,
   actions,
   children,
 }: {
   item: TimelineEntry;
+  running: boolean;
   copy: boolean;
   actions: ReactNode;
   children: ReactNode;
@@ -89,6 +91,7 @@ function WrittenMessage({
       item={item}
       copy={copy && !written.writing}
       written={reply}
+      writing={reply && (running || written.writing)}
       actions={!written.writing && actions}
     >
       {children}
@@ -216,6 +219,7 @@ function TimelineItemRow({
     return (
       <WrittenMessage
         item={item}
+        running={running}
         copy={item.kind === "assistant" && !running && final}
         actions={
           item.kind === "assistant" &&

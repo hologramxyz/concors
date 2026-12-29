@@ -109,7 +109,9 @@ export function BubbleMessage({
             // The same bubble while it is written and after, so finishing mounts nothing again:
             // it grows and fades its new words in, and once still it stays still.
             <LiveBubble text={written.text}>
-              <AgentMarkdown item={item}>{written.text}</AgentMarkdown>
+              <AgentMarkdown item={item} writing={!settled}>
+                {written.text}
+              </AgentMarkdown>
             </LiveBubble>
           )
         }

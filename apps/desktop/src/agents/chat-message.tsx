@@ -15,6 +15,7 @@ export const ChatMessage = memo(function ChatMessage({
   item,
   copy,
   written = false,
+  writing = false,
   children,
   actions,
 }: {
@@ -24,6 +25,8 @@ export const ChatMessage = memo(function ChatMessage({
   copy: boolean;
   /** Whether `text` is a reply being written out: what it grows by fades in (useFreshText). */
   written?: boolean;
+  /** Whether more of `text` is still to come. */
+  writing?: boolean;
   children?: ReactNode;
   actions?: ReactNode;
 }) {
@@ -43,7 +46,9 @@ export const ChatMessage = memo(function ChatMessage({
         {kind === "user" ? (
           <p className="whitespace-pre-wrap">{text}</p>
         ) : (
-          <ReplyMarkdown {...(item ? { item } : { shared: true })}>{text}</ReplyMarkdown>
+          <ReplyMarkdown writing={writing} {...(item ? { item } : { shared: true })}>
+            {text}
+          </ReplyMarkdown>
         )}
       </div>
       {(copy || actions) && (

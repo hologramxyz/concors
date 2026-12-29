@@ -38,6 +38,7 @@ import { remarkHideBrowserComplete } from "./browser-complete-markers";
 import { AttachmentPreview, InlineImage } from "./attachment-preview";
 import { messageImageIndex } from "./message-images";
 import { languageLabel } from "./language-label";
+import { withoutUnfinishedLink } from "./unfinished-link";
 import { linkedSession } from "./linked-session";
 import { pullRequestLink } from "./pull-request-link";
 import { SessionLink } from "./session-link";
@@ -414,12 +415,15 @@ export function AgentMarkdown({
   sourcePath,
   shared = false,
   item,
+  writing = false,
 }: {
   children: string;
   sourcePath?: string;
   shared?: boolean;
   /** The agent message being shown, whose Markdown can refer to kept attachments. */
   item?: AgentItem;
+  /** Whether more of the text is still to come: a link that has begun shows only its label. */
+  writing?: boolean;
 }) {
   const openFile = useContext(FileLinkContext);
   const plugins = shared
@@ -450,7 +454,7 @@ export function AgentMarkdown({
           }
           components={shared ? sharedComponents : components}
         >
-          {children}
+          {writing ? withoutUnfinishedLink(children) : children}
         </Markdown>
       </div>
     </MarkdownScope>

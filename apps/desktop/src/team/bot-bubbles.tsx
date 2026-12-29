@@ -504,7 +504,7 @@ export function BubbleLive({
 /**
  * A stored reply's bubble: LiveBubble, with what the reply grows by written out (usePacedText).
  * `fromStart` is for a reply that arrives whole, which is written from its first word. `children`
- * draws the text as far as it has been written.
+ * draws the text as far as it has been written, and is told whether more is still to come.
  */
 export function WrittenBubble({
   text,
@@ -515,12 +515,12 @@ export function WrittenBubble({
 }: Omit<ComponentProps<typeof LiveBubble>, "children"> & {
   fromStart?: boolean;
   id?: string | undefined;
-  children: (written: string) => ReactNode;
+  children: (written: string, writing: boolean) => ReactNode;
 }) {
   const written = usePacedText(text, fromStart, id);
   return (
     <LiveBubble text={written.text} reply={id} {...props}>
-      {children(written.text)}
+      {children(written.text, written.writing)}
     </LiveBubble>
   );
 }
