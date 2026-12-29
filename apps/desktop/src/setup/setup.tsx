@@ -22,7 +22,7 @@ import {
   useSetupRecord,
   type SetupRecord,
 } from "./store";
-import type { WelcomeAction } from "./welcome-composer";
+import type { WelcomeStart } from "./welcome-composer";
 import { WhereStep } from "./where-step";
 
 type Open = Extract<SetupRecord, { status: "open" }>;
@@ -35,7 +35,7 @@ export interface FirstRunSetupProps {
   selectedHost: Host;
   onSelectMachine: (host: Host) => void;
   onSignIn: () => void;
-  onWelcomeStart: (action: WelcomeAction, message: string) => void;
+  onWelcomeStart: WelcomeStart;
   onWelcomeSignIn: (() => void) | undefined;
   onOpenFolder: () => void;
   onClone: () => void;

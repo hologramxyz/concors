@@ -28,10 +28,11 @@ test("cancelled project dialogs restore keyboard focus to their workspace menu",
     await expect(page.getByRole("menu")).toHaveCount(0);
   }
   const emptyStateButton = page.getByRole("main").getByRole("button", {
-    name: "Open folder",
+    name: "New project",
     exact: true,
   });
   await emptyStateButton.click();
+  await page.getByRole("menuitem", { name: "Open folder", exact: true }).click();
   await page.getByRole("dialog").getByLabel("Filter folders", { exact: true }).click();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);

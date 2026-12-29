@@ -1,5 +1,5 @@
 import { createPortal } from "react-dom";
-import type { WelcomeAction } from "@/setup/welcome-composer";
+import type { WelcomeStart } from "@/setup/welcome-composer";
 import { ProjectStart } from "@/setup/project-start";
 import { EmptyState } from "@/components/ui/empty-state";
 import { WindowBandContext } from "@/window/band";
@@ -102,7 +102,7 @@ export function ProjectWorkspace({
   canEdit: boolean;
   onCommand: (operation: WorkspaceOperation) => void;
   execute: (operation: WorkspaceOperation) => Promise<void>;
-  onWelcomeStart: (action: WelcomeAction, message: string) => void;
+  onWelcomeStart: WelcomeStart;
   onSignIn?: (() => void) | undefined;
 }) {
   const connection = useContext(TerminalConnectionContext);

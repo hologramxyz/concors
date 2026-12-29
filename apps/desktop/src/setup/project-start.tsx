@@ -2,7 +2,7 @@ import { ChevronRight, Map } from "lucide-react";
 import botLauncher from "@/assets/bot-launcher.svg";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
-import { WelcomeComposer, type WelcomeAction } from "./welcome-composer";
+import { WelcomeComposer, type WelcomeStart } from "./welcome-composer";
 import { isProjectWelcome, saveGuidedSetup, useSetupRecord } from "./store";
 
 /** The same project choices on first run and when returning to a machine without projects. */
@@ -12,7 +12,7 @@ export function ProjectStart({
   disabled,
   message,
 }: {
-  onWelcomeStart: (action: WelcomeAction, message: string) => void;
+  onWelcomeStart: WelcomeStart;
   onSignIn?: (() => void) | undefined;
   disabled: boolean;
   message?: React.ReactNode;

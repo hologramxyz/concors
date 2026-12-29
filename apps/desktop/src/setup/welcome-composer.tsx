@@ -10,7 +10,11 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-export type WelcomeAction = "send" | "new" | "open" | "clone";
+export type WelcomeStart = (
+  action: "send" | "new" | "open" | "clone",
+  message: string,
+  trigger?: HTMLElement | null,
+) => void;
 
 /** Only Send starts a turn. The project menu can open a project with an unsent draft. */
 export function WelcomeComposer({
@@ -18,9 +22,10 @@ export function WelcomeComposer({
   onStart,
 }: {
   disabled: boolean;
-  onStart: (action: WelcomeAction, message: string) => void;
+  onStart: WelcomeStart;
 }) {
   const [draft, setDraft] = useState("");
+  const trigger = useRef<HTMLButtonElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   useTextareaAutosize(field, draft, true, false);
   const canSend = !disabled && !!draft.trim();
@@ -32,7 +37,7 @@ export function WelcomeComposer({
       controls={
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button type="button" variant="ghost" disabled={disabled}>
+            <Button ref={trigger} type="button" variant="ghost" disabled={disabled}>
               <FolderPlus aria-hidden />
               New project
               <ChevronDown aria-hidden className="size-ds-icon-sm" />
@@ -42,10 +47,10 @@ export function WelcomeComposer({
             <DropdownMenuItem onSelect={() => onStart("new", draft)}>
               <FolderPlus /> New project
             </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => onStart("open", draft)}>
+            <DropdownMenuItem onSelect={() => onStart("open", draft, trigger.current)}>
               <FolderOpen /> Open folder
             </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => onStart("clone", draft)}>
+            <DropdownMenuItem onSelect={() => onStart("clone", draft, trigger.current)}>
               <GitBranch /> Clone repository
             </DropdownMenuItem>
           </DropdownMenuContent>

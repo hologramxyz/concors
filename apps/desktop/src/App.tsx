@@ -92,7 +92,7 @@ import {
   webhooks,
 } from "@/startup/desktop-chunks";
 import { WelcomePromptContext } from "@/agents/context";
-import type { WelcomeAction } from "@/setup/welcome-composer";
+import type { WelcomeStart } from "@/setup/welcome-composer";
 import { useWelcomePrompt } from "@/setup/use-welcome-prompt";
 import { useNewWorkspace } from "@/workspace/use-new-workspace";
 import { ProjectSetupDialog } from "@/workspace/project-setup-dialog";
@@ -500,8 +500,8 @@ function AppContent() {
       },
     });
   };
-  const startFromPrompt = (action: WelcomeAction, message: string) => {
-    if (action === "open" || action === "clone") return openProjectDialog(action, null, message);
+  const startFromPrompt: WelcomeStart = (action, message, trigger) => {
+    if (action === "open" || action === "clone") return openProjectDialog(action, trigger, message);
     setView("projects");
     newWorkspace.startWith((id) => completeProject(id, message, action === "send"));
   };
