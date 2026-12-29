@@ -101,12 +101,14 @@ test("the phone says what is true of its machine after a reconnect and after a r
 
     // A machine list that did not load says so, without naming the API's address, and is asked for
     // again from its own notice. The notice stays, saying it is retrying, until the answer is in.
-    let listed = false;
-    let slow = 0;
+    let response = Promise.resolve(false);
     await refused.phone.route("**/api/v1/**", async (route) => {
-      if (!new URL(route.request().url()).pathname.endsWith("/machines")) return route.fallback();
-      if (slow) await new Promise((done) => setTimeout(done, slow));
-      return listed ? route.fallback() : route.abort("internetdisconnected");
+      if (
+        route.request().method() !== "GET" ||
+        !new URL(route.request().url()).pathname.endsWith("/machines")
+      )
+        return route.fallback();
+      return (await response) ? route.fallback() : route.abort("internetdisconnected");
     });
     await section.getByRole("button", { name: "Refresh" }).click();
     const notice = section.getByRole("alert");
@@ -118,20 +120,32 @@ test("the phone says what is true of its machine after a reconnect and after a r
     await expect(notice.getByRole("button", { name: "Dismiss" })).toHaveCount(0);
     await hold(refused.phone, 0);
 
-    // A retry that fails: the notice never leaves.
-    slow = 3_000;
-    await retry.click();
-    for (const started = Date.now(); Date.now() - started < 2_500;) {
-      await expect(retrying).toBeDisabled({ timeout: 1_000 });
-      await refused.phone.waitForTimeout(100);
-    }
+    // Keep the response pending for the whole observation. An automatic
+    // three-second response could land while the phone was still drawing the tap.
+    const checkPending = async (success: boolean) => {
+      const held = Promise.withResolvers<boolean>();
+      response = held.promise;
+      try {
+        await Promise.all([
+          refused.phone.waitForRequest(
+            (req) => req.method() === "GET" && new URL(req.url()).pathname.endsWith("/machines"),
+          ),
+          retry.click(),
+        ]);
+        // The minimum feedback duration is 1.5 s. A slow request must keep
+        // the control disabled beyond that, whether it succeeds or fails.
+        for (const started = Date.now(); Date.now() - started < 2_500;) {
+          await expect(retrying).toBeDisabled();
+          await refused.phone.waitForTimeout(100);
+        }
+        await expect(retrying).toBeDisabled();
+      } finally {
+        held.resolve(success);
+      }
+    };
+    await checkPending(false);
     await expect(retry).toBeVisible({ timeout: 30_000 });
-
-    // A retry that works: it says so for as long as the list takes, then the notice goes.
-    listed = true;
-    await retry.click();
-    await refused.phone.waitForTimeout(2_000);
-    await expect(retrying).toBeDisabled({ timeout: 1_000 });
+    await checkPending(true);
     await expect(notice).toHaveCount(0, { timeout: 30_000 });
     await hold(refused.phone, 0);
     await refused.phone.close();
