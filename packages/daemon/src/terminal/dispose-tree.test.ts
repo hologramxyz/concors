@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, expect, it } from "vitest";
 import { resolveTerminalCommand } from "./profiles.ts";
-import { endLeftovers, TerminalRuntime } from "./runtime.ts";
+import { clearConsoles, endLeftovers, TerminalRuntime } from "./runtime.ts";
 
 const directories: string[] = [];
 afterEach(async () => {
@@ -95,3 +95,67 @@ setInterval(write, 50);`,
   },
   60000,
 );
+
+/** The console hosts under this process. */
+function consoleHosts(): number[] {
+  return execFileSync(
+    "powershell",
+    [
+      "-NoProfile",
+      "-Command",
+      `Get-CimInstance Win32_Process -Filter "Name='conhost.exe' AND ParentProcessId=${process.pid}" | ForEach-Object { $_.ProcessId }`,
+    ],
+    { encoding: "utf8", timeout: 20_000 },
+  )
+    .split(/\s+/)
+    .filter(Boolean)
+    .map(Number);
+}
+
+// node-pty only closes a terminal's console while its shell is alive, so one whose shell exited by
+// itself used to keep its conhost.exe until the daemon ended.
+it.skipIf(process.platform !== "win32")(
+  "leaves no console host when a terminal's shell exits by itself",
+  async () => {
+    const directory = mkdtempSync(join(tmpdir(), "concors-natural-exit-"));
+    directories.push(directory);
+    const before = consoleHosts();
+    const runtime = new TerminalRuntime(
+      {
+        id: randomUUID(),
+        projectId: randomUUID(),
+        profile: "shell",
+        directory,
+        status: "starting",
+        exitCode: null,
+        error: null,
+        startedAt: new Date().toISOString(),
+        cols: 80,
+        rows: 24,
+      },
+      resolveTerminalCommand("cmd.exe", ["/c", "echo done"]),
+      () => undefined,
+    );
+    const own = consoleHosts().filter((pid) => !before.includes(pid));
+    expect(own).toHaveLength(1);
+    for (let waited = 0; runtime.info.status === "running" && waited < 15_000; waited += 100)
+      await sleep(100);
+    expect(runtime.info.status).toBe("exited");
+    let left = own;
+    for (let waited = 0; left.length > 0 && waited < 30_000; waited += 1000) {
+      await sleep(1000);
+      left = consoleHosts().filter((pid) => own.includes(pid));
+    }
+    expect(left).toEqual([]);
+  },
+  90000,
+);
+
+it("leaves the console of an exited terminal that a running one was started beside", () => {
+  const left = [
+    { since: 1000, until: 1110 },
+    { since: 5000, until: 5110 },
+  ];
+  expect(clearConsoles(left, [{ since: 1100, until: 1210 }])).toEqual([left[1]]);
+  expect(clearConsoles(left, [])).toEqual(left);
+});
