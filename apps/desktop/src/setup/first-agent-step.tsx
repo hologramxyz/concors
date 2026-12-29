@@ -382,7 +382,10 @@ export function FirstAgentStep({
   );
 }
 
-/** One-click starting points that fill the form; what they fill stays editable. */
+/**
+ * One-click starting points that fill the form; what they fill stays editable. Two to a row, and an
+ * odd last one takes its whole row, so none is left beside an empty place.
+ */
 function Templates({
   label,
   items,
@@ -393,14 +396,14 @@ function Templates({
   onPick: (index: number) => void;
 }) {
   return (
-    <div role="group" aria-label={label} className="mt-ds-3 flex flex-wrap gap-ds-2">
+    <div role="group" aria-label={label} className="mt-ds-3 grid grid-cols-2 gap-ds-2">
       {items.map((item, index) => (
         <Button
           key={item.label}
           variant="outline"
           size="sm"
           aria-pressed={item.active}
-          className={cn(item.active && "bg-fill-active")}
+          className={cn("last:odd:col-span-2", item.active && "bg-fill-active")}
           onClick={() => onPick(index)}
         >
           {item.label}
