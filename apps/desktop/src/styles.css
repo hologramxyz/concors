@@ -635,7 +635,7 @@
   background: transparent;
 }
 .chat-markdown blockquote {
-  border-left: 2px solid var(--border);
+  border-left: 2px solid var(--ds-border-hover);
   padding-left: var(--ds-space-3);
 }
 .chat-markdown blockquote > * + * {

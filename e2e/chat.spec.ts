@@ -235,8 +235,8 @@ test("a quote in a reply reads as body text beside a bar", async ({ page }) => {
     await expect(quote.getByText("Part 1: Railway")).toBeVisible();
     await expect(quote).not.toContainText("browser-complete");
     // A bar on the left and nothing else, no wider than the message it sits in.
-    await expect(quote).toHaveCSS("border-left-style", "solid");
-    await expect(quote).toHaveCSS("border-right-style", "none");
+    await expect(quote).toHaveCSS("border-left-width", "2px");
+    await expect(quote).toHaveCSS("border-right-width", "0px");
     await expect(quote).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     const widths = await quote.evaluate((element) => ({
       own: element.getBoundingClientRect().right,
