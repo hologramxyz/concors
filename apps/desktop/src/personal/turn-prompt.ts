@@ -48,8 +48,11 @@ export function loadedTurnPrompt(
   return items.find((item) => item.turnId === turnId && item.kind === "user");
 }
 
-/** The message that started the agent's latest turn, from the loaded chat when it is there. */
-export function useTurnPrompt(agent: AgentInfo): AgentItem | undefined {
+/**
+ * The message that started the agent's latest turn, from the loaded chat when it is there. When the
+ * machine could not be asked for it, `failed` is true and `find` asks again.
+ */
+export function useTurnPrompt(agent: AgentInfo) {
   const connection = useContext(TerminalConnectionContext);
   const { items, ready, hasEarlier } = useConversation(agent.id);
   const { id, turnId, historyRevision = 0 } = agent;
@@ -59,7 +62,11 @@ export function useTurnPrompt(agent: AgentInfo): AgentItem | undefined {
   const loaded = loadedTurnPrompt(items, turnId, { hasEarlier, canAsk: supported });
   const missing = ready && !loaded && supported;
   const key = `${id} ${turnId} ${historyRevision}`;
-  const [found, setFound] = useState<{ key: string; item: AgentItem | undefined }>();
+  const [found, setFound] = useState<{
+    key: string;
+    item?: AgentItem | undefined;
+    failed?: boolean;
+  }>();
   useEffect(() => {
     if (!connection || !missing || !turnId) return;
     let disposed = false;
@@ -72,8 +79,9 @@ export function useTurnPrompt(agent: AgentInfo): AgentItem | undefined {
         (item) => {
           if (!disposed) setFound({ key, item });
         },
-        // Reopening the review or reconnecting asks again; the chat itself stays reachable.
-        () => undefined,
+        () => {
+          if (!disposed) setFound({ key, failed: true });
+        },
       );
     });
     return () => {
@@ -81,5 +89,13 @@ export function useTurnPrompt(agent: AgentInfo): AgentItem | undefined {
       off();
     };
   }, [connection, missing, id, turnId, key]);
-  return loaded ?? (found?.key === key ? found.item : undefined);
+  const current = found?.key === key ? found : undefined;
+  const prompt = loaded ?? current?.item;
+  const find = async () => {
+    if (prompt || !connection || !turnId) return prompt;
+    const item = await findTurnPrompt((...args) => connection.requestAgent(...args), id, turnId);
+    setFound({ key, item });
+    return item;
+  };
+  return { prompt, failed: !prompt && !!current?.failed, find };
 }
