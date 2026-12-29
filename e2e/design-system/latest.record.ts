@@ -406,22 +406,23 @@ test("design system latest capture: Tasks", async ({ page }) => {
       else await expect(page.getByRole("log").last()).toContainText("Hello from");
     }
     await openTasks(page);
-    // One finished session read, one still to review.
-    const review = tasks.getByRole("region", { name: "Ready for review", exact: true });
-    await review.getByRole("button").filter({ hasText: "Docs" }).click();
-    await expect(page.getByRole("dialog").getByRole("log")).toContainText("Hello from");
-    await button("Close task").click();
-    await expect(tasks.getByRole("region", { name: "Done", exact: true })).toContainText("Docs");
+    // Completed reports without decisions are already closed.
     for (const theme of themes) {
       await inTheme(page, theme);
       await openTasks(page);
+      await button("Display options").click();
       await button("Board").click();
-      await expect(tasks.getByRole("region", { name: "Working", exact: true })).toContainText(
+      await expect(tasks.getByRole("region", { name: "Closed", exact: true })).toContainText(
+        "Docs",
+      );
+      await expect(tasks.getByRole("region", { name: "In progress", exact: true })).toContainText(
         "Site",
       );
       await take(page, `02-tasks-board-${theme}`);
+      await button("Display options").click();
       await button("List").click();
       await take(page, `03-tasks-list-${theme}`);
+      await button("Display options").click();
       await button("Board").click();
       // The review queue: the requests that need the person, one at a time.
       await tasks
@@ -434,7 +435,7 @@ test("design system latest capture: Tasks", async ({ page }) => {
       await take(page, `39-tasks-review-queue-${theme}`);
       await button("Close task").click();
     }
-    // Four columns share a 1280 window too.
+    // Three columns share a 1280 window too.
     await page.setViewportSize({ width: 1280, height: 800 });
     for (const theme of themes) {
       await inTheme(page, theme);
@@ -764,7 +765,7 @@ test("design system latest capture: main's new screens", async ({ page }) => {
       await take(page, `33-header-dropdowns-${theme}`);
       await page.keyboard.press("Escape");
       // A select, open: a shortcut's scope in the shortcut editor.
-      await openSettingsPage(page, "Shortcuts");
+      await openSettingsPage(page, "Keyboard shortcuts");
       await page
         .getByRole("button", { name: /^Edit .* shortcuts$/ })
         .first()
@@ -947,6 +948,9 @@ test("design system latest capture: New bot", async ({ page }) => {
     await shot("rest");
     await chooseTemplate(page, "Writer");
     await shot("selected");
+    await dialog.getByRole("button", { name: "Edit avatar" }).click();
+    await shot("avatar");
+    await dialog.getByRole("button", { name: "Back to bot setup" }).click();
     await botSettings(page);
     await shot("settings");
     await page.keyboard.press("Escape");
@@ -1443,8 +1447,8 @@ test("design system latest capture: page headers in the window band", async ({ p
       await page.getByRole("button", { name: /^Account: / }).click();
       await page.getByRole("menuitem", { name: "Team settings", exact: true }).click();
       const settings = page.getByRole("navigation", { name: "Settings" });
-      await settings.getByRole("button", { name: "MCP servers", exact: true }).click();
-      expect(await level("MCP servers")).toBe(0);
+      await settings.getByRole("button", { name: "Connected tools (MCP)", exact: true }).click();
+      expect(await level("Connected tools (MCP)")).toBe(0);
       await take(page, `49-header-in-band-settings-${theme}`);
       for (const name of ["Schedules", "Webhooks"]) {
         await settings.getByRole("button", { name, exact: true }).click();
@@ -1515,11 +1519,10 @@ test("design system latest capture: sidebar cards", async ({ page }) => {
           clip: { x: 0, y: 0, width: 480, height: 760 },
         });
       }
-      await page.getByRole("button", { name: "Using this computer without an account" }).click();
-      await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
+      await page.getByRole("button", { name: "Settings" }).click();
       await page
         .getByRole("navigation", { name: "Settings" })
-        .getByRole("button", { name: "Account", exact: true })
+        .getByRole("button", { name: "Concors account", exact: true })
         .click();
       await page.mouse.move(1270, 750);
       await page.waitForTimeout(500);
@@ -1786,6 +1789,7 @@ async function checkEmpty(state: Locator, title: string | RegExp, centred: boole
   const found = await state.evaluate((element) => {
     const box = element.getBoundingClientRect();
     const tile = element.querySelector("[data-empty-tile]")?.getBoundingClientRect();
+    const art = tile ?? element.querySelector("[data-empty-graphic]")?.getBoundingClientRect();
     const heading = element.querySelector("h1, h2, h3");
     const text = element.querySelector(":scope > p");
     const last = element.lastElementChild?.getBoundingClientRect();
@@ -1795,10 +1799,11 @@ async function checkEmpty(state: Locator, title: string | RegExp, centred: boole
       lines: text
         ? text.getBoundingClientRect().height / parseFloat(getComputedStyle(text).lineHeight)
         : 1,
-      off: tile && last ? Math.abs(tile.top - box.top - (box.bottom - last.bottom)) : null,
+      graphic: !tile && !!art,
+      off: art && last ? Math.abs(art.top - box.top - (box.bottom - last.bottom)) : null,
     };
   });
-  expect(found.tile).toEqual([56, 56]);
+  if (!found.graphic) expect(found.tile).toEqual([56, 56]);
   expect(found.cut).toBe(false);
   expect(found.lines).toBe(1);
   if (centred) expect(found.off).toBeLessThanOrEqual(1);
@@ -1865,7 +1870,7 @@ test("design system latest capture: empty states", async ({ page, context }) => 
       await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
       await page.goto("/?view=workspaces");
       await sidebar.waitFor();
-      await shot("Workspaces", "Start working on this machine");
+      await shot("Workspaces", "What should we work on today?");
     }
     await seedProject(page, "app", root);
     for (const theme of themes) {
@@ -1874,7 +1879,7 @@ test("design system latest capture: empty states", async ({ page, context }) => 
       await page.goto("/?view=workspaces");
       await sidebar.waitFor();
       await openTasks(page);
-      await shot("Tasks", "Start with a chat");
+      await shot("Tasks", "No tasks yet");
       await sidebar.getByRole("button", { name: "Pull requests", exact: true }).click();
       await shot("Pull requests", "No GitHub repositories yet");
       await sidebar.getByRole("button", { name: /^Artifacts/ }).click();

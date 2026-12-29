@@ -183,7 +183,7 @@ export const Layout: Story = {
   render: () => (
     <Page
       title="Layout"
-      lead={`The page frame every screen shares: a ${L.sidebar} sidebar, a ${L.header} header row with the 16px page title, and a ${L.gutter} gutter. Under ${LAYOUT_COMPACT_BELOW}px wide, the sidebar is ${L["sidebar-compact"]} and the gutter is ${L["gutter-compact"]}. The Pull requests list keeps its 9.75px edge under 520px wide so its filters fit a phone. Content takes one of three widths, centred in the area left of any side panel. Drawn at half size.`}
+      lead={`The page frame every screen shares: a ${L.sidebar} sidebar, a ${L.header} header row with the 16px page title, and a ${L.gutter} gutter. Under ${LAYOUT_COMPACT_BELOW}px wide, the sidebar is ${L["sidebar-compact"]} and the gutter is ${L["gutter-compact"]}. The Pull requests list uses an 8px edge on small screens so its filters fit a phone. Content takes one of three widths, centred in the area left of any side panel. Drawn at half size.`}
     >
       {WIDTHS.map((width) => (
         <Section key={width.name} title={`${width.name}: ${width.use}`}>
@@ -242,6 +242,22 @@ export const Layout: Story = {
       await expect(`${name} ${getComputedStyle(probe).width}`).toBe(`${name} ${value}`);
       probe.remove();
     }
+    // Check the rendered utilities as well as the underlying tokens. Numeric gaps,
+    // padding and margins previously depended on the root font size.
+    const sample = document.createElement("div");
+    sample.className = "flex gap-2 space-x-2 px-2 py-1.5 -my-2";
+    const first = document.createElement("span");
+    sample.append(first, document.createElement("span"));
+    canvasElement.append(sample);
+    const style = getComputedStyle(sample);
+    await expect([style.columnGap, style.paddingLeft, style.paddingTop, style.marginTop]).toEqual([
+      "8px",
+      "8px",
+      "6px",
+      "-8px",
+    ]);
+    await expect(getComputedStyle(first).marginInlineEnd).toBe("8px");
+    sample.remove();
     const frames = canvasElement.querySelectorAll("[data-layout-frame]");
     await expect(frames).toHaveLength(3);
     const reading = canvasElement.querySelector(

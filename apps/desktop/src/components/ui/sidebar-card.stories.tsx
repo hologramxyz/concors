@@ -16,7 +16,11 @@ const small = (label: string) => (
   </Button>
 );
 const cards = [
-  { title: "Close to the chat limit", action: small("Review") },
+  {
+    title: "110 of 128 chats saved",
+    description: "At the limit, new chats can replace the oldest closed chats.",
+    action: small("Review chats"),
+  },
   { title: "Notifications are off for Concors", action: small("Open System Settings") },
   {
     title: "Sign in to Concors",
@@ -90,6 +94,8 @@ export const OverAList: Story = {
       const { maskImage } = getComputedStyle(list);
       return [...maskImage.matchAll(/calc\(100% - ([\d.]+)px\)/g)].map((stop) => Number(stop[1]));
     };
+    // A font swap can rewrap the descriptions and resize the floating stack.
+    await document.fonts.ready;
     const [firstTop, foot] = [box(seen()[0]).top, box(seen().at(-1)).bottom];
     // All there until 32 above the first card, then dimmed under them all, never gone before the foot.
     await waitFor(() => expect(dim()).toEqual([foot - firstTop + 32, foot - firstTop]));
@@ -109,12 +115,15 @@ export const OverAList: Story = {
       await expect([style.borderTopLeftRadius, style.padding]).toEqual(["16px", "12px"]);
       const [dismiss, action] = [
         card.querySelector("[aria-label]"),
-        card.querySelector(".flex button"),
+        card.querySelector(":scope > div.flex > button"),
       ];
       await expect([
         box(dismiss).top - box(card).top - rim,
         box(card).right - box(dismiss).right - rim,
       ]).toEqual([10, 10]);
+      const copy = card.querySelectorAll("p");
+      if (copy.length > 1) await expect(box(copy[1]).top - box(copy[0]).bottom).toBe(4);
+      await expect(box(action).top - box(copy[copy.length - 1]).bottom).toBe(8);
       await expect(box(action).height).toBe(24);
       await expect(style.backdropFilter).toContain("blur(8px)");
       // The rim on its border, the shade inside its foot, then the two layers of shadow.
@@ -123,9 +132,11 @@ export const OverAList: Story = {
       const next = seen()[index + 1];
       if (next) await expect(box(next).top - box(card).bottom).toBe(8);
     }
-    list.scrollTop = list.scrollHeight;
     const last = [...list.querySelectorAll("[data-row]")].at(-1);
-    await expect(Math.round(box(seen()[0]).top - box(last).bottom)).toBe(8);
+    await waitFor(() => {
+      list.scrollTop = list.scrollHeight;
+      expect(Math.round(box(seen()[0]).top - box(last).bottom)).toBe(8);
+    });
     await waitFor(() => expect(fade()).toBe(0));
     for (const card of cards) {
       const dismiss = seen()

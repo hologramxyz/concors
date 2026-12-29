@@ -51,7 +51,7 @@ function SidebarCard({
         </Button>
       </SidebarTooltip>
       {description && (
-        <p className="text-[length:var(--ds-font-size-12)] leading-(--ds-font-leading-12) text-fg-secondary">
+        <p className="mt-ds-1 text-[length:var(--ds-font-size-12)] leading-(--ds-font-leading-12) text-fg-secondary">
           {description}
         </p>
       )}
@@ -157,7 +157,7 @@ function SidebarList({
       <div
         ref={stack}
         data-sidebar-cards=""
-        className="pointer-events-none absolute inset-x-2 bottom-0 z-20 flex flex-col"
+        className="pointer-events-none absolute inset-x-ds-2 bottom-0 z-20 flex flex-col"
       >
         {cards}
       </div>

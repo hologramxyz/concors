@@ -244,6 +244,8 @@ export const layout = {
   header: "48px",
   narrow: "640px",
   reading: "768px",
+  thread: "520px",
+  "thread-min": "360px",
   "space-control": "{space.1}",
   "space-related": "{space.2}",
   "space-group": "{space.4}",
@@ -549,6 +551,25 @@ const declaration = (name: string, value: string) =>
     ? `  ${name}:\n    ${value};`
     : `  ${name}: ${value};`;
 
+/**
+ * Numeric Tailwind spacing must agree with the ds-* aliases at any root font size.
+ * Scope the mapping to whitespace. The global --spacing also sets widths, heights,
+ * icon sizes and positioning, which do not follow the page spacing scale.
+ */
+function spacingUtilities() {
+  const steps = [0.5, 1.5, 2.5, 3.5, ...Array.from({ length: 20 }, (_, i) => i + 1)];
+  return ["padding", "margin", "gap", "space", "scroll-padding", "scroll-margin"].flatMap(
+    (property) =>
+      steps.map((step) => {
+        // Tailwind stores fractional names like gap-1.5 as --gap-1_5.
+        const key = String(step).replace(".", "_");
+        const value =
+          step in primitive.space ? `var(--ds-space-${step})` : `calc(var(--ds-space-1) * ${step})`;
+        return declaration(`--${property}-${key}`, value);
+      }),
+  );
+}
+
 /** The generated stylesheet; `tokens.css` must equal this (tokens.test.ts). */
 export function tokensCss(): string {
   const lines = [
@@ -560,6 +581,11 @@ export function tokensCss(): string {
     "/* Primitive tokens. */",
     ":root {",
     ...primitiveEntries().map(([name, value]) => declaration(name, value)),
+    "}",
+    "",
+    "/* Tailwind numeric spacing aliases. Keep dimensions independent. */",
+    "@theme inline {",
+    ...spacingUtilities(),
     "}",
     "",
     "/* Layout tokens; the sidebar and gutters narrow on a narrow window. */",
