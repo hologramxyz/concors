@@ -92,8 +92,9 @@ function TurnActivityGroup({
         data-message-position={item.position}
         className={cn(spot && AVATAR_COLUMN)}
       >
-        {/* Nothing done yet, so nothing to open: the header waits for the first call. */}
-        {(label || failure) && (
+        {/* Nothing done yet, so nothing to open: the header waits for the first call. A stopped
+            turn whose only calls were edits has no sentence, and still opens to them. */}
+        {(label || failure || (interrupted && sections.some((section) => section.folded))) && (
           <button
             type="button"
             aria-expanded={open}
@@ -161,7 +162,9 @@ function StepRun({
       {rows.map(renderRow)}
     </div>
   );
-  if (!summed || !summedRun(rows)) return list;
+  // A run of edits that all failed or were stopped has nothing to say: it shows its calls.
+  const said = stepSummary(rows);
+  if (!summed || !summedRun(rows) || !said) return list;
   return (
     <div className="mt-1">
       <button
@@ -170,7 +173,7 @@ function StepRun({
         onClick={toggle}
         className="mobile-tap-target flex max-w-full items-center gap-ds-2 py-0.5 pr-ds-2 text-left text-xs leading-[16px] text-fg-secondary hover:text-fg-primary"
       >
-        <span className="min-w-0 truncate">{stepSummary(rows)}</span>
+        <span className="min-w-0 truncate">{said}</span>
         <ChevronRight
           className={`size-ds-icon-xs shrink-0 transition-transform duration-(--ds-motion-duration-quick) ease-ds-move motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
         />

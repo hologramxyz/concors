@@ -8,6 +8,15 @@ import { managedHost } from "./support/managed-host";
 import { seedProject } from "./support/projects";
 import { chooseProvider } from "./support/agents";
 
+async function fillReadyDraft(page: Page, text: string) {
+  // Each request needs its own ready session before the draft is entered.
+  await expect(page.locator("[data-new-chat-starting]:visible")).toHaveCount(0);
+  const input = page.getByRole("textbox", { name: "Message Codex" });
+  await expect(input).toBeEditable();
+  await input.fill(text);
+  await expect(input).toHaveValue(text);
+}
+
 async function captureTaskPopup(page: Page, info: TestInfo, state: string) {
   for (const theme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: theme });
@@ -590,7 +599,7 @@ test("filter sessions, step through requests and review an unread result once", 
     ] as const) {
       await seedProject(page, name, dir, { initialPane: "default" });
       await chooseProvider(page);
-      await page.getByRole("textbox", { name: "Message Codex" }).fill(text);
+      await fillReadyDraft(page, text);
       await button("Send message").click();
       await expect(page.locator("[data-pending-input]:visible")).toBeVisible();
     }
@@ -819,7 +828,7 @@ test("confirming a request advances the review in place and closes it after the 
       await button("New tab options").click();
       await page.getByRole("menuitem", { name: "New chat", exact: true }).click();
       await chooseProvider(page);
-      await page.getByRole("textbox", { name: "Message Codex" }).fill(text);
+      await fillReadyDraft(page, text);
       await button("Send message").click();
       await expect(page.locator("[data-pending-input]:visible")).toBeVisible();
     }
@@ -902,7 +911,7 @@ test("a suggested answer waits for Tab and a recommendation still needs confirma
       await button("New tab options").click();
       await page.getByRole("menuitem", { name: "New chat", exact: true }).click();
       await chooseProvider(page);
-      await page.getByRole("textbox", { name: "Message Codex" }).fill(text);
+      await fillReadyDraft(page, text);
       await button("Send message").click();
       await expect(page.locator("[data-pending-input]:visible")).toBeVisible();
     }

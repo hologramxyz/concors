@@ -799,6 +799,36 @@ describe("workspace replica lifecycle", () => {
     await lost;
   });
 
+  it("gates Git review on the daemon capability and settles a commit on disconnect", async () => {
+    const id = "00000000-0000-4000-8000-000000000004";
+    const status = { kind: "status" as const, epoch: snapshot.epoch, projectId: snapshot.epoch };
+    const older = startConnection();
+    older.connection.subscribeWorkspace(() => undefined);
+    older.socket.serverOpen();
+    older.socket.serverSend(READY);
+    await older.ready;
+    older.socket.serverSend({ type: "workspace.snapshot", snapshot });
+    await expect(older.connection.requestGit(status, id)).rejects.toThrow("Update");
+    expect(older.socket.sent.some((raw) => JSON.parse(raw).type === "git.request")).toBe(false);
+    older.connection.disconnect();
+
+    const { connection, socket, ready } = startConnection();
+    connection.subscribeWorkspace(() => undefined);
+    socket.serverOpen();
+    socket.serverSend({ ...READY, capabilities: ["chat-git-review"] });
+    await ready;
+    socket.serverSend({ type: "workspace.snapshot", snapshot });
+    const pending = connection.requestGit(status, id);
+    await expect(connection.requestGit(status, id)).rejects.toThrow("already pending");
+    socket.serverSend({ type: "git.result", requestId: id, outcome: { status: "no-repository" } });
+    await expect(pending).resolves.toMatchObject({ outcome: { status: "no-repository" } });
+    const lost = expect(
+      connection.requestGit({ ...status, kind: "commit", message: "Ship it" }, id),
+    ).rejects.toThrow("may have completed");
+    socket.serverClose();
+    await lost;
+  });
+
   it("never asks an older daemon for plan usage", async () => {
     const { connection, socket, ready } = startConnection();
     connection.subscribeWorkspace(() => undefined);

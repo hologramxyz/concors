@@ -98,7 +98,8 @@ export function MessageNavigation({
         return;
       }
       const inset = Math.max(36, Number.parseFloat(getComputedStyle(el).scrollPaddingTop) || 0);
-      const top = el.getBoundingClientRect().top + inset;
+      // A jump lands its message a fraction of a pixel below the line, so the line allows for one.
+      const top = el.getBoundingClientRect().top + inset + 1;
       const messages = el.querySelectorAll<HTMLElement>("[data-user-message]");
       const index = Math.max(0, firstBelow(messages, top, "top") - 1);
       setActive(messages[index]?.dataset.userMessage ?? null);

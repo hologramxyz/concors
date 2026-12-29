@@ -48,3 +48,37 @@ export function limitHeadline(engine: string, resetsAt: string | null, now = Dat
   // A reset already passed says nothing useful here; trying again is the answer then.
   return `This ${account} reached its usage limit${reset && reset !== "resetting now" ? `, ${reset}` : ""}`;
 }
+
+/** The account in use, which is the one that reached its limit. */
+export function limitedAccount(providers: ProviderStatus[], engine: string): ProviderStatus | null {
+  return (
+    providers.find((p) => p.engine === engine && p.active && p.subscription) ??
+    providers.find((p) => p.id === engine && p.engine === engine && !p.subscription) ??
+    null
+  );
+}
+
+/**
+ * What tells one offered account from another when their names match, which they do whenever the
+ * same email is signed in twice: where it came from, how full it is, and whether it is the very
+ * sign-in that just ran out.
+ */
+export function limitChoiceDetail(choice: {
+  name: string;
+  /** The name given when the subscription was added; absent for the machine's own sign-in. */
+  nickname?: string | undefined;
+  usage: AgentPlanUsage | null | undefined;
+  /** Signed in as the same account that reached its limit. */
+  sameSignIn: boolean;
+}): string {
+  const origin =
+    choice.nickname === undefined
+      ? "This machine's own sign-in"
+      : choice.nickname !== choice.name && choice.nickname !== "Account"
+        ? choice.nickname
+        : null;
+  const room = choice.sameSignIn
+    ? "Same sign-in as the account at its limit"
+    : (usageGlance(choice.usage) ?? (choice.nickname === undefined ? null : "Usage not known"));
+  return [origin, room].filter(Boolean).join(", ");
+}

@@ -204,6 +204,8 @@ for (const localQueue of [false, true])
       await composer.press("Enter");
       await expect(page.getByRole("button", { name: "Interrupt agent" })).toBeEnabled();
       await composer.fill("Also update the docs");
+      // Interrupt can work before the first send is acknowledged. Follow-ups need the receipt.
+      await expect(page.getByRole("button", { name: "Steer message", exact: true })).toBeEnabled();
       await composer.press("ControlOrMeta+Enter");
       const steer = page.locator("[data-composer-queue]").getByRole("button", {
         name: "Steer",

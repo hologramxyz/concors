@@ -3,6 +3,8 @@ import { lazy, Suspense, type ComponentProps } from "react";
 import { AvatarImage } from "@/components/account-avatar";
 import { cn } from "cn";
 import { memberPhoto } from "./member-photo";
+import { ProviderMark } from "./provider-mark";
+import { providerMark } from "./external-provider";
 
 const characterViews = () => import("./bot-character-views");
 const LazyTeamBotCharacterMark = lazy(() =>
@@ -11,7 +13,19 @@ const LazyTeamBotCharacterMark = lazy(() =>
 const LazyTeamBotCustomizeDialog = lazy(() =>
   characterViews().then((m) => ({ default: m.TeamBotCustomizeDialog })),
 );
+const LazyBotTrio = lazy(() => characterViews().then((m) => ({ default: m.BotTrio })));
 const LazyNewBotStudio = lazy(() => characterViews().then((m) => ({ default: m.NewBotStudio })));
+
+/** Lazy-loaded: the picture an empty Bots panel shows. Its room is held until the characters load. */
+export function BotTrio() {
+  return (
+    <span className="flex items-end" style={{ height: 96 }}>
+      <Suspense fallback={null}>
+        <LazyBotTrio />
+      </Suspense>
+    </span>
+  );
+}
 
 /** Lazy-loaded: choose a character and a template, then configure access. */
 export function NewBotDialog(props: ComponentProps<typeof LazyNewBotStudio>) {
@@ -45,6 +59,7 @@ export function BotAvatar({
   state?: CharacterState | undefined;
   className?: string;
 }) {
+  const mark = providerMark(appearance);
   return (
     <span
       aria-hidden="true"
@@ -55,17 +70,21 @@ export function BotAvatar({
       className={cn("inline-flex shrink-0 items-center justify-center", className)}
       style={{ width: size, height: size }}
     >
-      <Suspense fallback={null}>
-        <LazyTeamBotCharacterMark
-          name={name}
-          appearance={appearance}
-          size={size}
-          working={working}
-          animate={animate}
-          glance={glance}
-          state={state}
-        />
-      </Suspense>
+      {mark ? (
+        <ProviderMark provider={mark} size={size} />
+      ) : (
+        <Suspense fallback={null}>
+          <LazyTeamBotCharacterMark
+            name={name}
+            appearance={appearance}
+            size={size}
+            working={working}
+            animate={animate}
+            glance={glance}
+            state={state}
+          />
+        </Suspense>
+      )}
     </span>
   );
 }

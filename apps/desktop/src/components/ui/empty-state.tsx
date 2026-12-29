@@ -4,7 +4,9 @@ import { useEmptyPosition } from "./empty-position";
 
 export type EmptyStateProps = Omit<React.ComponentProps<"div">, "title" | "children"> & {
   compact?: false;
-  icon: React.ReactNode;
+  icon?: React.ReactNode;
+  /** A picture in the tile's place, for the few panels that open on one (the first bot). */
+  graphic?: React.ReactNode;
   title: string;
   titleAs?: "h1" | "h2" | "h3";
   /** One short sentence, with no more than about 60 characters. */
@@ -57,6 +59,7 @@ function EmptyState(props: EmptyStateProps | Compact) {
 
 function FullState({
   icon,
+  graphic,
   title,
   titleAs: Title = "h3",
   description,
@@ -82,16 +85,22 @@ function FullState({
       )}
       {...props}
     >
-      <span
-        data-empty-tile=""
-        aria-hidden="true"
-        className={cn(
-          "flex size-[56px] shrink-0 items-center justify-center rounded-ds-lg text-fg-secondary [&_svg]:size-ds-icon-empty",
-          raised ? "bg-fill-control" : "bg-surface-raised",
-        )}
-      >
-        {icon}
-      </span>
+      {graphic ? (
+        <span data-empty-graphic="" aria-hidden="true" className="mb-ds-2 flex shrink-0">
+          {graphic}
+        </span>
+      ) : (
+        <span
+          data-empty-tile=""
+          aria-hidden="true"
+          className={cn(
+            "flex size-[56px] shrink-0 items-center justify-center rounded-ds-lg text-fg-secondary [&_svg]:size-ds-icon-empty",
+            raised ? "bg-fill-control" : "bg-surface-raised",
+          )}
+        >
+          {icon}
+        </span>
+      )}
       <Title className="max-w-full truncate text-[length:var(--ds-font-size-20)] leading-(--ds-font-leading-20) font-medium text-fg-primary">
         {title}
       </Title>
