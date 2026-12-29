@@ -31,7 +31,9 @@ import { useAgents } from "@/agents/context";
 import { chatName } from "@/agents/chat-actions";
 import { useFleet } from "@/machines/fleet-context";
 import { BotAvatar } from "./avatars";
-import { botStartFor, connectedBotChatSource, sessionState } from "./bot-start";
+import { MachineScope } from "@/machines/fleet";
+import { TryAgain } from "@/personal/task-responses";
+import { receiptChat, connectedBotChatSource, sessionState } from "./bot-start";
 
 // A card is one line: a faint pill, like a secondary button, on the message's own surface.
 const chip =
@@ -149,14 +151,13 @@ export function MessageCards({
               (s) => s.host.machineId === action.machine && !s.indexed,
             );
             const agent =
-              source && action.operation.kind === "start_session"
+              source &&
+              (action.operation.kind === "start_session" || action.completionStatus === "failed")
                 ? connectedBotChatSource(
                     action.machine,
                     { machine, agents, connection },
                     fleet?.sources,
-                  )?.agents.find(
-                    (agent) => botStartFor(agent, user, teamId)?.actionId === action.id,
-                  )
+                  )?.agents.find((agent) => receiptChat(action, agent, user, teamId))
                 : undefined;
             const author = view.bots.find((bot) => bot.id === agent?.botStart?.botId);
             return (
@@ -170,22 +171,38 @@ export function MessageCards({
                 onSettled={onSettled}
                 chatCard={
                   agent &&
-                  author &&
                   source && (
-                    <button
-                      type="button"
-                      className={cn(chip, "mb-ds-1")}
-                      data-bot-started-chat-card=""
-                      onClick={() => fleet?.visit(source.host, { kind: "agent", id: agent.id })}
-                    >
-                      <BotAvatar name={author.name} appearance={author.appearance} />
-                      <span className="truncate font-medium">{chatName(agent)}</span>
-                      <span className="shrink-0 text-xs text-fg-secondary">Open session</span>
-                      <ChevronRight
-                        aria-hidden="true"
-                        className="size-ds-icon-xs shrink-0 text-fg-secondary"
-                      />
-                    </button>
+                    <div className="flex flex-wrap items-center gap-ds-2">
+                      <button
+                        type="button"
+                        className={cn(chip, "mb-ds-1")}
+                        data-bot-started-chat-card=""
+                        onClick={() => fleet?.visit(source.host, { kind: "agent", id: agent.id })}
+                      >
+                        {author && <BotAvatar name={author.name} appearance={author.appearance} />}
+                        <span className="truncate font-medium">{chatName(agent)}</span>
+                        <span className="shrink-0 text-xs text-fg-secondary">Open session</span>
+                        <ChevronRight
+                          aria-hidden="true"
+                          className="size-ds-icon-xs shrink-0 text-fg-secondary"
+                        />
+                      </button>
+                      {source.canEdit &&
+                        agent.status === "failed" &&
+                        agent.turnId &&
+                        action.completionStatus === "failed" &&
+                        (action.operation.kind === "start_session" ||
+                          action.operation.kind === "follow_up") && (
+                          <MachineScope source={source}>
+                            <TryAgain
+                              key={agent.turnId}
+                              agent={agent}
+                              canEdit={source.canEdit}
+                              expectedPrompt={action.operation.instruction}
+                            />
+                          </MachineScope>
+                        )}
+                    </div>
                   )
                 }
               />

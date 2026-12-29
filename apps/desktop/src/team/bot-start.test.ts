@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import type { AgentInfo } from "@concors/protocol";
-import { botStartFor, connectedBotChatSource, sessionState } from "./bot-start";
+import type { TeamAction } from "@concors/api-client";
+import { receiptChat, botStartFor, connectedBotChatSource, sessionState } from "./bot-start";
 
 const botStart = { actionId: "action", botId: "bot", teamId: "team", userId: "requester" };
 const agent = { id: "session", botStart } as AgentInfo;
@@ -33,4 +34,30 @@ it("never treats a queued session as a successful result", () => {
   expect(sessionState("follow_up", "done", null)).toBe("sent");
   expect(sessionState("review_pr", "done", null)).toBe("started");
   expect(sessionState("create_tab", "done", null)).toBe("done");
+});
+
+it("keeps failed session links bound to the requester, project and exact session", () => {
+  const target = { ...agent, projectId: "project" };
+  const action = {
+    id: "action",
+    project: "project",
+    operation: { kind: "start_session" },
+    completionStatus: "failed",
+  } as TeamAction;
+  expect(receiptChat(action, target, "requester", "team")).toBe(true);
+  expect(receiptChat(action, target, "teammate", "team")).toBe(false);
+  expect(receiptChat(action, target, "requester", "other")).toBe(false);
+  expect(receiptChat({ ...action, project: "different" }, target, "requester", "team")).toBe(false);
+  expect(receiptChat({ ...action, sessionId: "different" }, target, "requester", "team")).toBe(
+    false,
+  );
+  const follow = {
+    ...action,
+    operation: { kind: "follow_up" as const, sessionId: "session", instruction: "check" },
+  };
+  expect(receiptChat(follow, target, "requester", "team")).toBe(true);
+  expect(receiptChat(follow, { ...target, id: "other" }, "requester", "team")).toBe(false);
+  expect(receiptChat({ ...follow, completionStatus: "done" }, target, "requester", "team")).toBe(
+    false,
+  );
 });

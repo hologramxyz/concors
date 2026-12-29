@@ -1,3 +1,4 @@
+import type { TeamAction } from "@concors/api-client";
 import type { AgentInfo } from "@concors/protocol";
 import type { DaemonConnection } from "@concors/daemon-client";
 import type { Source } from "@/machines/fleet-context";
@@ -54,4 +55,26 @@ export function sessionState(
   if (live === "done" || live === "failed" || live === "interrupted") return live;
   if (live === "needs_input") return "needs_input";
   return live === "working" ? "running" : "started";
+}
+
+/** Action receipts are returned only to the requester. Resolve them against this machine's
+ * current project, never by chat name or by a deep link supplied in model text. */
+export function receiptChat(
+  action: TeamAction,
+  agent: AgentInfo,
+  user: string | null | undefined,
+  team: string | undefined,
+) {
+  if (!user || !team || agent.projectId !== action.project || agent.supervisor || agent.personalBot)
+    return false;
+  const op = action.operation;
+  if (agent.botStart && !botStartFor(agent, user, team)) return false;
+  if (op.kind === "start_session" && agent.botStart)
+    return (
+      agent.botStart.actionId === action.id && (!action.sessionId || action.sessionId === agent.id)
+    );
+  if (action.completionStatus !== "failed") return false;
+  if (op.kind === "follow_up")
+    return op.sessionId === agent.id && (!action.sessionId || action.sessionId === agent.id);
+  return (op.kind === "review_pr" || op.kind === "start_session") && action.sessionId === agent.id;
 }

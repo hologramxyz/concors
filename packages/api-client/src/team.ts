@@ -193,6 +193,7 @@ export const teamAction = z.object({
   project: id,
   status: z.string(),
   completionStatus: z.enum(["done", "failed", "interrupted"]).nullish(),
+  sessionId: id.nullish(),
   operation: teamOperation,
   createdAt: z.string().optional(),
 });
