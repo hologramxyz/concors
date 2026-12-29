@@ -147,6 +147,11 @@ export interface LeftConsole {
  * that created the terminal, until that exits. Nothing says which console host was whose, so one
  * is told by when it was created: inside the call that started its terminal, which nothing else
  * in `parent` runs beside.
+ *
+ * A console that a program still uses is left: one the shell started in the background
+ * (`start /b`) goes on without its console host, and then nothing ends it when `parent` exits.
+ * Windows tells, for a process, which console host it uses, and nothing else does; where that
+ * cannot be asked, every console is left.
  */
 export function windowsConsoleEndCommand(
   parent: number,
@@ -159,7 +164,25 @@ $ErrorActionPreference = 'SilentlyContinue'
 $epoch = [DateTime]::new(1970, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)
 $from = @(${times("since")})
 $until = @(${times("until")})
+Add-Type -Namespace Concors -Name Native -MemberDefinition @'
+[DllImport("kernel32.dll")] public static extern IntPtr OpenProcess(int access, bool inherit, int id);
+[DllImport("kernel32.dll")] public static extern bool CloseHandle(IntPtr handle);
+[DllImport("ntdll.dll")] public static extern int NtQueryInformationProcess(IntPtr process, int kind, ref IntPtr value, int size, IntPtr returned);
+'@
+if (-not ('Concors.Native' -as [type])) { exit }
+$used = @{}
+foreach ($process in [Diagnostics.Process]::GetProcesses()) {
+  $handle = [Concors.Native]::OpenProcess(0x1000, $false, $process.Id)
+  if ($handle -eq [IntPtr]::Zero) { continue }
+  $console = [IntPtr]::Zero
+  # 49 is ProcessConsoleHostProcess: the pid of the console host, with flags in its two low bits.
+  if ([Concors.Native]::NtQueryInformationProcess($handle, 49, [ref]$console, [IntPtr]::Size, [IntPtr]::Zero) -eq 0) {
+    $used[[int]($console.ToInt64() -band -4)] = $true
+  }
+  [void][Concors.Native]::CloseHandle($handle)
+}
 foreach ($process in ([wmisearcher]"SELECT ProcessId,CreationDate FROM Win32_Process WHERE Name='conhost.exe' AND ParentProcessId=${parent}").Get()) {
+  if ($used.ContainsKey([int]$process.ProcessId)) { continue }
   $created = [Management.ManagementDateTimeConverter]::ToDateTime($process.CreationDate).ToUniversalTime()
   for ($index = 0; $index -lt $from.Count; $index++) {
     if ($created -ge $from[$index] -and $created -le $until[$index]) {

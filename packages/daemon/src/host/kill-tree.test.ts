@@ -143,4 +143,6 @@ it("ends the console hosts of exited Windows terminals by when they were created
   expect(script).toContain(
     "$until = @($epoch.AddMilliseconds(1040), $epoch.AddMilliseconds(3025))",
   );
+  // A console some process still names as its own is left.
+  expect(script).toContain("if ($used.ContainsKey([int]$process.ProcessId)) { continue }");
 });

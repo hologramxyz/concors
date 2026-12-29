@@ -176,12 +176,13 @@ export function clearConsoles(left: Iterable<LeftConsole>, live: Iterable<LeftCo
 
 /**
  * Ends the console host a Windows terminal left when its shell exited (see
- * `windowsConsoleEndCommand`), in the same line as the looks for leftovers, and with every other
- * console left by then.
+ * `windowsConsoleEndCommand`), with every other console left by then. One at a time, in a line of
+ * its own: in the line of the looks for leftovers, a stop waited seconds for it on a busy machine.
  */
+let consoleTurn: Promise<void> = Promise.resolve();
 function endLeftConsoles(): void {
   if (leftConsoles.size === 0) return;
-  turn = turn.then(async () => {
+  consoleTurn = consoleTurn.then(async () => {
     const clear = clearConsoles(leftConsoles, liveConsoles);
     if (clear.length === 0) return;
     for (const console of clear) leftConsoles.delete(console);
