@@ -38,7 +38,8 @@ Desktop and mobile use the same conversation controller and scroll behavior:
   They do not automatically loop on an unavailable connection.
 - When fetching what arrived while a chat was closed or disconnected fails, retrying or
   reconnecting loads the latest page. Live replies may already sit past the missing messages, so
-  paging on from the last one would leave a hole.
+  paging on from the last one would leave a hole. Messages already loaded stay when that page
+  reaches them.
 - History revision changes invalidate pending reads before reloading the current
   transcript, so truncated history cannot reappear from a late response.
 - The sent-message navigator can jump to either side of the current window. It

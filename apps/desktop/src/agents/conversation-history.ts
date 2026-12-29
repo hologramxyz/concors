@@ -238,7 +238,7 @@ export class ConversationHistory {
   load = async (direction: HistoryDirection, stillWanted?: () => boolean): Promise<void> => {
     const current = this.snapshot;
     if (direction === "newer" && current.behind !== null) {
-      if (!current.loading) await this.fetch("latest", true, stillWanted);
+      if (!current.loading) await this.recover(stillWanted);
       return;
     }
     if (direction !== "latest") {
@@ -277,7 +277,7 @@ export class ConversationHistory {
   resume = async (): Promise<void> => {
     const current = this.snapshot;
     if (!current.ready || !current.items.length || this.stale) return this.load("latest");
-    if (current.behind !== null) return this.fetch("latest", true);
+    if (current.behind !== null) return this.recover();
     // A reader paged away from the tail keeps paging forward from where they are.
     if (this.bidirectional && current.hasNewer) return;
     // The daemon restamps a prompt from its `pending:` turn to the real one once the turn starts.
@@ -285,6 +285,20 @@ export class ConversationHistory {
     // not only past the last one. Otherwise the prompt never matches its agent's turn.
     const open = current.items.find((item) => item.turnId?.startsWith("pending:"));
     return this.fetch(this.bidirectional ? "newer" : "latest", true, undefined, open?.position);
+  };
+  /**
+   * Closes the hole a failed catch-up left. A prompt still on its `pending:` turn can sit above
+   * the latest page in a window kept for its reader, so it is read again once the hole is closed,
+   * even when the recovered rows did not fit and wait past the window's end.
+   */
+  private recover = async (stillWanted?: () => boolean): Promise<void> => {
+    await this.fetch("latest", true, stillWanted);
+    const { behind, error, items } = this.snapshot;
+    // A page evicted just now can hold that prompt too, or repeat rows the reread evicts.
+    if (behind === null) this.cache = { earlier: [], newer: [] };
+    const open = items.find((item) => item.turnId?.startsWith("pending:"));
+    if (!this.bidirectional || behind !== null || error || !open) return;
+    return this.fetch("newer", true, undefined, open.position);
   };
   private fetch = async (
     direction: HistoryDirection,
@@ -334,7 +348,9 @@ export class ConversationHistory {
       // A backward-only daemon returns a whole tail. Keep the old pages only if the tail overlaps.
       const held = Math.min(live.behind ?? Infinity, live.items.at(-1)?.position ?? -1);
       const overlaps = (page.items[0]?.position ?? Infinity) <= held;
-      const replace = direction === "latest" && !(preserveReading && overlaps);
+      // Filling in a failed catch-up adds to the window, as the catch-up would have.
+      const keeps = resuming && !reset && (preserveReading || live.behind !== null);
+      const replace = direction === "latest" && !(keeps && overlaps);
       if (replace) this.cache = { earlier: [], newer: [] };
       else if (direction === "latest") this.cache.newer = [];
       const items = mergeItems(
