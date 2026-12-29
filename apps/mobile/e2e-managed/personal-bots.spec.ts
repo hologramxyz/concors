@@ -132,6 +132,8 @@ test("the phone provisions a private space once for a first bot and its channel"
   await ui.getByLabel("Channel name").fill("drafts");
   await ui.getByLabel("@reviewer", { exact: true }).check();
   await button("Create channel").click();
-  await expect(ui.getByPlaceholder("Message #drafts")).toBeVisible();
+  const composer = ui.getByRole("textbox", { name: "Message", exact: true });
+  await expect(composer).toBeVisible();
+  await expect(composer).toHaveAccessibleDescription("Message private channel drafts");
   expect(created).toBe(1);
 });
