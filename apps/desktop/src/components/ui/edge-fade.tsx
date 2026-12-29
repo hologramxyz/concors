@@ -8,7 +8,8 @@ type Edge = "start" | "end";
 
 /**
  * The one way a scroll area fades at an edge: its content goes from fully visible to nothing over
- * the last 32 (`small`: lists, menus, popovers, sidebars) or 48 (`large`: conversations), along one
+ * the last 32 (`small`: lists, menus, popovers, sidebars, a phone's conversations) or 48 (`large`:
+ * conversations), along one
  * eased curve, with a progressive blur (1, 2, 4, 8px) on top that grows toward the edge
  * (styles.css: .ds-edge-fade). With reduced transparency or motion only the fade stays.
  *

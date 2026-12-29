@@ -209,6 +209,25 @@ describe("offline UI protocol relay", () => {
     expect(connection.requestResource).toHaveBeenCalledWith(operation, id);
     expect(messages.at(-1)?.type).toBe("resource.result");
   });
+  it("says nothing for a request the machine never answered, so the connection survives it", async () => {
+    const { connection, relay, messages } = setup();
+    await relay.receive(hello);
+    vi.mocked(connection.requestResource).mockRejectedValueOnce(
+      new Error("Resource request timed out."),
+    );
+    const before = messages.length;
+    // A rejection here would reach the renderer as an error on the connection, which ends it.
+    await expect(
+      relay.receive({ type: "resource.request", requestId: id, operation: { kind: "processes" } }),
+    ).resolves.toBeUndefined();
+    expect(messages).toHaveLength(before);
+    await relay.receive({
+      type: "resource.request",
+      requestId: id,
+      operation: { kind: "processes" },
+    });
+    expect(messages.at(-1)?.type).toBe("resource.result");
+  });
   it("relays pull request listings with the original request ID", async () => {
     const { connection, relay, messages } = setup();
     await relay.receive(hello);
@@ -248,6 +267,25 @@ describe("offline UI protocol relay", () => {
       { type: "agent.state", agent: { id } },
       { type: "workspace.snapshot", snapshot: connection.workspace },
     ]);
+    relay.dispose();
+  });
+  it("sends no layout before the renderer asks, so a reconnect cannot retire its sessions", async () => {
+    const { connection, relay, messages } = setup();
+    // Like the real connection, the mock hands the layout it holds to a new subscriber at once.
+    const layout: { push?: Parameters<RelayConnection["subscribeWorkspace"]>[0] } = {};
+    vi.mocked(connection.subscribeWorkspace).mockImplementation((listener) => {
+      layout.push = listener;
+      listener(connection.workspace!);
+      return () => undefined;
+    });
+    await relay.receive(hello);
+    expect(messages.map((message) => message.type)).not.toContain("workspace.snapshot");
+    await relay.receive({ type: "workspace.subscribe" });
+    expect(messages.at(-1)).toEqual({ type: "workspace.snapshot", snapshot: connection.workspace });
+    // Once asked, later layouts go through as they arrive.
+    const next = { ...connection.workspace!, revision: 2 };
+    layout.push?.(next);
+    expect(messages.at(-1)).toEqual({ type: "workspace.snapshot", snapshot: next });
     relay.dispose();
   });
   it("requires a valid handshake and refuses unknown messages", async () => {

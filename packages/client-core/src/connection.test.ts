@@ -4,6 +4,7 @@ import {
   describeDaemonEndpoint,
   type WebSocketLike,
 } from "@concors/daemon-client";
+import { HEARTBEAT_CAPABILITY, HEARTBEAT_SILENCE_MS } from "@concors/protocol";
 import { ConnectionAccessError, ConnectionController, WAKE_PROBE_MS } from "./connection.ts";
 
 const machineId = "11111111-1111-4111-8111-111111111111";
@@ -41,7 +42,7 @@ class Socket implements WebSocketLike {
   message(data: unknown) {
     this.event("message", JSON.stringify(data));
   }
-  ready(id = machineId) {
+  ready(id = machineId, capabilities?: string[]) {
     this.readyState = 1;
     this.event("open");
     this.message({
@@ -49,6 +50,7 @@ class Socket implements WebSocketLike {
       protocolVersion: "v1",
       daemonVersion: "0.1.0",
       status: "ready",
+      ...(capabilities ? { capabilities } : {}),
     });
     this.message({ type: "workspace.snapshot", snapshot: { ...snapshot, machineId: id } });
   }
@@ -169,11 +171,15 @@ describe("mobile connection lifecycle", () => {
     controller.wake();
     const probe = sockets[0]!.sent.at(-1) as { type: string; requestId: string };
     expect(probe.type).toBe("terminal.request");
+    // Until it answers, it is not known to be alive, so nothing may look sendable.
+    expect(controller.getSnapshot()).toMatchObject({ phase: "ready", verifying: true });
     sockets[0]!.message({
       type: "terminal.result",
       requestId: probe.requestId,
       outcome: { status: "ok", sessions: [] },
     });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(controller.getSnapshot().verifying).toBe(false);
     await vi.advanceTimersByTimeAsync(WAKE_PROBE_MS);
     expect(create).toHaveBeenCalledTimes(1);
     expect(controller.getSnapshot().phase).toBe("ready");
@@ -181,10 +187,58 @@ describe("mobile connection lifecycle", () => {
     // not after the 45 s heartbeat watchdog.
     await vi.advanceTimersByTimeAsync(20_000);
     controller.wake();
+    expect(controller.getSnapshot().verifying).toBe(true);
+    // The dead socket is never published as sendable on its way out.
+    const sendable = vi.fn();
+    const stop = controller.subscribe(() => {
+      const { phase, verifying } = controller.getSnapshot();
+      if (phase === "ready" && !verifying) sendable();
+    });
     await vi.advanceTimersByTimeAsync(WAKE_PROBE_MS);
+    stop();
+    expect(sendable).not.toHaveBeenCalled();
     expect(create).toHaveBeenCalledTimes(2);
+    expect(controller.getSnapshot()).toMatchObject({ phase: "reconnecting", verifying: false });
     sockets[1]!.ready();
     expect(controller.getSnapshot().phase).toBe("ready");
+    controller.dispose();
+  });
+  it("replaces a socket silent past the heartbeat limit as soon as the app is back", async () => {
+    vi.useFakeTimers();
+    const { controller, sockets, create } = setup();
+    controller.setAvailable(true);
+    await Promise.resolve();
+    sockets[0]!.ready(machineId, [HEARTBEAT_CAPABILITY]);
+    await vi.advanceTimersByTimeAsync(HEARTBEAT_SILENCE_MS + 1);
+    controller.wake();
+    await Promise.resolve();
+    // No probe to wait out and no backoff: the new socket is already being opened.
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(controller.getSnapshot()).toMatchObject({ phase: "reconnecting", workspace: snapshot });
+    sockets[1]!.ready();
+    expect(controller.getSnapshot().phase).toBe("ready");
+    controller.dispose();
+  });
+  it("asks a machine without heartbeats before replacing its socket, however long it was quiet", async () => {
+    vi.useFakeTimers();
+    const { controller, sockets, create } = setup();
+    controller.setAvailable(true);
+    await Promise.resolve();
+    sockets[0]!.ready();
+    await vi.advanceTimersByTimeAsync(HEARTBEAT_SILENCE_MS + 1);
+    controller.wake();
+    await Promise.resolve();
+    expect(create).toHaveBeenCalledTimes(1);
+    const probe = sockets[0]!.sent.at(-1) as { type: string; requestId: string };
+    expect(probe.type).toBe("terminal.request");
+    sockets[0]!.message({
+      type: "terminal.result",
+      requestId: probe.requestId,
+      outcome: { status: "ok", sessions: [] },
+    });
+    await vi.advanceTimersByTimeAsync(WAKE_PROBE_MS);
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(controller.getSnapshot()).toMatchObject({ phase: "ready", verifying: false });
     controller.dispose();
   });
   it("discards a connection ticket resolved after the user left the machine", async () => {

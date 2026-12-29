@@ -132,4 +132,29 @@ describe("mobile demo protocol fixture", () => {
     expect(second.workspace).toEqual(before);
     second.disconnect();
   });
+  it("drops a deleted chat after the app has come back to the same socket", async () => {
+    const server = createDemoServer();
+    const connection = new DaemonConnection({
+      endpoint: describeDaemonEndpoint("wss://demo.invalid/ws"),
+      client: { kind: "mobile", name: "demo-test", version: "0.1.0" },
+      webSocketFactory: server.socket,
+    });
+    connection.subscribeWorkspace(() => undefined);
+    await connection.connect();
+    await Promise.resolve();
+    try {
+      expect(connection.agents.map((agent) => agent.id)).toContain(ids.agent);
+      connection.refreshWorkspace();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      const result = await connection.requestAgent(
+        { kind: "delete", sessionId: ids.agent },
+        crypto.randomUUID(),
+      );
+      expect(result.outcome.status).toBe("ok");
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(connection.agents.map((agent) => agent.id)).not.toContain(ids.agent);
+    } finally {
+      connection.disconnect();
+    }
+  });
 });
