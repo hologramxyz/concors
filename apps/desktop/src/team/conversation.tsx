@@ -1934,9 +1934,11 @@ export function TeamConversation({
                       />
                     )}
                   <div className="my-3 flex items-center gap-3">
-                    <span className="text-xs font-medium text-fg-secondary">
-                      {activeReplies.length} {activeReplies.length === 1 ? "reply" : "replies"}
-                    </span>
+                    {activeReplies.length > 0 && (
+                      <span className="text-xs font-medium text-fg-secondary">
+                        {activeReplies.length} {activeReplies.length === 1 ? "reply" : "replies"}
+                      </span>
+                    )}
                     <span className="h-px flex-1 bg-border/70" />
                   </div>
                   {activeReplies.map((r, i) =>
