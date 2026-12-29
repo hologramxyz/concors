@@ -467,7 +467,7 @@ const UNKEPT: Record<UnkeptReason, string> = {
 // Fixed components that read their message from MarkdownScope. Components built per render would
 // be new element types each time, remounting every image and closing its viewer whenever the chat
 // re-renders, which it does every second while an agent works.
-/** A table as wide as the reply; one too wide for it scrolls sideways inside its own box. */
+/** Its cells wrap to fit the reply; a table still too wide for it scrolls inside its own box. */
 function MarkdownTable({ children, node: _node, ...props }: ComponentProps<"table"> & ExtraProps) {
   return (
     <div className="chat-table chat-scroll">
