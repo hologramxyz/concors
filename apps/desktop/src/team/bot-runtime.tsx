@@ -79,11 +79,11 @@ export function AgentBotSetup({ runtime: r }: { runtime: Runtime }) {
       />
       <p className="text-xs text-fg-secondary">
         Uses {nickname && nickname !== UNNAMED_SUBSCRIPTION ? nickname : "the active account"} for{" "}
-        {r.selected?.label ?? "this agent"} on this machine. Provider charges apply. No Concors
+        {r.selected?.label ?? "this agent"} on {r.inSentence}. Provider charges apply. No Concors
         credits.
       </p>
       <p className="text-xs text-fg-secondary">
-        Can read and direct your coding chats across projects while this machine is online.
+        Can read and direct your coding chats across projects while {r.inSentence} is online.
       </p>
     </div>
   );

@@ -473,6 +473,8 @@ test("a new bot names the machine it runs on", async ({ page }) => {
   await page.getByRole("option", { name: "Second machine", exact: true }).click();
   await expect(runtime).toContainText("Second machine");
   await expect(dialog).toContainText("Switching between Second machine and Concors Cloud");
+  await expect(dialog).toContainText("while Second machine is online");
+  await expect(dialog).not.toContainText("this machine");
   await expect(runtime).not.toContainText("This computer");
   await dialog.getByRole("button", { name: "Done", exact: true }).click();
   await expect(dialog.getByLabel("Bot settings", { exact: true })).toContainText("Second machine");

@@ -40,6 +40,7 @@ import {
 } from "@concors/supervisor-character";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { Button } from "@/components/ui/button";
+import { EdgeFade } from "@/components/ui/edge-fade";
 import {
   Dialog,
   DialogBody,
@@ -1341,7 +1342,7 @@ export function NewBotStudio({
       tabIndex={-1}
       className={cn(
         "min-w-0 outline-none",
-        stacked ? "shrink-0" : "min-h-0 overflow-y-auto px-ds-5 pt-ds-5",
+        stacked ? "shrink-0" : "min-h-0 flex-1 overflow-y-auto px-ds-5 pt-ds-5",
       )}
     >
       <DialogHeader className="mb-ds-5">
@@ -1484,7 +1485,7 @@ export function NewBotStudio({
             key={step}
             className={stacked ? "flex min-h-0 flex-col gap-ds-3 overflow-y-auto" : "contents"}
           >
-            {controls}
+            {stacked ? controls : <EdgeFade scroller={panel}>{controls}</EdgeFade>}
             {(!stacked || picking || avatar) && preview}
           </div>
           {footer}

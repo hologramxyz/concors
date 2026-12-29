@@ -15,10 +15,10 @@ export interface BotMachine {
 /** What to do when the machine has no agent. Concors Cloud is named only where New bot offers it:
  * signed out, or in setup's machine step, it is not there to pick. Settings has no Providers page
  * to send anyone to. */
-export function noAgentHint(cloud: boolean): string {
+export function noAgentHint(cloud: boolean, machine = "this machine"): string {
   return cloud
-    ? "Install Codex, Claude Code or OpenCode on this machine, or use Concors Cloud."
-    : "Install Codex, Claude Code or OpenCode on this machine to use your own agent.";
+    ? `Install Codex, Claude Code or OpenCode on ${machine}, or use Concors Cloud.`
+    : `Install Codex, Claude Code or OpenCode on ${machine} to use your own agent.`;
 }
 
 /** A machine by the name the Machines list gives it, connected or not. */
@@ -50,6 +50,9 @@ export function useBotRuntime(personal: BotMachine | undefined, cloud = false) {
   // A machine removed while the dialog is open keeps the name it had.
   const [name, setName] = useState(found);
   if (found && found !== name) setName(found);
+  const label = found ?? name ?? LOCAL_HOST.label;
+  // Inside a sentence: "Runs even when this computer is off".
+  const inSentence = label === LOCAL_HOST.label ? "this computer" : label;
   const available =
     connection?.state.status === "ready" &&
     !!connection.state.daemon.capabilities?.includes(PERSONAL_BOTS_CAPABILITY) &&
@@ -101,7 +104,8 @@ export function useBotRuntime(personal: BotMachine | undefined, cloud = false) {
     ? connection?.state.status === "ready" && !available
       ? "Update the machine daemon to use your own agent."
       : "Connect a machine to use your own agent."
-    : failure || (!catalog ? "Loading agents…" : !installed.length ? noAgentHint(cloud) : "");
+    : failure ||
+      (!catalog ? "Loading agents…" : !installed.length ? noAgentHint(cloud, inSentence) : "");
   const create = async (profile: PersonalBotProfile) => {
     if (!connected || !selected || !connection || !epoch || connection.workspace?.epoch !== epoch)
       throw new Error("Connect a machine and choose an available agent.");
@@ -123,7 +127,8 @@ export function useBotRuntime(personal: BotMachine | undefined, cloud = false) {
   return {
     source,
     machine,
-    name: found ?? name ?? LOCAL_HOST.label,
+    name: label,
+    inSentence,
     machines: fleet?.sources,
     pick: (id: string) => {
       const origin = fleet?.sources.find((m) => m.host.machineId === id);

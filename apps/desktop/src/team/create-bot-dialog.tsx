@@ -12,7 +12,6 @@ import { Field, fieldHelp, fieldStack } from "@/components/ui/form-field";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Select, SelectOption } from "@/components/ui/select";
 import { MachineScope } from "@/machines/fleet";
-import { LOCAL_HOST } from "@/workspace/machines";
 import { useFleet } from "@/machines/fleet-context";
 import { NewBotDialog, PersonAvatar } from "./avatars";
 import { botProfile } from "./bot-profile";
@@ -70,8 +69,7 @@ export function CreateBotDialog({
   if (personalBot) options.push("local");
   if (canConnect) options.push("grok-bot", "devin");
   const runtime = useBotRuntime(personalBot, options.includes("cloud"));
-  // Inside a sentence: "Runs even when this computer is off".
-  const machine = runtime.name === LOCAL_HOST.label ? "this computer" : runtime.name;
+  const machine = runtime.inSentence;
 
   // Only remember the runtime, never access, connection fields or credentials.
   const preference = "concors:bot-runner:" + (user ?? "local");
