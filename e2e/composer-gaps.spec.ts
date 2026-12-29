@@ -67,7 +67,9 @@ test("an empty composer is two lines tall, and one in a pane too short for that"
     const form = page.locator("form.agent-composer-form");
     const height = () => form.evaluate((element) => element.getBoundingClientRect().height);
     const room = () =>
-      page.locator(".agent-conversation").evaluate((element) => element.clientHeight);
+      page
+        .locator(".agent-conversation")
+        .evaluate((element) => element.getBoundingClientRect().height);
     // Two lines fit as they are; the third is what grows it.
     for (const [draft, tall] of [
       ["", 99],
@@ -86,14 +88,16 @@ test("an empty composer is two lines tall, and one in a pane too short for that"
     await expect(
       page.getByRole("main").getByRole("button", { name: "Pane actions", exact: true }),
     ).toHaveCount(0);
-    const rest = 850 - (await room());
+    // CSS compares fractional container heights. Integer viewports must put the
+    // pane at or just below each target, even with a fractional title bar.
+    const rest = Math.floor(850 - (await room()));
     for (const [space, tall] of [
       [349, 99],
       [348, 71],
       [200, 71],
     ] as const) {
       await page.setViewportSize({ width: 1360, height: rest + space });
-      await expect.poll(room).toBe(space);
+      await expect.poll(async () => Math.ceil(await room())).toBe(space);
       await expect.poll(height).toBe(tall);
     }
   } finally {
