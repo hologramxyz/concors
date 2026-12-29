@@ -1,4 +1,5 @@
 import { createPortal } from "react-dom";
+import type { WelcomeAction } from "@/setup/welcome-composer";
 import { ProjectStart } from "@/setup/project-start";
 import { EmptyState } from "@/components/ui/empty-state";
 import { WindowBandContext } from "@/window/band";
@@ -91,9 +92,8 @@ export function ProjectWorkspace({
   canEdit,
   onCommand,
   execute,
-  onAddProject,
+  onWelcomeStart,
   onSignIn,
-  onOpenFolder,
 }: {
   workspace: WorkspaceSnapshot;
   focusRequest?: PaneFocusRequest | null;
@@ -103,9 +103,8 @@ export function ProjectWorkspace({
   canEdit: boolean;
   onCommand: (operation: WorkspaceOperation) => void;
   execute: (operation: WorkspaceOperation) => Promise<void>;
-  onAddProject: () => void;
+  onWelcomeStart: (action: WelcomeAction, message: string) => void;
   onSignIn?: (() => void) | undefined;
-  onOpenFolder: (mode: "open" | "clone", trigger?: HTMLElement | null) => void;
 }) {
   const connection = useContext(TerminalConnectionContext);
   const files = useFiles();
@@ -293,11 +292,10 @@ export function ProjectWorkspace({
     return (
       <div className="flex h-full flex-col">
         <ProjectStart
+          key={workspace.machineId}
           onSignIn={onSignIn}
           disabled={!canEdit}
-          onOpenFolder={(trigger) => onOpenFolder("open", trigger)}
-          onClone={(trigger) => onOpenFolder("clone", trigger)}
-          onNewWorkspace={onAddProject}
+          onWelcomeStart={onWelcomeStart}
         />
       </div>
     );

@@ -92,6 +92,7 @@ import {
   webhooks,
 } from "@/startup/desktop-chunks";
 import { WelcomePromptContext } from "@/agents/context";
+import type { WelcomeAction } from "@/setup/welcome-composer";
 import { useWelcomePrompt } from "@/setup/use-welcome-prompt";
 import { useNewWorkspace } from "@/workspace/use-new-workspace";
 import { ProjectSetupDialog } from "@/workspace/project-setup-dialog";
@@ -498,6 +499,11 @@ function AppContent() {
         setAddingProject("open");
       },
     });
+  };
+  const startFromPrompt = (action: WelcomeAction, message: string) => {
+    if (action === "open" || action === "clone") return openProjectDialog(action, null, message);
+    setView("projects");
+    newWorkspace.startWith((id) => completeProject(id, message, action === "send"));
   };
   const startWorkspace = () => {
     setView("projects");
@@ -1218,11 +1224,10 @@ function AppContent() {
                                             connection.state.status === "ready" &&
                                             connection.workspaceReady
                                           }
-                                          canEdit={canEdit && !newWorkspace.busy}
+                                          canEdit={canEdit && !newWorkspace.busy && !openingFolder}
                                           onCommand={command}
                                           execute={execute}
-                                          onAddProject={startWorkspace}
-                                          onOpenFolder={openProjectDialog}
+                                          onWelcomeStart={startFromPrompt}
                                         />
                                       </WelcomePromptContext>
                                     ) : (
@@ -1356,14 +1361,7 @@ function AppContent() {
                             onSelectMachine={selectMachine}
                             onSignIn={signIn}
                             onWelcomeSignIn={projectSignIn}
-                            onWelcomeStart={(action, message) => {
-                              if (action === "open" || action === "clone")
-                                return openProjectDialog(action, null, message);
-                              setView("projects");
-                              newWorkspace.startWith((id) =>
-                                completeProject(id, message, action === "send"),
-                              );
-                            }}
+                            onWelcomeStart={startFromPrompt}
                             onOpenFolder={() => openProjectDialog("open")}
                             onClone={() => openProjectDialog("clone")}
                             onNewWorkspace={startWorkspace}

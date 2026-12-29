@@ -122,9 +122,6 @@ function ProjectWelcome(props: FirstRunSetupProps) {
         onWelcomeStart={props.onWelcomeStart}
         onSignIn={props.onWelcomeSignIn}
         disabled={busy}
-        onOpenFolder={props.onOpenFolder}
-        onClone={props.onClone}
-        onNewWorkspace={props.onNewWorkspace}
         message={
           busy ? (
             <p className="text-fg-secondary" role="status">

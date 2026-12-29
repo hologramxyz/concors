@@ -89,6 +89,25 @@ test("first message starts a new project and sends once", async ({ page }) => {
   await expect(log.getByText("Help me plan a launch", { exact: true })).toHaveCount(1);
 });
 
+test("returning to an empty workspace starts a chat without reopening setup", async ({
+  page,
+}, info) => {
+  await signedIn(page);
+  await page.addInitScript(() => localStorage.setItem("concors.theme", "dark"));
+  await page.goto("/");
+  const prompt = page.getByRole("textbox", { name: "First message" });
+  await expect(prompt).toBeEditable();
+  await expect(setup(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Skip setup" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Manage bots", exact: true })).toBeVisible();
+  await page.screenshot({ path: info.outputPath("empty-workspace.png"), animations: "disabled" });
+  await prompt.fill("Draft a project plan");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  const log = page.getByRole("log");
+  await expect(log).toContainText("Hello from");
+  await expect(log.getByText("Draft a project plan", { exact: true })).toHaveCount(1);
+});
+
 test("a guest can take a draft into an existing folder without sending", async ({ page }) => {
   const folder = await mkdtemp(join(tmpdir(), "concors-welcome-"));
   try {
@@ -341,14 +360,15 @@ test("setup can be skipped, comes back from the account menu, and leaves existin
 
     const start = page
       .locator('[data-slot="empty-state"]')
-      .filter({ hasText: "What would you like to work on?" });
+      .filter({ hasText: "What should we work on today?" });
     await expect(start.getByRole("heading", { level: 2 })).toBeVisible();
-    await expect(start.getByRole("button").first()).toHaveText("Open folder");
-    await expect(start.getByRole("button").first()).toHaveAttribute("data-variant", "default");
+    await expect(start.getByRole("textbox", { name: "First message" })).toBeEditable();
+    await expect(start.getByRole("button", { name: "Open folder" })).toHaveCount(0);
+    await start.getByRole("button", { name: "New project", exact: true }).click();
     for (const name of ["Open folder", "Clone repository", "New project"]) {
-      await expect(start.getByRole("button", { name, exact: true })).toBeEnabled();
+      await expect(page.getByRole("menuitem", { name, exact: true })).toBeEnabled();
     }
-    await start.getByRole("button", { name: "Clone repository" }).click();
+    await page.getByRole("menuitem", { name: "Clone repository" }).click();
     await expect(page.getByRole("dialog", { name: "Clone repository" })).toBeVisible();
     await page.keyboard.press("Escape");
     await start.getByRole("button", { name: "Set up Concors" }).click();

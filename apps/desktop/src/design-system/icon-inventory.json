@@ -843,7 +843,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 17
+    "uses": 16
   },
   {
     "name": "FolderPlus",
@@ -853,7 +853,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 6
+    "uses": 5
   },
   {
     "name": "Folders",
@@ -886,7 +886,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 12
+    "uses": 11
   },
   {
     "name": "GitFork",

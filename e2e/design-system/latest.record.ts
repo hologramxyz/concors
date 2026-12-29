@@ -1870,7 +1870,7 @@ test("design system latest capture: empty states", async ({ page, context }) => 
       await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
       await page.goto("/?view=workspaces");
       await sidebar.waitFor();
-      await shot("Workspaces", "What would you like to work on?");
+      await shot("Workspaces", "What should we work on today?");
     }
     await seedProject(page, "app", root);
     for (const theme of themes) {

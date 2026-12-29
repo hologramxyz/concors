@@ -1,7 +1,8 @@
 # First-run setup
 
-On first run with no projects, the desktop app opens with a focused chat prompt. Sending a
-message creates a project and hands the message to its first chat. Shift+Enter adds a line.
+The desktop app shows the same chat prompt on first run and when returning to an empty workspace.
+Only first run shows **Skip setup**. Sending a message creates a project and starts its first chat.
+Shift+Enter adds a line.
 The **New project** menu also offers **Open folder** and **Clone repository**. Choosing a project
 from the menu carries the message into the chat as an editable draft. Canceling the picker keeps
 the draft on the welcome screen.
