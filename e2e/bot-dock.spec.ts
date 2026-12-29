@@ -139,26 +139,9 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
   await projectDraft.fill("Add the known issues");
   await globalLauncher.click();
   await page.getByRole("button", { name: "New bot", exact: true }).click();
-  const studio = page.getByRole("dialog", { name: "New bot" });
-  await expect(studio).toBeVisible();
-  const custom = studio.getByRole("button", { name: "Custom", exact: true });
-  await custom.click();
-  const name = studio.getByLabel("Bot name", { exact: true });
-  await name.fill("triage");
-  const instructions = studio.getByRole("textbox", { name: /Instructions/ });
-  await instructions.fill("Summarize issues.");
-  await studio.getByRole("button", { name: "Reviewer", exact: true }).click();
-  await expect(name).toHaveCount(0);
-  await custom.click();
-  await expect(name).toHaveValue("triage");
-  await expect(instructions).toHaveValue("Summarize issues.");
-  expect(
-    await name.evaluate((input) =>
-      Object.fromEntries(new FormData(input.closest("form") ?? undefined)),
-    ),
-  ).toMatchObject({ name: "triage", instructions: "Summarize issues.", template: "Custom" });
+  await expect(page.getByRole("dialog", { name: "Add a bot" })).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog", { name: "New bot" })).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "Add a bot" })).toHaveCount(0);
   await expect(page.getByRole("log")).toContainText("Hello from Codex");
   await expect(projectDraft).toHaveValue("Add the known issues");
   await projectDraft.fill("");
@@ -202,22 +185,27 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
   await page.getByRole("textbox", { name: "Message Codex" }).click();
   await expect(list).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: "Message Codex" })).toBeFocused();
-  await page.setViewportSize({ width: 760, height: 640 });
+  // Wide, the centred composer ends before the launcher.
   const send = page.getByRole("button", { name: "Send message", exact: true });
   await expect(send).toBeVisible();
   const button = await send.boundingBox();
   const launcherBox = await globalLauncher.boundingBox();
   if (!button || !launcherBox) throw new Error("Missing chat controls");
   expect(button.x + button.width).toBeLessThan(launcherBox.x);
-  // On a smaller split, the send button sits above even the tallest stack.
-  await page.setViewportSize({ width: 520, height: 850 });
-  await expect
-    .poll(async () => {
-      const input = await send.boundingBox();
-      const rail = await globalLauncher.boundingBox();
-      return input && rail && input.y + input.height <= rail.y;
-    })
-    .toBe(true);
+  // Without room beside it, the send button sits above even the tallest stack.
+  for (const size of [
+    { width: 760, height: 640 },
+    { width: 520, height: 850 },
+  ]) {
+    await page.setViewportSize(size);
+    await expect
+      .poll(async () => {
+        const input = await send.boundingBox();
+        const rail = await globalLauncher.boundingBox();
+        return input && rail && input.y + input.height <= rail.y;
+      })
+      .toBe(true);
+  }
   await page.setViewportSize({ width: 760, height: 640 });
   const notice = page.getByRole("button", { name: "Dismiss account connection" });
   await expect(notice).toBeVisible();
@@ -245,8 +233,13 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
     if (!(await dock.getByRole("searchbox", { name: "Search bots" }).isVisible())) await openAll();
     await dock.getByRole("button", { name, exact: true }).click();
   };
-  const done = page.getByRole("region", { name: "Done", exact: true });
+  const done = page.getByRole("region", { name: "Closed", exact: true });
   const dismiss = done.getByRole("button", { name: /Dismiss task:/ });
+  const toggle = done.getByRole("button", { name: /^Closed\s*1$/ });
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(dismiss).toHaveCount(0);
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
   await expect(dismiss).toHaveCount(1);
   await expect(faces).toHaveCount(3);
   await checkAnchor();
@@ -444,4 +437,66 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
   await expect(overflowDraft).toHaveValue("Keep this draft while other bots are unread.");
   await dock.getByRole("button", { name: "Close bot chats" }).click();
   await expect(all).toHaveAccessibleDescription("bot-0 has unread messages");
+});
+
+test.describe("Empty bot launcher", () => {
+  test.use({ deviceScaleFactor: 2, colorScheme: "dark", reducedMotion: "reduce" });
+  test("the default mark opens the empty bot directory", async ({ page }, testInfo) => {
+    await signedIn(page);
+    await page.goto("/");
+    const launcher = page.getByRole("button", { name: "Bots", exact: true });
+    const mark = launcher.locator("[data-bot-launcher-mark]");
+    await expect(mark).toBeVisible();
+    await mark.evaluate((image: HTMLImageElement) => image.decode());
+    await expect(launcher.locator("[data-bot-character]")).toHaveCount(0);
+    const box = await launcher.boundingBox();
+    if (!box) throw new Error("Missing bot launcher");
+    await page.screenshot({
+      path: testInfo.outputPath("default-bot.png"),
+      clip: { x: box.x - 12, y: box.y - 12, width: box.width + 24, height: box.height + 24 },
+      animations: "disabled",
+    });
+    await launcher.click();
+    await expect(page.getByText("No bots yet", { exact: true })).toBeVisible();
+  });
+});
+
+test("the sidebar's Manage bots lists bots, and a new Custom bot takes a name and instructions", async ({
+  page,
+}, testInfo) => {
+  await signedIn(page);
+  await page.goto("/");
+  await page
+    .getByRole("navigation", { name: "Primary" })
+    .getByRole("button", { name: "Manage bots", exact: true })
+    .click();
+  await expect(page.getByText("No bots yet", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "New bot", exact: true }).click();
+  const dialog = page.locator("[data-new-bot]");
+  await expect(dialog.getByRole("group", { name: "Templates" })).toBeVisible();
+  await expect(dialog.getByRole("textbox")).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Custom", exact: true }).click();
+  await dialog.getByRole("textbox", { name: "Name", exact: true }).fill("standup");
+  await dialog.getByRole("textbox", { name: "Instructions" }).fill("Keep it short.");
+  await page.screenshot({ path: testInfo.outputPath("custom-bot.png"), animations: "disabled" });
+});
+
+test("Explore opens the workspace bot dialog, phone setup and Machines", async ({ page }) => {
+  await signedIn(page);
+  await page.goto("/");
+  const explore = page.getByRole("button", { name: "Explore Concors" });
+  const choose = async (name: string) => {
+    await explore.click();
+    await page.getByRole("menuitem", { name, exact: true }).click();
+  };
+  await choose("Add a bot");
+  const dialog = page.locator("[data-new-bot]");
+  await expect(dialog.getByRole("group", { name: "Templates" })).toBeVisible();
+  await expect(dialog.getByRole("radio", { name: "Connect your bots" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await choose("Concors for iPhone");
+  await expect(page.getByRole("dialog", { name: "Your agents, on your phone." })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await choose("Machines");
+  await expect(page.getByRole("heading", { name: "Machines", level: 2 })).toBeVisible();
 });

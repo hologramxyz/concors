@@ -1,7 +1,12 @@
 import { machineHistory, writingReply } from "./machine-history";
 import { MessageAttachments } from "@/agents/attachment-preview";
 import { useFollowUpMode } from "@/agents/follow-ups";
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect } from "react";
+import { useFleet } from "@/machines/fleet-context";
+import { machineAccount, useMachineAccount } from "@/agents/machine-account";
+import { signsInThroughConcors, UNNAMED_SUBSCRIPTION } from "@/agents/account-name";
+import type { ProviderStatus } from "@concors/protocol";
+import type { DaemonConnection } from "@concors/daemon-client";
 import { Bot } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
 import { AgentStartedContext } from "@/agents/context";
@@ -40,6 +45,62 @@ export function PersonalBotSettings({ agent, close }: { agent: AgentBot; close: 
         <BotSettings agent={agent} onClose={close} />
       </BotSettingsPanel>
     </Dialog>
+  );
+}
+
+function BotAccount({ agent }: { agent: AgentBot }) {
+  const { connection } = useAgentBots();
+  const fleet = useFleet();
+  const host = fleet?.sources.find((source) => source.connection.transport === connection)?.host;
+  const [catalog, setCatalog] = useState<{
+    connection: DaemonConnection;
+    providers: ProviderStatus[];
+  }>();
+  const ready = connection?.state.status === "ready" && !!connection.workspace;
+  useEffect(() => {
+    if (!ready || !connection) return;
+    let current = true;
+    void connection.requestProvider({ kind: "list" }, crypto.randomUUID()).then(
+      ({ outcome }) => {
+        if (current && outcome.status === "ok")
+          setCatalog({ connection, providers: outcome.providers });
+      },
+      () => {
+        /* A disconnected machine can still show the bot's provider. */
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [ready, connection]);
+  const target =
+    ready && catalog?.connection === connection
+      ? machineAccount(catalog.providers, agent.provider)
+      : undefined;
+  const account = useMachineAccount(
+    connection,
+    target && signsInThroughConcors(target.engine, target.id) ? target.id : undefined,
+  );
+  const nickname = target?.subscription?.nickname;
+  const identity =
+    (account?.status === "connected" && account.label) ||
+    (nickname && nickname !== UNNAMED_SUBSCRIPTION ? nickname : undefined);
+  const machine =
+    host?.label ??
+    (connection?.endpoint.kind === "local" ? "This computer" : connection?.endpoint.label);
+  return (
+    <div className="space-y-ds-1">
+      <div className="flex flex-wrap items-center gap-ds-2 text-fg-primary">
+        <ProviderIcon provider={agent.provider} />
+        <span>{agent.providerLabel ?? agent.provider}</span>
+        {machine && <span className="text-fg-secondary">{machine}</span>}
+      </div>
+      {identity && <p className="wrap-anywhere">{identity}</p>}
+      <p className="text-xs">
+        {account?.status === "disconnected" ? "Sign in to the provider on this machine. " : ""}
+        Provider charges apply. No Concors credits.
+      </p>
+    </div>
   );
 }
 
@@ -85,14 +146,7 @@ function BotSettings({ agent, onClose }: { agent: AgentBot; onClose: () => void 
         {remove ? (
           "This bot will disappear from Bots. Its private history stays on this machine."
         ) : (
-          <span className="flex flex-wrap items-center gap-x-ds-3 gap-y-ds-1">
-            <span className="inline-flex items-center gap-ds-2">
-              <ProviderIcon provider={agent.provider} size={14} />
-              Your agent
-            </span>
-            <span>{agent.providerLabel ?? agent.provider}</span>
-            <span>No Concors credits</span>
-          </span>
+          <BotAccount agent={agent} />
         )}
       </div>
       {!remove && <BotProfileFields personal bot={agent.personalBot} />}
@@ -270,9 +324,7 @@ function MachineConversation({
           : undefined,
         disabled,
         revision: history.items.at(-1)?.revision ?? 0,
-        loading: !!history.loading,
-        earlier: history.hasEarlier ? () => history.load("earlier") : undefined,
-        newer: history.hasNewer ? () => history.load("newer") : undefined,
+        history,
         prepare: (text, alternate) => {
           const operation = taskOperation(agent, text, followUps, alternate);
           return {

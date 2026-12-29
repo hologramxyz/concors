@@ -111,7 +111,7 @@ test("the phone provisions a private space once for a first bot and its channel"
   const button = (name: string) => ui.getByRole("button", { name, exact: true });
   await ui.getByRole("button", { name: /^Bots(: |$)/ }).click();
   await button("New bot").click();
-  const dialog = ui.getByRole("dialog", { name: "New bot" });
+  const dialog = ui.locator("[data-new-bot]");
   await dialog.getByLabel("Bot settings", { exact: true }).click();
   const runtime = dialog.getByRole("combobox", { name: "Runs on" });
   await runtime.click();
@@ -119,8 +119,9 @@ test("the phone provisions a private space once for a first bot and its channel"
   await expect(runtime).toContainText("Your computer");
   await runtime.click();
   await ui.getByRole("option", { name: "Concors Cloud", exact: true }).click();
-  await button("Use this avatar").click();
+  await button("Done").click();
   await button("Reviewer").click();
+  await expect(button("Edit avatar")).toBeVisible();
   await button("Create bot").click();
   await expect(ui.getByPlaceholder("Message @reviewer")).toBeVisible();
   await button("Open sidebar").click();
