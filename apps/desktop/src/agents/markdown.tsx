@@ -38,6 +38,7 @@ import { remarkHideBrowserComplete, remarkHideIncompleteLink } from "./browser-c
 import { AttachmentPreview, InlineImage } from "./attachment-preview";
 import { messageImageIndex } from "./message-images";
 import { diffLineKinds } from "./diff-lines";
+import { languageLabel } from "./language-label";
 import { linkedSession } from "./linked-session";
 import { pullRequestLink } from "./pull-request-link";
 import { SessionLink } from "./session-link";
@@ -86,39 +87,6 @@ function codeText(value: ReactNode): string {
     )
     .join("");
 }
-const languageLabels = new Map(
-  Object.entries({
-    ts: "TypeScript",
-    typescript: "TypeScript",
-    tsx: "TSX",
-    js: "JavaScript",
-    javascript: "JavaScript",
-    jsx: "JSX",
-    py: "Python",
-    python: "Python",
-    rs: "Rust",
-    rust: "Rust",
-    go: "Go",
-    golang: "Go",
-    sh: "Shell",
-    shell: "Shell",
-    bash: "Bash",
-    zsh: "Zsh",
-    json: "JSON",
-    md: "Markdown",
-    markdown: "Markdown",
-    css: "CSS",
-    html: "HTML",
-    yaml: "YAML",
-    yml: "YAML",
-    sql: "SQL",
-    xml: "XML",
-    cpp: "C++",
-    csharp: "C#",
-    diff: "Diff",
-    patch: "Diff",
-  }),
-);
 
 const DIFF_LINE = {
   added: "bg-status-success-bg text-fg-primary",
@@ -149,7 +117,7 @@ function CodeBlock({ children }: { children?: ReactNode }) {
   const language = isValidElement<{ className?: string }>(child)
     ? child.props.className?.replace("language-", "")
     : undefined;
-  const label = language ? (languageLabels.get(language.toLowerCase()) ?? language) : "Code";
+  const label = language ? languageLabel(language) : "Code";
   const code = codeText(children).replace(/\n$/, "");
   const [wrap, setWrap] = useState(false);
   return (
