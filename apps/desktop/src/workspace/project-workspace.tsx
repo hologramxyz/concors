@@ -92,6 +92,7 @@ export function ProjectWorkspace({
   onCommand,
   execute,
   onAddProject,
+  onSignIn,
   onOpenFolder,
 }: {
   workspace: WorkspaceSnapshot;
@@ -103,6 +104,7 @@ export function ProjectWorkspace({
   onCommand: (operation: WorkspaceOperation) => void;
   execute: (operation: WorkspaceOperation) => Promise<void>;
   onAddProject: () => void;
+  onSignIn?: (() => void) | undefined;
   onOpenFolder: (mode: "open" | "clone", trigger?: HTMLElement | null) => void;
 }) {
   const connection = useContext(TerminalConnectionContext);
@@ -291,6 +293,7 @@ export function ProjectWorkspace({
     return (
       <div className="flex h-full flex-col">
         <ProjectStart
+          onSignIn={onSignIn}
           disabled={!canEdit}
           onOpenFolder={(trigger) => onOpenFolder("open", trigger)}
           onClone={(trigger) => onOpenFolder("clone", trigger)}

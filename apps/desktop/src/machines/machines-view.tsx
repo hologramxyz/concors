@@ -9,6 +9,7 @@ import {
   Check,
   CircleAlert,
   ChevronDown,
+  ChevronRight,
   CircleArrowUp,
   Cloud,
   Copy,
@@ -334,7 +335,7 @@ export function MachinesView({
               canConnect={!!organization && (!!state.catalog || !state.loading)}
               onContinue={(choice) => (choice === "rent" ? newVps() : connectServer())}
             />
-            {localDetails}
+            <SettingsCard className="mt-ds-group">{localDetails}</SettingsCard>
           </>
         ) : (
           onSelectLocal && (
@@ -960,33 +961,35 @@ function LocalDetails({
   onOpenResources: (() => void) | undefined;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const row =
+    "flex w-full cursor-pointer items-center gap-ds-3 px-ds-group py-ds-3 text-ui text-fg-secondary transition-colors duration-(--ds-motion-duration-fast) hover:bg-fill-hover hover:text-fg-primary focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-focus focus-visible:outline-none";
   return (
     <>
-      <div className="flex flex-wrap items-center gap-ds-2 px-ds-3 py-ds-2">
-        {onOpenResources && (
-          <Button variant="ghost" onClick={onOpenResources}>
-            <Activity aria-hidden />
-            Resources
-          </Button>
-        )}
-        <Button
-          className="ml-auto text-fg-secondary"
-          variant="ghost"
-          aria-expanded={expanded}
-          onClick={() => setExpanded(!expanded)}
-        >
-          Advanced
-          <ChevronDown
-            aria-hidden
-            className={cn(
-              "transition-transform duration-(--ds-motion-duration-quick) ease-ds-move motion-reduce:transition-none",
-              expanded && "rotate-180",
-            )}
-          />
-        </Button>
-      </div>
+      {onOpenResources && (
+        <button type="button" className={row} onClick={onOpenResources}>
+          <Activity className="size-ds-icon-md" aria-hidden />
+          Resources
+          <ChevronRight className="ml-auto size-ds-icon-md" aria-hidden />
+        </button>
+      )}
+      <button
+        type="button"
+        className={row}
+        aria-expanded={expanded}
+        onClick={() => setExpanded(!expanded)}
+      >
+        <Settings2 className="size-ds-icon-md" aria-hidden />
+        Advanced
+        <ChevronDown
+          aria-hidden
+          className={cn(
+            "ml-auto size-ds-icon-md transition-transform duration-(--ds-motion-duration-quick) ease-ds-move motion-reduce:transition-none",
+            expanded && "rotate-180",
+          )}
+        />
+      </button>
       <Collapse open={expanded}>
-        <div className="px-ds-5 py-ds-4">
+        <div className="px-ds-group pb-ds-group">
           <DaemonDetails connection={connection} />
         </div>
       </Collapse>

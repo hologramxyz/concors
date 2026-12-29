@@ -70,6 +70,7 @@ A panel that opens beside a page or a pane (a thread, a sub-agent's details):
 - **Divider:** the split panes' line (`--ds-border-subtle`) between the two, the full height of the
   content area. For a desktop thread, drag the divider or use the arrow keys to resize. Double-click
   to reset to 520px. The app remembers the chosen width and keeps room for the main chat.
+  The bot rail sits outside the thread, so the messages and reply keep equal 16px side gutters.
 
 Where there is no room for both, the panel covers the page or the pane and has no line. `SidePanel`
 (`components/ui/side-panel.tsx`) does this.

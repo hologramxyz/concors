@@ -35,11 +35,13 @@ export function MachineChoices({
       <h3 className="mb-ds-4 text-xl font-medium">Where should your agent work?</h3>
       <div className="@container">
         <div className="grid gap-ds-4 @lg:grid-cols-2">
-          <SettingsCard className="flex flex-col items-start gap-ds-2 p-ds-6">
-            <Laptop aria-hidden="true" className="mb-ds-3 size-ds-icon-lg text-fg-secondary" />
-            <h4 className="text-lg font-medium">This computer</h4>
-            <p className="mb-ds-4 flex-1 text-ui text-fg-secondary">
-              Open a local folder. Keep this computer awake and Concors open.
+          <SettingsCard className="flex flex-col items-start gap-ds-2 p-ds-group">
+            <h4 className="flex items-center gap-ds-2 text-lg font-medium">
+              <Laptop aria-hidden="true" className="size-ds-icon-lg shrink-0 text-fg-secondary" />
+              This computer
+            </h4>
+            <p className="mb-ds-4 flex-1 text-ui text-balance text-fg-secondary">
+              Runs while this computer is awake and Concors is open.
             </p>
             {(onOpenFolder || onSelectLocal) && (
               <Button size="lg" onClick={onOpenFolder ?? onSelectLocal}>
@@ -48,11 +50,16 @@ export function MachineChoices({
               </Button>
             )}
           </SettingsCard>
-          <SettingsCard className="flex flex-col items-start gap-ds-2 p-ds-6">
-            <CloudMoon aria-hidden="true" className="mb-ds-3 size-ds-icon-lg text-fg-secondary" />
-            <h4 className="text-lg font-medium">In the cloud</h4>
-            <p className="mb-ds-4 flex-1 text-ui text-fg-secondary">
-              Keep working while this computer sleeps.{guest && " Sign in to set it up."}
+          <SettingsCard className="flex flex-col items-start gap-ds-2 p-ds-group">
+            <h4 className="flex items-center gap-ds-2 text-lg font-medium">
+              <CloudMoon
+                aria-hidden="true"
+                className="size-ds-icon-lg shrink-0 text-fg-secondary"
+              />
+              In the cloud
+            </h4>
+            <p className="mb-ds-4 flex-1 text-ui text-balance text-fg-secondary">
+              Runs on a server even when this computer sleeps.{guest && " Sign in to set it up."}
             </p>
             <Button
               variant="secondary"

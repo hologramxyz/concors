@@ -1,3 +1,4 @@
+import { LocalAgentAccounts } from "./local-agent-accounts";
 import { Field, fieldLabel } from "@/components/ui/form-field";
 import { undotted } from "@concors/client-core";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -518,11 +519,30 @@ export function SubscriptionsSettings({
         </p>
       )}
 
+      {!compact &&
+        localConnection?.endpoint.kind === "local" &&
+        local.workspaceReady &&
+        local.supported &&
+        local.data && (
+          <LocalAgentAccounts
+            key={localCacheKey}
+            connection={localConnection}
+            providers={local.data.providers}
+          />
+        )}
       <PageSection
-        title={compact ? "Your subscriptions" : "Your accounts"}
+        title={
+          compact
+            ? "Your subscriptions"
+            : signedIn && !libraryError
+              ? "Saved in Concors"
+              : "Saved accounts"
+        }
         description={
           !compact && libraryReady && !libraryUnavailable && !subscriptions.length
-            ? "Add the account you use for Codex or Claude Code."
+            ? signedIn && !libraryError
+              ? "Add an account to assign it to another machine."
+              : "Add an account to switch between sign-ins."
             : undefined
         }
         action={
@@ -588,7 +608,7 @@ export function SubscriptionsSettings({
             subscriptions.length === 0 && (
               <EmptyState
                 compact
-                title={compact ? "No subscriptions yet" : "No agent accounts yet"}
+                title={compact ? "No subscriptions yet" : "No saved accounts"}
                 inset="card"
               />
             )

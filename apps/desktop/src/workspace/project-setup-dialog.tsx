@@ -34,7 +34,7 @@ export function ProjectSetupDialog({
   start?: InAppStart | null | undefined;
   mode: "open" | "clone";
   onClose: () => void;
-  onAdded: () => void;
+  onAdded: (projectId: string) => void;
   open?: boolean;
 }) {
   const connection = useContext(TerminalConnectionContext);
@@ -60,8 +60,8 @@ export function ProjectSetupDialog({
   }, [connection]);
   const active = setups.find((s) => s.id === activeId);
   useEffect(() => {
-    if (open && active?.status === "done") onAdded();
-  }, [open, active?.status, onAdded]);
+    if (open && active?.status === "done") onAdded(active.projectId ?? active.id);
+  }, [open, active, onAdded]);
   const [wasOpen, setWasOpen] = useState(open);
   if (wasOpen !== open) {
     setWasOpen(open);

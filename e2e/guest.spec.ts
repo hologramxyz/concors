@@ -88,7 +88,7 @@ test("what needs an account says so and offers sign-in, and the rest stays out o
     "page",
   );
   await nav.getByRole("button", { name: "Agent accounts" }).click();
-  await expect(page.getByText("No agent accounts yet")).toBeVisible();
+  await expect(page.getByText("No saved accounts")).toBeVisible();
   await expect(page.getByText("Loading machines…")).toHaveCount(0);
   await expect(page.getByText("Machine assignments")).not.toBeVisible();
   await nav.getByRole("button", { name: "Concors account" }).click();

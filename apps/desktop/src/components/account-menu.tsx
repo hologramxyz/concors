@@ -4,6 +4,7 @@ import { useAccountImage } from "./use-account-image";
 import { MobileAppDialog } from "./mobile-app";
 import {
   ChevronsUpDown,
+  ArrowRightLeft,
   LogIn,
   LogOut,
   MapIcon,
@@ -27,8 +28,7 @@ import {
 } from "@/components/ui/dialog";
 
 import { initialOf, type SignedInAuth } from "@/auth/auth-state";
-import { Badge } from "@/components/ui/badge";
-import { PersonAvatar } from "@/team/avatars";
+import { WorkspaceChoices } from "@/team/workspace-switcher";
 import { TeamContext } from "@/team/state";
 import { MenuShortcutKeys } from "@/shortcuts/shortcut-keys";
 import { startSetup } from "@/setup/store";
@@ -38,6 +38,9 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubTrigger,
+  DropdownMenuSubContent,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
@@ -67,11 +70,11 @@ export function AccountMenu({
 }: AccountMenuProps) {
   const compact = useContext(CompactLayoutContext);
   const team = useContext(TeamContext);
-  const members = team?.data.data?.members ?? [];
-  const owner = team?.team?.owner;
+  const members = team?.data.data?.members;
   const [mobileAppOpen, setMobileAppOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const openingWhatsNew = useRef(false);
+  const openingSection = useRef(false);
   if (compact)
     return <MobileAccountMenu auth={auth} onSignOut={onSignOut} onOpenSettings={onOpenSettings} />;
   return (
@@ -118,8 +121,10 @@ export function AccountMenu({
           side="top"
           className="w-[calc(var(--sidebar-width)-16px)] max-w-[calc(100vw-16px)]"
           onCloseAutoFocus={(event) => {
-            if (mobileAppOpen || openingWhatsNew.current) event.preventDefault();
+            if (mobileAppOpen || openingWhatsNew.current || openingSection.current)
+              event.preventDefault();
             openingWhatsNew.current = false;
+            openingSection.current = false;
           }}
         >
           {auth && (
@@ -133,46 +138,44 @@ export function AccountMenu({
               <DropdownMenuSeparator />
             </>
           )}
-          {auth && team?.team && (
+          {auth && team?.home.data?.teams.length ? (
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>
+                <ArrowRightLeft aria-hidden="true" />
+                Switch workspace
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent className="max-h-(--radix-dropdown-menu-content-available-height) w-56 overflow-y-auto">
+                <WorkspaceChoices />
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+          ) : null}
+          {auth && team?.activeTeam && (
             <>
-              <DropdownMenuLabel className="flex gap-ds-2 px-ds-2 pt-[6px] pb-ds-1 text-xs font-normal text-fg-secondary">
-                <span className="min-w-0 truncate">{team.team.name}</span>
-                {members.length > 0 && (
-                  <span className="shrink-0">
-                    {members.length + (members.length === 1 ? " member" : " members")}
-                  </span>
-                )}
-              </DropdownMenuLabel>
-              {members.map((m) => (
-                <div
-                  key={m.id}
-                  className="flex min-h-(--ds-size-menu-item) items-center gap-ds-2 px-ds-2 text-sm"
-                >
-                  <PersonAvatar id={m.id} name={m.name} image={m.image} size={20} />
-                  {/* The name truncates; tags never do. Only the exceptions are tagged: your own row
-                      says You (your role is in Team settings), and the owner says Owner. */}
-                  <span className="flex min-w-0 flex-1 items-center gap-ds-2">
-                    <span className="truncate">{m.name}</span>
-                    {m.id === auth.user.id && (
-                      <Badge variant="secondary" size="sm">
-                        You
-                      </Badge>
-                    )}
-                  </span>
-                  {m.id !== auth.user.id && m.id === owner && (
-                    <Badge variant="secondary" size="sm">
-                      Owner
-                    </Badge>
-                  )}
-                </div>
-              ))}
               <DropdownMenuSeparator />
-              <DropdownMenuItem onSelect={team.openSettings}>
+              <DropdownMenuLabel className="truncate text-xs text-fg-secondary">
+                {team.activeTeam.name}
+              </DropdownMenuLabel>
+              <DropdownMenuItem
+                onSelect={() => {
+                  openingSection.current = true;
+                  team.openTeamSection("members");
+                }}
+              >
+                <UsersRound aria-hidden="true" />
+                Members
+                {members && <span className="ml-auto text-fg-secondary">{members.length}</span>}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onSelect={() => {
+                  openingSection.current = true;
+                  team.openTeamSection("invite");
+                }}
+              >
                 <UserPlus aria-hidden="true" />
                 Invite people
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={team.openSettings}>
-                <UsersRound aria-hidden="true" />
+                <Settings aria-hidden="true" />
                 Team settings
               </DropdownMenuItem>
               <DropdownMenuSeparator />
@@ -188,7 +191,7 @@ export function AccountMenu({
             Settings
             <MenuShortcutKeys id="settings" />
           </DropdownMenuItem>
-          {auth && team?.user && !team.team && (
+          {auth && team?.user && team.home.data && !team.team && (
             <DropdownMenuItem onSelect={team.openSettings}>
               <UserPlus aria-hidden="true" />
               Create a team
@@ -219,15 +222,22 @@ export function AccountMenu({
 
 export function DiscoveryItems({
   canSetup,
+  hideSetup = false,
   whatsNew,
   onOpenNews,
-}: Pick<AccountMenuProps, "whatsNew"> & { canSetup: boolean; onOpenNews: () => void }) {
+}: Pick<AccountMenuProps, "whatsNew"> & {
+  canSetup: boolean;
+  hideSetup?: boolean;
+  onOpenNews: () => void;
+}) {
   return (
     <>
-      <DropdownMenuItem disabled={!canSetup} onSelect={startSetup}>
-        <MapIcon aria-hidden="true" />
-        Set up Concors
-      </DropdownMenuItem>
+      {!hideSetup && (
+        <DropdownMenuItem disabled={!canSetup} onSelect={startSetup}>
+          <MapIcon aria-hidden="true" />
+          Set up Concors
+        </DropdownMenuItem>
+      )}
       {whatsNew && (
         <DropdownMenuItem onSelect={onOpenNews}>
           <Sparkles aria-hidden="true" />
@@ -330,12 +340,13 @@ export function MobileAccountMenu({
             <Settings aria-hidden="true" />
             Settings
           </button>
-          {auth && team?.user && (
+          {auth && team?.user && team.home.data && (team.activeTeam || !team.team) && (
             <button
               type="button"
               onClick={() => {
                 setOpen(false);
-                team.openSettings();
+                if (team.activeTeam) team.openTeamSection("invite");
+                else team.openSettings();
               }}
             >
               <UserPlus aria-hidden="true" />

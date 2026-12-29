@@ -11,7 +11,11 @@ export const SETUP_KEY = "concors.setup.v1";
 export type SetupWhere = "local" | "cloud" | "server";
 
 export type SetupRecord =
-  | { readonly status: "done"; readonly outcome: "finished" | "skipped" }
+  | {
+      readonly status: "done";
+      readonly outcome: "finished" | "skipped";
+      readonly resume?: OpenSetup;
+    }
   | {
       readonly status: "open";
       readonly step: number;
@@ -25,34 +29,39 @@ export type SetupRecord =
     }
   | { readonly status: "none" };
 
+type OpenSetup = Extract<SetupRecord, { status: "open" }>;
+
 const NONE: SetupRecord = { status: "none" };
 
 export function parseSetupRecord(raw: string | null): SetupRecord {
   if (!raw) return NONE;
   try {
     const value = JSON.parse(raw) as Record<string, unknown>;
-    if (value["status"] === "done")
-      return {
-        status: "done",
-        outcome: value["outcome"] === "finished" ? "finished" : "skipped",
-      };
-    if (value["status"] === "open" && typeof value["step"] === "number") {
-      const where = value["where"];
-      return {
-        status: "open",
-        ...(value["flow"] === "guided" || value["flow"] === "replay"
-          ? { flow: value["flow"] }
-          : {}),
-        step: Math.max(0, Math.floor(value["step"])),
-        ...(where === "local" || where === "cloud" || where === "server" ? { where } : {}),
-        ...(typeof value["machineId"] === "string" ? { machineId: value["machineId"] } : {}),
-        ...(typeof value["size"] === "string" ? { size: value["size"] } : {}),
-      };
+    if (value["status"] === "done") {
+      if (value["outcome"] === "finished") return { status: "done", outcome: "finished" };
+      const resume = parseOpen(value["resume"]);
+      return { status: "done", outcome: "skipped", ...(resume && { resume }) };
     }
+    return parseOpen(value) ?? NONE;
   } catch {
-    /* Unreadable: as if setup never ran. */
+    return NONE;
   }
-  return NONE;
+}
+
+function parseOpen(raw: unknown): OpenSetup | undefined {
+  if (!raw || typeof raw !== "object") return;
+  const value = raw as Record<string, unknown>;
+  if (value["status"] === "open" && typeof value["step"] === "number") {
+    const where = value["where"];
+    return {
+      status: "open",
+      ...(value["flow"] === "guided" || value["flow"] === "replay" ? { flow: value["flow"] } : {}),
+      step: Math.min(4, Math.max(0, Math.floor(value["step"]))),
+      ...(where === "local" || where === "cloud" || where === "server" ? { where } : {}),
+      ...(typeof value["machineId"] === "string" ? { machineId: value["machineId"] } : {}),
+      ...(typeof value["size"] === "string" ? { size: value["size"] } : {}),
+    };
+  }
 }
 
 /**
@@ -148,5 +157,11 @@ export function finishProjectWelcome() {
 }
 
 export function finishSetup(outcome: "finished" | "skipped") {
-  write({ status: "done", outcome });
+  const current = read();
+  if (outcome === "skipped" && current.status === "open") {
+    // A dismissed setup stays closed on launch. Resume is always an explicit action.
+    write({ status: "done", outcome, resume: current });
+  } else {
+    write({ status: "done", outcome });
+  }
 }

@@ -6,6 +6,8 @@ import { useContext, useState, useEffect, type ReactNode } from "react";
 import {
   ArchiveRestore,
   ListFilter,
+  FolderOpen,
+  FolderPlus,
   CheckCircle2,
   ChevronDown,
   CircleDashed,
@@ -16,6 +18,7 @@ import {
 } from "lucide-react";
 import { type WorkspaceSnapshot } from "@concors/protocol";
 import { cn } from "cn";
+import botLauncher from "@/assets/bot-launcher.svg";
 import { EmptyState } from "@/components/ui/empty-state";
 import { AgentStartedContext, useAgents } from "@/agents/context";
 import { CompactLayoutContext } from "@/components/compact-layout";
@@ -26,7 +29,7 @@ import { useTeam } from "@/team/state";
 import { TaskCard } from "./task-card";
 import { DevinTaskCard } from "./devin-task-card";
 import { devinDoneInView, useDevinTasks } from "./devin-tasks";
-import { usePref, readPref, writePref } from "./task-prefs";
+import { readPref, writePref } from "./task-prefs";
 import { activityKey, changeDismissal, readDismissals } from "./dismissed-tasks";
 import { Toast } from "@/components/ui/toast";
 import { useInventory } from "@/pull-requests/inventory";
@@ -101,20 +104,35 @@ const empty = {
   Closed: "No finished chats",
 };
 
-function FirstTask({ workspace, onStartChat }: PersonalWorkspace) {
-  const hasProject = !!workspace?.projects.length;
+function EmptyTasks({ workspace, canEdit, onStartChat }: PersonalWorkspace) {
+  const compact = useContext(CompactLayoutContext);
+  if (!workspace) return <StartChat workspace={null} canEdit={canEdit} onStartChat={onStartChat} />;
+
+  const hasProject = workspace.projects.length > 0;
+  const ActionIcon = hasProject ? MessageSquarePlus : compact ? FolderOpen : FolderPlus;
   return (
     <EmptyState
-      icon={<SquareKanban />}
-      title="Your first task starts with a chat"
-      description={
-        hasProject
-          ? "Message an agent to track its progress here."
-          : "Start a project and message an agent to track its work here."
+      graphic={
+        <span className="flex flex-col items-center">
+          <img src={botLauncher} alt="" className="size-ds-12" />
+          <span className="relative -mt-ds-3 grid gap-ds-1 rounded-ds-md bg-surface-raised px-ds-3 py-ds-2">
+            <span className="flex items-center gap-ds-2">
+              <CheckCircle2 className="size-ds-icon-sm text-fg-secondary" />
+              <span className="h-ds-1 w-ds-12 rounded-full bg-fill-active" />
+            </span>
+            <span className="flex items-center gap-ds-2">
+              <CircleDashed className="size-ds-icon-sm text-fg-tertiary" />
+              <span className="h-ds-1 w-ds-8 rounded-full bg-fill-active" />
+            </span>
+          </span>
+        </span>
       }
+      title="No tasks yet"
+      description="Your first message in a project chat creates a task."
       action={
-        <Button size="xl" onClick={onStartChat}>
-          {hasProject ? "Start a chat" : "Start a project"}
+        <Button size="xl" disabled={!canEdit} onClick={onStartChat}>
+          <ActionIcon aria-hidden />
+          {hasProject ? "New chat" : compact ? "Open a project" : "New project"}
         </Button>
       }
     />
@@ -226,14 +244,6 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
   const display = useTaskDisplay(choices.Machine.length > 1);
   const list = display.view === "list";
   const statusGroups = display.group === "Status";
-  const [seen, setSeen] = usePref(
-    "concors.tasks.seen." + (user ?? "offline"),
-    ["new", "seen"] as const,
-    "new",
-  );
-  useEffect(() => {
-    if (all.length && seen === "new") setSeen("seen");
-  }, [all.length, seen, setSeen]);
   const preference = "concors.tasks.dismissed." + (user ?? "offline");
   const [dismissed, setDismissed] = useState(() => readDismissals(readPref(preference)));
   const [undo, setUndo] = useState<string | null>(null);
@@ -368,10 +378,8 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
             </Button>
           }
         />
-      ) : !all.length && !devin.length && seen === "new" && props.workspace && props.canEdit ? (
-        <FirstTask {...props} />
       ) : !rows.length && !devin.length ? (
-        <StartChat {...props} />
+        <EmptyTasks {...props} />
       ) : (
         // Full width inside the page gutters, as the team board; columns sit the board gap apart.
         <div

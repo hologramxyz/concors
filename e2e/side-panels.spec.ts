@@ -185,6 +185,20 @@ test("a thread resizes, remembers its width and leaves room for the conversation
   const divider = page.getByRole("separator", { name: "Resize thread" });
   await summary.press("Enter");
   await expect(panel).toHaveCSS("width", "520px");
+  const layout = () =>
+    panel.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const composer = el.querySelector("[data-team-composer]")?.getBoundingClientRect();
+      const surface = el.closest(".workspace-surface")?.getBoundingClientRect();
+      if (!composer || !surface) throw new Error("Missing thread layout");
+      return {
+        left: composer.left - box.left - el.clientLeft,
+        right: box.right - composer.right,
+        outside: surface.right - box.right,
+      };
+    });
+  await expect.poll(layout).toMatchObject({ left: 16, right: 16 });
+  expect((await layout()).outside).toBeGreaterThanOrEqual(44);
   await divider.hover();
   const edge = await divider.boundingBox();
   if (!edge) throw new Error("Missing thread divider");
@@ -192,6 +206,7 @@ test("a thread resizes, remembers its width and leaves room for the conversation
   await page.mouse.move(edge.x + edge.width / 2 - 80, edge.y + edge.height / 2, { steps: 5 });
   await page.mouse.up();
   await expect(panel).toHaveCSS("width", "600px");
+  await expect.poll(layout).toMatchObject({ left: 16, right: 16 });
   await page.getByRole("button", { name: "Close thread" }).click();
   await expect(panel).toHaveCount(0);
   await summary.press("Enter");
@@ -214,4 +229,66 @@ test("a thread resizes, remembers its width and leaves room for the conversation
   await expect(panel).toHaveCSS("width", "616px");
   await divider.dblclick();
   await expect(panel).toHaveCSS("width", "520px");
+});
+
+test("private channels keep the lock across messages and threads, and only mentions use @", async ({
+  page,
+}) => {
+  await openMockTeam(
+    page,
+    {
+      design: [
+        mockMessage("m1", scout, "Ready for review.", 20),
+        mockMessage("m2", me, "Thanks @scout", 12, "m1"),
+      ],
+      scout: [],
+    },
+    "private",
+  );
+  await openRoom(page, "design");
+  const channel = page.locator("[data-team-conversation]");
+  const message = channel.getByRole("textbox", { name: "Message", exact: true });
+  await expect(message).toHaveAccessibleDescription("Message private channel design");
+  const lock = channel.locator("[data-team-composer] .lucide-lock");
+  await expect(lock).toBeVisible();
+  await expect(channel.locator("[data-message-author]")).toHaveText("scout");
+  await expect(channel.getByText("Bot", { exact: true })).toBeVisible();
+  const send = channel.getByRole("button", { name: "Send message" });
+  await expect(send).toBeDisabled();
+  await expect(send.locator(".lucide-arrow-up")).toBeVisible();
+  await message.fill("Next");
+  await expect(send).toBeEnabled();
+  await expect(lock).toHaveCount(0);
+  await message.clear();
+  await channel.locator("[data-team-thread-summary]").press("Enter");
+  const thread = channel.locator("[data-team-thread-panel]");
+  await expect(thread.locator("[data-side-panel-header] .lucide-lock")).toBeVisible();
+  await expect(thread).not.toContainText("#design");
+  await expect(thread).toContainText("@scout");
+  await expect(
+    thread.getByRole("button", { name: "Send reply" }).locator(".lucide-arrow-up"),
+  ).toBeVisible();
+});
+
+test("long code keeps its controls directly below the bot header as the reply scrolls", async ({
+  page,
+}) => {
+  const code = ["```ts", ...Array.from({ length: 100 }, (_, i) => `const x${i} = ${i};`), "```"];
+  await openMockTeam(page, {
+    design: [],
+    scout: [mockMessage("d1", scout, code.join("\n"), 8)],
+  });
+  await openRoom(page, "scout");
+  const log = page.getByRole("log", { name: "Conversation" });
+  const toolbar = log.locator("[data-code-header]");
+  await expect(toolbar).toBeVisible();
+  await log.evaluate((el) => (el.scrollTop = 400));
+  await expect(toolbar).toBeInViewport();
+  const offset = await toolbar.evaluate((el) => {
+    const avatar = document.querySelector("[data-floating-agent-header]");
+    if (!avatar) throw new Error("Missing floating bot header");
+    return el.getBoundingClientRect().top - avatar.getBoundingClientRect().bottom;
+  });
+  expect(offset).toBeGreaterThanOrEqual(0);
+  expect(offset).toBeLessThanOrEqual(48);
 });

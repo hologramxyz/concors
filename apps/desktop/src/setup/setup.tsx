@@ -22,6 +22,7 @@ import {
   useSetupRecord,
   type SetupRecord,
 } from "./store";
+import type { WelcomeAction } from "./welcome-composer";
 import { WhereStep } from "./where-step";
 
 type Open = Extract<SetupRecord, { status: "open" }>;
@@ -34,6 +35,8 @@ export interface FirstRunSetupProps {
   selectedHost: Host;
   onSelectMachine: (host: Host) => void;
   onSignIn: () => void;
+  onWelcomeStart: (action: WelcomeAction, message: string) => void;
+  onWelcomeSignIn: (() => void) | undefined;
   onOpenFolder: () => void;
   onClone: () => void;
   onNewWorkspace: () => void;
@@ -70,11 +73,14 @@ export function FirstRunSetup(props: FirstRunSetupProps) {
           size="wide"
           showCloseButton={false}
           aria-describedby="setup-description"
-          // The window takes focus, not its first choice, whose focus ring would look like a second
-          // selected one.
+          // Let people type immediately. Guided setup focuses the dialog to avoid highlighting a choice.
           onOpenAutoFocus={(event) => {
             event.preventDefault();
-            if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus();
+            const dialog = event.currentTarget;
+            if (dialog instanceof HTMLElement) {
+              const field = welcome && dialog.querySelector("textarea");
+              (field || dialog).focus();
+            }
           }}
           // Leaving is "Skip setup", never a stray click or Escape meant for a dialog on top.
           onEscapeKeyDown={(event) => event.preventDefault()}
@@ -87,7 +93,9 @@ export function FirstRunSetup(props: FirstRunSetupProps) {
         >
           <DialogTitle className="sr-only">Set up Concors</DialogTitle>
           <DialogDescription id="setup-description" className="sr-only">
-            Open a project or choose guided setup to get started.
+            {welcome
+              ? "Send a message to start a new project, or choose a folder or repository."
+              : "Choose where to work and set up your agents."}
           </DialogDescription>
           {welcome ? (
             <ProjectWelcome {...props} />
@@ -111,7 +119,8 @@ function ProjectWelcome(props: FirstRunSetupProps) {
   return (
     <>
       <ProjectStart
-        welcome
+        onWelcomeStart={props.onWelcomeStart}
+        onSignIn={props.onWelcomeSignIn}
         disabled={busy}
         onOpenFolder={props.onOpenFolder}
         onClone={props.onClone}
@@ -131,7 +140,7 @@ function ProjectWelcome(props: FirstRunSetupProps) {
         }
       />
       <div className="absolute top-4 right-4">
-        <Button variant="ghost" onClick={() => finishSetup("skipped")}>
+        <Button variant="ghost" disabled={busy} onClick={() => finishSetup("skipped")}>
           Skip setup
         </Button>
       </div>
@@ -189,6 +198,7 @@ function Steps(props: FirstRunSetupProps & { record: Open }) {
     case 2:
       return (
         <ProjectStep
+          key={selectedHost.machineId}
           banner={banner}
           onOpenFolder={props.onOpenFolder}
           onClone={props.onClone}

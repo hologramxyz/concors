@@ -34,7 +34,7 @@ import { canSaveFiles, saveFile } from "@/tauri";
 import { LinkMenu } from "./link-menu";
 import { isFileLink, localPreviewLink, previewLinkUrl } from "./preview-links";
 import { remarkFileMentions } from "./file-mentions";
-import { remarkHideBrowserComplete } from "./browser-complete-markers";
+import { remarkHideBrowserComplete, remarkHideIncompleteLink } from "./browser-complete-markers";
 import { AttachmentPreview, InlineImage } from "./attachment-preview";
 import { messageImageIndex } from "./message-images";
 import { QUOTE_COPY_SOURCE, quotedSource } from "./markdown-quote";
@@ -86,19 +86,79 @@ function codeText(value: ReactNode): string {
     )
     .join("");
 }
+const languageLabels = new Map(
+  Object.entries({
+    ts: "TypeScript",
+    typescript: "TypeScript",
+    tsx: "TSX",
+    js: "JavaScript",
+    javascript: "JavaScript",
+    jsx: "JSX",
+    py: "Python",
+    python: "Python",
+    rs: "Rust",
+    rust: "Rust",
+    go: "Go",
+    golang: "Go",
+    sh: "Shell",
+    shell: "Shell",
+    bash: "Bash",
+    zsh: "Zsh",
+    json: "JSON",
+    md: "Markdown",
+    markdown: "Markdown",
+    css: "CSS",
+    html: "HTML",
+    yaml: "YAML",
+    yml: "YAML",
+    sql: "SQL",
+    xml: "XML",
+    cpp: "C++",
+    csharp: "C#",
+    diff: "Diff",
+    patch: "Diff",
+  }),
+);
+
+function DiffCode({ code }: { code: string }) {
+  const lines = code.split("\n");
+  return (
+    <code>
+      {lines.map((line, index) => {
+        const meta = /^(?:\+\+\+|---)\s/.test(line);
+        const tint = meta
+          ? undefined
+          : line.startsWith("+")
+            ? "bg-status-success-bg text-fg-primary"
+            : line.startsWith("-")
+              ? "bg-status-danger-bg text-fg-primary"
+              : undefined;
+        return (
+          <span key={index} className={tint}>
+            {line}
+            {index < lines.length - 1 ? "\n" : ""}
+          </span>
+        );
+      })}
+    </code>
+  );
+}
+
 function CodeBlock({ children }: { children?: ReactNode }) {
   const child = Children.toArray(children)[0];
   const language = isValidElement<{ className?: string }>(child)
     ? child.props.className?.replace("language-", "")
     : undefined;
+  const label = language ? (languageLabels.get(language.toLowerCase()) ?? language) : "Code";
+  const code = codeText(children).replace(/\n$/, "");
   const [wrap, setWrap] = useState(false);
   return (
-    <div data-panel className="my-4 overflow-hidden rounded-xl border bg-muted/50">
+    <div data-panel className="my-ds-4 overflow-clip rounded-ds-md bg-surface-raised">
       <div
         data-code-header
         className="flex items-center gap-1 py-1 pr-2 pl-3 text-xs text-muted-foreground"
       >
-        <span className="mr-auto">{language ?? "Code"}</span>
+        <span className="mr-auto min-w-0 truncate">{label}</span>
         <SidebarTooltip place="above" content={wrap ? "Scroll long lines" : "Wrap long lines"}>
           <button
             type="button"
@@ -110,18 +170,19 @@ function CodeBlock({ children }: { children?: ReactNode }) {
             <WrapText className="size-ds-icon-xs" />
           </button>
         </SidebarTooltip>
-        <CopyButton text={codeText(children).replace(/\n$/, "")} label="Copy code" />
+        <CopyButton text={code} label="Copy code" />
       </div>
       <pre
         data-wrap={wrap || undefined}
         className="chat-scroll m-0! rounded-none! bg-transparent! pt-1!"
       >
-        <Suspense fallback={children}>
-          <HighlightedCode
-            code={codeText(children).replace(/\n$/, "")}
-            language={language ?? null}
-          />
-        </Suspense>
+        {label === "Diff" ? (
+          <DiffCode code={code} />
+        ) : (
+          <Suspense fallback={children}>
+            <HighlightedCode code={code} language={language ?? null} />
+          </Suspense>
+        )}
       </pre>
     </div>
   );
@@ -150,7 +211,7 @@ function MarkdownQuote({ children, node }: ComponentProps<"blockquote"> & ExtraP
         ? quotedSource(source, start, end)
         : undefined;
   return (
-    <div data-panel className="chat-quote">
+    <div className="chat-quote">
       <InsideQuote value>
         <blockquote>{children}</blockquote>
       </InsideQuote>
@@ -431,34 +492,29 @@ const sharedComponents: Components = {
   img: ({ alt }) => <>{alt}</>,
 };
 
-const PLAIN = [remarkGfm];
-// Only where files can open: elsewhere a mention would turn into a link to nowhere.
-const WITH_FILE_MENTIONS = [remarkGfm, remarkFileMentions];
-const REPLY = [remarkGfm, remarkHideBrowserComplete];
-const REPLY_WITH_FILE_MENTIONS = [remarkGfm, remarkHideBrowserComplete, remarkFileMentions];
-
 export function AgentMarkdown({
   children,
   sourcePath,
   shared = false,
   item,
+  streaming = item?.status === "running" ||
+    (item?.kind === "assistant" && children.length < item.text.length),
 }: {
   children: string;
   sourcePath?: string;
   shared?: boolean;
+  streaming?: boolean;
   /** The agent message being shown, whose Markdown can refer to kept attachments. */
   item?: AgentItem;
 }) {
   const openFile = useContext(FileLinkContext);
-  const plugins = shared
-    ? REPLY
-    : item?.kind === "assistant"
-      ? openFile
-        ? REPLY_WITH_FILE_MENTIONS
-        : REPLY
-      : openFile
-        ? WITH_FILE_MENTIONS
-        : PLAIN;
+  const plugins = [
+    remarkGfm,
+    ...(shared || item?.kind === "assistant" ? [remarkHideBrowserComplete] : []),
+    ...(streaming ? [remarkHideIncompleteLink] : []),
+    // A partial file path must not become a link before the full destination arrives.
+    ...(openFile && !shared ? [remarkFileMentions] : []),
+  ];
   return (
     <MarkdownScope value={{ item, sourcePath, source: children }}>
       <div className="chat-markdown min-w-0 break-words">

@@ -481,10 +481,6 @@ test("team settings name a connected bot's provider and offer no model to replac
   await signedIn(page, "Morgan", undefined, { teamPilot: true });
   const team = randomUUID(),
     actor = "e2e-user";
-  await page.addInitScript(({ key, id }) => localStorage.setItem(key, id), {
-    key: "concors:workspace:" + actor,
-    id: team,
-  });
   const model = "openai/gpt-6.3-astra";
   const bot = (name: string, rest: object) => ({
     id: randomUUID(),
@@ -530,6 +526,22 @@ test("team settings name a connected bot's provider and offer no model to replac
     });
   });
   await page.goto("/");
+  await page.getByRole("button", { name: "Account: Morgan", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Switch workspace" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Team settings" })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: "Invite people" })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: /^Members/ })).toHaveCount(0);
+  await page.getByRole("menuitem", { name: "Switch workspace" }).click();
+  await page.getByRole("menuitem", { name: "Northwind", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Workspace: Northwind" })).toBeVisible();
+  await page.getByRole("button", { name: "Account: Morgan", exact: true }).click();
+  await page.getByRole("menuitem", { name: /^Members/ }).click();
+  await expect(page.getByRole("group", { name: "Team members" })).toBeFocused();
+  await page.getByRole("button", { name: "Back to app" }).click();
+  await page.getByRole("button", { name: "Account: Morgan", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Invite people" }).click();
+  await expect(page.getByPlaceholder("name@company.com")).toBeFocused();
+  await page.getByRole("button", { name: "Back to app" }).click();
   await page.getByRole("button", { name: "Account: Morgan", exact: true }).click();
   await page.getByRole("menuitem", { name: "Team settings" }).click();
   const bots = page.getByRole("region", { name: "Bots", exact: true });

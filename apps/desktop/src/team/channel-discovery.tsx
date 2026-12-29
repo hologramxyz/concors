@@ -9,6 +9,7 @@ import { openExternal } from "@/tauri";
 import { useOlderResults } from "./room-paging";
 import { isLive } from "./share-choices";
 import { ShareCard } from "./share-controls";
+import { MessageAuthor } from "./parts";
 import { authorOf } from "./state";
 import type { Sharing } from "./share-types";
 
@@ -204,8 +205,8 @@ export function ChannelDiscovery({
               className="rounded-ds-md p-ds-2 text-left text-ui outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
               onClick={() => jump(m)}
             >
-              <span className="mb-ds-1 block text-xs text-fg-secondary">
-                {authorOf(view, m)?.name ?? "Former member"}
+              <span className="mb-ds-1 flex items-baseline gap-ds-2 text-xs text-fg-secondary">
+                <MessageAuthor author={authorOf(view, m)} />
               </span>
               <span className="line-clamp-3 wrap-anywhere">{m.text || "Pinned message"}</span>
             </button>

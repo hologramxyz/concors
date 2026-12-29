@@ -90,8 +90,13 @@ test("adds accounts to a library and assigns one per provider to each machine", 
     const second = section.getByRole("group", { name: "Second machine assignments" });
     const staleHeartbeat = section.getByRole("group", { name: "Offline machine assignments" });
     await expect(local).toHaveCount(0);
-    await expect(section.getByText("No agent accounts yet")).toBeVisible();
-    await expect(section.getByText("Claude Code", { exact: true })).toHaveCount(0);
+    await expect(section.getByText("No saved accounts")).toBeVisible();
+    const defaults = section.getByRole("region", { name: "On this computer" });
+    await expect(defaults.getByText("Claude Code", { exact: true })).toBeVisible();
+    await expect(defaults).toContainText("No Concors credits");
+    await expect(section.getByRole("region", { name: "Saved in Concors" })).toContainText(
+      "No saved accounts",
+    );
 
     await section.getByRole("button", { name: "Add account", exact: true }).click();
     let addDialog = page.getByRole("dialog", { name: "Add an agent account" });

@@ -69,7 +69,9 @@ import type { useConversation } from "@/agents/conversation";
 import { useOlderResults, useRoomPaging } from "./room-paging";
 import { displacedPage, type HistoryPage } from "./history";
 import { needsConfirmation, runOnce, runsHere } from "./actions";
-import { AuthorAvatar, MentionText, TeamHeader } from "./parts";
+import { AuthorAvatar, MentionText, MessageAuthor, TeamHeader } from "./parts";
+import { ChannelName } from "./channel-name";
+import { channelLabel } from "./channel-label";
 import {
   authorOf,
   TeamBindingContext,
@@ -977,7 +979,7 @@ export function TeamConversation({
               personalTurn.live ? "success" : personalTurn.shown.state,
             )}
           >
-            {(written) => <BotAnswer>{written}</BotAnswer>}
+            {(written) => <BotAnswer streaming>{written}</BotAnswer>}
           </BubbleLive>
         )}
         {turns.length === 0 &&
@@ -1131,7 +1133,7 @@ export function TeamConversation({
         <WrittenBubble data-team-text="" text={m.text} fromStart={arriving} id={m.id}>
           {(written) => (
             <>
-              <BotAnswer>{written}</BotAnswer>
+              <BotAnswer streaming={written.length < m.text.length}>{written}</BotAnswer>
               {edited}
             </>
           )}
@@ -1279,18 +1281,7 @@ export function TeamConversation({
         <div className="min-w-0 flex-1">
           {!grouped && (
             <header className="flex min-w-0 items-baseline gap-ds-2 text-ui leading-[20px]">
-              <span data-message-author="" className="truncate font-bold">
-                {author
-                  ? author.kind === "bot"
-                    ? "@" + author.name
-                    : author.name
-                  : "Former member"}
-              </span>
-              {author?.kind === "bot" && (
-                <span className="rounded-ds-sm bg-fill-control px-ds-1 text-xs font-medium text-fg-secondary">
-                  Bot
-                </span>
-              )}
+              <MessageAuthor author={author} className="font-bold" />
               <time dateTime={m.createdAt} className="shrink-0 text-xs text-fg-secondary">
                 {shortTime(m.createdAt)}
               </time>
@@ -1507,7 +1498,10 @@ export function TeamConversation({
   );
 
   return (
-    <section data-team-conversation="" className="relative isolate flex h-full min-h-0">
+    <section
+      data-team-conversation=""
+      className={cn("relative isolate flex h-full min-h-0", !docked && "dock-aware-thread")}
+    >
       <ChannelDiscovery
         className={cn(
           "flex min-w-0 flex-1 flex-col",
@@ -1545,7 +1539,9 @@ export function TeamConversation({
                     }
                   }}
                   placeholder={
-                    room.kind === "channel" ? `Search in #${name}…` : `Search in ${name}…`
+                    room.kind === "channel"
+                      ? `Search in ${channelLabel(room)}…`
+                      : `Search in ${name}…`
                   }
                   className="h-8 text-ui"
                 />
@@ -1586,13 +1582,7 @@ export function TeamConversation({
                           <AuthorAvatar author={author} size={20} />
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-ds-2 text-xs">
-                              <span className="min-w-0 truncate font-medium">
-                                {author
-                                  ? author.kind === "bot"
-                                    ? "@" + author.name
-                                    : author.name
-                                  : "Former member"}
-                              </span>
+                              <MessageAuthor author={author} className="font-medium" />
                               {m.threadId && (
                                 <span className="rounded-ds-sm bg-fill-control px-ds-1 text-xs text-fg-secondary">
                                   in thread
@@ -1725,10 +1715,19 @@ export function TeamConversation({
                 )}
                 {!topMessages.length && !bot && (
                   <EmptyState
-                    icon={room.kind === "channel" ? <Hash /> : <MessageSquare />}
+                    icon={
+                      room.kind !== "channel" ? (
+                        <MessageSquare />
+                      ) : room.visibility === "private" ? (
+                        <Lock />
+                      ) : (
+                        <Hash />
+                      )
+                    }
                     title={
                       room.kind === "channel"
-                        ? "This is the start of #" + name
+                        ? "This is the start of " +
+                          (room.visibility === "private" ? name : channelLabel(room))
                         : "Your chat with " + name + " starts here"
                     }
                     description={
@@ -1880,7 +1879,7 @@ export function TeamConversation({
                 bot
                   ? "Message @" + bot.name
                   : room.kind === "channel"
-                    ? "Message #" + name
+                    ? "Message " + channelLabel(room)
                     : "Message " + name
               }
             />
@@ -1901,7 +1900,7 @@ export function TeamConversation({
               <>
                 <SidePanelTitle
                   icon={<MessageSquare />}
-                  detail={room.kind === "channel" ? "#" + name : name}
+                  detail={room.kind === "channel" ? <ChannelName channel={room} /> : name}
                 >
                   Thread
                 </SidePanelTitle>
@@ -1909,12 +1908,7 @@ export function TeamConversation({
               </>
             }
           >
-            <div
-              className={cn(
-                "relative flex min-h-0 flex-1 flex-col",
-                !docked && "mr-[max(0px,calc(var(--bot-dock-gutter,0px)-var(--ds-space-4)))]",
-              )}
-            >
+            <div className="relative flex min-h-0 flex-1 flex-col">
               <EdgeFade scroller={threadLog} size="large" className="flex-1 bg-surface">
                 <div
                   ref={threadLog}
@@ -1961,12 +1955,7 @@ export function TeamConversation({
                 onClick={() => showEnd(threadEnd.current)}
               />
             </div>
-            <div
-              className={cn(
-                "px-ds-4 pb-ds-group",
-                !docked && "pr-[var(--bot-dock-gutter,var(--ds-space-4))]",
-              )}
-            >
+            <div className="px-ds-4 pb-ds-group">
               {!bot && (
                 <TypingIndicator
                   typing={thread.data?.typing}

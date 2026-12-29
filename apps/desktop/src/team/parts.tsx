@@ -149,6 +149,27 @@ export function TeamHeader({
   );
 }
 
+export function MessageAuthor({
+  author,
+  className,
+}: {
+  author: { name: string; kind: "person" | "bot" } | null;
+  className?: string;
+}) {
+  return (
+    <>
+      <span data-message-author="" className={cn("min-w-0 truncate", className)}>
+        {author?.name ?? "Former member"}
+      </span>
+      {author?.kind === "bot" && (
+        <span className="shrink-0 rounded-ds-sm bg-fill-control px-ds-1 text-xs font-medium text-fg-secondary">
+          Bot
+        </span>
+      )}
+    </>
+  );
+}
+
 export function AuthorAvatar({
   author,
   size = 20,

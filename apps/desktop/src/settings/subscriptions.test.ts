@@ -1,3 +1,4 @@
+import { localSignIns, machineAccount } from "@/agents/machine-account";
 import { describe, expect, it } from "vitest";
 import type { ProviderStatus } from "@concors/protocol";
 import {
@@ -211,5 +212,25 @@ describe("library accounts", () => {
     expect(accountName({ ...account, accountLabel: "old@x" }, {})).toBe("old@x");
     expect(accountName(account, {})).toBe("Work");
     expect(accountName({ ...account, nickname: "Account" }, {})).toBe("Account");
+  });
+});
+
+describe("accounts for machine bots", () => {
+  it("distinguishes local CLI access from saved and assigned accounts", () => {
+    const base = status({ active: true });
+    const extra = status({ id: "claude-work", subscription: { nickname: "Work" }, active: false });
+    const providers = [
+      base,
+      extra,
+      status({ id: "codex", engine: "codex", enabled: false }),
+      status({ id: "opencode", engine: "opencode", installed: false }),
+    ];
+    expect(localSignIns(providers)).toEqual([base]);
+    expect(machineAccount(providers, base.id)).toBe(base);
+    const assigned = { ...extra, active: true };
+    const switched = [{ ...base, active: false }, assigned];
+    expect(localSignIns(switched)).toEqual([]);
+    expect(machineAccount(switched, base.id)).toBe(assigned);
+    expect(machineAccount(switched, "codex")).toBeUndefined();
   });
 });

@@ -64,7 +64,8 @@ import { useComposerWheel } from "./composer-wheel";
 import { useTextareaAutosize } from "./use-textarea-autosize";
 import { FastModeToggle } from "./fast-mode-toggle";
 import { codexPermissionModes, effortName, hasComposerOptions } from "./composer-options";
-import { isNewChatStarting } from "./context";
+import { hasConversation } from "./provider-switch";
+import { isNewChatStarting, WelcomePromptContext } from "./context";
 import { AgentModePicker } from "./agent-mode-picker";
 import { findAgentModel } from "@concors/protocol";
 import { useAgentModelSelection } from "./use-model-selection";
@@ -496,6 +497,29 @@ export function AgentComposer({
         canSteer(input.message, input.attachments.length),
     );
   };
+  const welcome = useContext(WelcomePromptContext);
+  const acceptWelcome = useEffectEvent(() => {
+    if (!welcome || !welcome.claim()) return;
+    if (
+      welcome.send &&
+      !hasConversation(agent) &&
+      !agent.turnId &&
+      (agentStarting || (agent.status === "idle" && agent.threadId)) &&
+      !busy &&
+      !attempt &&
+      !draft &&
+      !attachments.length &&
+      !attaching &&
+      !configuring
+    ) {
+      void followUp({ message: welcome.message, attachments: [] });
+    } else {
+      setDraft((prior) => (prior ? prior + "\n" + welcome.message : welcome.message));
+    }
+  });
+  useEffect(() => {
+    if (visible && connected && welcome?.sessionId === agent.id) acceptWelcome();
+  }, [visible, connected, welcome, agent.id]);
   useEffect(() => {
     if (!deferred || ((waiting || agentStarting || !connected) && !failedUpload)) return;
     // The uploads settled or the agent started outside React (the machine answered); the wait

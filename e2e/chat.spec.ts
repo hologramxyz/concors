@@ -235,9 +235,10 @@ test("a quoted prompt in a reply copies as the Markdown the agent wrote", async 
     const quote = page.getByRole("log").locator(".chat-quote");
     await expect(quote.getByText("Part 1: Railway")).toBeVisible();
     await expect(quote).not.toContainText("browser-complete");
-    // A complete block, and no wider than the message it sits in.
-    await expect(quote).toHaveCSS("border-right-style", "solid");
-    await expect(quote).toHaveCSS("border-bottom-style", "solid");
+    // A quote has one leading rule, distinct from a fenced code panel.
+    await expect(quote).toHaveCSS("border-left-style", "solid");
+    await expect(quote).toHaveCSS("border-right-width", "0px");
+    await expect(quote).toHaveCSS("border-bottom-width", "0px");
     const widths = await quote.evaluate((element) => ({
       own: element.getBoundingClientRect().right,
       message: element.parentElement?.getBoundingClientRect().right,

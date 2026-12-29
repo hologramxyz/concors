@@ -1,3 +1,4 @@
+import type { Channel } from "./channel-label";
 import type { ChatShare, ChatTurn, ShareArtifact } from "@concors/api-client";
 import type { AgentProviderId } from "@concors/protocol";
 
@@ -30,7 +31,7 @@ export interface Destination {
 export interface Sharing {
   teamId: string;
   user: string;
-  channels: readonly { id: string; name: string }[];
+  channels: readonly (Channel & { id: string })[];
   chats: readonly ShareChoice[];
   shares: readonly ChatShare[];
   artifacts: readonly ShareArtifact[];

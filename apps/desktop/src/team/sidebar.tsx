@@ -1,9 +1,8 @@
 import { useFleet, resourceKey, type Source } from "@/machines/fleet-context";
-import { useState, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 import { Pencil, Star, Box, Hash, Lock, Plus, SquareKanban, Users } from "lucide-react";
 import { cn } from "cn";
-import { api } from "@/auth/api";
-import { describeAuthError } from "@/auth/auth-state";
+import { useCreateChannel } from "./use-create-channel";
 import { useAgentBots } from "./agent-bots";
 import { PersonalSpace } from "./provider";
 import { SidebarSection } from "@/components/sidebar-section";
@@ -12,6 +11,7 @@ import { SidebarItem } from "@/components/ui/sidebar-item";
 import { StatusMark } from "@/components/ui/status-mark";
 import { useRunningPreviews } from "@/host/use-running-previews";
 import { SidebarDot } from "@/workspace/sidebar-tabs";
+import { ChannelName } from "./channel-name";
 import { isUnread, placeTitle, useTeam } from "./state";
 import { RevealList } from "@/components/ui/reveal";
 
@@ -152,22 +152,10 @@ function ChannelRows({ active }: { active: boolean }) {
 }
 
 export function TeamConversations({ active }: { active: boolean }) {
-  const {
-    user,
-    activeTeam,
-    personal,
-    team,
-    data,
-    go,
-    home,
-    place,
-    openSettings,
-    solo,
-    soloData,
-    goSolo,
-  } = useTeam();
+  const { user, activeTeam, personal, data, go, home, place, openSettings, solo, soloData } =
+    useTeam();
   const invitations = user ? (home.data?.invitations ?? []) : [];
-  const supportsPersonal = !!user && home.data?.personalSpaceId !== undefined;
+  const { available, opening, error, createChannel } = useCreateChannel();
   const fleet = useFleet();
   const multiple = (fleet?.sources.length ?? 0) > 1;
   const sources: (Source | undefined)[] = fleet?.sources ?? [undefined];
@@ -181,29 +169,6 @@ export function TeamConversations({ active }: { active: boolean }) {
     const open = () => go("personal-channel", id);
     if (source && fleet) return fleet.visit(source.host, { kind: "teams", then: open });
     open();
-  }
-  const personalChannel = !activeTeam && supportsPersonal;
-  const [opening, setOpening] = useState(false);
-  const [error, setError] = useState("");
-  async function createChannel() {
-    if (!personalChannel) return go("channel");
-    if (opening || !user || !home.data) return;
-    setError("");
-    if (!solo) {
-      setOpening(true);
-      try {
-        const { id } = await api.ensurePersonalSpace();
-        const current = home.resource.getSnapshot().data;
-        if (!current) return;
-        home.resource.set({ ...current, personalSpaceId: id });
-      } catch (err) {
-        setError(describeAuthError(err));
-        return;
-      } finally {
-        setOpening(false);
-      }
-    }
-    goSolo("channel");
   }
   const view = activeTeam ? data.data : soloData.data;
   // With no channels, the one way to make one is a row where the first channel will be, so the
@@ -233,11 +198,12 @@ export function TeamConversations({ active }: { active: boolean }) {
           {error}
         </p>
       )}
-      {(supportsPersonal || team || groups.length > 0) && (
+      {/* Existing rooms remain reachable even when the server does not advertise creation. */}
+      {(available || !empty) && (
         <SidebarSection
           title="Channels"
           action={
-            (supportsPersonal || team) && !empty ? (
+            available && !empty ? (
               <Button
                 variant="ghost"
                 size="icon-sm"
@@ -276,7 +242,7 @@ export function TeamConversations({ active }: { active: boolean }) {
               </PersonalSpace>
             )}
             {activeTeam && <ChannelRows active={active && !place.solo} />}
-            {empty && (
+            {available && empty && (
               <SidebarItem
                 type="button"
                 disabled={opening}
@@ -307,5 +273,10 @@ export function TeamTitle() {
     );
   if (place.section === "personal-channel")
     return personal.channels.find((c) => c.id === place.room)?.name ?? "Personal channels";
-  return placeTitle(place, place.solo ? soloData.data : data.data, user);
+  const view = place.solo ? soloData.data : data.data;
+  if (place.section === "room") {
+    const room = view?.rooms.find((r) => r.id === place.room);
+    if (room?.kind === "channel") return <ChannelName channel={room} />;
+  }
+  return placeTitle(place, view, user);
 }

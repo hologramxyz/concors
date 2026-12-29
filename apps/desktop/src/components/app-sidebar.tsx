@@ -69,6 +69,7 @@ interface AppSidebarProps {
   auth: SignedInAuth | null;
   /** Using this computer without an account; a session that could not be checked is not one. */
   guest: boolean;
+  signInDisabled?: boolean;
   /** The workspace is loaded, so Set up Concors has something to work on. */
   canSetup: boolean;
   whatsNew: React.ComponentProps<typeof AccountMenu>["whatsNew"];
@@ -386,9 +387,8 @@ export function AppSidebar(props: AppSidebarProps) {
           <UpdateBadge collapsed={false} />
           {(props.guest || props.auth) && (
             <ExploreConcors
-              guest={
-                props.guest ? { canSetup: props.canSetup, whatsNew: props.whatsNew } : undefined
-              }
+              canSetup={props.canSetup}
+              guest={props.guest ? { whatsNew: props.whatsNew } : undefined}
               addBot={props.addBot ?? null}
               onMachines={props.onViewCloud}
             />
@@ -404,11 +404,13 @@ export function AppSidebar(props: AppSidebarProps) {
                   onClick={props.onOpenSettings}
                 />
               </SidebarTooltip>
-              <SidebarItem
-                icon={<LogIn aria-hidden className="size-ds-icon-sm" />}
-                label="Sign in"
-                onClick={props.onSignIn}
-              />
+              {!props.signInDisabled && (
+                <SidebarItem
+                  icon={<LogIn aria-hidden className="size-ds-icon-sm" />}
+                  label="Sign in"
+                  onClick={props.onSignIn}
+                />
+              )}
             </>
           ) : (
             <AccountMenu

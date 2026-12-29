@@ -300,13 +300,31 @@ test("the first Tasks visit leads from an empty board to a project and a chat", 
   await page.goto("/");
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   await button("Tasks").click();
-  const intro = page.getByRole("heading", { name: "Your first task starts with a chat" });
+  const intro = page.getByRole("heading", { name: "No tasks yet" });
+  const empty = page.locator('[data-slot="empty-state"]').filter({ has: intro });
   await expect(intro).toBeVisible();
-  await page.screenshot({ path: info.outputPath("first-task.png") });
-  await button("Start a project").click();
+  await expect(empty).toContainText("Your first message in a project chat creates a task.");
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    await expect(empty.getByRole("button", { name: "New project" })).toBeEnabled();
+    const box = await empty.boundingBox();
+    if (!box) throw new Error("Missing task prompt");
+    await page.screenshot({
+      path: info.outputPath(`first-task-${colorScheme}.png`),
+      animations: "disabled",
+      clip: {
+        x: Math.round(box.x + box.width / 2) - 290,
+        y: Math.round(box.y) - 60,
+        width: 580,
+        height: Math.round(box.height) + 120,
+      },
+    });
+  }
+  await empty.getByRole("button", { name: "New project" }).click();
   await expect(page.getByRole("group", { name: "Start with" })).toBeVisible();
   await button("Tasks").click();
-  await button("Start a chat").click();
+  await expect(intro).toBeVisible();
+  await empty.getByRole("button", { name: "New chat", exact: true }).click();
   await chooseProvider(page);
   await page.getByRole("textbox", { name: "Message Codex" }).fill("Review my changes");
   await button("Send message").click();

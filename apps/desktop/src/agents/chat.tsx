@@ -49,7 +49,7 @@ import {
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { cardFor, lookUpCards, useCardLookups } from "./mcp-app-views";
 import { PlanProgress } from "./plan-progress";
-import { MachineReachableContext, useAgents } from "./context";
+import { MachineReachableContext, useAgents, WelcomePromptContext } from "./context";
 import { useConversation } from "./conversation";
 import { ProviderSwitchNotice } from "./provider-switch-notice";
 import { useConversationScroll } from "./conversation-scroll";
@@ -108,6 +108,7 @@ export function ChatPane({
   start?: ReactNode;
 }) {
   const connection = useContext(TerminalConnectionContext);
+  const welcome = useContext(WelcomePromptContext);
   const compact = useContext(CompactLayoutContext);
   const [error, setError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
@@ -299,6 +300,7 @@ export function ChatPane({
             <textarea
               data-agent-composer
               aria-label="Preparing agent"
+              value={welcome?.paneId === node.id ? welcome.message : ""}
               placeholder={start || compact ? START_PLACEHOLDER : "Reply…"}
               disabled
               rows={1}

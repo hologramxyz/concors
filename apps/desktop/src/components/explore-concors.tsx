@@ -1,5 +1,8 @@
 import { ChevronRight, Cloud, Compass, Smartphone } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
+import { SETUP_STEPS } from "@/setup/model";
+import { isProjectWelcome, saveGuidedSetup, startSetup, useSetupRecord } from "@/setup/store";
+import { Progress } from "./ui/progress";
 import { SidebarItem } from "./ui/sidebar-item";
 import { BotAvatar } from "@/team/avatars";
 import type { AddBotAction } from "@/team/bot-connect";
@@ -14,16 +17,18 @@ import {
 } from "./ui/dropdown-menu";
 
 export function ExploreConcors({
+  canSetup,
   addBot,
   onMachines,
   guest,
 }: {
+  canSetup: boolean;
   addBot: AddBotAction | null;
   onMachines: () => void;
-  guest:
-    | { canSetup: boolean; whatsNew: React.ComponentProps<typeof AccountMenu>["whatsNew"] }
-    | undefined;
+  guest: { whatsNew: React.ComponentProps<typeof AccountMenu>["whatsNew"] } | undefined;
 }) {
+  const record = useSetupRecord();
+  const resume = record.status === "done" ? record.resume : undefined;
   const trigger = useRef<HTMLButtonElement>(null);
   const openingNews = useRef(false);
   const [phone, setPhone] = useState(false);
@@ -59,6 +64,28 @@ export function ExploreConcors({
             openingNews.current = false;
           }}
         >
+          {resume && (
+            <>
+              <DropdownMenuItem
+                disabled={!canSetup}
+                onSelect={() => (isProjectWelcome(resume) ? startSetup() : saveGuidedSetup(resume))}
+                className="flex-col items-stretch gap-ds-2 py-ds-3"
+              >
+                <span className="flex items-center justify-between font-medium">
+                  Resume setup
+                  <span className="text-xs font-normal text-fg-secondary">
+                    {resume.step} of {SETUP_STEPS.length} complete
+                  </span>
+                </span>
+                <Progress decorative value={(resume.step / SETUP_STEPS.length) * 100} />
+                <span className="flex items-center justify-between text-fg-secondary">
+                  {isProjectWelcome(resume) ? "Welcome to Concors" : SETUP_STEPS[resume.step]}
+                  <ChevronRight aria-hidden className="size-ds-icon-sm" />
+                </span>
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+            </>
+          )}
           {addBot &&
             item(
               <BotAvatar name="bot" size={26} />,
@@ -84,6 +111,8 @@ export function ExploreConcors({
             <>
               <DropdownMenuSeparator />
               <DiscoveryItems
+                canSetup={canSetup}
+                hideSetup={!!resume}
                 {...guest}
                 onOpenNews={() => {
                   openingNews.current = true;

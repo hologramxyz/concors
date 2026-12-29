@@ -1,5 +1,7 @@
 import { useAssignment } from "@/team/host-jobs";
 import { useContext } from "react";
+import { ChannelName } from "@/team/channel-name";
+import { channelLabel } from "@/team/channel-label";
 import { TeamContext } from "@/team/state";
 import { botStartFor } from "@/team/bot-start";
 import { agentProviderName, type AgentInfo } from "@concors/protocol";
@@ -73,7 +75,7 @@ export function TaskOwner({
       : undefined;
   const owner = assigned ?? agent.personalBot ?? (showAssignment || !latest ? bot : undefined);
   const label = owner?.name ?? provider;
-  const origin = channel ? "#" + channel.name : assigned ? provider : null;
+  const origin = channel ? channelLabel(channel) : assigned ? provider : null;
   const details = [
     assigned ? "Assigned to " + label : label,
     channel && origin,
@@ -96,7 +98,11 @@ export function TaskOwner({
           {assigned && <span className="sr-only">Assigned to </span>}
           {label}
         </span>
-        {origin && <span className="block truncate text-xs text-fg-secondary">{origin}</span>}
+        {origin && (
+          <span className="block truncate text-xs text-fg-secondary">
+            {channel ? <ChannelName channel={channel} /> : origin}
+          </span>
+        )}
       </span>
     </span>
   );

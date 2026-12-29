@@ -2,6 +2,7 @@
   {
     "name": "Activity",
     "sizes": [
+      "16",
       "inherits"
     ],
     "colors": [
@@ -94,7 +95,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 3
+    "uses": 4
   },
   {
     "name": "ArrowUp",
@@ -304,22 +305,24 @@
       "14"
     ],
     "colors": [
+      "text-fg-secondary",
       "text-status-success-mark"
     ],
-    "uses": 1
+    "uses": 2
   },
   {
     "name": "ChevronDown",
     "sizes": [
       "12",
       "14",
+      "16",
       "inherits"
     ],
     "colors": [
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 37
+    "uses": 38
   },
   {
     "name": "ChevronLeft",
@@ -343,7 +346,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 36
+    "uses": 38
   },
   {
     "name": "ChevronsDownUp",
@@ -431,9 +434,10 @@
     ],
     "colors": [
       "inherits",
-      "text-fg-secondary"
+      "text-fg-secondary",
+      "text-fg-tertiary"
     ],
-    "uses": 2
+    "uses": 3
   },
   {
     "name": "CircleDot",
@@ -839,7 +843,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 15
+    "uses": 17
   },
   {
     "name": "FolderPlus",
@@ -849,7 +853,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 3
+    "uses": 6
   },
   {
     "name": "Folders",
@@ -882,7 +886,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 11
+    "uses": 12
   },
   {
     "name": "GitFork",
@@ -1191,7 +1195,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 13
+    "uses": 15
   },
   {
     "name": "LogIn",
@@ -1636,16 +1640,6 @@
     "uses": 17
   },
   {
-    "name": "SendHorizontal",
-    "sizes": [
-      "16"
-    ],
-    "colors": [
-      "inherits"
-    ],
-    "uses": 1
-  },
-  {
     "name": "Server",
     "sizes": [
       "12",
@@ -1670,18 +1664,19 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 7
+    "uses": 8
   },
   {
     "name": "Settings2",
     "sizes": [
       "12",
+      "16",
       "inherits"
     ],
     "colors": [
       "inherits"
     ],
-    "uses": 4
+    "uses": 5
   },
   {
     "name": "Share2",
@@ -1820,7 +1815,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 6
+    "uses": 5
   },
   {
     "name": "SquareTerminal",

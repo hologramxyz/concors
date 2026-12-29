@@ -270,8 +270,8 @@ test("create a workspace VPS with a test card and keep billing out of Account", 
   await expect(page.getByRole("heading", { name: "build-agent" })).toBeVisible();
   await page.getByRole("button", { name: "Back to app", exact: true }).click();
   await page.getByRole("button", { name: "Workspace: Personal", exact: true }).click();
-  await expect(page.getByRole("menuitem", { name: /build-agent provisioning/i })).toBeVisible();
-  await page.getByRole("menuitem", { name: /build-agent provisioning/i }).click();
+  await expect(page.getByRole("menuitem", { name: /build-agent Setting up/i })).toBeVisible();
+  await page.getByRole("menuitem", { name: /build-agent Setting up/i }).click();
   await expect(page.locator("#cloud-machine-vps-1")).toBeVisible();
 
   await page
@@ -448,7 +448,7 @@ test("machine views reuse fresh data and explicit refresh updates the switcher",
   state.created = true;
   await page.goto("/");
   await page.getByRole("button", { name: "Workspace: Personal", exact: true }).click();
-  await expect(page.getByRole("menuitem", { name: /build-agent provisioning/i })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: /build-agent Setting up/i })).toBeVisible();
   // The local daemon may or may not have finished connecting when the menu opens.
   await expect(page.getByRole("menuitem", { name: "Personal", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
@@ -456,9 +456,9 @@ test("machine views reuse fresh data and explicit refresh updates the switcher",
     state.requests.filter((request) => request.path.endsWith("/machines") && !request.body).length;
   const before = reads();
   await page.getByRole("button", { name: "Workspace: Personal", exact: true }).click();
-  await expect(page.getByRole("menuitem", { name: /build-agent provisioning/i })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: /build-agent Setting up/i })).toBeVisible();
   expect(reads()).toBe(before);
-  await page.getByRole("menuitem", { name: /build-agent provisioning/i }).click();
+  await page.getByRole("menuitem", { name: /build-agent Setting up/i }).click();
   await expect(page.getByRole("heading", { name: "build-agent", exact: true })).toBeVisible();
   // Settings reuses the current machine inventory.
   expect(reads()).toBe(before);
@@ -467,7 +467,7 @@ test("machine views reuse fresh data and explicit refresh updates the switcher",
   await expect(page.getByText("Where should your agent work?", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Back to app", exact: true }).click();
   await page.getByRole("button", { name: "Workspace: Personal", exact: true }).click();
-  await expect(page.getByRole("menuitem", { name: /build-agent provisioning/i })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: /build-agent/i })).toHaveCount(0);
   expect(reads()).toBe(before + 1);
 });
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AgentItem } from "@concors/protocol";
 import {
-  activityFailureLabel,
+  activityOutcome,
   onlyFailedCommands,
   activitySteps,
   commandLine,
@@ -104,10 +104,39 @@ describe("turn activity", () => {
       update.id,
       retry.id,
     ]);
-    expect(activityFailureLabel(rows[1]!.activity!)).toBe("1 command failed");
+    expect(activityOutcome(rows[1]!.activity!).failure).toBe("1 command failed");
     expect(isActivityStep(rows[1]!.activity![2]!)).toBe(false);
     const done = group([prompt, before, failed, update, { ...retry, status: "completed" }, reply]);
     expect(done[1]?.id).toBe(rows[1]?.id);
+    expect(activityOutcome(done[1]!.activity!)).toEqual({
+      recovery: "1 retry succeeded",
+      failure: undefined,
+    });
+  });
+
+  it("reports proven retries alongside unresolved failures", () => {
+    const failed = command("pnpm test", { status: "failed" });
+    const other = command("pnpm lint", { status: "failed" });
+    const result = (...steps: AgentItem[]) =>
+      activityOutcome(activitySteps([failed, ...steps], new Set()));
+    expect(result(other, command("pnpm test"))).toEqual({
+      recovery: "1 retry succeeded",
+      failure: "1 command failed",
+    });
+    expect(
+      result({ ...failed, id: "again" }, other, command("pnpm test"), command("pnpm lint")),
+    ).toEqual({ recovery: "2 retries succeeded", failure: undefined });
+    for (const next of [
+      command("pnpm test", { turnId: "another" }),
+      command("pnpm test", {
+        presentation: { type: "shell", command: "pnpm test", cwd: "/elsewhere" },
+      }),
+      command("pnpm test", { detail: "Exit code: 1" }),
+      command("pnpm test", { status: "interrupted" }),
+      command("pnpm build"),
+      message("assistant"),
+    ])
+      expect(result(next)).toEqual({ recovery: undefined, failure: "1 command failed" });
   });
 
   it("leaves an open approval card and plan visible between folded calls", () => {
@@ -143,10 +172,10 @@ describe("turn activity", () => {
     const failed = command("pnpm test", { status: "failed" });
     const failedRead = { ...read("a.ts"), status: "failed" as const };
     const declined = { ...failed, approval: "Declined", quiet: true as const };
-    expect(activityFailureLabel(activitySteps([failed, failedRead], new Set()))).toBe(
+    expect(activityOutcome(activitySteps([failed, failedRead], new Set())).failure).toBe(
       "2 steps failed",
     );
-    expect(activityFailureLabel([declined])).toBeUndefined();
+    expect(activityOutcome([declined]).failure).toBeUndefined();
   });
 });
 

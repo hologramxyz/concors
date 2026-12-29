@@ -115,13 +115,19 @@ signs in there. Removal keeps a tombstone without the names or email.
 
 ## Settings → Agent accounts
 
-On desktop, choose **Add account** to connect a provider. Machine assignments appear once the
-library has an account. On mobile, this page is called **Subscriptions**.
+On desktop, **On this computer** shows the built-in sign-ins that local agents currently
+use. Concors checks each installed and enabled provider through the local daemon. A provider
+appears as signed in only after it confirms the sign-in. **Sign in** connects that provider on
+this computer and leaves the saved account library unchanged.
 
-The desktop settings page (`apps/desktop/src/settings/subscriptions-settings.tsx`, also reachable
-from the mobile settings drawer) separates the subscription library from machine assignments.
-Built-in CLI sign-ins are not library entries: only accounts explicitly added as subscriptions are
-shown, oldest first and newly added accounts at the bottom. Each local or cloud machine has one
+**Saved in Concors** lists the accounts added with **Add account**, oldest first. Guests see
+**Saved accounts** for their local library. An empty library can coexist with signed-in agents.
+Machine assignments appear once the library has an account. Assigning a saved account replaces
+that provider's built-in sign-in for new work on that machine, including machine bots. Bot
+settings show the provider, machine and account label when available. On mobile, the library
+and assignments remain under **Subscriptions**.
+
+Each local or cloud machine has one
 Claude selector and one ChatGPT selector, and selecting an account copies its public provider
 configuration to that machine before activating it. Its credentials are still created
 independently on that machine, so an assignment that has not signed in there shows a Connect

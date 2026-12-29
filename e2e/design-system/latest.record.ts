@@ -1789,6 +1789,7 @@ async function checkEmpty(state: Locator, title: string | RegExp, centred: boole
   const found = await state.evaluate((element) => {
     const box = element.getBoundingClientRect();
     const tile = element.querySelector("[data-empty-tile]")?.getBoundingClientRect();
+    const art = tile ?? element.querySelector("[data-empty-graphic]")?.getBoundingClientRect();
     const heading = element.querySelector("h1, h2, h3");
     const text = element.querySelector(":scope > p");
     const last = element.lastElementChild?.getBoundingClientRect();
@@ -1798,10 +1799,11 @@ async function checkEmpty(state: Locator, title: string | RegExp, centred: boole
       lines: text
         ? text.getBoundingClientRect().height / parseFloat(getComputedStyle(text).lineHeight)
         : 1,
-      off: tile && last ? Math.abs(tile.top - box.top - (box.bottom - last.bottom)) : null,
+      graphic: !tile && !!art,
+      off: art && last ? Math.abs(art.top - box.top - (box.bottom - last.bottom)) : null,
     };
   });
-  expect(found.tile).toEqual([56, 56]);
+  if (!found.graphic) expect(found.tile).toEqual([56, 56]);
   expect(found.cut).toBe(false);
   expect(found.lines).toBe(1);
   if (centred) expect(found.off).toBeLessThanOrEqual(1);
@@ -1868,7 +1870,7 @@ test("design system latest capture: empty states", async ({ page, context }) => 
       await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
       await page.goto("/?view=workspaces");
       await sidebar.waitFor();
-      await shot("Workspaces", "Start working on this machine");
+      await shot("Workspaces", "What would you like to work on?");
     }
     await seedProject(page, "app", root);
     for (const theme of themes) {
@@ -1877,7 +1879,7 @@ test("design system latest capture: empty states", async ({ page, context }) => 
       await page.goto("/?view=workspaces");
       await sidebar.waitFor();
       await openTasks(page);
-      await shot("Tasks", "Start with a chat");
+      await shot("Tasks", "No tasks yet");
       await sidebar.getByRole("button", { name: "Pull requests", exact: true }).click();
       await shot("Pull requests", "No GitHub repositories yet");
       await sidebar.getByRole("button", { name: /^Artifacts/ }).click();

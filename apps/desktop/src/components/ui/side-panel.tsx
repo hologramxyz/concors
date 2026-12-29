@@ -166,7 +166,7 @@ export function SidePanelTitle({
   children,
 }: {
   icon: ReactNode;
-  detail?: string | undefined;
+  detail?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -175,7 +175,10 @@ export function SidePanelTitle({
       <div className="flex min-w-0 flex-1 items-baseline gap-ds-2 text-ui">
         <h2 className="shrink-0">{children}</h2>
         {detail && (
-          <span className="min-w-0 truncate text-fg-secondary" title={detail}>
+          <span
+            className="min-w-0 truncate text-fg-secondary"
+            title={typeof detail === "string" ? detail : undefined}
+          >
             {detail}
           </span>
         )}

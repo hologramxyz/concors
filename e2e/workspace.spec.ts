@@ -189,7 +189,7 @@ test("two devices share workspace edits, reconnect, and switch isolated machines
       .getByRole("button", { name: "Close project", exact: true })
       .click();
     await expect(
-      second.getByRole("heading", { name: "Start working on this machine" }),
+      second.getByRole("heading", { name: "What would you like to work on?" }),
     ).toBeVisible();
     // A closed workspace comes back from the "+" menu with its tabs.
     await projectMenu(first, "This computer");

@@ -11,6 +11,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Select, SelectOption } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useFleet } from "@/machines/fleet-context";
+import { ChannelName } from "./channel-name";
 import { useAudience, useSharing } from "./sharing";
 import type { ShareChoice, Sharing } from "./share-types";
 
@@ -42,7 +43,7 @@ function ShareForm({
         <Select value={roomId} onValueChange={setRoomId} disabled={busy}>
           {channels.map((c) => (
             <SelectOption key={c.id} value={c.id}>
-              #{c.name}
+              <ChannelName channel={c} />
             </SelectOption>
           ))}
         </Select>

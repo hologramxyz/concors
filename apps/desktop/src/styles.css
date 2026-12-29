@@ -568,6 +568,11 @@
   font-size: inherit;
 }
 .chat-markdown :not(pre) > code {
+  /* Move a short name to the next line as a unit. Long paths still fit narrow panes. */
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: baseline;
+  line-height: var(--ds-font-leading-12);
   border-radius: var(--radius-sm);
   background: var(--muted);
   padding: calc(var(--ds-space-1) / 2) var(--ds-space-1);
@@ -606,15 +611,33 @@
 [data-panel] [data-panel] {
   background: transparent;
 }
-/* A full block, like code: a bar alone under a rule read as a box with its sides cut off. */
+/* Clip the rounded corners without creating a scroll container. Only the code scrolls
+   sideways. Keep its actions below the conversation's floating header and edge fade. */
+.chat-markdown [data-code-header] {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--ds-surface-raised);
+}
+.ds-edge-fade[data-axis="y"][data-fade-start="true"] .chat-markdown [data-code-header] {
+  /* Sticky already includes the log's top padding (the avatar plus its 16px gap,
+     or just 16px). Only clear the rest of the fade. Cover code crossing that strip. */
+  top: calc(var(--ds-size-edge-fade-large) - var(--ds-space-4));
+}
+.chat-markdown [data-code-header]::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 100%;
+  height: var(--ds-size-edge-fade-large);
+  background: inherit;
+  pointer-events: none;
+}
 .chat-quote {
   display: flex;
   align-items: flex-start;
   gap: var(--ds-space-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
-  background: color-mix(in oklab, var(--muted) 50%, transparent);
-  padding: var(--ds-space-3) var(--ds-space-2) var(--ds-space-3) var(--ds-space-3);
+  border-inline-start: var(--ds-space-1) solid var(--ds-border-hover);
+  padding-inline-start: var(--ds-space-3);
 }
 .chat-quote > blockquote {
   flex: 1;
@@ -632,6 +655,7 @@
   overflow-x: auto;
 }
 .chat-markdown table {
+  width: 100%;
   border-collapse: collapse;
 }
 .chat-markdown th,
@@ -641,7 +665,10 @@
   border-bottom: 1px solid var(--ds-border-default);
   padding: var(--ds-space-2) var(--ds-space-6) var(--ds-space-2) 0;
   text-align: left;
-  white-space: nowrap;
+  white-space: normal;
+  vertical-align: top;
+  /* Size columns by words, even in a bot bubble that otherwise wraps anywhere. */
+  overflow-wrap: break-word;
 }
 .chat-markdown :is(th, td):last-child {
   padding-right: 0;
@@ -1145,6 +1172,19 @@ html[data-pane-resizing="row"] * {
     var(--bot-dock-gutter, 0px) - var(--ds-layout-gutter),
     0px
   );
+}
+/* ThreadPanel measures this whole section. Reserve the bot strip outside both panes,
+   including while the thread slides shut, so it never takes space from a reply. */
+.dock-aware-thread:has(> [data-team-thread-panel]) {
+  margin-right: var(--bot-dock-gutter, 0px);
+}
+.dock-aware-thread:has(> [data-team-thread-panel])::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 100%;
+  width: var(--bot-dock-gutter, 0px);
+  background: var(--ds-canvas);
+  pointer-events: none;
 }
 /* Queued messages continue the block that says what the turn is doing, as one dock. */
 .dock-aware-composer:has([data-composer-queue]) [data-chat-dock-space] {

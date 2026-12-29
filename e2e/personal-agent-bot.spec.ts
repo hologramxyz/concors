@@ -162,6 +162,9 @@ test("a personal bot runs independently of coding projects while team bots stay 
   await expect(page.locator("[data-bot-greeting]")).toHaveCount(1);
   await expect(page.getByText("Hello from Codex", { exact: true })).toBeVisible();
   await button("Bot settings").click();
+  await expect(page.getByRole("dialog", { name: "Bot settings" })).toContainText(
+    "No Concors credits",
+  );
   await expect(page.getByRole("textbox", { name: "Responsibilities", exact: true })).toHaveValue(
     "Draft and edit docs, release notes and announcements in plain, concise language.",
   );

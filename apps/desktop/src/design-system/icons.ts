@@ -99,7 +99,6 @@ export const ICON_GROUPS: Record<string, readonly string[]> = {
     "RotateCw",
     "Save",
     "Search",
-    "SendHorizontal",
     "Share2",
     "Settings",
     "Settings2",
