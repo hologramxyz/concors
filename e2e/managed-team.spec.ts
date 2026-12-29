@@ -215,10 +215,10 @@ test("two teammates have separate session boards and can chat in the dock withou
       page.locator("[data-bot-started-chat-card], [data-bot-started-chat-row]"),
     ).toHaveCount(0);
     await button(page, "Tasks").click();
-    // Completed sessions are grouped under Closed, which starts collapsed.
+    // The Completed group starts collapsed.
     const showCompleted = async (client: Page) => {
-      const closed = client.getByRole("region", { name: "Closed", exact: true });
-      const toggle = closed.getByRole("button", { name: /^Closed/ });
+      const completed = client.getByRole("region", { name: "Completed", exact: true });
+      const toggle = completed.getByRole("button", { name: /^Completed/ });
       if ((await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
     };
     await showCompleted(page);

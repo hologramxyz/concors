@@ -412,7 +412,7 @@ test("design system latest capture: Tasks", async ({ page }) => {
       await openTasks(page);
       await button("Display options").click();
       await button("Board").click();
-      await expect(tasks.getByRole("region", { name: "Closed", exact: true })).toContainText(
+      await expect(tasks.getByRole("region", { name: "Completed", exact: true })).toContainText(
         "Docs",
       );
       await expect(tasks.getByRole("region", { name: "In progress", exact: true })).toContainText(
