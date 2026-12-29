@@ -146,7 +146,15 @@ export function ExternalReplies({
             <Button
               variant="link"
               className="justify-self-start"
-              onClick={() => setByPrompt(false)}
+              onClick={() => {
+                setByPrompt(false);
+                // The key's way goes with the prompt's, or its buttons sit under the address as if
+                // both were in use. A key just made stays: this is its only showing.
+                if (!issued) {
+                  setManual(false);
+                  setConfirm(false);
+                }
+              }}
             >
               Use the connector address instead
             </Button>
