@@ -34,6 +34,7 @@ export const Personal: Story = {
   render: show(true),
   play: async ({ canvasElement }) => {
     const page = within(canvasElement);
+    await expect(page.getByText("No team in Personal")).toBeVisible();
     await expect(page.getByRole("button", { name: "New team" })).toBeVisible();
     await expect(page.queryByText("Members")).toBeNull();
     await expect(page.queryByText("Sam Okafor")).toBeNull();

@@ -575,7 +575,7 @@ export function TeamSettings() {
       <SettingsSection
         title="Team"
         actions={
-          info.teams.length > 0 && (
+          team && (
             <Button variant="outline" size="md" onClick={() => setCreating(true)}>
               <Plus />
               New team
@@ -596,8 +596,18 @@ export function TeamSettings() {
           <SettingsCard className="mb-3">
             <TeamProfile team={team} key={JSON.stringify([team.id, team.name, team.logo])} />
           </SettingsCard>
+        ) : info.teams.length > 0 ? (
+          <EmptyState
+            icon={<Users />}
+            title="No team in Personal"
+            action={
+              <Button size="xl" onClick={() => setCreating(true)}>
+                New team
+              </Button>
+            }
+          />
         ) : (
-          !info.teams.length && <SettingsCard className="mb-3">{createForm}</SettingsCard>
+          <SettingsCard className="mb-3">{createForm}</SettingsCard>
         )}
       </SettingsSection>
       {team && view && (
