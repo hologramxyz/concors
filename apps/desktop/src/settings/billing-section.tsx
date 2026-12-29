@@ -1,5 +1,5 @@
 import { ApiError, type Organization } from "@concors/api-client";
-import { CreditCard, ExternalLink } from "lucide-react";
+import { CreditCard, ExternalLink, RefreshCw } from "lucide-react";
 import { useCallback, useState } from "react";
 
 import { useApiResource } from "@/data/api-resource";
@@ -8,12 +8,22 @@ import { useBillingPortal } from "@/billing/use-billing-portal";
 import { PaymentFailedWarning } from "@/billing/payment-failed-warning";
 import { api } from "@/auth/api";
 import { describeAuthError } from "@/auth/auth-state";
-import { formatMoney, formatMonthly, sizeName } from "@/machines/format";
+import { BillingDisclosure } from "./billing-disclosure";
+import { useMachineList } from "@/machines/use-machines";
+import {
+  describeEnding,
+  formatMoney,
+  formatMonthly,
+  isExternal,
+  isUndeployed,
+  sizeName,
+} from "@/machines/format";
 import { openExternal } from "@/tauri";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/format-date";
-import { Row, Section, SettingsCard } from "@/views/settings-primitives";
+import { PageSection, Row, SettingsCard } from "@/views/settings-primitives";
 import { describeInvoiceStatus } from "./invoice-status";
 
 interface BillingSectionProps {
@@ -29,6 +39,10 @@ export function BillingSection({ organization }: BillingSectionProps) {
   const scope = organizationId === undefined ? {} : { organizationId };
   const billing = useBilling(organizationId ?? "");
   const { status, refresh: refreshBilling } = billing;
+  const machines = useMachineList(organizationId);
+  const rentals = machines.data?.filter(
+    (machine) => !isExternal(machine) && !isUndeployed(machine) && machine.status !== "deleted",
+  );
   const invoiceQuery = useApiResource(`invoices:${organizationId ?? ""}`, () =>
     api.listInvoices(scope),
   );
@@ -37,8 +51,9 @@ export function BillingSection({ organization }: BillingSectionProps) {
 
   const reload = useCallback(() => {
     refreshBilling();
+    void machines.resource.load(0, true);
     void invoiceQuery.resource.load(30_000, true);
-  }, [refreshBilling, invoiceQuery.resource]);
+  }, [refreshBilling, machines.resource, invoiceQuery.resource]);
   const portal = useBillingPortal(organizationId, reload);
   const busy = addingCard || portal.opening;
 
@@ -48,7 +63,7 @@ export function BillingSection({ organization }: BillingSectionProps) {
   }
 
   return (
-    <Section title="Billing">
+    <>
       {(portal.error ??
         billing.error ??
         (invoiceQuery.error ? describeApiError(invoiceQuery.error) : null)) && (
@@ -79,127 +94,179 @@ export function BillingSection({ organization }: BillingSectionProps) {
             atRisk={null}
             onReturn={reload}
           />
-          <SettingsCard className="divide-y">
-            <Row label="Payment method">
-              <span className="flex flex-wrap items-center justify-end gap-2">
-                {status.card ? (
-                  <>
-                    <CreditCard className="size-ds-icon-sm" aria-hidden="true" />
-                    <span className="capitalize">{status.card.brand}</span> •••• {status.card.last4}
-                    <span className="text-xs">
-                      {String(status.card.expMonth).padStart(2, "0")}/{status.card.expYear}
-                    </span>
-                    {status.paymentFailedAt && <Badge variant="destructive">Payment failed</Badge>}
-                  </>
-                ) : status.hasPaymentMethod ? (
-                  "Card on file"
-                ) : (
-                  <Badge variant="secondary">No card yet</Badge>
-                )}
-              </span>
-            </Row>
-            <Row label="Prices">
-              <span className="flex flex-wrap gap-x-3 gap-y-1 text-xs md:justify-end">
-                {[...status.prices]
-                  .sort(
-                    (a, b) =>
-                      (a.monthlyPrice?.amount ?? Infinity) - (b.monthlyPrice?.amount ?? Infinity),
-                  )
-                  .map((price) => (
-                    <span key={price.size} className="min-w-0 break-words">
-                      {sizeName(price.size)} {formatMonthly(price.monthlyPrice)}
-                    </span>
-                  ))}
-              </span>
-            </Row>
-            <div className="p-4">
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  variant={status.hasPaymentMethod ? "outline" : "default"}
-                  size="md"
-                  disabled={busy || billing.checkout !== null}
-                  onClick={addCard}
-                >
-                  <CreditCard data-icon="inline-start" aria-hidden="true" />
-                  {addingCard
-                    ? "Opening…"
-                    : status.hasPaymentMethod
-                      ? "Add another card"
-                      : "Add a card"}
-                </Button>
-                {status.hasPaymentMethod && (
-                  <Button variant="outline" size="md" disabled={busy} onClick={portal.open}>
-                    <ExternalLink data-icon="inline-start" aria-hidden="true" />
-                    {portal.opening ? "Opening…" : "Manage billing"}
-                  </Button>
-                )}
-                <Button variant="ghost" size="md" disabled={busy} onClick={reload}>
-                  Refresh
-                </Button>
-              </div>
-            </div>
-          </SettingsCard>
-          {billing.checkout && (
-            <div className="mt-3 flex gap-2">
+          <PageSection
+            title="Cloud machines"
+            action={
               <Button
-                variant="link"
+                variant="ghost"
                 size="md"
-                onClick={() => {
-                  if (billing.checkout) void openExternal(billing.checkout.url);
-                }}
+                aria-label="Refresh machine billing"
+                disabled={busy || machines.pending}
+                onClick={reload}
               >
-                Open Stripe again
+                <RefreshCw className="size-ds-icon-xs" />
+                Refresh
               </Button>
-              <Button variant="ghost" size="md" onClick={billing.stopWaiting}>
-                Back to payment
-              </Button>
-            </div>
-          )}
-          {invoices && invoices.length > 0 && (
-            <SettingsCard className="mt-4">
-              <div className="border-b px-4 py-3 text-xs font-medium tracking-wide text-muted-foreground uppercase">
-                Invoices
-              </div>
-              <ul className="flex flex-col divide-y">
-                {invoices.map((invoice) => {
-                  const invoiceUrl = invoice.hostedInvoiceUrl;
-                  const status = describeInvoiceStatus(invoice.status);
-                  return (
-                    <li
-                      key={invoice.id}
-                      className="flex items-center justify-between gap-4 px-4 py-3 text-sm"
-                    >
-                      <span className="min-w-0 truncate">
-                        {formatDate(invoice.createdAt)}
-                        <span className="ml-2 text-xs text-muted-foreground">
-                          {invoice.number ?? invoice.id}
-                        </span>
-                      </span>
-                      <span className="flex items-center gap-3">
-                        <Badge variant="outline" className={status.className}>
-                          {status.label}
-                        </Badge>
-                        <span>{formatMoney(invoice.amountDue)}</span>
-                        {invoiceUrl && (
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            aria-label="Open invoice"
-                            onClick={() => void openExternal(invoiceUrl)}
-                          >
-                            <ExternalLink aria-hidden="true" />
-                          </Button>
-                        )}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
+            }
+          >
+            <SettingsCard>
+              {!!machines.error && (
+                <p className="px-ds-4 py-ds-3 text-ui text-fg-secondary" role="alert">
+                  Couldn’t refresh machines. Try again.
+                </p>
+              )}
+              {rentals?.map((machine) => (
+                <Row
+                  key={machine.id}
+                  label={machine.name}
+                  hint={describeEnding(machine) ?? sizeName(machine.size)}
+                >
+                  <span className="text-ui font-medium text-fg-primary tabular-nums">
+                    {formatMonthly(machine.monthlyPrice)}
+                  </span>
+                </Row>
+              ))}
+              {status.prices.length > 0 ? (
+                <BillingDisclosure title="Compare monthly prices">
+                  <ul aria-label="Monthly prices" className="px-ds-4 pb-ds-2">
+                    {[...status.prices]
+                      .sort(
+                        (a, b) =>
+                          (a.monthlyPrice?.amount ?? Infinity) -
+                          (b.monthlyPrice?.amount ?? Infinity),
+                      )
+                      .map((price) => (
+                        <li
+                          key={price.size}
+                          className="flex flex-wrap items-center justify-between gap-ds-2 py-ds-2 text-ui"
+                        >
+                          <span>{sizeName(price.size)}</span>
+                          <span className="text-fg-secondary tabular-nums">
+                            {price.monthlyPrice ? formatMonthly(price.monthlyPrice) : "Unavailable"}
+                          </span>
+                        </li>
+                      ))}
+                  </ul>
+                </BillingDisclosure>
+              ) : !rentals?.length && !machines.error ? (
+                machines.pending ? (
+                  <p className="px-ds-4 py-ds-3 text-ui text-fg-secondary" role="status">
+                    Loading machines…
+                  </p>
+                ) : (
+                  <EmptyState compact inset="card" title="No monthly prices available" />
+                )
+              ) : null}
             </SettingsCard>
+          </PageSection>
+          <PageSection title="Payment method">
+            <SettingsCard>
+              <div className="px-ds-4 pt-ds-4 text-ui">
+                <span className="flex flex-wrap items-center gap-ds-2">
+                  {status.card ? (
+                    <>
+                      <CreditCard className="size-ds-icon-sm" aria-hidden="true" />
+                      <span className="capitalize">{status.card.brand}</span> ••••{" "}
+                      {status.card.last4}
+                      <span className="text-xs">
+                        {String(status.card.expMonth).padStart(2, "0")}/{status.card.expYear}
+                      </span>
+                      {status.paymentFailedAt && (
+                        <Badge variant="destructive">Payment failed</Badge>
+                      )}
+                    </>
+                  ) : status.hasPaymentMethod ? (
+                    "Card on file"
+                  ) : (
+                    <Badge variant="secondary">No card yet</Badge>
+                  )}
+                </span>
+              </div>
+              <div className="p-4">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    variant={status.hasPaymentMethod ? "outline" : "default"}
+                    size="md"
+                    disabled={busy || billing.checkout !== null}
+                    onClick={addCard}
+                  >
+                    <CreditCard data-icon="inline-start" aria-hidden="true" />
+                    {addingCard
+                      ? "Opening…"
+                      : status.hasPaymentMethod
+                        ? "Add another card"
+                        : "Add a card"}
+                  </Button>
+                  {status.hasPaymentMethod && (
+                    <Button variant="outline" size="md" disabled={busy} onClick={portal.open}>
+                      <ExternalLink data-icon="inline-start" aria-hidden="true" />
+                      {portal.opening ? "Opening…" : "Manage billing"}
+                    </Button>
+                  )}
+                </div>
+              </div>
+            </SettingsCard>
+            {billing.checkout && (
+              <div className="mt-3 flex gap-2">
+                <Button
+                  variant="link"
+                  size="md"
+                  onClick={() => {
+                    if (billing.checkout) void openExternal(billing.checkout.url);
+                  }}
+                >
+                  Open Stripe again
+                </Button>
+                <Button variant="ghost" size="md" onClick={billing.stopWaiting}>
+                  Back to payment
+                </Button>
+              </div>
+            )}
+          </PageSection>
+          {invoices && invoices.length > 0 && (
+            <PageSection title="Invoices">
+              <SettingsCard>
+                <ul className="flex flex-col">
+                  {invoices.map((invoice) => {
+                    const invoiceUrl = invoice.hostedInvoiceUrl;
+                    const status = describeInvoiceStatus(invoice.status);
+                    return (
+                      <li
+                        key={invoice.id}
+                        className="flex items-center justify-between gap-4 px-4 py-3 text-sm"
+                      >
+                        <span className="min-w-0 truncate">
+                          {formatDate(invoice.createdAt)}
+                          <span className="ml-2 text-xs text-muted-foreground">
+                            {invoice.number ?? invoice.id}
+                          </span>
+                        </span>
+                        <span className="flex items-center gap-3">
+                          <Badge variant="outline" className={status.className}>
+                            {status.label}
+                          </Badge>
+                          <span>{formatMoney(invoice.amountDue)}</span>
+                          {invoiceUrl && (
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label="Open invoice"
+                              onClick={() => void openExternal(invoiceUrl)}
+                            >
+                              <ExternalLink aria-hidden="true" />
+                            </Button>
+                          )}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </SettingsCard>
+            </PageSection>
           )}
         </>
       ) : null}
-    </Section>
+    </>
   );
 }
 

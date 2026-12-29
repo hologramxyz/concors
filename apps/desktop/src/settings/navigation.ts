@@ -46,50 +46,88 @@ export interface SettingsNavGroup {
   readonly items: readonly SettingsNavItem[];
 }
 
-const ACCOUNT_SETTINGS_ITEM: SettingsNavItem = {
-  page: "account",
-  label: "Account",
-  icon: UserRound,
-};
+// Keep the phone's section picker independent of the desktop sidebar.
+const pages = {
+  account: ["Concors account", UserRound],
+  appearance: ["Appearance", Palette],
+  notifications: ["Notifications", Bell],
+  shortcuts: ["Keyboard shortcuts", Keyboard],
+  machines: ["Machines", Cloud],
+  subscriptions: ["Agent accounts", Users],
+  plugins: ["Plugins", Puzzle],
+  "mcp-servers": ["Connected tools (MCP)", Plug],
+  schedules: ["Schedules", Clock],
+  webhooks: ["Webhooks", Webhook],
+  team: ["Team", UsersRound],
+  usage: ["Bot credits", ChartNoAxesColumn],
+  billing: ["Billing & usage", CreditCard],
+  "ssh-keys": ["SSH keys", KeyRound],
+  about: ["About Concors", Info],
+} as const satisfies Record<Exclude<SettingsPage, "providers">, readonly [string, LucideIcon]>;
+
+function item(page: keyof typeof pages, label: string = pages[page][0]): SettingsNavItem {
+  return { page, label, icon: pages[page][1] };
+}
+
+// Providers stays hidden while its installs and updates diverge from machine setup.
+export function settingsNavItemFor(page: SettingsPage) {
+  return item(page === "providers" ? "account" : page);
+}
 
 export const SETTINGS_NAV_GROUPS: readonly SettingsNavGroup[] = [
+  { label: "Preferences", items: [item("appearance"), item("notifications"), item("shortcuts")] },
+  {
+    label: "Agents & tools",
+    items: [item("machines"), item("subscriptions"), item("plugins"), item("mcp-servers")],
+  },
+  { label: "Automation", items: [item("schedules"), item("webhooks")] },
+  {
+    label: "Account & team",
+    items: [item("account"), item("team"), item("billing"), item("ssh-keys")],
+  },
+];
+
+export const MOBILE_SETTINGS_NAV_GROUPS: readonly SettingsNavGroup[] = [
   {
     label: "Personal",
     items: [
-      ACCOUNT_SETTINGS_ITEM,
-      { page: "usage", label: "Usage", icon: ChartNoAxesColumn },
-      { page: "appearance", label: "Appearance", icon: Palette },
-      { page: "shortcuts", label: "Shortcuts", icon: Keyboard },
-      { page: "notifications", label: "Notifications", icon: Bell },
+      item("account", "Account"),
+      item("usage", "Usage"),
+      item("appearance"),
+      item("shortcuts", "Shortcuts"),
+      item("notifications"),
     ],
   },
   {
     label: "Project",
     items: [
-      { page: "machines", label: "Machines", icon: Cloud },
-      { page: "team", label: "Team", icon: UsersRound },
-      { page: "schedules", label: "Schedules", icon: Clock },
-      { page: "webhooks", label: "Webhooks", icon: Webhook },
-      // Providers is hidden while Concors supports only Codex, Claude Code and OpenCode: they are
-      // installed when a machine is set up, and the page's own installs and updates diverge from
-      // that. The page and its daemon support remain, so restoring it is this one line.
-      // { page: "providers", label: "Providers", icon: Bot },
-      { page: "subscriptions", label: "Subscriptions", icon: Users },
-      { page: "mcp-servers", label: "MCP servers", icon: Plug },
-      { page: "plugins", label: "Plugins", icon: Puzzle },
-      { page: "billing", label: "Billing", icon: CreditCard },
-      { page: "ssh-keys", label: "SSH keys", icon: KeyRound },
+      item("machines"),
+      item("team"),
+      item("schedules"),
+      item("webhooks"),
+      item("subscriptions", "Subscriptions"),
+      item("mcp-servers", "MCP servers"),
+      item("plugins"),
+      item("billing"),
+      item("ssh-keys"),
     ],
   },
-  {
-    label: "App",
-    items: [{ page: "about", label: "About", icon: Info }],
-  },
+  { label: "App", items: [item("about", "About")] },
 ];
 
-export function settingsNavItemFor(page: SettingsPage): SettingsNavItem {
-  return (
-    SETTINGS_NAV_GROUPS.flatMap((group) => group.items).find((item) => item.page === page) ??
-    ACCOUNT_SETTINGS_ITEM
-  );
+const keywords: Partial<Record<SettingsPage, string>> = {
+  appearance: "theme dark light colors corners",
+  shortcuts: "keybindings hotkeys",
+  notifications: "alerts sounds",
+  machines: "cloud local computer server",
+  subscriptions: "subscriptions provider chatgpt claude codex",
+  "mcp-servers": "mcp servers integrations",
+  usage: "usage balance spending",
+  billing: "bot credits balance spending payments invoices",
+  account: "profile github sign in",
+  about: "version updates",
+};
+
+export function matchesSetting({ page, label }: SettingsNavItem, query: string) {
+  return [label, keywords[page]].some((text) => text?.toLowerCase().includes(query));
 }

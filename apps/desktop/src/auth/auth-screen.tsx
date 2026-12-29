@@ -1,7 +1,7 @@
 import { StartupScreen } from "@/startup/startup-screen";
 import { BrandMark } from "@/components/brand-mark";
 import type { NativeSignInChoice } from "@concors/api-client";
-import { Mail, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -18,6 +18,8 @@ interface AuthScreenProps {
   /** Why sign-in cannot be offered here, shown in place of the buttons. */
   readonly signInUnavailable: string | null;
   readonly appleAvailable?: boolean;
+  /** Keep the warning until the local workspace is known to be empty. */
+  readonly hasLocalProjects?: boolean;
   readonly onRetry: () => void;
   /** Set for a guest, who chose to come here and can go back to what they were doing. */
   readonly onBack?: () => void;
@@ -45,6 +47,7 @@ export function AuthScreen({
   onSignIn,
   signInUnavailable,
   appleAvailable = false,
+  hasLocalProjects = true,
   onRetry,
   onBack,
 }: AuthScreenProps) {
@@ -85,15 +88,20 @@ export function AuthScreen({
     signIn({ method: "email", email: address });
   };
 
-  const moves = onBack && (
+  const moves = onBack && hasLocalProjects && (
     <p className="text-center text-xs text-balance text-fg-secondary">
-      If your account is new to this computer, your projects move to it and running terminals and
-      agents restart.
+      First sign-in on this computer moves local projects to your account and restarts agents and
+      terminals.
     </p>
   );
   const provider = (method: "apple" | "github" | "google", name: string, icon: ReactNode) => (
-    <Button variant="secondary" size="xl" className="w-full" onClick={() => signIn({ method })}>
-      {icon}
+    <Button
+      variant="secondary"
+      size="xl"
+      className="relative w-full"
+      onClick={() => signIn({ method })}
+    >
+      <span className="absolute left-ds-4 grid size-ds-icon-lg place-items-center">{icon}</span>
       Continue with {name}
     </Button>
   );
@@ -105,12 +113,8 @@ export function AuthScreen({
       {/* One column of 320, which everything in it fills: 24 between groups, 8 within one. */}
       <div data-sign-in className="my-auto grid w-full max-w-[320px] grid-cols-1 gap-ds-6">
         <div className="grid gap-ds-2 text-center">
-          <BrandMark className="mx-auto block size-15 text-primary" />
+          <BrandMark className="mx-auto block size-(--ds-size-control-xl) text-primary" />
           <h1 className="ds-page-title">Sign in to Concors</h1>
-          {/* Someone whose saved session could not be checked already has an account. */}
-          {state.status !== "unavailable" && (
-            <p className="text-ui text-fg-secondary">New here? This creates your account.</p>
-          )}
         </div>
 
         {state.status === "unavailable" && (
@@ -130,58 +134,46 @@ export function AuthScreen({
         )}
 
         {signInUnavailable !== null ? (
-          <>
-            <p role="status" className="text-center text-ui text-fg-secondary">
-              {signInUnavailable}
-            </p>
-            {moves}
-          </>
+          <p role="status" className="text-center text-ui text-fg-secondary">
+            {signInUnavailable}
+          </p>
         ) : waiting ? (
-          <>
-            <div
-              role="status"
-              className="flex items-center justify-between gap-ds-3 rounded-ds-sm bg-fill-control p-ds-3 text-ui"
-            >
-              <span>{WAITING[waiting]}</span>
-              <Button variant="outline" onClick={() => attempt.current?.abort()}>
-                Cancel
-              </Button>
-            </div>
-            {moves}
-          </>
+          <div
+            role="status"
+            className="flex items-center justify-between gap-ds-3 rounded-ds-sm bg-fill-control p-ds-3 text-ui"
+          >
+            <span>{WAITING[waiting]}</span>
+            <Button variant="outline" onClick={() => attempt.current?.abort()}>
+              Cancel
+            </Button>
+          </div>
         ) : (
           <>
             <div className="grid gap-ds-2">
               {appleAvailable &&
-                provider("apple", "Apple", <AppleIcon className="size-ds-icon-md" />)}
+                provider("apple", "Apple", <AppleIcon className="size-ds-icon-lg" />)}
               {provider("github", "GitHub", <GitHubIcon className="size-ds-icon-md" />)}
               {provider("google", "Google", <GoogleIcon className="size-ds-icon-md" />)}
-            </div>
-
-            <div className="flex items-center gap-ds-3 text-xs text-fg-secondary">
-              <span className="h-px flex-1 bg-border-default" />
-              or
-              <span className="h-px flex-1 bg-border-default" />
             </div>
 
             <form className="grid gap-ds-2" onSubmit={submitEmail} noValidate>
               <Input
                 type="email"
                 autoComplete="email"
-                placeholder="you@example.com"
+                placeholder="Email address"
                 aria-label="Email address"
                 size="xl"
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
               />
               <Button type="submit" size="xl" className="w-full">
-                <Mail aria-hidden="true" />
                 Continue with email
               </Button>
-              {moves}
             </form>
           </>
         )}
+
+        {!signInUnavailable && moves}
 
         {error && (
           <div role="alert" className="text-center text-ui text-status-danger">
@@ -190,7 +182,7 @@ export function AuthScreen({
         )}
 
         {onBack && (
-          <Button variant="ghost" size="xl" className="w-full" onClick={onBack}>
+          <Button variant="ghost" size="lg" className="w-full" onClick={onBack}>
             Not now
           </Button>
         )}
