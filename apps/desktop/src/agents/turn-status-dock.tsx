@@ -11,12 +11,17 @@ export function TurnStatusDock({
   tool,
   startedAt,
   compact,
+  tasksOpen,
+  onTasksOpen,
 }: {
   plan: AgentItem | undefined;
   waiting: string | undefined;
   tool: string | undefined;
   startedAt: string | null;
   compact: boolean;
+  /** How the reader left the tasks; unset, they open as the pane's size has them. */
+  tasksOpen?: boolean | undefined;
+  onTasksOpen?: (open: boolean) => void;
 }) {
   const voice = useLiveVoice(!waiting && !tool);
   const label = waiting ?? tool;
@@ -31,11 +36,16 @@ export function TurnStatusDock({
               compact={compact}
               docked
               animate={!waiting}
+              open={tasksOpen}
+              onOpenChange={onTasksOpen}
             />
           </div>
         )}
       </Reveal>
-      <div data-live-line className="flex items-center gap-2 px-1 text-sm text-muted-foreground">
+      <div
+        data-live-line
+        className="flex items-center gap-2 px-3 py-1 text-sm text-muted-foreground"
+      >
         {waiting ? (
           <Clock3 aria-hidden="true" className="size-ds-icon-sm shrink-0" />
         ) : (

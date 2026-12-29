@@ -10,14 +10,16 @@ export interface NativeChromeProps {
   snapshot: NativeSurfaceSnapshot | null;
   send(message: MobileHostMessage): void;
 }
+/**
+ * Whether these controls are for what the host is showing. A reconnect to the same machine is not
+ * a change: dropping them for it would take the reply field, and the keyboard, from under a draft.
+ */
 export function currentNativeSnapshot(
   host: MobileState | null,
   snapshot: NativeSurfaceSnapshot | null,
 ) {
   return (
-    !!host?.nativeChrome &&
-    host.scope === snapshot?.scope &&
-    host.connectionId === snapshot.connectionId
+    !!host?.nativeChrome && host.scope === snapshot?.scope && host.machineId === snapshot.machineId
   );
 }
 

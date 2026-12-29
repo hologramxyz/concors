@@ -7,6 +7,7 @@ import { seedProject } from "./support/projects.ts";
 import { mockChatHistory } from "./support/chat-history.ts";
 import { BEFORE_ZONE, columnOf, expectNoHardLine } from "./support/edge-pixels.ts";
 import { chooseProvider } from "./support/agents.ts";
+import { openSettingsPage } from "./support/settings-pages.ts";
 
 async function openChat(page: Page, directory: string) {
   await signedIn(page);
@@ -175,6 +176,56 @@ for (const width of [1360, 390]) {
     }
   });
 }
+
+test("a reopened chat asks again for what it missed, and its retry fills it in", async ({
+  page,
+}) => {
+  const directory = await mkdtemp(join(tmpdir(), "concors-history-lost-"));
+  const history = await mockChatHistory(page);
+  try {
+    const timeline = await openChat(page, directory);
+    await expect(timeline.getByText("History 0 message 639", { exact: true })).toBeVisible();
+    await page.clock.install();
+    const reopen = async () => {
+      await openSettingsPage(page, "Appearance");
+      history.appendUnseen(3);
+      await page.getByRole("button", { name: "Back to app", exact: true }).click();
+    };
+
+    // One lost answer: the app asks again by itself, and nothing is said.
+    history.lose("newer");
+    const asked = history.requests.length;
+    await reopen();
+    await expect.poll(history.lostCount).toBe(1);
+    history.lose(undefined);
+    await history.advanceTime(16_000);
+    await expect(timeline.getByText("History 0 message 642", { exact: true })).toBeVisible();
+    expect(history.requests).toHaveLength(asked + 2);
+    await expect(timeline.getByRole("alert")).toHaveCount(0);
+
+    // No answer at all: it says so without doubting a message nobody sent.
+    history.lose("newer");
+    await reopen();
+    await expect.poll(history.lostCount).toBe(2);
+    await history.advanceTime(16_000);
+    await expect.poll(history.lostCount).toBe(3);
+    await history.advanceTime(21_000);
+    const alert = timeline.getByRole("alert");
+    await expect(alert).toContainText("The machine didn’t answer.");
+    await expect(alert).not.toContainText("may not have gone through");
+    // A live reply lands past the messages still missing.
+    history.append();
+    history.lose(undefined);
+    await alert.getByRole("button", { name: "Retry loading messages" }).click();
+    await expect(alert).toHaveCount(0);
+    for (const position of [643, 644, 645, 646])
+      await expect(
+        timeline.getByText(`History 0 message ${position}`, { exact: true }),
+      ).toBeVisible();
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
 
 test("folded activity that fits on one screen keeps the tail until the reader pages", async ({
   page,

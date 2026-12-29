@@ -40,8 +40,12 @@ export const MobileApiCallSchema = z.discriminatedUnion("method", [
   z.object({ method: z.literal("cancelBotSetup"), args: z.tuple([z.uuid(), id]) }),
   // Reply setup for a connected bot: the copied prompt, and the key made by hand as its backup.
   z.object({ method: z.literal("createBotReplySetup"), args: z.tuple([z.uuid(), z.uuid()]) }),
-  z.object({ method: z.literal("issueBotReplyKey"), args: z.tuple([z.uuid(), z.uuid()]) }),
   z.object({ method: z.literal("teamKanban"), args: z.tuple([z.uuid(), KanbanInputSchema]) }),
+  /**
+   * Creates or replaces one connected bot's reply key. The result is that bot's MCP credential,
+   * shown once in its settings, as on desktop. It is never an account or machine credential.
+   */
+  z.object({ method: z.literal("issueBotReplyKey"), args: z.tuple([z.uuid(), z.uuid()]) }),
   z.object({ method: z.literal("teamAutomations"), args: z.tuple([z.uuid(), z.uuid()]) }),
   z.object({
     method: z.literal("changeTeamAutomation"),
@@ -190,6 +194,8 @@ export const MobileStateSchema = z.object({
   machineId: id.nullable(),
   connectionId: id.nullable(),
   phase: z.enum(["idle", "connecting", "ready", "reconnecting", "paused", "error"]),
+  /** Back from the background on a quiet socket that has yet to answer: ready, but unproven. */
+  verifying: z.boolean().optional(),
   message: z.string().nullable(),
   capabilities: MobileCapabilitiesSchema,
   demo: z.boolean(),
@@ -271,7 +277,9 @@ export const MobileRendererMessageSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("native-surfaces"),
     scope: id,
-    connectionId: id.nullable(),
+    // Controls belong to the machine on screen, not to one of its sockets: they stay, with the
+    // keyboard, while the machine reconnects.
+    machineId: id.nullable(),
     surfaces: z.array(NativeSurfaceSchema).max(8),
     viewport: z.object({
       width: z.number().positive().max(10000),
@@ -293,7 +301,7 @@ export const MobileHostMessageSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("native-event"),
     scope: id,
-    connectionId: id.nullable(),
+    machineId: id.nullable(),
     surfaceId: id,
     event: NativeSurfaceEventSchema,
   }),

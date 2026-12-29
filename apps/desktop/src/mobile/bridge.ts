@@ -109,14 +109,26 @@ export async function hostAction(action: MobileAction): Promise<unknown> {
     sendHost({ type: "action", requestId, scope, action });
   });
 }
-/** A real protocol replica, not a mocked desktop connection or a second network socket. */
-export function embeddedConnection(connectionId: string) {
+/**
+ * A real protocol replica, not a mocked desktop connection or a second network socket.
+ *
+ * One replica serves a machine for as long as it is on screen. The native host names each of its
+ * sockets with a new connection ID; the replica reconnects to the current one, so the chats,
+ * agents and requests it holds stay through a reconnect instead of starting empty.
+ */
+export function embeddedConnection(connectionId: () => string | null) {
   return new DaemonConnection({
     endpoint: describeDaemonEndpoint("wss://native.concors.invalid/ws"),
     client: { kind: "mobile", name: "concors-mobile-ui", version: "0.1.0" },
     // Native WebView startup can delay both JS runtimes beyond a network socket handshake.
     handshakeTimeoutMs: 30_000,
-    webSocketFactory: () => new BridgeSocket(connectionId),
+    // The native host watches the real socket and names a new one when it replaces it.
+    watchesSilence: false,
+    webSocketFactory: () => {
+      const id = connectionId();
+      if (!id) throw new Error("Machine is disconnected");
+      return new BridgeSocket(id);
+    },
     // The native host resolves the authenticated address when it receives open-preview.
     previewUrl: (preview) => `https://preview.invalid/${preview.protocol}/${preview.port}`,
   });

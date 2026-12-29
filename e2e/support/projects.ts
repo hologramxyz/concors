@@ -108,6 +108,9 @@ export async function projectMenu(page: Page, machine?: string) {
 export async function openFolder(page: Page, directory: string, machine?: string) {
   await projectMenu(page, machine);
   await page.getByRole("menuitem", { name: "Open folder", exact: true }).click();
+  // The menu hands focus back to its button as it finishes closing, and the dialog takes it
+  // again. A path field opened before that loses focus, which closes it and drops the path.
+  await expect(page.getByRole("menu")).toHaveCount(0);
   // The breadcrumb's empty end turns into the path field.
   await page.getByRole("button", { name: "Type a path", exact: true }).click();
   await page.getByRole("textbox", { name: "Folder path", exact: true }).fill(directory);
