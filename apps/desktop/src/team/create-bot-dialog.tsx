@@ -29,6 +29,7 @@ import { ExternalSetup } from "./external-setup";
 import { copyText } from "@/lib/clipboard";
 import { useTeam } from "./state";
 import { useBotRuntime, type BotMachine } from "./use-bot-runtime";
+import { workspaceBots } from "./agent-bots";
 import { useSubmit } from "./use-submit";
 
 function lastRunner(key: string, options: Runner[]) {
@@ -187,6 +188,8 @@ export function CreateBotDialog({
   const { busy, error, onSubmit } = useSubmit(async (form) => {
     if (!appearance || !canCreate) throw new Error("Check the bot settings and try again.");
     const profile = botProfile(form);
+    if (taken.some((name) => name.trim().toLowerCase() === profile.name))
+      throw new Error("A bot already has this name.");
     if (runner === "local") {
       const id = await runtime.create({ ...profile, appearance });
       rememberGreeting(id);
@@ -313,10 +316,15 @@ export function CreateBotDialog({
         : external
           ? "Only me"
           : "Team channels";
+  // The directory combines bots from every connected computer in this workspace.
+  // Changing the machine that will run this bot must not free up an existing handle.
+  const localBots = fleet
+    ? fleet.sources.flatMap((source) => workspaceBots(source.agents, activeTeam?.id))
+    : runtime.bots;
   const taken = [
     ...(soloData.resource.getSnapshot().data?.bots.map((b) => b.name) ?? []),
     ...(data.data?.bots.map((b) => b.name) ?? []),
-    ...runtime.bots.map((a) => a.personalBot.name),
+    ...localBots.map((a) => a.personalBot.name),
   ];
   // For a connected bot Access goes above the prompt or the webhook fields, not under them: the
   // fields fill the form, and a person in a team should see it without scrolling, in one place.
