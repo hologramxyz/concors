@@ -38,7 +38,7 @@ export const Personal: Story = {
     await expect(page.queryByText("Members")).toBeNull();
     await expect(page.queryByText("Sam Okafor")).toBeNull();
     await expect(page.queryByRole("button", { name: "Send invite" })).toBeNull();
-    await expect(page.queryByText("@scout")).toBeNull();
+    await expect(page.queryByText("scout")).toBeNull();
     await expect(page.queryByDisplayValue("Northwind")).toBeNull();
   },
 };
@@ -50,7 +50,7 @@ export const InATeam: Story = {
     await expect(page.getByText("Sam Okafor")).toBeVisible();
     await expect(page.getByText("noor@example.com")).toBeVisible();
     await expect(page.getByRole("button", { name: "Send invite" })).toBeVisible();
-    await expect(page.getByText("@scout")).toBeVisible();
+    await expect(page.getByText("scout", { exact: true })).toBeVisible();
     await expect(page.getByDisplayValue("Northwind")).toBeVisible();
   },
 };

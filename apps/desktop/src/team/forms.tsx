@@ -690,7 +690,7 @@ export function TeamSettings() {
                 >
                   <BotAvatar name={b.name} appearance={b.appearance} size={36} />
                   <div className="min-w-0 flex-1 basis-32">
-                    <div className="truncate font-medium">@{b.name}</div>
+                    <div className="truncate font-medium">{b.name}</div>
                     <div className="truncate text-xs text-fg-secondary">
                       {b.role || b.instructions}
                     </div>
@@ -703,7 +703,7 @@ export function TeamSettings() {
                     </span>
                   ) : b.owner === user && info.models.length > 0 ? (
                     <ModelPicker
-                      label={"Model for @" + b.name}
+                      label={"Model for " + b.name}
                       model={b.model}
                       placement="settings"
                       onSelect={async (model) => {
@@ -725,7 +725,7 @@ export function TeamSettings() {
                     <Button
                       size="md"
                       variant="ghost"
-                      aria-label={`Edit @${b.name}`}
+                      aria-label={`Edit ${b.name}`}
                       onClick={() => setEditing(b)}
                     >
                       Edit

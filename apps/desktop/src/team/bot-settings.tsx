@@ -112,7 +112,7 @@ export function BotSettings({
                 ) : (
                   avatar
                 )}
-                <h3 className="max-w-full truncate text-lg font-medium">@{bot.name}</h3>
+                <h3 className="max-w-full truncate text-lg font-medium">{bot.name}</h3>
                 {bot.role && <p className="wrap-anywhere text-muted-foreground">{bot.role}</p>}
                 {owner ? (
                   <Button

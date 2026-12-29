@@ -545,14 +545,14 @@ test("team settings name a connected bot's provider and offer no model to replac
   await page.getByRole("button", { name: "Account: Morgan", exact: true }).click();
   await page.getByRole("menuitem", { name: "Team settings" }).click();
   const bots = page.getByRole("region", { name: "Bots", exact: true });
-  await expect(bots).toContainText("@devin");
+  await expect(bots).toContainText("devin");
   // Its provider picks the model: an empty one is not a retired one.
   await expect(bots.getByText("Replace model")).toHaveCount(0);
-  await expect(bots.getByRole("button", { name: /^Model for @(devin|grok)$/ })).toHaveCount(0);
+  await expect(bots.getByRole("button", { name: /^Model for (devin|grok)$/ })).toHaveCount(0);
   await expect(bots.getByText("Devin", { exact: true })).toBeVisible();
   await expect(bots.getByText("Grok Bot", { exact: true })).toBeVisible();
   // A bot Concors runs still chooses its model here.
-  await expect(bots.getByRole("button", { name: "Model for @chief" })).toContainText(
+  await expect(bots.getByRole("button", { name: "Model for chief" })).toContainText(
     "gpt-6.3-astra",
   );
   await bots.scrollIntoViewIfNeeded();

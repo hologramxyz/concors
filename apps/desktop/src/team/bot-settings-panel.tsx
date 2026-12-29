@@ -44,7 +44,7 @@ export function BotSettingsPanel({
         <div className="flex shrink-0 items-center gap-2 px-5 py-4 pr-14 group-data-[mobile-drawer]/settings:pl-0">
           <DialogTitle className="shrink-0">Bot settings</DialogTitle>
           <DialogDescription className="min-w-0 truncate border-l pl-2.5 text-ui text-muted-foreground">
-            @{name}
+            {name}
           </DialogDescription>
         </div>
         {children}

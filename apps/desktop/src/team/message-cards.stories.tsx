@@ -30,7 +30,7 @@ function Message({ cards }: { cards: Parameters<typeof MessageCards>[0]["cards"]
           </div>
           <div className="min-w-0 flex-1">
             <header className="flex min-w-0 items-baseline gap-ds-2 text-ui leading-[20px]">
-              <span className="truncate font-bold">@{bot.name}</span>
+              <span className="truncate font-bold">{bot.name}</span>
               <span className="rounded-ds-sm bg-fill-control px-ds-1 text-xs font-medium text-fg-secondary">
                 Bot
               </span>

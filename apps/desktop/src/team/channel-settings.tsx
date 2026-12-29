@@ -47,7 +47,7 @@ export function ChannelSettingsDialog({
   onAddMembers: () => void;
   onClose: () => void;
 }) {
-  const { user, data, team, place } = useTeam();
+  const { user, data, home, team, place } = useTeam();
   const canChangeVisibility = !place.solo && !!user && team?.owner === user;
   const [initial, setInitial] = useState(room);
   const [tab, setTab] = useState<"about" | "members">(initialTab);
@@ -344,14 +344,17 @@ export function ChannelSettingsDialog({
                   <BotAvatar name={b.name} appearance={b.appearance} size={24} />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 text-ui font-medium">
-                      <span className="truncate">@{b.name}</span>
+                      <span className="truncate">{b.name}</span>
                       <span className="rounded-ds-sm bg-fill-control px-ds-1 text-xs font-medium text-fg-secondary">
                         Bot
                       </span>
                     </div>
                     <div className="flex items-center gap-1 text-xs text-muted-foreground">
                       <ModelLogo model={b.model} size={12} />
-                      <span className="truncate font-mono">{shortModelName(b.model)}</span>
+                      <span className="truncate">
+                        {home.data?.modelDetails?.find((model) => model.id === b.model)?.name ??
+                          shortModelName(b.model)}
+                      </span>
                     </div>
                   </div>
                 </div>

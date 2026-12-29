@@ -137,7 +137,7 @@ function BotSettings({ agent, onClose }: { agent: AgentBot; onClose: () => void 
             animate
             working={agent.status === "working"}
           />
-          <h3 className="ds-page-title wrap-anywhere">@{agent.personalBot.name}</h3>
+          <h3 className="ds-page-title wrap-anywhere">{agent.personalBot.name}</h3>
         </div>
       )}
       <div className="text-fg-secondary">
