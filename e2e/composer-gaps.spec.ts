@@ -94,7 +94,7 @@ test("an empty composer is two lines tall, and one in a pane too short for that"
     for (const [space, tall] of [
       [349, 99],
       [348, 71],
-      [200, 71],
+      [220, 71],
     ] as const) {
       await page.setViewportSize({ width: 1360, height: rest + space });
       await expect.poll(async () => Math.ceil(await room())).toBe(space);
