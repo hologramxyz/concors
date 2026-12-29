@@ -7,7 +7,8 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, expect, it } from "vitest";
 import { resolveTerminalCommand } from "./profiles.ts";
-import { endLeftovers, TerminalRuntime } from "./runtime.ts";
+import { WINDOWS_ORPHAN_TREES, windowsConsoleEndCommand } from "../host/kill-tree.ts";
+import { clearConsoles, consoleBatches, endLeftovers, TerminalRuntime } from "./runtime.ts";
 
 const directories: string[] = [];
 afterEach(async () => {
@@ -95,3 +96,152 @@ setInterval(write, 50);`,
   },
   60000,
 );
+
+/** The console hosts under this process. */
+function consoleHosts(): number[] {
+  return execFileSync(
+    "powershell",
+    [
+      "-NoProfile",
+      "-Command",
+      `Get-CimInstance Win32_Process -Filter "Name='conhost.exe' AND ParentProcessId=${process.pid}" | ForEach-Object { $_.ProcessId }`,
+    ],
+    { encoding: "utf8", timeout: 20_000 },
+  )
+    .split(/\s+/)
+    .filter(Boolean)
+    .map(Number);
+}
+
+// node-pty only closes a terminal's console while its shell is alive, so one whose shell exited by
+// itself used to keep its conhost.exe until the daemon ended.
+it.skipIf(process.platform !== "win32")(
+  "leaves no console host when a terminal's shell exits by itself",
+  async () => {
+    const directory = mkdtempSync(join(tmpdir(), "concors-natural-exit-"));
+    directories.push(directory);
+    const before = consoleHosts();
+    const runtime = new TerminalRuntime(
+      {
+        id: randomUUID(),
+        projectId: randomUUID(),
+        profile: "shell",
+        directory,
+        status: "starting",
+        exitCode: null,
+        error: null,
+        startedAt: new Date().toISOString(),
+        cols: 80,
+        rows: 24,
+      },
+      resolveTerminalCommand("cmd.exe", ["/c", "echo done"]),
+      () => undefined,
+    );
+    const own = consoleHosts().filter((pid) => !before.includes(pid));
+    expect(own).toHaveLength(1);
+    for (let waited = 0; runtime.info.status === "running" && waited < 15_000; waited += 100)
+      await sleep(100);
+    expect(runtime.info.status).toBe("exited");
+    let left = own;
+    for (let waited = 0; left.length > 0 && waited < 30_000; waited += 1000) {
+      await sleep(1000);
+      left = consoleHosts().filter((pid) => own.includes(pid));
+    }
+    expect(left).toEqual([]);
+  },
+  90000,
+);
+
+it("leaves the console of an exited terminal that a running one was started beside", () => {
+  const left = [
+    { pid: 1000, since: 1000, until: 1110 },
+    { pid: 5000, since: 5000, until: 5110 },
+  ];
+  expect(clearConsoles(left, [{ pid: 1100, since: 1100, until: 1210 }])).toEqual([left[1]]);
+  expect(clearConsoles(left, [])).toEqual(left);
+});
+
+it("waits until a new terminal can no longer start inside the cleanup window", () => {
+  // A shell has just exited. PowerShell may still be starting when the next terminal opens.
+  const ended = { pid: 980, since: 980, until: 1100 };
+  expect(clearConsoles([ended], [], 1060)).toEqual([]);
+  expect(clearConsoles([ended], [], 1150)).toEqual([]);
+  const neighbor = { pid: 1099, since: 1099, until: 1210 };
+  expect(clearConsoles([ended], [neighbor], 1151)).toEqual([]);
+  expect(clearConsoles([ended], [], 1151)).toEqual([ended]);
+});
+
+// A job started with start /b inherits the console, even after cmd.exe itself exits.
+it.skipIf(process.platform !== "win32")(
+  "keeps a background job's console until the job finishes",
+  async () => {
+    const directory = mkdtempSync(join(tmpdir(), "concors-console-job-"));
+    directories.push(directory);
+    const marker = join(directory, "running");
+    const stop = join(directory, "stop");
+    writeFileSync(
+      join(directory, "job.cjs"),
+      `const fs = require("node:fs");
+fs.writeFileSync("running", "");
+const until = Date.now() + 45000;
+setInterval(() => {
+  if (fs.existsSync("stop") || Date.now() > until) process.exit();
+}, 100);`,
+    );
+    const script = join(directory, "launch.cmd");
+    writeFileSync(script, `@echo off\r\nstart "" /b "${process.execPath}" job.cjs\r\n`);
+    const before = consoleHosts();
+    const runtime = new TerminalRuntime(
+      {
+        id: randomUUID(),
+        projectId: randomUUID(),
+        profile: "shell",
+        directory,
+        status: "starting",
+        exitCode: null,
+        error: null,
+        startedAt: new Date().toISOString(),
+        cols: 80,
+        rows: 24,
+      },
+      resolveTerminalCommand(script, []),
+      () => undefined,
+    );
+    const own = consoleHosts().filter((pid) => !before.includes(pid));
+    try {
+      expect(own).toHaveLength(1);
+      await expect.poll(() => existsSync(marker)).toBe(true);
+      await expect.poll(() => runtime.info.status, { timeout: 15_000 }).toBe("exited");
+      // Give the initial cleanup pass time to reach the console.
+      await sleep(5_000);
+      expect(consoleHosts()).toContain(own[0]);
+    } finally {
+      writeFileSync(stop, "");
+    }
+    await expect
+      .poll(() => consoleHosts().filter((pid) => own.includes(pid)), {
+        timeout: 50_000,
+        interval: 1_000,
+      })
+      .toEqual([]);
+  },
+  120_000,
+);
+
+it("keeps overlapping consoles together inside the Windows command line limit", () => {
+  const separate = Array.from({ length: WINDOWS_ORPHAN_TREES - 1 }, (_, i) => ({
+    pid: 10000 + i,
+    since: 1798519000000 + i * 1000,
+    until: 1798519000500 + i * 1000,
+  }));
+  const pair = [
+    { pid: 70, since: 1800000000000, until: 1800000000110 },
+    { pid: 71, since: 1800000000100, until: 1800000000210 },
+  ];
+  expect(consoleBatches([...separate, ...pair])).toEqual([separate, pair]);
+  const { command, args } = windowsConsoleEndCommand(1234, [...separate, pair[0]!]);
+  expect([command, ...args].join(" ").length).toBeLessThan(32_767);
+  expect(consoleBatches(Array.from({ length: WINDOWS_ORPHAN_TREES + 1 }, () => pair[0]!))).toEqual(
+    [],
+  );
+});
