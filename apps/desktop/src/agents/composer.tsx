@@ -240,14 +240,15 @@ export function AgentComposer({
   const uploads = !!connection?.uploads;
   // Attachments still uploading, or stopped, hold the message back until they are sent or removed.
   const waiting = unsent(attachments);
-  // A new chat's CLI takes seconds to start. Typing goes on meanwhile, and Send waits for it.
-  const agentStarting = !agent.threadId && agent.status === "starting";
+  // A provider can publish its thread id before it finishes starting. Keep the first
+  // message pending until the agent is ready, even if the first snapshot already has an id.
+  const preparing = isNewChatStarting(agent);
+  const agentStarting = preparing || (!agent.threadId && agent.status === "starting");
   const failedUpload = attachments.find(
     (file): file is UploadAttachment => isUpload(file) && !!file.error,
   );
   // Decides how a message is delivered. What the composer shows follows `looksActive` instead.
   const active = ["starting", "working", "needs_input"].includes(agent.status);
-  const preparing = isNewChatStarting(agent);
   const looksActive = active && !preparing;
   // A message sent while its attachments upload waits for them. Its text is locked meanwhile, so
   // what goes is what was sent; removing a slow file still sends the rest sooner. "Don't send yet"

@@ -108,6 +108,41 @@ test("returning to an empty workspace starts a chat without reopening setup", as
   await expect(log.getByText("Draft a project plan", { exact: true })).toHaveCount(1);
 });
 
+test("the first prompt waits for startup even when the provider has given the chat an id", async ({
+  page,
+}) => {
+  // Deliver the first agent snapshot with a thread id and hold the final ready notification.
+  const ready: (() => void)[] = [];
+  let released = false;
+  await page.routeWebSocket("ws://127.0.0.1:7429/ws", (socket) => {
+    const server = socket.connectToServer();
+    server.onMessage((raw) => {
+      const message = JSON.parse(String(raw));
+      if (!released && message.type === "agent.state") {
+        if (!message.agent.threadId) return;
+        if (message.agent.status === "idle") {
+          ready.push(() => socket.send(raw));
+          return;
+        }
+      }
+      socket.send(raw);
+    });
+  });
+  await signedIn(page);
+  await page.goto("/");
+  await page.getByRole("textbox", { name: "First message" }).fill("Review my plan");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect.poll(() => ready.length).toBeGreaterThan(0);
+  await expect(
+    page.getByRole("status").filter({ hasText: /^Sending once .+ is ready/ }),
+  ).toBeVisible();
+  released = true;
+  for (const deliver of ready) deliver();
+  const log = page.getByRole("log");
+  await expect(log).toContainText("Hello from");
+  await expect(log.getByText("Review my plan", { exact: true })).toHaveCount(1);
+});
+
 test("a guest can take a draft into an existing folder without sending", async ({ page }) => {
   const folder = await mkdtemp(join(tmpdir(), "concors-welcome-"));
   try {
