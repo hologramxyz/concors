@@ -634,13 +634,16 @@ function MobileWorkspaceContent({
   // asking, so this is the same screen, and the effect below asks again once the list says it is
   // back. The refusal is read as well as the list: either can be the first to know.
   const opened = host.machines.find((machine) => machine.id === host.machineId);
-  const openedDown =
-    stopped &&
+  const refusedDown =
+    refused &&
+    !workspace &&
     !host.direct &&
     !!opened &&
     (machineAvailability(opened) !== "connectable" ||
       host.message === machineDownMessage("offline") ||
       host.message === machineDownMessage("provisioning"));
+  // Tasks can be showing over it, as on a team's first screen: the machine is still asked again.
+  const openedDown = refusedDown && blank;
   const downMachine = openedDown
     ? opened
     : linkedDown
@@ -671,7 +674,7 @@ function MobileWorkspaceContent({
   // Asked once for each time the machine reports in, so a list that is ahead of the machine's own
   // answer cannot turn this into a loop.
   const reopen =
-    openedDown && machineAvailability(opened) === "connectable"
+    refusedDown && machineAvailability(opened) === "connectable"
       ? `${opened.id}:${opened.agentSeenAt}`
       : null;
   const reopenId = opened?.id;
