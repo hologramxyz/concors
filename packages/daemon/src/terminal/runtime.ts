@@ -10,11 +10,13 @@ import { execFile, spawn } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 import {
   listedTree,
+  windowsConsoleEndCommand,
   windowsOrphanEndCommand,
   WINDOWS_ORPHAN_TREES,
   windowsTreesListCommand,
   windowsTreesKillCommand,
   type EndedTree,
+  type LeftConsole,
 } from "../host/kill-tree.ts";
 
 export interface TerminalViewer {
@@ -66,8 +68,11 @@ function run(command: { command: string; args: string[] }, timeout: number): Pro
  * without running its script, so it is given a headless one of its own, which costs a core for as
  * long as the look takes. A look the daemon stays for does without.
  */
-function look(trees: EndedTree[], wait: number, outliving: boolean): Promise<void> {
-  const { command, args } = windowsOrphanEndCommand(trees);
+function look(
+  { command, args }: { command: string; args: string[] },
+  wait: number,
+  outliving: boolean,
+): Promise<void> {
   return new Promise((resolve) => {
     const done = () => {
       clearTimeout(timer);
@@ -98,7 +103,13 @@ function look(trees: EndedTree[], wait: number, outliving: boolean): Promise<voi
 function looks(trees: EndedTree[], wait: number, outliving: boolean): Promise<void> {
   const parts: Promise<void>[] = [];
   for (let from = 0; from < trees.length; from += WINDOWS_ORPHAN_TREES)
-    parts.push(look(trees.slice(from, from + WINDOWS_ORPHAN_TREES), wait, outliving));
+    parts.push(
+      look(
+        windowsOrphanEndCommand(trees.slice(from, from + WINDOWS_ORPHAN_TREES)),
+        wait,
+        outliving,
+      ),
+    );
   return Promise.all(parts).then(() => undefined);
 }
 
@@ -142,6 +153,90 @@ export function endLeftoversOutliving(trees: EndedTree[], wait: number): Promise
   return looks(all, wait, true);
 }
 
+/**
+ * How far a console host's creation time is looked for around the call that started its terminal.
+ * The two are read from clocks that differ: the host's ran up to 12ms past the call on Windows 11.
+ */
+const CONSOLE_MARGIN_MS = 50;
+
+/** The consoles of running terminals, and those whose shell has exited that are not ended yet. */
+const liveConsoles = new Set<LeftConsole>();
+const leftConsoles = new Set<LeftConsole>();
+
+/**
+ * The consoles that can be ended: those no running terminal was started close enough to for its
+ * console host to be taken for theirs. The others wait for those terminals to exit.
+ */
+export function clearConsoles(
+  left: Iterable<LeftConsole>,
+  live: Iterable<LeftConsole>,
+  now = Date.now(),
+) {
+  const running = [...live];
+  return [...left].filter(
+    (console) =>
+      // PowerShell runs later. Even the next terminal to start must be outside this window.
+      console.until < now - CONSOLE_MARGIN_MS &&
+      running.every((other) => other.since > console.until || other.until < console.since),
+  );
+}
+
+/**
+ * Ends the console host a Windows terminal left when its shell exited (see
+ * `windowsConsoleEndCommand`), in the same line as the looks for leftovers, and with every other
+ * console left by then.
+ */
+function endLeftConsoles(): void {
+  if (leftConsoles.size === 0) return;
+  turn = turn.then(async () => {
+    if (leftConsoles.size === 0) return;
+    // Each exit queues its own check, so terminals exiting during this wait also get a turn.
+    // Wait for both margins, then check against the current live set, not a stale snapshot.
+    let latest = 0;
+    for (const item of leftConsoles) latest = Math.max(latest, item.until);
+    const wait = latest + CONSOLE_MARGIN_MS + 1 - Date.now();
+    if (wait > 0) await sleep(Math.min(wait, 2 * CONSOLE_MARGIN_MS + 1));
+    const clear = clearConsoles(leftConsoles, liveConsoles);
+    if (clear.length === 0) return;
+    for (const console of clear) leftConsoles.delete(console);
+    for (const batch of consoleBatches(clear)) await reclaim(batch);
+  });
+}
+
+// Keep an overlapping group together: the child check must cover every potential owner.
+// Leave an unusually large, inseparable group to host shutdown rather than guessing.
+export function consoleBatches(clear: LeftConsole[]): LeftConsole[][] {
+  const batches: LeftConsole[][] = [];
+  const add = (group: LeftConsole[]) => {
+    if (!group.length || group.length > WINDOWS_ORPHAN_TREES) return;
+    const last = batches.at(-1);
+    if (last && last.length + group.length <= WINDOWS_ORPHAN_TREES) last.push(...group);
+    else batches.push(group);
+  };
+  let group: LeftConsole[] = [];
+  let until = 0;
+  for (const item of [...clear].sort((a, b) => a.since - b.since)) {
+    if (item.since > until && group.length) {
+      add(group);
+      group = [];
+    }
+    group.push(item);
+    until = Math.max(until, item.until);
+  }
+  add(group);
+  return batches;
+}
+
+// The shell can finish before a background job using its console. Keep waiting outside the
+// cleanup queue so a long-running job cannot delay the next stop or keep the daemon alive.
+async function reclaim(batch: LeftConsole[], delay = 5_000): Promise<void> {
+  const output = await run(windowsConsoleEndCommand(process.pid, batch), LEFTOVERS_MS);
+  if (output.trim() !== "busy") return;
+  setTimeout(() => {
+    turn = turn.then(() => reclaim(batch, Math.min(delay * 2, 120_000)));
+  }, delay).unref();
+}
+
 export class TerminalRuntime {
   info: TerminalInfo;
   readonly #pty: pty.IPty;
@@ -159,6 +254,8 @@ export class TerminalRuntime {
   #heard = false;
   #closed = false;
   readonly #started = Date.now();
+  /** When the terminal's console was created, on Windows: around the call that started it. */
+  #console: LeftConsole | undefined;
   #stopping: Promise<void> | undefined;
   #title = "";
   #agentTurnActive = false;
@@ -206,6 +303,7 @@ export class TerminalRuntime {
         });
       },
     });
+    const spawning = Date.now();
     try {
       this.#pty = pty.spawn(command.command, command.args, {
         name: "xterm-256color",
@@ -219,6 +317,7 @@ export class TerminalRuntime {
       this.#screen.dispose();
       throw error;
     }
+    const spawned = Date.now();
     this.info = { ...info, status: "running" };
     try {
       this.#save(this.info);
@@ -227,6 +326,14 @@ export class TerminalRuntime {
       this.#coalescer.dispose();
       this.#screen.dispose();
       throw error;
+    }
+    if (process.platform === "win32") {
+      this.#console = {
+        pid: 0,
+        since: spawning - CONSOLE_MARGIN_MS,
+        until: spawned + CONSOLE_MARGIN_MS,
+      };
+      liveConsoles.add(this.#console);
     }
     this.#pty.onData((data) => {
       this.#heard = true;
@@ -252,6 +359,17 @@ export class TerminalRuntime {
       // closed under a busy machine. Typed as a number, it is then undefined, which cannot be saved.
       const exitCode = (exit.exitCode as number | undefined) ?? null;
       this.#exited = true;
+      if (this.#console) {
+        liveConsoles.delete(this.#console);
+        // A terminal that was closed keeps what it had: node-pty closes its console, or, having
+        // put that off for a silent one, leaves it for the daemon's exit.
+        // On Windows node-pty returns before its pipe connects. The shell PID at spawn is
+        // still zero. Looking for children of zero would keep every console alive forever.
+        const pid = this.#pty.pid;
+        if (!this.#closed && Number.isSafeInteger(pid) && pid > 0)
+          leftConsoles.add({ ...this.#console, pid });
+        endLeftConsoles();
+      }
       if (this.#disposed) return;
       this.#screen.write("", () => {
         if (this.#disposed) return;
