@@ -32,3 +32,18 @@ it("opens for someone with no workspaces, or to finish a setup left open, and ne
   expect(opensSetup({ status: "done", outcome: "skipped" }, false)).toBe(false);
   expect(opensSetup({ status: "done", outcome: "finished" }, false)).toBe(false);
 });
+
+it("keeps a skipped guided step for an explicit resume only", () => {
+  const resume = { status: "open", step: 2, flow: "guided", machineId: "m", where: "server" };
+  const skipped = { status: "done", outcome: "skipped", resume };
+  const parsed = parseSetupRecord(JSON.stringify(skipped));
+  expect(parsed).toEqual(skipped);
+  expect(opensSetup(parsed, false)).toBe(false);
+  expect(parseSetupRecord(JSON.stringify({ ...skipped, outcome: "finished" }))).toEqual({
+    status: "done",
+    outcome: "finished",
+  });
+  expect(
+    parseSetupRecord(JSON.stringify({ ...skipped, resume: { status: "open", step: "oops" } })),
+  ).toEqual({ status: "done", outcome: "skipped" });
+});

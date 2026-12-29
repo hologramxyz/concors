@@ -4,6 +4,7 @@ import { type Destination } from "@/machines/fleet-context";
 import { channelKey } from "@/personal/channels";
 import { TeamProvider } from "@/team/provider";
 import { TeamActionRunner } from "@/team/runner";
+import type { AddBotAction } from "@/team/bot-connect";
 import { teamPage, workspaceBotDock } from "@/startup/desktop-chunks";
 import { LoaderCircle, X } from "lucide-react";
 import { webhookHostname } from "@/webhooks/helpers";
@@ -69,6 +70,7 @@ import { resolveStartupEndpoint, resolveHostEndpoint } from "@/daemon/resolve-en
 import { env } from "@/config/env";
 import { useDaemonConnection } from "@/daemon/use-daemon-connection";
 import { navItemFor, type View } from "@/navigation";
+import type { CloudSetup } from "@/machines/guest-machines";
 import { settingsNavItemFor, type SettingsPage } from "@/settings/navigation";
 import { SettingsSidebar } from "@/settings/settings-sidebar";
 import { useBillingStatus } from "@/billing/use-billing";
@@ -89,6 +91,9 @@ import {
   terminalPane,
   webhooks,
 } from "@/startup/desktop-chunks";
+import { WelcomePromptContext } from "@/agents/context";
+import type { WelcomeAction } from "@/setup/welcome-composer";
+import { useWelcomePrompt } from "@/setup/use-welcome-prompt";
 import { useNewWorkspace } from "@/workspace/use-new-workspace";
 import { ProjectSetupDialog } from "@/workspace/project-setup-dialog";
 import {
@@ -110,7 +115,7 @@ import {
 } from "@/workspace/machines";
 import { ProjectWorkspace } from "@/workspace/project-workspace";
 import { FirstRunSetup } from "@/setup/setup";
-import { hasFinishedOrBypassedSetup, useSetupRecord } from "@/setup/store";
+import { finishProjectWelcome, hasFinishedOrBypassedSetup, useSetupRecord } from "@/setup/store";
 import { APP_VERSION } from "@/version";
 import { dismissWhatsNew, useWhatsNew } from "@/whats-new/store";
 import { UpdatedToast, Walkthrough } from "@/whats-new/walkthrough";
@@ -209,9 +214,11 @@ function AppContent() {
   } | null>(null);
   const [selectionHost, setSelectionHost] = useState<{ scope: string; host: Host } | null>(null);
   const [addingProject, setAddingProject] = useState<"open" | "clone" | null>(null);
+  const [folderDraft, setFolderDraft] = useState("");
   const projectDialogTrigger = useRef<HTMLElement | null>(null);
   const cancelProjectDialog = () => {
     setAddingProject(null);
+    setFolderDraft("");
     const trigger = projectDialogTrigger.current;
     // These controlled dialogs have no Radix DialogTrigger. Only cancellation returns
     // to the opener; successful setup leaves focus with the newly opened workspace. Focus moved
@@ -235,7 +242,11 @@ function AppContent() {
   const colorTheme = useColorThemePreference();
   const corners = useCornerStyle();
   const auth = useAuth(api);
-  const { unavailable: signInUnavailable, apple: appleSignInAvailable } = useSignInOptions(api);
+  const {
+    unavailable: signInUnavailable,
+    apple: appleSignInAvailable,
+    configured: signInConfigured,
+  } = useSignInOptions(api);
   const organizationId =
     auth.state.status === "signed-in" ? activeOrganization(auth.state)?.id : undefined;
   // Nobody signed in is a guest using this computer. A saved session that could not be checked is
@@ -247,21 +258,19 @@ function AppContent() {
       : guest
         ? GUEST_PROFILE_USER
         : "";
-  // Nothing is charged to this organization, so there is no billing to show.
+  // Bot credits belong to the user. Machine billing belongs to the active organization.
   const billingStatus = useBillingStatus(organizationId ?? "", !!organizationId).data;
   const pilotUser =
     auth.state.status === "signed-in" && auth.state.user.teamPilot ? auth.state.user.id : null;
+  const machineBilling =
+    !!organizationId && !billingStatus?.waived && billingStatus?.configured !== false;
   const hiddenSettings = useMemo(() => {
     const hidden = new Set<SettingsPage>();
-    if (guest || billingStatus?.waived || billingStatus?.configured === false)
-      hidden.add("billing");
+    if (!pilotUser && !machineBilling) hidden.add("billing");
     if (guest) hidden.add("ssh-keys");
-    if (!pilotUser) {
-      hidden.add("team");
-      hidden.add("usage");
-    }
+    if (!pilotUser) hidden.add("team");
     return hidden;
-  }, [guest, pilotUser, billingStatus?.waived, billingStatus?.configured]);
+  }, [guest, pilotUser, machineBilling]);
   // The bundled runtime partitions its data by account, with a partition of its own for a guest.
   const runtimeUser =
     auth.state.status === "signed-in" ? auth.state.user.id : guest ? GUEST_PROFILE_USER : "";
@@ -424,7 +433,8 @@ function AppContent() {
   }, [hostScope, organizationId, selectionHost]);
 
   const transport = connection.transport;
-  const newWorkspace = useNewWorkspace(transport);
+  const newWorkspace = useNewWorkspace(transport, finishProjectWelcome);
+  const { welcomePrompt, completeProject } = useWelcomePrompt(transport, workspace);
   // Where the in-app Open folder dialog starts, when a folder from the system window failed to open.
   const localSelected = useRef(selectedHost.machineId === "local");
   const openDialog = useRef(addingProject);
@@ -436,9 +446,12 @@ function AppContent() {
   // Folders picked in the system window that are still being set up, newest last.
   const opening = useRef<string[]>([]);
   const [openingFolder, setOpeningFolder] = useState(false);
-  const openProjectDialog = (mode: "open" | "clone", trigger?: HTMLElement | null) => {
+  const openProjectDialog = (mode: "open" | "clone", trigger?: HTMLElement | null, draft = "") => {
     projectDialogTrigger.current = trigger ?? null;
-    if (mode === "clone") return setAddingProject(mode);
+    if (mode === "clone") {
+      setFolderDraft(draft);
+      return setAddingProject(mode);
+    }
     // On this computer in the desktop app, the system's own folder window; elsewhere, the in-app one.
     void openFolder({
       desktop: isTauri(),
@@ -462,8 +475,15 @@ function AppContent() {
             directory,
             repository: "",
           });
-          await projectSetupDone(transport, id, Math.max(0, deadline - Date.now()));
-          if (localSelected.current) setView("projects");
+          const projectId = await projectSetupDone(
+            transport,
+            id,
+            Math.max(0, deadline - Date.now()),
+          );
+          if (localSelected.current) {
+            setView("projects");
+            completeProject(projectId, draft);
+          }
         } finally {
           opening.current = opening.current.filter((folder) => folder !== sameFolder(directory));
           setOpeningFolder(opening.current.length > 0);
@@ -474,10 +494,16 @@ function AppContent() {
         // A failure that comes back later does not take over a dialog opened meanwhile, nor open
         // on another machine chosen meanwhile.
         if (at && (!localSelected.current || openDialog.current)) return;
+        setFolderDraft(draft);
         setFolderStart(at ?? null);
         setAddingProject("open");
       },
     });
+  };
+  const startFromPrompt = (action: WelcomeAction, message: string) => {
+    if (action === "open" || action === "clone") return openProjectDialog(action, null, message);
+    setView("projects");
+    newWorkspace.startWith((id) => completeProject(id, message, action === "send"));
   };
   const startWorkspace = () => {
     setView("projects");
@@ -565,6 +591,7 @@ function AppContent() {
       ? openSettings(destination)
       : setView(destination);
   const usable = signedIn || guest;
+  const [cloudSetup, setCloudSetup] = useState<CloudSetup | null>(null);
   const [signingIn, setSigningIn] = useState(false);
   if (signingIn && signedIn) setSigningIn(false);
   const [openedScope, setOpenedScope] = useState<string | null>(null);
@@ -588,6 +615,7 @@ function AppContent() {
     auth.state.status === "restoring" ||
     (!shellShown && !startupChunkSettled) ||
     (usable && !signingIn && needsWorkspace && openedScope !== hostScope && !workspace);
+  const [addBot, setAddBot] = useState<AddBotAction | null>(null);
   const [dockReady, setDockReady] = useState(false);
   if (!shellShown && !starting && usable && !signingIn) setShellShown(true);
   useEffect(() => {
@@ -639,7 +667,7 @@ function AppContent() {
   };
   useCommand("search", usable && !starting, () => setSearchOpen((open) => !open));
   useCommand("new-project", usable && canEdit && !newWorkspace.busy, startWorkspace);
-  useCommand("settings", usable && !starting, () => openSettings("account"));
+  useCommand("settings", usable && !starting, () => openSettings(guest ? "appearance" : "account"));
   useCommand("shortcuts", usable && !starting, () => openSettings("shortcuts"));
 
   // The same splash remains mounted through auth, machine restoration, and the first snapshot.
@@ -683,8 +711,16 @@ function AppContent() {
             onSignIn={auth.signIn}
             signInUnavailable={signInUnavailable}
             appleAvailable={appleSignInAvailable}
+            hasLocalProjects={liveWorkspace?.projects.length !== 0}
             onRetry={() => void auth.refresh()}
-            {...(guest ? { onBack: () => setSigningIn(false) } : {})}
+            {...(guest
+              ? {
+                  onBack: () => {
+                    setCloudSetup(null);
+                    setSigningIn(false);
+                  },
+                }
+              : {})}
           />
         ) : null}
       </ColorThemeProvider>
@@ -696,6 +732,7 @@ function AppContent() {
     ? { id: accountOrganization.id, name: accountOrganization.name }
     : null;
   const signIn = () => setSigningIn(true);
+  const projectSignIn = guest && signInConfigured ? signIn : undefined;
   const execute = async (operation: WorkspaceOperation) => {
     if (
       (operation.kind === "tab.create" ||
@@ -839,7 +876,7 @@ function AppContent() {
           personalKey={workspace ? channelKey(account?.user.id ?? null, workspace.machineId) : null}
           user={pilotUser}
           onOpen={() => setView("teams")}
-          onOpenSettings={openSettings}
+          onOpenSettings={(page) => openSettings(page === "usage" ? "billing" : page)}
         >
           <TeamActionRunner machine={selectedMachineId} workspace={workspace} />
           <BackgroundTerminalsContext value={background.actions}>
@@ -910,7 +947,9 @@ function AppContent() {
                                 execute={execute}
                                 onCommand={command}
                                 view={view}
-                                onOpenSettings={() => openSettings("account")}
+                                onOpenSettings={() =>
+                                  openSettings(guest ? "appearance" : "account")
+                                }
                                 onOpenPullRequests={(projectId, repository) => {
                                   setPullRequestsView({
                                     projectId: projectId ?? null,
@@ -924,9 +963,11 @@ function AppContent() {
                                 onOpenResources={() => setView("resources")}
                                 workspace={workspace}
                                 onOpenFolder={openProjectDialog}
+                                addBot={addBot}
                                 onViewCloud={manageMachines}
                                 auth={account}
                                 guest={guest}
+                                signInDisabled={signInConfigured === false}
                                 canSetup={connection.workspaceReady && !!workspace}
                                 whatsNew={
                                   whatsNewReady && hasWhatsNew
@@ -1074,8 +1115,24 @@ function AppContent() {
                                       <settings.Component
                                         key={workspace?.machineId ?? endpoint?.url}
                                         page={settingsPage}
+                                        machineBilling={machineBilling}
+                                        onOpenLocalFolder={() => openProjectDialog("open")}
+                                        onCloudSignIn={(choice) => {
+                                          setCloudSetup(choice);
+                                          signIn();
+                                        }}
                                         machines={{
+                                          initialSetup: cloudSetup,
+                                          onSetupOpened: () => setCloudSetup(null),
                                           onSelectLocal: () => selectMachine(LOCAL_HOST),
+                                          onOpenResources: () => setView("resources"),
+                                          canOpen: (machine) =>
+                                            machineAvailability(
+                                              machine,
+                                              machineList.fetchedAt ?? Date.now(),
+                                            ) === "connectable",
+                                          onOpen: async (machine) =>
+                                            selectMachine(machineHost(machine)),
                                           localSelected: selectedHost.machineId === "local",
                                           focusedMachineId: focusedCloudMachineId,
                                           selectedMachineId,
@@ -1119,6 +1176,7 @@ function AppContent() {
                                         connection.state.status === "ready"
                                       }
                                       connectionFailed={connection.failed}
+                                      onOpenFolder={() => openProjectDialog("open")}
                                       onOpenAgent={openAgent}
                                     />
                                   ) : mainView === "webhooks" ? (
@@ -1150,26 +1208,28 @@ function AppContent() {
                                     />
                                   ) : view === "projects" ? (
                                     workspace ? (
-                                      <ProjectWorkspace
-                                        onPaneFocus={(paneId) => {
-                                          if (selection?.tabId)
-                                            lastPanes.current.set(
-                                              `${memoryKey}:${selection.tabId}`,
-                                              paneId,
-                                            );
-                                        }}
-                                        focusRequest={paneFocus}
-                                        workspace={workspace}
-                                        connected={
-                                          connection.state.status === "ready" &&
-                                          connection.workspaceReady
-                                        }
-                                        canEdit={canEdit && !newWorkspace.busy}
-                                        onCommand={command}
-                                        execute={execute}
-                                        onAddProject={startWorkspace}
-                                        onOpenFolder={openProjectDialog}
-                                      />
+                                      <WelcomePromptContext value={welcomePrompt}>
+                                        <ProjectWorkspace
+                                          onSignIn={projectSignIn}
+                                          onPaneFocus={(paneId) => {
+                                            if (selection?.tabId)
+                                              lastPanes.current.set(
+                                                `${memoryKey}:${selection.tabId}`,
+                                                paneId,
+                                              );
+                                          }}
+                                          focusRequest={paneFocus}
+                                          workspace={workspace}
+                                          connected={
+                                            connection.state.status === "ready" &&
+                                            connection.workspaceReady
+                                          }
+                                          canEdit={canEdit && !newWorkspace.busy && !openingFolder}
+                                          onCommand={command}
+                                          execute={execute}
+                                          onWelcomeStart={startFromPrompt}
+                                        />
+                                      </WelcomePromptContext>
                                     ) : (
                                       <StartupScreen
                                         embedded
@@ -1188,6 +1248,7 @@ function AppContent() {
                                     <Suspense fallback={null}>
                                       <workspaceBotDock.Component
                                         key={dockView}
+                                        onAddBotChange={setAddBot}
                                         {...teamProps}
                                         // A full bot chat opens on Teams; its way back to this page.
                                         returnHere={
@@ -1284,7 +1345,9 @@ function AppContent() {
                               mode={addingProject}
                               start={addingProject === "open" ? folderStart : null}
                               onClose={cancelProjectDialog}
-                              onAdded={() => {
+                              onAdded={(projectId) => {
+                                completeProject(projectId, folderDraft);
+                                setFolderDraft("");
                                 setAddingProject(null);
                                 setView("projects");
                               }}
@@ -1297,10 +1360,14 @@ function AppContent() {
                             selectedHost={selectedHost}
                             onSelectMachine={selectMachine}
                             onSignIn={signIn}
+                            onWelcomeSignIn={projectSignIn}
+                            onWelcomeStart={startFromPrompt}
                             onOpenFolder={() => openProjectDialog("open")}
                             onClone={() => openProjectDialog("clone")}
                             onNewWorkspace={startWorkspace}
                             newWorkspaceBusy={newWorkspace.busy}
+                            openingFolder={openingFolder}
+                            newWorkspaceError={newWorkspace.error}
                             onSelectProject={selectProject}
                             onNewChat={newChat}
                             onShowChat={(projectId, tabId) => {

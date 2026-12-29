@@ -1,9 +1,8 @@
 import { ExternalLink, Smartphone } from "lucide-react";
-import { useRef, useState, type RefObject } from "react";
+import { useState, type RefObject } from "react";
 import appStoreQr from "@/assets/app-store-qr.svg";
 import { openExternal } from "@/tauri";
 import { Button } from "@/components/ui/button";
-import { SidebarCard, SidebarCardPlace } from "@/components/ui/sidebar-card";
 import {
   Dialog,
   DialogContent,
@@ -14,54 +13,6 @@ import {
 
 export const IOS_APP_STORE_URL =
   "https://apps.apple.com/us/app/concors-agent-orchestrator/id6817622624";
-const DISMISSED_KEY = "concors.mobile-app-ios.dismissed";
-
-/** A launch notice, remembered on this computer. The account menu keeps the download available. */
-export function MobileAppCard({ onDismissed }: { onDismissed: () => void }) {
-  const [dismissed, setDismissed] = useState(() => {
-    try {
-      return localStorage.getItem(DISMISSED_KEY) === "true";
-    } catch {
-      return false;
-    }
-  });
-  const [open, setOpen] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
-
-  return (
-    <>
-      <SidebarCardPlace show={!dismissed}>
-        <SidebarCard
-          aria-label="Concors for iOS"
-          title="Concors for iOS"
-          description="Keep up with your agents from your phone."
-          dismissLabel="Dismiss iOS app announcement"
-          action={
-            <Button
-              ref={trigger}
-              variant="outline"
-              size="sm"
-              aria-haspopup="dialog"
-              onClick={() => setOpen(true)}
-            >
-              Get the iOS app
-            </Button>
-          }
-          onDismiss={() => {
-            try {
-              localStorage.setItem(DISMISSED_KEY, "true");
-            } catch {
-              // Dismiss for this session even when storage is unavailable.
-            }
-            setDismissed(true);
-            onDismissed();
-          }}
-        />
-      </SidebarCardPlace>
-      <MobileAppDialog open={open} onOpenChange={setOpen} returnFocus={trigger} />
-    </>
-  );
-}
 
 export function MobileAppDialog({
   open,

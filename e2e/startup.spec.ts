@@ -387,7 +387,7 @@ test("an established workspace remains visible during reconnection", async ({ pa
   disconnect();
   await expect(page.getByRole("navigation", { name: "Primary" })).toBeVisible();
   await expect(page.locator("[data-startup-screen]")).toHaveCount(0);
-  await expect(page.getByText("Start working on this machine", { exact: true })).toBeVisible();
+  await expect(page.getByText("What should we work on today?", { exact: true })).toBeVisible();
 });
 
 test("a lasting drop shows a quiet reconnecting notice instead of clearing the workspace", async ({
@@ -411,11 +411,11 @@ test("a lasting drop shows a quiet reconnecting notice instead of clearing the w
   });
   await page.goto("/");
   const notice = page.getByRole("status").filter({ hasText: "Reconnecting to" });
-  await expect(page.getByText("Start working on this machine", { exact: true })).toBeVisible();
+  await expect(page.getByText("What should we work on today?", { exact: true })).toBeVisible();
   refuse = true;
   disconnect();
   await expect(notice).toBeVisible();
-  await expect(page.getByText("Start working on this machine", { exact: true })).toBeVisible();
+  await expect(page.getByText("What should we work on today?", { exact: true })).toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(0);
   // The notice explains the wait and what to check, without blocking the workspace.
   const trigger = notice.getByRole("button", { name: "What's wrong?" });

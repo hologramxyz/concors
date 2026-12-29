@@ -159,7 +159,7 @@ test("directional pane sequences, tab cycling, project memory and immediate Agen
       page.getByRole("heading", { name: "Other navigation project", exact: true }),
     ).toBeVisible();
     await page.keyboard.press("Control+Shift+k");
-    await page.getByPlaceholder("Search projects and tabs…").fill("Navigation project");
+    await page.getByPlaceholder("Search projects, tabs, and commands…").fill("Navigation project");
     // Project navigation must not depend on an exit animation completing.
     const pausedExit = await page.addStyleTag({
       content: '[data-state="closed"] { animation-play-state: paused !important; }',

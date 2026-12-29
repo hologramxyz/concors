@@ -273,7 +273,7 @@ export function PullRequestsPage({
         <div
           ref={bodyScroll}
           data-pull-request-list=""
-          className="min-h-0 flex-1 overflow-y-auto px-3 sm:px-ds-gutter"
+          className="min-h-0 flex-1 overflow-y-auto px-ds-2 sm:px-ds-gutter"
         >
           {/* A row list: the reading width, centred inside the page gutters. On a phone the
               filters keep their narrower edge, so the Yours chip still fits beside the switch. */}

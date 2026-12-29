@@ -7,18 +7,14 @@ import { AgentModelPicker } from "@/agents/model-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { useTeam } from "@/team/state";
+import { useCreateChannel } from "@/team/use-create-channel";
+import { BotPreview, ChannelPreview } from "./start-previews";
 import { useBotRuntime } from "@/team/use-bot-runtime";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { cn } from "cn";
 import { StepFrame, WaitingForMachine } from "./frame";
 import { firstChatTarget, isUntouchedChat } from "./model";
-import {
-  ADD_PEOPLE_STEPS,
-  AGENT_TEMPLATES,
-  BOT_TEMPLATES,
-  type StartOptionId,
-} from "./start-options";
+import { AGENT_TEMPLATES, BOT_TEMPLATES, type StartOptionId } from "./start-options";
 import { StartTabs } from "./start-tabs";
 
 const FIRST_PROMPT =
@@ -56,8 +52,7 @@ export function FirstAgentStep({
   const connection = useContext(TerminalConnectionContext);
   const ready = connection?.state.status === "ready" ? connection : null;
   const agents = useAgents();
-  // Null for an account without Teams, which cannot make a channel or add people.
-  const hasTeams = useTeam().user !== null;
+  const channel = useCreateChannel();
   const target = firstChatTarget(ready?.workspace);
   const agent = target?.sessionId
     ? agents.find((candidate) => candidate.id === target.sessionId)
@@ -167,51 +162,48 @@ export function FirstAgentStep({
     setError(null);
   };
 
-  const composer = (rows: number, templates: boolean) =>
-    target ? (
-      <>
-        <div className="rounded-(--ds-composer-radius) bg-(--ds-composer-bg) px-ds-4 pt-ds-3 pb-ds-2 [box-shadow:var(--ds-composer-edge)]">
-          <textarea
-            aria-label="First request"
-            value={text}
-            rows={rows}
-            onChange={(event) => setText(event.target.value)}
-            className="w-full resize-none bg-transparent text-ui leading-[20px] outline-none"
-          />
-          <div className="mt-1.5 flex min-h-8 items-center gap-2">
-            {agent && usable ? (
-              <AgentModelPicker agent={agent} disabled={sending} onSelect={configure} />
-            ) : (
-              <span role="status" className="flex items-center gap-2 text-xs text-fg-secondary">
-                <LoaderCircle className="size-ds-icon-xs animate-spin" aria-hidden="true" />
-                Getting the agent ready…
-              </span>
-            )}
-          </div>
+  const composer = target ? (
+    <>
+      <div className="rounded-(--ds-composer-radius) bg-(--ds-composer-bg) px-ds-4 pt-ds-3 pb-ds-2 [box-shadow:var(--ds-composer-edge)]">
+        <textarea
+          aria-label="First request"
+          value={text}
+          rows={4}
+          onChange={(event) => setText(event.target.value)}
+          className="w-full resize-none bg-transparent text-ui leading-[20px] outline-none"
+        />
+        <div className="mt-1.5 flex min-h-8 items-center gap-2">
+          {agent && usable ? (
+            <AgentModelPicker agent={agent} disabled={sending} onSelect={configure} />
+          ) : (
+            <span role="status" className="flex items-center gap-2 text-xs text-fg-secondary">
+              <LoaderCircle className="size-ds-icon-xs animate-spin" aria-hidden="true" />
+              Getting the agent ready…
+            </span>
+          )}
         </div>
-        {templates && (
-          <Templates
-            label="Request templates"
-            items={AGENT_TEMPLATES.map((idea) => ({
-              label: idea.label,
-              active: text === idea.text,
-            }))}
-            onPick={(index) => setText(AGENT_TEMPLATES[index]?.text ?? text)}
-          />
-        )}
-      </>
-    ) : ready ? (
-      <p className="rounded-ds-lg bg-fill-control px-ds-4 py-ds-3 text-ui text-fg-secondary">
-        Agents work inside a project. Go back to add one, or finish and add it later.
-      </p>
-    ) : (
-      <WaitingForMachine />
-    );
+      </div>
+      <Templates
+        label="Request templates"
+        items={AGENT_TEMPLATES.map((idea) => ({
+          label: idea.label,
+          active: text === idea.text,
+        }))}
+        onPick={(index) => setText(AGENT_TEMPLATES[index]?.text ?? text)}
+      />
+    </>
+  ) : ready ? (
+    <p className="rounded-ds-lg bg-fill-control px-ds-4 py-ds-3 text-ui text-fg-secondary">
+      Agents work inside a project. Go back to add one, or finish and add it later.
+    </p>
+  ) : (
+    <WaitingForMachine />
+  );
 
   const panels: Record<StartOptionId, React.ReactNode> = {
     machine: (
       <>
-        {composer(4, true)}
+        {composer}
         {target && (
           <p className="mt-3 text-xs text-fg-secondary">
             Setup closes and the chat opens as soon as the agent starts.
@@ -221,6 +213,12 @@ export function FirstAgentStep({
     ),
     bots: (
       <div className={fieldStack}>
+        <div>
+          <h3 className="text-base font-medium">Create a bot</h3>
+          <p className="mt-ds-1 text-ui text-fg-secondary">
+            Open your bot from the rail on the right.
+          </p>
+        </div>
         <Field label="Bot name">
           <div className="relative">
             <span
@@ -266,60 +264,88 @@ export function FirstAgentStep({
       </div>
     ),
     channels: (
-      <>
-        {hasTeams && (
-          <ol aria-label="Add people" className="mb-ds-4 grid gap-ds-3">
-            {ADD_PEOPLE_STEPS.map((item, index) => (
-              <li key={item.title} className="flex gap-ds-3 text-xs text-fg-secondary">
-                <span
-                  aria-hidden="true"
-                  className="flex size-5 shrink-0 items-center justify-center rounded-ds-pill bg-fill-control font-medium text-fg-primary tabular-nums"
-                >
-                  {index + 1}
-                </span>
-                <span className="min-w-0 leading-relaxed">
-                  <span className="block text-ui leading-5 font-medium text-fg-primary">
-                    {item.title}
-                  </span>
-                  {item.text}
-                </span>
-              </li>
-            ))}
-          </ol>
-        )}
-        {hasTeams && target && (
-          <p className="mb-ds-2 text-xs text-fg-secondary">
-            Start one agent now. Your team can join later.
+      <div className="space-y-ds-4">
+        <ol aria-label="Channel setup" className="grid gap-ds-4">
+          {[
+            {
+              title: "Create a channel",
+              text: channel.personal
+                ? "Give your private channel a name."
+                : "Pick a name and choose who can join.",
+            },
+            channel.personal
+              ? { title: "Add bots", text: "Choose your managed bots." }
+              : { title: "Invite teammates", text: "Add people now or later." },
+            { title: "Start a conversation", text: "Mention a bot when you need help." },
+          ].map((item, index) => (
+            <li key={item.title} className="flex gap-ds-3 text-ui">
+              <span
+                aria-hidden
+                className="grid size-5 shrink-0 place-items-center rounded-ds-pill bg-fill-control text-xs"
+              >
+                {index + 1}
+              </span>
+              <div>
+                <span className="font-medium">{item.title}</span>
+                <p className="mt-ds-1 text-fg-secondary">{item.text}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+        {!channel.available && (
+          <p className="text-ui text-fg-secondary">
+            Channel creation isn’t available in this workspace.
           </p>
         )}
-        {composer(hasTeams ? 3 : 4, !hasTeams)}
-      </>
+        {channel.error && (
+          <p role="alert" className="text-ui text-status-danger">
+            {channel.error}
+          </p>
+        )}
+      </div>
     ),
   };
 
   const primary =
-    tab === "bots"
-      ? {
-          label: "Create bot",
-          busy: creating,
-          disabled: !runtime.ready || !botName || !bot.instructions.trim(),
-          onClick: () => void createBot(),
-        }
-      : target
+    tab === "channels"
+      ? channel.available
         ? {
-            label: "Start agent",
-            busy: sending,
-            disabled: !usable || !text.trim(),
-            onClick: () => void start(),
+            label: "Create channel",
+            busy: channel.opening,
+            onClick: () =>
+              void channel.createChannel().then((opened) => {
+                if (opened) onFinish();
+              }),
           }
-        : { label: "Finish", onClick: onFinish };
+        : { label: "Finish", onClick: onFinish }
+      : tab === "bots"
+        ? {
+            label: "Create bot",
+            busy: creating,
+            disabled: !runtime.ready || !botName || !bot.instructions.trim(),
+            onClick: () => void createBot(),
+          }
+        : target
+          ? {
+              label: "Start agent",
+              busy: sending,
+              disabled: !usable || !text.trim(),
+              onClick: () => void start(),
+            }
+          : { label: "Finish", onClick: onFinish };
 
   return (
     <StepFrame
       step={4}
-      title="Start from a chat"
+      title={
+        tab === "channels"
+          ? channel.personal
+            ? "Chat with your bots"
+            : "Bring your team together"
+          : "Start from a chat"
+      }
       description={
-        target ? (
+        tab !== "machine" ? null : target ? (
           <>
             Agents work in{" "}
             <span className="font-medium text-fg-primary">{target.project.name}</span>. Pick a way
@@ -334,7 +360,17 @@ export function FirstAgentStep({
       onBack={onBack}
       onSkip={onSkip}
     >
-      <StartTabs selected={tab} onSelect={chooseTab}>
+      <StartTabs
+        selected={tab}
+        onSelect={chooseTab}
+        preview={
+          tab === "bots" ? (
+            <BotPreview name={botName || "Your bot"} instructions={bot.instructions} />
+          ) : (
+            <ChannelPreview personal={channel.personal} />
+          )
+        }
+      >
         {panels[tab]}
         {error && (
           <p role="alert" className="mt-ds-3 text-ui text-status-danger">

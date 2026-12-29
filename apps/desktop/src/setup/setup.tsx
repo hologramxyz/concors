@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { LoaderCircle } from "lucide-react";
 import type { Machine } from "@concors/api-client";
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { describeStatus } from "@/machines/format";
 import { useMachines } from "@/machines/use-machines";
@@ -10,15 +11,18 @@ import { AgentsStep } from "./agents-step";
 import { FirstAgentStep } from "./first-agent-step";
 import { StepRail } from "./frame";
 import { PhoneStep } from "./phone-step";
+import { ProjectStart } from "./project-start";
 import { ProjectStep } from "./project-step";
 import {
   finishSetup,
+  isProjectWelcome,
   opensSetup,
-  saveSetup,
-  startSetup,
+  saveGuidedSetup,
+  startFirstRun,
   useSetupRecord,
   type SetupRecord,
 } from "./store";
+import type { WelcomeAction } from "./welcome-composer";
 import { WhereStep } from "./where-step";
 
 type Open = Extract<SetupRecord, { status: "open" }>;
@@ -31,65 +35,113 @@ export interface FirstRunSetupProps {
   selectedHost: Host;
   onSelectMachine: (host: Host) => void;
   onSignIn: () => void;
+  onWelcomeStart: (action: WelcomeAction, message: string) => void;
+  onWelcomeSignIn: (() => void) | undefined;
   onOpenFolder: () => void;
   onClone: () => void;
   onNewWorkspace: () => void;
   newWorkspaceBusy: boolean;
+  openingFolder: boolean;
+  newWorkspaceError: string | null;
   onSelectProject: (projectId: string) => void;
   onNewChat: (projectId: string) => Promise<void>;
   onShowChat: (projectId: string, tabId: string) => void;
 }
 
-/**
- * First-run setup, after Paseo's: a window of five steps that gets a new user from nothing to an
- * agent at work. Where agents run (this computer, a cloud machine bought here, or one's own
- * server), the agents on that machine, a first project, the phone app, and a first task. Each step
- * reuses what the rest of the app offers for the same thing, so nothing here works differently
- * from Settings or the menus.
- *
- * It opens once per device for someone with no workspaces, can be skipped from any step, and comes
- * back from "Set up Concors" in the account menu and Search.
- */
+/** Start with a project. Machine and provider setup are available on request. */
 export function FirstRunSetup(props: FirstRunSetupProps) {
   const { ready, hasWorkspace } = props;
   const record = useSetupRecord();
-  // Decided once, when the app first has a workspace to look at: adding a project during setup,
-  // or removing every one later, never opens or closes it by itself.
+  // Removing the last project later must never trigger first run.
   const [decided, setDecided] = useState<boolean | null>(null);
   if (ready && decided === null) setDecided(opensSetup(record, hasWorkspace));
   const opens = decided === true && record.status === "none";
+  const welcome = isProjectWelcome(record);
+  // A project may have finished while the window was reloading, missing its completion event.
+  const alreadyStarted =
+    ready && hasWorkspace && welcome && record.status === "open" && record.flow !== "replay";
   useEffect(() => {
-    if (opens) startSetup();
-  }, [opens]);
-  const open = record.status === "open" && decided !== null;
+    if (opens) startFirstRun();
+    else if (alreadyStarted) finishSetup("finished");
+  }, [opens, alreadyStarted]);
+  const open = record.status === "open" && decided !== null && !alreadyStarted;
   return (
     <Dialog open={open}>
       {open && (
         <DialogContent
+          key={welcome ? "welcome" : "guided"}
           size="wide"
           showCloseButton={false}
           aria-describedby="setup-description"
-          // The window takes focus, not its first choice, whose focus ring would look like a second
-          // selected one.
+          // Let people type immediately. Guided setup focuses the dialog to avoid highlighting a choice.
           onOpenAutoFocus={(event) => {
             event.preventDefault();
-            if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus();
+            const dialog = event.currentTarget;
+            if (dialog instanceof HTMLElement) {
+              const field = welcome && dialog.querySelector("textarea");
+              (field || dialog).focus();
+            }
           }}
           // Leaving is "Skip setup", never a stray click or Escape meant for a dialog on top.
           onEscapeKeyDown={(event) => event.preventDefault()}
           onInteractOutside={(event) => event.preventDefault()}
-          // One size for every step, wide enough to read the last step's clips beside its form.
-          className="h-[min(700px,calc(100dvh-2rem))] max-w-[1080px] flex-row gap-0 overflow-hidden p-0"
+          className={
+            welcome
+              ? "h-dvh max-h-none w-screen max-w-none gap-0 rounded-none bg-background p-0"
+              : "h-[min(700px,calc(100dvh-2rem))] max-w-[1080px] flex-row gap-0 overflow-hidden p-0"
+          }
         >
           <DialogTitle className="sr-only">Set up Concors</DialogTitle>
           <DialogDescription id="setup-description" className="sr-only">
-            A few steps to get your first agent working.
+            {welcome
+              ? "Send a message to start a new project, or choose a folder or repository."
+              : "Choose where to work and set up your agents."}
           </DialogDescription>
-          <StepRail step={record.step} onGoTo={(step) => saveSetup({ ...rest(record), step })} />
-          <Steps {...props} record={record} />
+          {welcome ? (
+            <ProjectWelcome {...props} />
+          ) : (
+            <>
+              <StepRail
+                step={record.step}
+                onGoTo={(step) => saveGuidedSetup({ ...rest(record), step })}
+              />
+              <Steps {...props} record={record} />
+            </>
+          )}
         </DialogContent>
       )}
     </Dialog>
+  );
+}
+
+function ProjectWelcome(props: FirstRunSetupProps) {
+  const busy = props.newWorkspaceBusy || props.openingFolder;
+  return (
+    <>
+      <ProjectStart
+        onWelcomeStart={props.onWelcomeStart}
+        onSignIn={props.onWelcomeSignIn}
+        disabled={busy}
+        message={
+          busy ? (
+            <p className="text-fg-secondary" role="status">
+              Setting up your project…
+            </p>
+          ) : (
+            props.newWorkspaceError && (
+              <p className="text-status-danger" role="alert">
+                {props.newWorkspaceError}
+              </p>
+            )
+          )
+        }
+      />
+      <div className="absolute top-4 right-4">
+        <Button variant="ghost" disabled={busy} onClick={() => finishSetup("skipped")}>
+          Skip setup
+        </Button>
+      </div>
+    </>
   );
 }
 
@@ -100,7 +152,7 @@ function rest(record: Open): Omit<Open, "status"> {
 
 function Steps(props: FirstRunSetupProps & { record: Open }) {
   const { record, organization, selectedHost } = props;
-  const go = (step: number) => saveSetup({ ...rest(record), step });
+  const go = (step: number) => saveGuidedSetup({ ...rest(record), step });
   const next = () => go(record.step + 1);
   const back = () => go(Math.max(0, record.step - 1));
   const skip = () => finishSetup("skipped");
@@ -125,14 +177,14 @@ function Steps(props: FirstRunSetupProps & { record: Open }) {
           selectedHost={selectedHost}
           onSignIn={props.onSignIn}
           onChoose={(where, size) =>
-            saveSetup({ ...rest(record), where, ...(size ? { size } : {}) })
+            saveGuidedSetup({ ...rest(record), where, ...(size ? { size } : {}) })
           }
           onLocal={() => {
             if (selectedHost.machineId !== LOCAL_HOST.machineId) props.onSelectMachine(LOCAL_HOST);
-            saveSetup({ step: 1, where: "local" });
+            saveGuidedSetup({ step: 1, where: "local" });
           }}
           onMachine={(where, machine: Machine) =>
-            saveSetup({ step: 1, where, machineId: machine.id })
+            saveGuidedSetup({ step: 1, where, machineId: machine.id })
           }
           onNext={next}
           onSkip={skip}
@@ -143,6 +195,7 @@ function Steps(props: FirstRunSetupProps & { record: Open }) {
     case 2:
       return (
         <ProjectStep
+          key={selectedHost.machineId}
           banner={banner}
           onOpenFolder={props.onOpenFolder}
           onClone={props.onClone}
