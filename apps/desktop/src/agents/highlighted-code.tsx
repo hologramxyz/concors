@@ -4,9 +4,10 @@ import { useMemo } from "react";
 import { highlightToKeyedLines } from "./paseo/highlight-cache";
 import { SYNTAX_COLORS } from "../theme/syntax-palette";
 import { diffLineKinds } from "./diff-lines";
+/** Fills under plain text, as in Changes: coloured text on them is too faint in a bubble. */
 const DIFF_LINE = {
-  added: "bg-status-success-bg text-status-success",
-  removed: "bg-status-danger-bg text-status-danger",
+  added: "bg-status-success-bg",
+  removed: "bg-status-danger-bg",
 };
 const LANGUAGE_ALIASES: Record<string, string> = {
   typescript: "ts",
