@@ -36,10 +36,11 @@ test("review a desktop agent’s question and continue its chat on a phone", asy
     const ui = phone.frameLocator('iframe[title="Concors project"]');
     await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
     await ui.getByRole("button", { name: "Tasks", exact: true }).click();
-    await expect(ui.getByRole("button", { name: "List", exact: true })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    await ui.getByRole("button", { name: "Display options", exact: true }).click();
+    const list = ui.getByRole("button", { name: "List", exact: true });
+    await expect(list).toHaveAttribute("aria-pressed", "true");
+    await phone.keyboard.press("Escape");
+    await expect(list).toHaveCount(0);
     await phone.screenshot({ path: info.outputPath("phone.png") });
     await ui.locator("[data-session-card] button").filter({ hasText: "Phone review" }).click();
     const task = ui.getByRole("dialog");

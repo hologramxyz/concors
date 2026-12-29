@@ -122,7 +122,11 @@ test("projects on both machines stay visible when opening and searching across h
     page.getByRole("heading", { name: "Remote test studio", exact: true }),
   ).toBeVisible();
   await expect(local).toContainText("Local test studio");
-  await page.keyboard.press("ControlOrMeta+k");
+  // The button, not the shortcut: Control+K belongs to a terminal that has the focus.
+  await page
+    .getByRole("navigation", { name: "Primary" })
+    .getByRole("button", { name: "Search", exact: true })
+    .click();
   const search = page.getByRole("dialog", { name: "Search" });
   await expect(search).toContainText("This computer");
   await expect(search).toContainText("Second machine");
