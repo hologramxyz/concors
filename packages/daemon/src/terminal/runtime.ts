@@ -198,8 +198,18 @@ function endLeftConsoles(): void {
     const clear = clearConsoles(leftConsoles, liveConsoles);
     if (clear.length === 0) return;
     for (const console of clear) leftConsoles.delete(console);
-    await look(windowsConsoleEndCommand(process.pid, clear), LEFTOVERS_MS, false);
+    await reclaim(clear);
   });
+}
+
+// The shell can finish before a background job using its console. Keep waiting outside the
+// cleanup queue so a long-running job cannot delay the next stop or keep the daemon alive.
+async function reclaim(batch: LeftConsole[], delay = 5_000): Promise<void> {
+  const output = await run(windowsConsoleEndCommand(process.pid, batch), LEFTOVERS_MS);
+  if (output.trim() !== "busy") return;
+  setTimeout(() => {
+    turn = turn.then(() => reclaim(batch, Math.min(delay * 2, 120_000)));
+  }, delay).unref();
 }
 
 export class TerminalRuntime {
@@ -294,6 +304,7 @@ export class TerminalRuntime {
     }
     if (process.platform === "win32") {
       this.#console = {
+        pid: this.#pty.pid,
         since: spawning - CONSOLE_MARGIN_MS,
         until: spawned + CONSOLE_MARGIN_MS,
       };

@@ -153,19 +153,76 @@ it.skipIf(process.platform !== "win32")(
 
 it("leaves the console of an exited terminal that a running one was started beside", () => {
   const left = [
-    { since: 1000, until: 1110 },
-    { since: 5000, until: 5110 },
+    { pid: 1000, since: 1000, until: 1110 },
+    { pid: 5000, since: 5000, until: 5110 },
   ];
-  expect(clearConsoles(left, [{ since: 1100, until: 1210 }])).toEqual([left[1]]);
+  expect(clearConsoles(left, [{ pid: 1100, since: 1100, until: 1210 }])).toEqual([left[1]]);
   expect(clearConsoles(left, [])).toEqual(left);
 });
 
 it("waits until a new terminal can no longer start inside the cleanup window", () => {
   // A shell has just exited. PowerShell may still be starting when the next terminal opens.
-  const ended = { since: 980, until: 1100 };
+  const ended = { pid: 980, since: 980, until: 1100 };
   expect(clearConsoles([ended], [], 1060)).toEqual([]);
   expect(clearConsoles([ended], [], 1150)).toEqual([]);
-  const neighbor = { since: 1099, until: 1210 };
+  const neighbor = { pid: 1099, since: 1099, until: 1210 };
   expect(clearConsoles([ended], [neighbor], 1151)).toEqual([]);
   expect(clearConsoles([ended], [], 1151)).toEqual([ended]);
 });
+
+// A job started with start /b inherits the console, even after cmd.exe itself exits.
+it.skipIf(process.platform !== "win32")(
+  "keeps a background job's console until the job finishes",
+  async () => {
+    const directory = mkdtempSync(join(tmpdir(), "concors-console-job-"));
+    directories.push(directory);
+    const marker = join(directory, "running");
+    const stop = join(directory, "stop");
+    writeFileSync(
+      join(directory, "job.cjs"),
+      `const fs = require("node:fs");
+fs.writeFileSync("running", "");
+const until = Date.now() + 45000;
+setInterval(() => {
+  if (fs.existsSync("stop") || Date.now() > until) process.exit();
+}, 100);`,
+    );
+    const script = join(directory, "launch.cmd");
+    writeFileSync(script, `@echo off\r\nstart "" /b "${process.execPath}" job.cjs\r\n`);
+    const before = consoleHosts();
+    const runtime = new TerminalRuntime(
+      {
+        id: randomUUID(),
+        projectId: randomUUID(),
+        profile: "shell",
+        directory,
+        status: "starting",
+        exitCode: null,
+        error: null,
+        startedAt: new Date().toISOString(),
+        cols: 80,
+        rows: 24,
+      },
+      resolveTerminalCommand(script, []),
+      () => undefined,
+    );
+    const own = consoleHosts().filter((pid) => !before.includes(pid));
+    try {
+      expect(own).toHaveLength(1);
+      await expect.poll(() => existsSync(marker)).toBe(true);
+      await expect.poll(() => runtime.info.status, { timeout: 15_000 }).toBe("exited");
+      // Give the initial cleanup pass time to reach the console.
+      await sleep(5_000);
+      expect(consoleHosts()).toContain(own[0]);
+    } finally {
+      writeFileSync(stop, "");
+    }
+    await expect
+      .poll(() => consoleHosts().filter((pid) => own.includes(pid)), {
+        timeout: 50_000,
+        interval: 1_000,
+      })
+      .toEqual([]);
+  },
+  120_000,
+);

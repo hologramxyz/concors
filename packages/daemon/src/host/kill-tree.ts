@@ -136,6 +136,7 @@ for ($pass = 0; $pass -lt 50 -and $found -gt 0; $pass++) {
 
 /** When a terminal's pseudoconsole was created: between these, in milliseconds since the epoch. */
 export interface LeftConsole {
+  pid: number;
   since: number;
   until: number;
 }
@@ -154,8 +155,14 @@ export function windowsConsoleEndCommand(
 ): { command: string; args: string[] } {
   const times = (key: "since" | "until") =>
     consoles.map((console) => `$epoch.AddMilliseconds(${console[key]})`).join(", ");
+  // A shell can leave a program sharing its console (cmd's start /b). With overlapping
+  // windows the host cannot be attributed to one shell, so defer the whole batch if a
+  // child survives. If inventory fails, leave it to normal session-host teardown.
+  const children = consoles.map(({ pid }) => `ParentProcessId=${pid}`).join(" OR ");
   const script = `
-$ErrorActionPreference = 'SilentlyContinue'
+$ErrorActionPreference = 'Stop'
+$clients = ([wmisearcher]"SELECT ProcessId FROM Win32_Process WHERE ${children}").Get()
+if ($clients.Count -gt 0) { [Console]::WriteLine('busy'); return }
 $epoch = [DateTime]::new(1970, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)
 $from = @(${times("since")})
 $until = @(${times("until")})
@@ -163,7 +170,16 @@ foreach ($process in ([wmisearcher]"SELECT ProcessId,CreationDate FROM Win32_Pro
   $created = [Management.ManagementDateTimeConverter]::ToDateTime($process.CreationDate).ToUniversalTime()
   for ($index = 0; $index -lt $from.Count; $index++) {
     if ($created -ge $from[$index] -and $created -le $until[$index]) {
-      try { [Diagnostics.Process]::GetProcessById([int]$process.ProcessId).Kill() } catch {}
+      $candidate = $null
+      try {
+        $candidate = [Diagnostics.Process]::GetProcessById([int]$process.ProcessId)
+        # Pin the handle and recheck identity in case the PID was recycled after discovery.
+        $null = $candidate.Handle
+        if ($candidate.ProcessName -eq 'conhost' -and
+            [Math]::Abs(($candidate.StartTime.ToUniversalTime() - $created).TotalMilliseconds) -lt 1) {
+          $candidate.Kill()
+        }
+      } catch {} finally { if ($candidate) { $candidate.Dispose() } }
       break
     }
   }

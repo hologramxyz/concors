@@ -133,11 +133,14 @@ it("keeps one look's command line inside what Windows accepts", () => {
 
 it("ends the console hosts of exited Windows terminals by when they were created under the daemon", () => {
   const { command, args } = windowsConsoleEndCommand(4321, [
-    { since: 1000, until: 1040 },
-    { since: 3000, until: 3025 },
+    { pid: 1000, since: 1000, until: 1040 },
+    { pid: 3000, since: 3000, until: 3025 },
   ]);
   expect(command).toBe("powershell.exe");
   const script = Buffer.from(args.at(-1) ?? "", "base64").toString("utf16le");
+  expect(script).toContain("WHERE ParentProcessId=1000 OR ParentProcessId=3000");
+  expect(script.indexOf("$clients.Count")).toBeLessThan(script.indexOf("$candidate.Kill()"));
+  expect(script).toContain("$candidate.StartTime.ToUniversalTime()");
   expect(script).toContain("WHERE Name='conhost.exe' AND ParentProcessId=4321");
   expect(script).toContain("$from = @($epoch.AddMilliseconds(1000), $epoch.AddMilliseconds(3000))");
   expect(script).toContain(
