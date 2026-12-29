@@ -71,13 +71,6 @@ export const AGENT_TEMPLATES = [
   { label: "Write a README", text: "Write a README for this project" },
 ] as const;
 
-/** How people get into a channel, in the order it is done. */
-export const ADD_PEOPLE_STEPS = [
-  { title: "Invite your team", text: "By email, from Settings, Team." },
-  { title: "Make a channel", text: "Press + next to Channels." },
-  { title: "Add anyone later", text: "From the top of the channel." },
-] as const;
-
 /** Bots a new user can make in one click; the name and responsibilities stay editable. */
 export const BOT_TEMPLATES = [
   {

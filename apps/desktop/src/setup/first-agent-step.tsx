@@ -13,12 +13,7 @@ import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { cn } from "cn";
 import { StepFrame, WaitingForMachine } from "./frame";
 import { firstChatTarget, isUntouchedChat } from "./model";
-import {
-  ADD_PEOPLE_STEPS,
-  AGENT_TEMPLATES,
-  BOT_TEMPLATES,
-  type StartOptionId,
-} from "./start-options";
+import { AGENT_TEMPLATES, BOT_TEMPLATES, type StartOptionId } from "./start-options";
 import { StartTabs } from "./start-tabs";
 
 const FIRST_PROMPT =
@@ -167,7 +162,7 @@ export function FirstAgentStep({
     setError(null);
   };
 
-  const composer = (rows: number, templates: boolean) =>
+  const composer = (rows: number) =>
     target ? (
       <>
         <div className="rounded-(--ds-composer-radius) bg-(--ds-composer-bg) px-ds-4 pt-ds-3 pb-ds-2 [box-shadow:var(--ds-composer-edge)]">
@@ -189,16 +184,14 @@ export function FirstAgentStep({
             )}
           </div>
         </div>
-        {templates && (
-          <Templates
-            label="Request templates"
-            items={AGENT_TEMPLATES.map((idea) => ({
-              label: idea.label,
-              active: text === idea.text,
-            }))}
-            onPick={(index) => setText(AGENT_TEMPLATES[index]?.text ?? text)}
-          />
-        )}
+        <Templates
+          label="Request templates"
+          items={AGENT_TEMPLATES.map((idea) => ({
+            label: idea.label,
+            active: text === idea.text,
+          }))}
+          onPick={(index) => setText(AGENT_TEMPLATES[index]?.text ?? text)}
+        />
       </>
     ) : ready ? (
       <p className="rounded-ds-lg bg-fill-control px-ds-4 py-ds-3 text-ui text-fg-secondary">
@@ -211,7 +204,7 @@ export function FirstAgentStep({
   const panels: Record<StartOptionId, React.ReactNode> = {
     machine: (
       <>
-        {composer(4, true)}
+        {composer(4)}
         {target && (
           <p className="mt-3 text-xs text-fg-secondary">
             Setup closes and the chat opens as soon as the agent starts.
@@ -267,32 +260,12 @@ export function FirstAgentStep({
     ),
     channels: (
       <>
-        {hasTeams && (
-          <ol aria-label="Add people" className="mb-ds-4 grid gap-ds-3">
-            {ADD_PEOPLE_STEPS.map((item, index) => (
-              <li key={item.title} className="flex gap-ds-3 text-xs text-fg-secondary">
-                <span
-                  aria-hidden="true"
-                  className="flex size-5 shrink-0 items-center justify-center rounded-ds-pill bg-fill-control font-medium text-fg-primary tabular-nums"
-                >
-                  {index + 1}
-                </span>
-                <span className="min-w-0 leading-relaxed">
-                  <span className="block text-ui leading-5 font-medium text-fg-primary">
-                    {item.title}
-                  </span>
-                  {item.text}
-                </span>
-              </li>
-            ))}
-          </ol>
-        )}
         {hasTeams && target && (
           <p className="mb-ds-2 text-xs text-fg-secondary">
             Start one agent now. Your team can join later.
           </p>
         )}
-        {composer(hasTeams ? 3 : 4, !hasTeams)}
+        {composer(hasTeams ? 3 : 4)}
       </>
     ),
   };

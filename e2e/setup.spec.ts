@@ -237,8 +237,6 @@ test("the last step can make a bot instead, and setup closes on its chat", async
   await setup(page).getByRole("tab", { name: "Channels" }).click();
   await expect(setup(page).getByRole("tabpanel").getByRole("listitem")).toHaveCount(3);
   await expect(setup(page).getByRole("tabpanel")).toContainText("Bring your team in");
-  // This account has no Teams, so it is not told how to add people.
-  await expect(setup(page).getByRole("list", { name: "Add people" })).toHaveCount(0);
   await setup(page)
     .getByRole("button", { name: /^Follow up/ })
     .click();
@@ -457,10 +455,22 @@ test("someone with Teams is shown how to add people to a channel", async ({ page
   await page.reload();
   await step(page, "Start from a chat");
   await setup(page).getByRole("tab", { name: "Channels" }).click();
-  const people = setup(page).getByRole("list", { name: "Add people" });
-  await expect(people.getByRole("listitem")).toHaveCount(3);
-  await expect(people).toContainText("By email, from Settings, Team");
-  // The steps leave room for the first request, without scrolling.
+  // The only steps are the clip's, and the first request can start from the same presets.
+  await expect(setup(page).getByRole("tabpanel").getByRole("listitem")).toHaveCount(3);
+  await expect(setup(page).getByRole("tabpanel")).toContainText(
+    "Start one agent now. Your team can join later.",
+  );
+  const presets = setup(page).getByRole("group", { name: "Request templates" });
+  await expect(presets.getByRole("button")).toHaveText([
+    "Explain it",
+    "Fix a test",
+    "Review a commit",
+    "Write a README",
+  ]);
+  await presets.getByRole("button", { name: "Fix a test" }).click();
+  await expect(setup(page).getByRole("textbox", { name: "First request" })).toHaveValue(
+    "Find and fix a failing test",
+  );
   await expect(setup(page).getByRole("textbox", { name: "First request" })).toBeInViewport({
     ratio: 1,
   });
