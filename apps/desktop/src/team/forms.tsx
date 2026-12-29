@@ -513,7 +513,16 @@ function JoinInvitation({ id, name }: { id: string; name: string }) {
 }
 
 export function TeamSettings() {
-  const { user, home, data, team, switchTeam, settingsTarget, clearSettingsTarget } = useTeam();
+  // Only the selected workspace's team. In Personal, `team` is still the first one the account has.
+  const {
+    user,
+    home,
+    data,
+    activeTeam: team,
+    switchTeam,
+    settingsTarget,
+    clearSettingsTarget,
+  } = useTeam();
   const members = useRef<HTMLDivElement>(null);
   const inviteEmail = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -588,7 +597,7 @@ export function TeamSettings() {
             <TeamProfile team={team} key={JSON.stringify([team.id, team.name, team.logo])} />
           </SettingsCard>
         ) : (
-          <SettingsCard className="mb-3">{createForm}</SettingsCard>
+          !info.teams.length && <SettingsCard className="mb-3">{createForm}</SettingsCard>
         )}
       </SettingsSection>
       {team && view && (
