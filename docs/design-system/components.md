@@ -170,7 +170,6 @@ it is `card` (16 by 12), and under a heading or in a dialog `flush`.
 | Where                                           | Old text                                                                           | New text                                                                |
 | ----------------------------------------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
 | Sidebar, a machine's projects (and the phone's) | No projects yet.                                                                   | No projects yet                                                         |
-| Tasks, columns                                  | You’re all caught up. / No active chats. / Nothing to review. / No finished chats. | All caught up / No active chats / Nothing to review / No finished chats |
 | Files tree                                      | Empty folder / No visible files / No matching files                                | Unchanged                                                               |
 | Files panel, Changed                            | No changes since the last commit.                                                  | No changes since the last commit                                        |
 | Task popup, not waiting                         | No session summary yet.                                                            | No session summary yet                                                  |

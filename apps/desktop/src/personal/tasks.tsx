@@ -95,12 +95,6 @@ export function StartChat({ workspace, canEdit, onStartChat }: PersonalWorkspace
   );
 }
 
-const empty = {
-  "Needs you": "All caught up",
-  "In progress": "No active chats",
-  Closed: "No finished chats",
-};
-
 function FirstTask({ workspace, onStartChat }: PersonalWorkspace) {
   const hasProject = !!workspace?.projects.length;
   return (
@@ -465,9 +459,6 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
                         : "min-h-0 space-y-ds-2 overflow-y-auto px-px pb-ds-3"
                     }
                   >
-                    {!tasks.length && !sessions.length && (
-                      <EmptyState compact title={status ? empty[status] : "No tasks"} />
-                    )}
                     {visible.map((task) => (
                       <MachineScope source={task.source} key={task.key}>
                         <TaskCard
