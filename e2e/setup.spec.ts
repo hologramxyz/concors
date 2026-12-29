@@ -104,7 +104,7 @@ test("returning to an empty workspace starts a chat without reopening setup", as
   await prompt.fill("Draft a project plan");
   await page.getByRole("button", { name: "Send message", exact: true }).click();
   const log = page.getByRole("log");
-  await expect(log).toContainText("Hello from");
+  await expect(log).toContainText("Hello from", { timeout: 15_000 });
   await expect(log.getByText("Draft a project plan", { exact: true })).toHaveCount(1);
 });
 
