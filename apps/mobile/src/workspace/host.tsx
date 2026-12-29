@@ -212,6 +212,26 @@ function SignedInWorkspace() {
     scope: accountScope,
     enabled,
   } = useMachine();
+  // A saved selection can reach discovery before the list has loaded. Retry only that machine
+  // once per fresh listing, even if the detail endpoint and the list briefly disagree.
+  const lastRetry = useRef<{ id: string; at: number } | null>(null);
+  useEffect(() => {
+    if (!enabled || !machineId || !connection.waitingForMachine || machines.isError) return;
+    const at = machines.dataUpdatedAt;
+    const selected = machines.data?.find((machine) => machine.id === machineId);
+    if (!selected || machineAvailability(selected, at) !== "connectable") return;
+    if (lastRetry.current?.id === machineId && lastRetry.current.at === at) return;
+    lastRetry.current = { id: machineId, at };
+    retry();
+  }, [
+    connection.waitingForMachine,
+    enabled,
+    machineId,
+    machines.data,
+    machines.dataUpdatedAt,
+    machines.isError,
+    retry,
+  ]);
   const [inventory, updateInventory] = useState(new Map<string, InventoryItem>());
   const record = useCallback(
     (id: string, item: InventoryItem | null) =>
@@ -392,6 +412,7 @@ function SignedInWorkspace() {
           connectionId,
           phase: connection.phase,
           verifying: connection.verifying,
+          waitingForMachine: connection.waitingForMachine,
           message: connectionNotice(connection, {
             machines: machines.isError,
             organizations: organizations.isError,
