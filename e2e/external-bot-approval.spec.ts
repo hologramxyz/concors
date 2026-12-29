@@ -199,6 +199,8 @@ for (const [provider, switching] of [
         await expect(settings.getByText("Bot added the connector")).toHaveCount(0);
         await button("Use the connector address instead").click();
         await expect(steps).toHaveCount(0);
+        // A key just made is shown once, so going back to the address keeps it in view.
+        await expect(settings.getByLabel("MCP URL", { exact: true })).toHaveValue(shared);
         await expect(settings.getByText("Approved in Concors")).toHaveCount(0);
         await shot("switched");
         return;
@@ -224,6 +226,18 @@ for (const [provider, switching] of [
       await expect(settings.getByText("Approving replaces the current connector.")).toBeVisible();
       await button("Use a prompt instead").click();
       await expect(button("Copy prompt")).toBeVisible();
+      await button("Add the connector yourself").click();
+      await expect(button("Replace reply key")).toBeVisible();
+      // Going back to the address puts the key's way away with the prompt's.
+      await button("Replace reply key").click();
+      await button("Use the connector address instead").click();
+      await expect(settings.getByLabel("Connector address", { exact: true })).toBeVisible();
+      await expect(button("Replace reply key")).toHaveCount(0);
+      await expect(button("Confirm replacement")).toHaveCount(0);
+      await expect(settings.getByText("Add these instructions")).toHaveCount(0);
+      await expect(button("Add the connector yourself")).toHaveCount(0);
+      await shot("back-to-address");
+      await button("Use a prompt instead").click();
       await button("Add the connector yourself").click();
       await expect(button("Replace reply key")).toBeVisible();
     },

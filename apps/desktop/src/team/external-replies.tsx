@@ -92,6 +92,8 @@ export function ExternalReplies({
     try {
       const key = await api.issueBotReplyKey(teamId, botId);
       setIssued((previous) => ({ key, version: (previous?.version ?? 0) + 1 }));
+      // The person may have gone back to the address while this ran: the key still has to show.
+      setManual(true);
       setConfirm(false);
       setVia("key");
       await refresh().catch(() =>
@@ -146,7 +148,15 @@ export function ExternalReplies({
             <Button
               variant="link"
               className="justify-self-start"
-              onClick={() => setByPrompt(false)}
+              onClick={() => {
+                setByPrompt(false);
+                // The key's way goes with the prompt's, or its buttons sit under the address as if
+                // both were in use. A key just made stays: this is its only showing.
+                if (!issued) {
+                  setManual(false);
+                  setConfirm(false);
+                }
+              }}
             >
               Use the connector address instead
             </Button>
