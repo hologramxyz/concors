@@ -744,13 +744,46 @@ export class TestAgentProvider implements AgentProvider {
         .catch(() => {
           if (checkout) this.finish("failed");
         });
-    } else if (text.includes("fail")) this.finish("failed");
-    else if (text.includes("long-summary")) {
+    } else if (text.includes("fail")) {
+      // "fail after 250 steps" leaves its prompt further back than a chat loads by itself.
+      const steps = Number(/after (\d+) steps/.exec(text)?.[1] ?? 0);
+      for (let step = 1; step <= steps; step++)
+        this.emit("item/completed", {
+          item: {
+            id: `step-${step}-${this.turnId}`,
+            type: "commandExecution",
+            command: `pnpm test --shard ${step}/${steps}`,
+            cwd: this.cwd,
+            status: "completed",
+            exitCode: 0,
+          },
+        });
+      this.finish("failed");
+    } else if (text.includes("long-summary")) {
       // One long opening sentence, which Overview keeps whole and clamps at two lines.
       this.reply(
         this.turnId,
         "Reviewed the release notes for 2.4, fixed three broken links, tightened the upgrade section and flagged the pricing table, which still lists last year's plans and needs a decision from you.",
       );
+    } else if (text.includes("whole-live")) {
+      // A harness that hands over its whole reply in one piece while the turn is still running.
+      const turnId = this.turnId;
+      const reply = Array.from(
+        { length: text.includes("whole-live-long") ? 30 : 6 },
+        (_, i) =>
+          `${turnId} part ${i + 1}: reviewed the release notes, fixed the broken links and tightened the upgrade section so it reads in one pass.`,
+      ).join("\n\n");
+      const hand = () => {
+        this.emit("item/started", {
+          item: { id: `message-${turnId}`, type: "agentMessage", text: "" },
+        });
+        this.emit("item/agentMessage/delta", { itemId: `message-${turnId}`, delta: reply });
+        setTimeout(() => this.reply(turnId, reply), text.includes("whole-live-quick") ? 150 : 1500);
+      };
+      // "whole-live-worked" works for a second first, as an agent does before it writes; the
+      // others hand the reply over the moment the turn starts.
+      if (text.includes("whole-live-worked")) setTimeout(hand, 1000);
+      else hand();
     } else if (text.includes("haiku") || text.includes("long-reply")) {
       // A final reply over several lines, as Supervisor's notice of a finished chat quotes it.
       const haiku = "Maple leaves let go\ndrifting on the cooling wind\ndusk arrives sooner";
@@ -798,6 +831,80 @@ export class TestAgentProvider implements AgentProvider {
             });
           },
           text === "background pinned controls" ? 7000 : 3500,
+        );
+      }
+      if (text.includes("siblings")) {
+        // One call that starts two sub-agents: the first ends (or fails) while the second works on.
+        const first = text.includes("error")
+          ? { status: "failed", message: "No access to the repository." }
+          : text.includes("stopped")
+            ? { status: "interrupted", message: null }
+            : { status: "completed", message: "Coverage is 82%." };
+        const row = (one: { status: string; message: string | null }) => ({
+          id: "siblings",
+          type: "collabAgentToolCall",
+          tool: "wait",
+          receiverThreadIds: ["first-thread", "second-thread"],
+          agentsStates: {
+            "first-thread": one,
+            "second-thread": { status: "running", message: null },
+          },
+          prompt: "Check coverage and lint",
+        });
+        this.emit("item/started", { item: row({ status: "running", message: null }) });
+        setTimeout(() => this.emit("item/started", { item: row(first) }), 1500);
+        // "siblings-end": the second then finishes, and the call and its turn with it.
+        if (text.includes("siblings-end"))
+          setTimeout(() => {
+            this.emit("item/completed", {
+              item: {
+                ...row(first),
+                agentsStates: {
+                  "first-thread": first,
+                  "second-thread": { status: "completed", message: "Lint passed." },
+                },
+              },
+            });
+            this.finish();
+          }, 3500);
+      }
+      if (text.includes("spawn-wait")) {
+        // As Codex runs two sub-agents: a spawn call that never hears how they ended, then a wait
+        // that does, and then the turn ends.
+        const call = (id: string, tool: string, done: boolean) => ({
+          id,
+          type: "collabAgentToolCall",
+          tool,
+          receiverThreadIds: ["alpha-thread", "beta-thread"],
+          agentsStates: {
+            "alpha-thread": done
+              ? { status: "completed", message: "Alpha approved." }
+              : { status: "running", message: null },
+            "beta-thread": done
+              ? { status: "completed", message: "Beta approved." }
+              : { status: "running", message: null },
+          },
+          prompt: tool === "wait" ? "Wait for the reviewers" : "Start the reviewers",
+          // A step stays on the call that was the latest when it was taken.
+          activity: [
+            tool === "wait"
+              ? {
+                  id: "late",
+                  title: "Bash",
+                  text: "pnpm lint",
+                  status: done ? "completed" : "running",
+                }
+              : { id: "early", title: "Read", text: "README.md", status: "completed" },
+          ].map((step) => ({ ...step, childId: "alpha-thread" })),
+        });
+        this.emit("item/completed", { item: call("spawn", "spawnAgent", false) });
+        this.emit("item/started", { item: call("wait", "wait", false) });
+        setTimeout(
+          () => {
+            this.emit("item/completed", { item: call("wait", "wait", true) });
+            this.finish();
+          },
+          text.includes("steps") ? 5000 : 1500,
         );
       }
       if (text.includes("quoted-prompt")) {
@@ -881,7 +988,7 @@ export class TestAgentProvider implements AgentProvider {
           item: {
             id: `file-mentions-${this.turnId}`,
             type: "agentMessage",
-            text: "Files are in notes:\n\n- notes/plan.md\n- `src/main.ts`\n- todo.md\n\nBuilt on Node.js; the shot is /tmp/concors-shot.png.",
+            text: "Files are in notes:\n\n- notes/plan.md\n- `src/main.ts`\n- todo.md\n- notes/shot.png\n- notes/big.log\n\nBuilt on Node.js; the shot is /tmp/concors-shot.png.",
           },
         });
       }

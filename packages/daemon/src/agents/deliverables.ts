@@ -26,14 +26,10 @@ function attachmentLinks(markdown: string): Set<string> {
   return links;
 }
 
-function snapshot(root: string, source: string, limit: number) {
+/** The bytes of a regular file no larger than `limit`, or null: never a link, device or pipe. */
+export function readRegularFile(file: string, limit: number): Buffer | null {
   let fd: number | undefined;
   try {
-    const path = decodeURIComponent(source.slice("attachment:".length));
-    if (!path || isAbsolute(path) || /^[a-z]:/i.test(path)) return null;
-    const file = realpathSync(resolve(root, path));
-    const local = relative(root, file);
-    if (!local || isAbsolute(local) || local === ".." || local.startsWith(".." + sep)) return null;
     fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     const stat = fstatSync(fd);
     if (!stat.isFile() || stat.size > limit) return null;
@@ -44,11 +40,48 @@ function snapshot(root: string, source: string, limit: number) {
       offset += count;
     }
     if (fstatSync(fd).size !== bytes.length) return null;
-    return { name: basename(path).slice(-200), bytes };
+    return bytes;
   } catch {
     return null;
   } finally {
     if (fd !== undefined) closeSync(fd);
+  }
+}
+
+/** Writes a kept copy into its own folder under `destination`, or returns null when it cannot. */
+export function saveKeptFile(
+  destination: string,
+  name: string,
+  bytes: Buffer,
+  mime = /\.html?$/i.test(name) ? "text/html" : "application/octet-stream",
+): AgentUpload | null {
+  const uploadId = randomUUID();
+  const target = join(destination, uploadId);
+  try {
+    mkdirSync(target, { recursive: true, mode: 0o700 });
+    writeFileSync(join(target, safeFileName(name)), bytes, { flag: "wx", mode: 0o600 });
+  } catch {
+    try {
+      rmSync(target, { recursive: true, force: true });
+    } catch {
+      // Cleanup must not interrupt the reply when storage is unavailable.
+    }
+    return null;
+  }
+  return { uploadId, name, mime, size: bytes.length };
+}
+
+function snapshot(root: string, source: string, limit: number) {
+  try {
+    const path = decodeURIComponent(source.slice("attachment:".length));
+    if (!path || isAbsolute(path) || /^[a-z]:/i.test(path)) return null;
+    const file = realpathSync(resolve(root, path));
+    const local = relative(root, file);
+    if (!local || isAbsolute(local) || local === ".." || local.startsWith(".." + sep)) return null;
+    const bytes = readRegularFile(file, limit);
+    return bytes && { name: basename(path).slice(-200), bytes };
+  } catch {
+    return null;
   }
 }
 
@@ -71,28 +104,9 @@ export function keepDeliverables(
   for (const source of links) {
     const file = snapshot(root, source, remaining);
     if (!file) continue;
-    const uploadId = randomUUID();
-    const target = join(destination, uploadId);
-    try {
-      mkdirSync(target, { recursive: true, mode: 0o700 });
-      writeFileSync(join(target, safeFileName(file.name)), file.bytes, { flag: "wx", mode: 0o600 });
-    } catch {
-      try {
-        rmSync(target, { recursive: true, force: true });
-      } catch {
-        // Cleanup must not interrupt the reply when storage is unavailable.
-      }
-      continue;
-    }
-    files.push({
-      source,
-      attachment: {
-        uploadId,
-        name: file.name,
-        mime: /\.html?$/i.test(file.name) ? "text/html" : "application/octet-stream",
-        size: file.bytes.length,
-      },
-    });
+    const attachment = saveKeptFile(destination, file.name, file.bytes);
+    if (!attachment) continue;
+    files.push({ source, attachment });
     remaining -= file.bytes.length;
     if (files.length >= Math.min(count, MAX_MESSAGE_IMAGES) || !remaining) break;
   }

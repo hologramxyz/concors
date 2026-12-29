@@ -1,6 +1,22 @@
 import { z } from "zod";
 const id = z.string().min(1);
 const entry = z.object({ id, name: z.string() });
+/** Sessions of the Devin organizations connected to the person's own bots. No credential is included. */
+export const devinSessions = z.object({
+  // Bots whose key Devin refused. Older servers omit it.
+  blocked: z.array(id).default([]),
+  sessions: z.array(
+    z.object({
+      id,
+      botId: id,
+      title: z.string(),
+      url: z.url(),
+      stage: z.enum(["Needs you", "Working", "Ready for review", "Done"]),
+      updatedAt: z.string(),
+    }),
+  ),
+});
+export type DevinSession = z.infer<typeof devinSessions>["sessions"][number];
 export const teamHome = z.object({
   botJobs: z.boolean().optional(),
   sessionJobs: z.boolean().optional(),
@@ -11,6 +27,15 @@ export const teamHome = z.object({
   externalBots: z.boolean().optional(),
   externalReplies: z.boolean().optional(),
   devinControl: z.boolean().optional(),
+  devinSessions: z.boolean().optional(),
+  // Connected bots can live in a team and be shared with teammates.
+  externalSharing: z.boolean().optional(),
+  // The owner can copy a prompt that lets their bot connect itself.
+  externalSetup: z.boolean().optional(),
+  // The owner can copy a prompt that lets a connected bot add its own reply connector.
+  externalReplySetup: z.boolean().optional(),
+  // The reply connector's address, when adding it by URL alone ends in Concors sign-in.
+  externalReplySignIn: z.string().optional(),
   // Older servers omit this field. Null means the first personal bot can create a space.
   personalSpaceId: id.nullish(),
   privateBotWorkspaces: z.boolean().optional(),
@@ -193,6 +218,8 @@ export const teamView = z.object({
       model: z.string(),
       appearance: z.record(z.string(), z.unknown()).nullable().default(null),
       sharedWith: id.array(),
+      /** A connected bot its owner opened to everyone in the team. */
+      sharedWithTeam: z.boolean().optional(),
       canDm: z.boolean(),
       externalProvider: z.enum(["devin", "grok-bot"]).optional(),
       workspaceId: id.optional(),
@@ -269,6 +296,10 @@ export const roomView = z.object({
       replyState: z.enum(["off", "configured", "verified"]).nullish(),
       // Chat access for a Devin bot. "setup" means it has no connector yet to carry it.
       control: z.enum(["on", "off", "setup"]).optional(),
+      // The owner copied a setup prompt whose link the bot has not opened yet.
+      replySetupPending: z.boolean().optional(),
+      // This bot's own connector address: sign-in through it can only approve this bot.
+      replySignIn: z.string().optional(),
       pendingReplies: z.number().int().nonnegative().optional(),
       detail: z.string().nullable(),
     })
@@ -344,6 +375,8 @@ export const teamCommandSchema = z.discriminatedUnion("kind", [
         key: z.string().min(8).max(2048),
       }),
     ]),
+    people: people.optional(),
+    everyone: z.boolean().optional(),
   }),
   z.object({ kind: z.literal("disconnect_bot"), botId: z.uuid() }),
   z.object({
@@ -399,7 +432,12 @@ export const teamCommandSchema = z.discriminatedUnion("kind", [
     model: z.string().min(1).max(256).optional(),
     appearance: z.record(z.string(), z.unknown()).nullable().optional(),
   }),
-  z.object({ kind: z.literal("share"), botId: z.uuid(), people }),
+  z.object({
+    kind: z.literal("share"),
+    botId: z.uuid(),
+    people,
+    everyone: z.boolean().optional(),
+  }),
   z.object({
     kind: z.literal("room"),
     introduce: z.boolean().optional(),
@@ -505,3 +543,19 @@ export const controlClaim = z.object({
   bot: z.object({ id, name: z.string(), teamId: id }),
 });
 export type ControlClaim = z.infer<typeof controlClaim>;
+
+export const botSetupInputSchema = z.object({
+  provider: z.enum(["devin", "grok-bot"]),
+  name: botName,
+  appearance: z.record(z.string(), z.unknown()).nullable().optional(),
+  people: people.optional(),
+  everyone: z.boolean().optional(),
+});
+export type BotSetupInput = z.infer<typeof botSetupInputSchema>;
+export const botSetupSchema = z.object({
+  id,
+  state: z.enum(["waiting", "joined", "manual", "connected", "expired"]),
+  detail: z.string().nullable(),
+  botId: id.nullable(),
+});
+export type BotSetup = z.infer<typeof botSetupSchema>;

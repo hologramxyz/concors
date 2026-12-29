@@ -114,7 +114,9 @@ export {
 } from "./github.ts";
 
 export { MachineIconSchema } from "./machine-icon.ts";
+export { devinSessions } from "./team.ts";
 export type {
+  DevinSession,
   TeamHome,
   TeamAutomation,
   TeamAutomationCommand,
@@ -136,7 +138,9 @@ export {
   devinOrganizationIdSchema,
   teamAutomationCommandSchema,
   teamCommandSchema,
+  botSetupInputSchema,
 } from "./team.ts";
+export type { BotSetup, BotSetupInput } from "./team.ts";
 
 export type {
   ChatTurn,
