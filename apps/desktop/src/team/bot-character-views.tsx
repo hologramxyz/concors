@@ -41,7 +41,10 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { SegmentedControl } from "@/components/ui/segmented-control";
-import { InlineErrorForm } from "@/components/ui/inline-errors";
+import { Field, fieldStack } from "@/components/ui/form-field";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { InlineError, InlineErrorForm } from "@/components/ui/inline-errors";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   CHARACTER_MIN,
@@ -1046,6 +1049,12 @@ export function NewBotStudio({
     external ?? (template === "Custom" ? "bot" : template.toLowerCase()),
     taken,
   );
+  const custom = !external && template === "Custom";
+  const [customName, setCustomName] = useState<string | null>(null);
+  const [instructions, setInstructions] = useState("");
+  const name = customName ?? handle;
+  const takenName =
+    custom && taken.some((taken) => taken.toLowerCase() === name.trim().toLowerCase());
   const picked = !!external || !!template;
   // A connected bot wears its provider's mark, so there is no avatar to choose for it.
   const mark = external ? providerMark({ mark: providers?.find((p) => p.selected)?.value }) : null;
@@ -1089,7 +1098,7 @@ export function NewBotStudio({
             onSubmit(event);
           }}
         >
-          <input type="hidden" name="name" value={handle} />
+          {!custom && <input type="hidden" name="name" value={handle} />}
           <input type="hidden" name="template" value={external ? "" : template} />
           <DialogHeader className="shrink-0 px-ds-6 pt-ds-5 pb-ds-4">
             <DialogTitle className="text-xl">{title}</DialogTitle>
@@ -1167,6 +1176,39 @@ export function NewBotStudio({
                       />
                     ))}
               </div>
+              {custom && (
+                <div className={cn(fieldStack, "mt-ds-3")}>
+                  <Field label="Bot name" error={<InlineError name="name" />}>
+                    <Input
+                      name="name"
+                      required
+                      autoCapitalize="none"
+                      autoComplete="off"
+                      spellCheck={false}
+                      maxLength={31}
+                      pattern="[a-zA-Z][a-zA-Z0-9_\-]*"
+                      title="Start with a letter. Use letters, numbers, underscores or hyphens."
+                      value={name}
+                      disabled={busy}
+                      ref={(field) =>
+                        field?.setCustomValidity(takenName ? "A bot already has this name." : "")
+                      }
+                      onChange={(event) => setCustomName(event.currentTarget.value)}
+                    />
+                  </Field>
+                  <Field label="Instructions" optional>
+                    <Textarea
+                      name="instructions"
+                      maxLength={1800}
+                      rows={3}
+                      disabled={busy}
+                      value={instructions}
+                      onChange={(event) => setInstructions(event.currentTarget.value)}
+                      placeholder="What should this bot do in every chat?"
+                    />
+                  </Field>
+                </div>
+              )}
               {setup}
             </section>
           </div>
