@@ -13,8 +13,13 @@ const invites = [{ id: "invite", email: "noor@example.com", canRevoke: false }];
 const show = (personal: boolean) => () => {
   const team = storyTeam({ personal });
   const data = { ...team.data, data: { ...view, invites } } as unknown as typeof team.data;
+  // No models to choose from, so a bot's is only named.
+  const home = {
+    ...team.home,
+    data: { ...team.home.data, models: [] },
+  } as unknown as typeof team.home;
   return (
-    <TeamContext.Provider value={{ ...team, data }}>
+    <TeamContext.Provider value={{ ...team, data, home }}>
       <main className="min-h-screen bg-surface p-ds-6">
         <div className="mx-auto max-w-3xl">
           <TeamSettings />
