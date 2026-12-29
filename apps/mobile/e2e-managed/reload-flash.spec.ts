@@ -285,3 +285,46 @@ test("a link to a machine that is off says so, offers one that is on, and opens 
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test("a saved machine link recovers when that machine comes back online", async ({
+  page: desktop,
+  browser,
+}) => {
+  test.setTimeout(150_000);
+  const directory = await mkdtemp(join(tmpdir(), "concors-phone-remembered-"));
+  const context = await browser.newContext(phoneContext);
+  try {
+    await signedIn(desktop);
+    await managedHost(desktop);
+    await desktop.goto("/");
+    await seedProject(desktop, "Saved project", directory, {
+      url: "ws://127.0.0.1:7430/ws",
+      initialPane: "default",
+    });
+    await desktop.close();
+
+    const phone = await context.newPage();
+    await signedIn(phone);
+    const machine = await managedHost(phone);
+    const link = "http://localhost:8088/session?machineId=second-machine";
+    const ui = phone.frameLocator('iframe[title="Concors project"]');
+    const project = ui.getByRole("button", { name: "Saved project" }).first();
+    await phone.goto(link);
+    await expect(project).toBeVisible({ timeout: 60_000 });
+
+    // Reopening with a saved selection takes a different path from a first visit to the link.
+    await phone.goto("about:blank");
+    machine.setAvailability("offline");
+    await phone.goto(link);
+    const notice = ui.getByRole("heading", { name: "Second machine is offline" });
+    await expect(notice).toBeVisible({ timeout: 30_000 });
+    await expect(ui.getByRole("button", { name: "Check again" })).toBeEnabled();
+    await expect(ui.getByText("This machine is offline.")).toHaveCount(0);
+    machine.setAvailability("connectable");
+    await expect(project).toBeVisible({ timeout: 45_000 });
+    await expect(notice).toHaveCount(0);
+  } finally {
+    await context.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
