@@ -159,3 +159,13 @@ it("leaves the console of an exited terminal that a running one was started besi
   expect(clearConsoles(left, [{ since: 1100, until: 1210 }])).toEqual([left[1]]);
   expect(clearConsoles(left, [])).toEqual(left);
 });
+
+it("waits until a new terminal can no longer start inside the cleanup window", () => {
+  // A shell has just exited. PowerShell may still be starting when the next terminal opens.
+  const ended = { since: 980, until: 1100 };
+  expect(clearConsoles([ended], [], 1060)).toEqual([]);
+  expect(clearConsoles([ended], [], 1150)).toEqual([]);
+  const neighbor = { since: 1099, until: 1210 };
+  expect(clearConsoles([ended], [neighbor], 1151)).toEqual([]);
+  expect(clearConsoles([ended], [], 1151)).toEqual([ended]);
+});

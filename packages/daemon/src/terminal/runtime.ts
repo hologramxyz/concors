@@ -167,10 +167,17 @@ const leftConsoles = new Set<LeftConsole>();
  * The consoles that can be ended: those no running terminal was started close enough to for its
  * console host to be taken for theirs. The others wait for those terminals to exit.
  */
-export function clearConsoles(left: Iterable<LeftConsole>, live: Iterable<LeftConsole>) {
+export function clearConsoles(
+  left: Iterable<LeftConsole>,
+  live: Iterable<LeftConsole>,
+  now = Date.now(),
+) {
   const running = [...live];
-  return [...left].filter((console) =>
-    running.every((other) => other.since > console.until || other.until < console.since),
+  return [...left].filter(
+    (console) =>
+      // PowerShell runs later. Even the next terminal to start must be outside this window.
+      console.until < now - CONSOLE_MARGIN_MS &&
+      running.every((other) => other.since > console.until || other.until < console.since),
   );
 }
 
@@ -182,6 +189,12 @@ export function clearConsoles(left: Iterable<LeftConsole>, live: Iterable<LeftCo
 function endLeftConsoles(): void {
   if (leftConsoles.size === 0) return;
   turn = turn.then(async () => {
+    if (leftConsoles.size === 0) return;
+    // Each exit queues its own check, so terminals exiting during this wait also get a turn.
+    // Wait for both margins, then check against the current live set, not a stale snapshot.
+    const latest = Math.max(...Array.from(leftConsoles, (item) => item.until));
+    const wait = latest + CONSOLE_MARGIN_MS + 1 - Date.now();
+    if (wait > 0) await sleep(Math.min(wait, 2 * CONSOLE_MARGIN_MS + 1));
     const clear = clearConsoles(leftConsoles, liveConsoles);
     if (clear.length === 0) return;
     for (const console of clear) leftConsoles.delete(console);
@@ -255,6 +268,7 @@ export class TerminalRuntime {
         });
       },
     });
+    const spawning = Date.now();
     try {
       this.#pty = pty.spawn(command.command, command.args, {
         name: "xterm-256color",
@@ -268,13 +282,7 @@ export class TerminalRuntime {
       this.#screen.dispose();
       throw error;
     }
-    if (process.platform === "win32") {
-      this.#console = {
-        since: this.#started - CONSOLE_MARGIN_MS,
-        until: Date.now() + CONSOLE_MARGIN_MS,
-      };
-      liveConsoles.add(this.#console);
-    }
+    const spawned = Date.now();
     this.info = { ...info, status: "running" };
     try {
       this.#save(this.info);
@@ -283,6 +291,13 @@ export class TerminalRuntime {
       this.#coalescer.dispose();
       this.#screen.dispose();
       throw error;
+    }
+    if (process.platform === "win32") {
+      this.#console = {
+        since: spawning - CONSOLE_MARGIN_MS,
+        until: spawned + CONSOLE_MARGIN_MS,
+      };
+      liveConsoles.add(this.#console);
     }
     this.#pty.onData((data) => {
       this.#heard = true;
