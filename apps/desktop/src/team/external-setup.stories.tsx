@@ -27,7 +27,7 @@ function ProviderPicker() {
       ) : (
         <p className={fieldHelp}>
           {runner === "local"
-            ? "Choose an agent installed on your computer."
+            ? "Choose an agent installed on this computer."
             : "Uses Concors credits."}
         </p>
       )}
