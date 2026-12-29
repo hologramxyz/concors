@@ -168,11 +168,20 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
   const listBox = await list.boundingBox();
   if (!listBox) throw new Error("Missing bot list");
   expect(Math.round(listBox.x + listBox.width)).toBe(Math.round(anchor.x + anchor.width));
-  expect(Math.round(listBox.y + listBox.height)).toBe(Math.round(anchor.y + anchor.height));
+  // Above the message box once it has opened, so Send stays clear of it.
+  await expect
+    .poll(async () => {
+      const [bots, input] = [
+        await list.boundingBox(),
+        await page.locator("form.agent-composer-form").boundingBox(),
+      ];
+      return !!bots && !!input && bots.y + bots.height < input.y;
+    })
+    .toBe(true);
   await page.getByRole("button", { name: "Close bot chats" }).click();
   await checkAnchor();
   await expect(globalLauncher).toBeFocused();
-  // It may cover the composer, so Escape and any press outside put it away.
+  // It covers part of the page, so Escape and any press outside put it away.
   await globalLauncher.click();
   await page.getByRole("searchbox", { name: "Search bots" }).press("Escape");
   await expect(list).toHaveCount(0);

@@ -114,7 +114,7 @@ export function rowLayout(widths: number[], row: number) {
   return { lefts, range, total };
 }
 
-// The directory is a popover over the page, and may cover the composer while it is open, so it
+// The directory is a popover over the page, and may cover part of it while it is open, so it
 // gives way to any press outside it and to Escape (unless something inside already used the key).
 export type DirectoryEvent =
   { type: "pointerdown"; inside: boolean } | { type: "keydown"; key: string; handled: boolean };

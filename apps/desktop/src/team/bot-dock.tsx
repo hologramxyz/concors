@@ -913,10 +913,14 @@ function Dock(props: Props & { page: string }) {
             ? Number(getComputedStyle(shell.firstElementChild).opacity)
             : 0;
         const surface = caught ? Number(getComputedStyle(shell).opacity) : 1;
+        // The panel stands higher than the rail where it clears the page's inputs.
+        const drop = shell
+          ? shell.getBoundingClientRect().bottom - element.getBoundingClientRect().bottom
+          : 0;
         held.current = null;
         if (caught) shell.remove();
         else if (shell) dissolve(shell);
-        unveil(element, box, content, surface);
+        unveil(element, box, content, surface, drop);
       } else
         grow(
           element,
@@ -930,8 +934,11 @@ function Dock(props: Props & { page: string }) {
     const back = launcherRef.current;
     if (settling.current && closingShell) {
       settling.current = false;
-      if (back?.checkVisibility()) settle(closingShell, boxOf(back));
-      else dissolve(closingShell);
+      if (back?.checkVisibility()) {
+        const drop =
+          back.getBoundingClientRect().bottom - closingShell.getBoundingClientRect().bottom;
+        settle(closingShell, boxOf(back), drop);
+      } else dissolve(closingShell);
       closingShell.getAnimations()[0]?.finished.then(
         () => {
           if (closing.current === closingShell) closing.current = null;
@@ -1572,8 +1579,11 @@ function Dock(props: Props & { page: string }) {
       {showRail && (
         <>
           {open && (
-            // Anchored in the launcher's corner like a popover.
-            <div className="absolute inset-y-0 right-ds-4 left-ds-4 flex min-w-0 flex-col items-end justify-end py-ds-4">
+            // On the launcher's side like a popover, above the page's inputs as the chats are.
+            <div
+              className="absolute top-0 right-ds-4 left-ds-4 flex min-w-0 flex-col items-end justify-end py-ds-4"
+              style={{ bottom: clearance.page }}
+            >
               <div
                 ref={panelRef}
                 tabIndex={-1}
