@@ -724,7 +724,7 @@ export function TeamBotCustomizeDialog({
 }
 
 const TEMPLATES = [
-  ["Custom", Sparkles, "Start with a blank bot. Tell it what to do in your first chat."],
+  ["Custom", Sparkles, "Name your bot. You can add instructions now or later."],
   ["Engineer", Code, "Turn a ticket into working code and tests."],
   ["Designer", Palette, "Review a flow and suggest changes to layout, interactions, and copy."],
   ["Reviewer", GitPullRequest, "Spot bugs, missing tests, and regressions in pull requests."],
