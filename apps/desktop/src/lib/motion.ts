@@ -25,13 +25,15 @@ export const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)"
 /**
  * Calls `frame` on every frame with how far the move is (on the move curve) and how much time has
  * passed, both 0 to 1, ending on 1, 1 and then `done`. Reduced motion goes straight there. Returns
- * what stops it where it is.
+ * what stops it where it is. `since` is when it began, for one that carries on the time of a move
+ * it replaces.
  */
 export function move(
   milliseconds: number,
   frame: (progress: number, time: number) => void,
   done?: () => void,
   curve = moveCurve,
+  since?: number,
 ) {
   if (reducedMotion()) {
     frame(1, 1);
@@ -39,7 +41,7 @@ export function move(
     return () => undefined;
   }
   frame(0, 0);
-  const start = performance.now();
+  const start = since ?? performance.now();
   let request = requestAnimationFrame(function step(now) {
     const time = Math.min(1, Math.max(0, (now - start) / milliseconds));
     frame(curve(time), time);

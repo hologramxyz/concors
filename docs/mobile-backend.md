@@ -127,8 +127,16 @@ input or failed, posts `{ eventId, kind, projectId, sessionId, userId? }` to
 `eventId`. `userId` is whoever last sent, steered or queued a prompt in that chat through this
 gateway; without one (a schedule, or a prompt from before the gateway restarted) the control
 plane notifies the machine's creator. The control plane sends through Expo; see
-concors-server `docs/push-notifications.md`. The desktop app's own local daemon has no machine
-credential and reports nothing.
+concors-server `docs/push-notifications.md`.
+
+The desktop app's own local daemon has no machine credential. The signed-in desktop app reports
+for it (`apps/desktop/src/notifications/phone.ts`) with `POST /api/v1/mobile/attention` and
+`{ eventId, kind, reminder? }`, when Concors is not the window in front. The phone cannot reach
+that computer, so the notification carries no chat to open and a tap only opens the app.
+
+A request still unanswered and unseen ten minutes later is reported once more with
+`reminder: true`, by the machine or the desktop app, and arrives as "Agent still needs your
+input".
 
 The implemented sender batches requests and handles immediate Expo ticket errors, including
 invalid-token cleanup. It does not poll Expo delivery receipts or retry failed Expo sends; the

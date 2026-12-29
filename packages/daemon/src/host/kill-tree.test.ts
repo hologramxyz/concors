@@ -3,7 +3,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import spawn from "cross-spawn";
 import { afterEach, expect, it, vi } from "vitest";
-import { killTree, treeKillCommand } from "./kill-tree.ts";
+import {
+  killTree,
+  listedTree,
+  treeKillCommand,
+  windowsOrphanEndCommand,
+  WINDOWS_ORPHAN_TREES,
+  windowsTreesListCommand,
+  windowsTreesKillCommand,
+} from "./kill-tree.ts";
 
 const directories: string[] = [];
 afterEach(async () => {
@@ -61,3 +69,63 @@ setInterval(() => {}, 1000);`,
     expect(() => process.kill(agent, 0)).toThrow();
   },
 );
+
+it("ends what a Windows tree kill missed with a script that only takes processes created while their parent was alive", () => {
+  const { command, args } = windowsOrphanEndCommand([
+    { pid: 4321, since: 1000, ended: 2000 },
+    { pid: 8765, since: 3000, ended: 4000 },
+  ]);
+  expect(command).toBe("powershell.exe");
+  const script = Buffer.from(args.at(-1) ?? "", "base64").toString("utf16le");
+  expect(script).toContain(
+    "$from = @{ 4321 = $epoch.AddMilliseconds(1000); 8765 = $epoch.AddMilliseconds(3000) }",
+  );
+  expect(script).toContain(
+    "$until = @{ 4321 = $epoch.AddMilliseconds(2000); 8765 = $epoch.AddMilliseconds(4000) }",
+  );
+  // A reused pid's children are not taken for the ended process's.
+  expect(script).toContain("$created -ge $from[$parent] -and $created -le $until[$parent]");
+});
+
+it("names a pid that two ended trees had only once, as the later of them", () => {
+  const { args } = windowsOrphanEndCommand([
+    { pid: 4321, since: 1000, ended: 2000 },
+    { pid: 4321, since: 5000, ended: 6000 },
+  ]);
+  const script = Buffer.from(args.at(-1) ?? "", "base64").toString("utf16le");
+  expect(script).toContain("$from = @{ 4321 = $epoch.AddMilliseconds(5000) }");
+  expect(script).toContain("$until = @{ 4321 = $epoch.AddMilliseconds(6000) }");
+});
+
+it("reads a Windows tree without ending it, then ends every process it read", () => {
+  expect(windowsTreesListCommand([5980, 7312])).toEqual({
+    command: "taskkill",
+    args: ["/PID", "5980", "/PID", "7312", "/T"],
+  });
+  const refused = [
+    "ERROR: The process with PID 2176 (child process of PID 5328) could not be terminated.",
+    "Reason: This process can only be terminated forcefully (with /F option).",
+    "ERROR: The process with PID 5328 (child process of PID 5980) could not be terminated.",
+    "Reason: One or more child processes of this process were still running.",
+    "ERROR: The process with PID 5980 (child process of PID 3796) could not be terminated.",
+    "Reason: One or more child processes of this process were still running.",
+  ].join("\r\n");
+  // 3796 started the shell: it is the daemon itself, and must never be ended.
+  expect(listedTree(refused, 3796)).toEqual([2176, 5328, 5980]);
+  expect(listedTree('ERROR: The process "5980" not found.', 3796)).toEqual([]);
+  expect(windowsTreesKillCommand([5980, 2176, 5328])).toEqual({
+    command: "taskkill",
+    args: ["/PID", "5980", "/PID", "2176", "/PID", "5328", "/T", "/F"],
+  });
+});
+
+it("keeps one look's command line inside what Windows accepts", () => {
+  const trees = Array.from({ length: WINDOWS_ORPHAN_TREES }, (_, index) => ({
+    pid: 4_194_000 + index,
+    since: 1_798_424_517_000,
+    ended: 1_798_424_527_000,
+  }));
+  const { command, args } = windowsOrphanEndCommand(trees);
+  // Half of the 32,767 characters, as the look that outlives the daemon is wrapped in another command.
+  expect([command, ...args].join(" ").length).toBeLessThan(16_000);
+});

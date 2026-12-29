@@ -100,7 +100,11 @@ for (const shared of ["one teammate", "the whole team", "no one"] as const) {
     await expect(scope).toHaveCount(0);
     await expect(only).toHaveCount(0);
     await expect(
-      page.getByText(/You and the teammates it’s shared with can message this bot/),
+      page.getByText(
+        shared === "the whole team"
+          ? /Everyone in the team can message this bot/
+          : /You and 1 teammate can message this bot/,
+      ),
     ).toBeVisible();
   });
 }

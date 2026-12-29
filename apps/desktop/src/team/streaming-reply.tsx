@@ -266,7 +266,7 @@ export function StreamingReply({
           )
         }
       >
-        {writing && <AgentMarkdown>{writing}</AgentMarkdown>}
+        {(written) => written && <AgentMarkdown>{written}</AgentMarkdown>}
       </BubbleLive>
     );
   if (!text && !showWorking)

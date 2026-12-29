@@ -14,6 +14,7 @@ import { GitHubCredentials } from "../github/credentials.ts";
 import { GitHubAuthError, type PullRequestListing } from "../github/pull-requests.ts";
 import type { GitHubRepository } from "../github/remotes.ts";
 import { WorkspaceStore } from "../workspace/store.ts";
+import { AutomationStore, PullRequestAutomator } from "./pull-request-automation.ts";
 import { WorkspacePullRequests, workspaceCheckouts, type PullRequestApi } from "./pull-requests.ts";
 
 let directory: string, store: WorkspaceStore;
@@ -388,6 +389,47 @@ describe("pull request actions", () => {
       message: "This repository is no longer part of the workspace.",
     });
     expect(calls).toEqual([]);
+  });
+
+  it("shows no automation without it, and nothing fixing or merging with it until asked", async () => {
+    const { service, act } = setup();
+    const before = await act({ kind: "detail" });
+    expect(before.status === "detail" && before.detail.automation).toBeUndefined();
+    expect(await act({ kind: "automate", mergeWhenReady: true })).toMatchObject({
+      status: "error",
+      message: "Update this machine to merge when checks pass.",
+    });
+    const merged: string[] = [];
+    service.automation = new PullRequestAutomator(new AutomationStore(), {
+      agents: () => [],
+      send: async () => {
+        throw new Error("No chat to send to.");
+      },
+      token: async () => "token",
+      detail: async () => ({
+        id: "PR_7",
+        detail: detail({ checks: [{ name: "Lint", state: "pending" }] }),
+      }),
+      merge: async (_token, id) => void merged.push(id),
+    });
+    const off = {
+      chat: null,
+      fixChecks: false,
+      fixing: null,
+      mergeWhenReady: false,
+      message: null,
+    };
+    expect(await act({ kind: "detail" })).toMatchObject({ detail: { automation: off } });
+    expect(await act({ kind: "automate", fixChecks: true })).toMatchObject({
+      status: "error",
+      message: "No chat is working on ship-it. Open one in its folder, then turn this on.",
+    });
+    // Nothing is running here, so turning it on merges at once.
+    expect(await act({ kind: "automate", mergeWhenReady: true })).toMatchObject({
+      status: "updated",
+      action: "automated",
+    });
+    expect(merged).toEqual(["PR_7"]);
   });
 });
 

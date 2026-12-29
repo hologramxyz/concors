@@ -111,6 +111,14 @@ export class Arrivals {
     if (!this.#answered.has(prompt)) this.#waiting.add(prompt);
   }
 
+  /**
+   * Whether the live row answering `prompt` was seen working here before it said anything: what
+   * it then says is new, however much of it comes at once.
+   */
+  waited(prompt: string) {
+    return this.#waiting.has(prompt);
+  }
+
   /** The message a settled reply answered, when it was seen streaming. */
   replyTo(id: string) {
     return this.#replies.get(id);
