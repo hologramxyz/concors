@@ -7,7 +7,8 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, expect, it } from "vitest";
 import { resolveTerminalCommand } from "./profiles.ts";
-import { clearConsoles, endLeftovers, TerminalRuntime } from "./runtime.ts";
+import { WINDOWS_ORPHAN_TREES, windowsConsoleEndCommand } from "../host/kill-tree.ts";
+import { clearConsoles, consoleBatches, endLeftovers, TerminalRuntime } from "./runtime.ts";
 
 const directories: string[] = [];
 afterEach(async () => {
@@ -226,3 +227,21 @@ setInterval(() => {
   },
   120_000,
 );
+
+it("keeps overlapping consoles together inside the Windows command line limit", () => {
+  const separate = Array.from({ length: WINDOWS_ORPHAN_TREES - 1 }, (_, i) => ({
+    pid: 10000 + i,
+    since: 1798519000000 + i * 1000,
+    until: 1798519000500 + i * 1000,
+  }));
+  const pair = [
+    { pid: 70, since: 1800000000000, until: 1800000000110 },
+    { pid: 71, since: 1800000000100, until: 1800000000210 },
+  ];
+  expect(consoleBatches([...separate, ...pair])).toEqual([separate, pair]);
+  const { command, args } = windowsConsoleEndCommand(1234, [...separate, pair[0]!]);
+  expect([command, ...args].join(" ").length).toBeLessThan(32_767);
+  expect(consoleBatches(Array.from({ length: WINDOWS_ORPHAN_TREES + 1 }, () => pair[0]!))).toEqual(
+    [],
+  );
+});

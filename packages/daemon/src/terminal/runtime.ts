@@ -192,14 +192,39 @@ function endLeftConsoles(): void {
     if (leftConsoles.size === 0) return;
     // Each exit queues its own check, so terminals exiting during this wait also get a turn.
     // Wait for both margins, then check against the current live set, not a stale snapshot.
-    const latest = Math.max(...Array.from(leftConsoles, (item) => item.until));
+    let latest = 0;
+    for (const item of leftConsoles) latest = Math.max(latest, item.until);
     const wait = latest + CONSOLE_MARGIN_MS + 1 - Date.now();
     if (wait > 0) await sleep(Math.min(wait, 2 * CONSOLE_MARGIN_MS + 1));
     const clear = clearConsoles(leftConsoles, liveConsoles);
     if (clear.length === 0) return;
     for (const console of clear) leftConsoles.delete(console);
-    await reclaim(clear);
+    for (const batch of consoleBatches(clear)) await reclaim(batch);
   });
+}
+
+// Keep an overlapping group together: the child check must cover every potential owner.
+// Leave an unusually large, inseparable group to host shutdown rather than guessing.
+export function consoleBatches(clear: LeftConsole[]): LeftConsole[][] {
+  const batches: LeftConsole[][] = [];
+  const add = (group: LeftConsole[]) => {
+    if (!group.length || group.length > WINDOWS_ORPHAN_TREES) return;
+    const last = batches.at(-1);
+    if (last && last.length + group.length <= WINDOWS_ORPHAN_TREES) last.push(...group);
+    else batches.push(group);
+  };
+  let group: LeftConsole[] = [];
+  let until = 0;
+  for (const item of [...clear].sort((a, b) => a.since - b.since)) {
+    if (item.since > until && group.length) {
+      add(group);
+      group = [];
+    }
+    group.push(item);
+    until = Math.max(until, item.until);
+  }
+  add(group);
+  return batches;
 }
 
 // The shell can finish before a background job using its console. Keep waiting outside the
