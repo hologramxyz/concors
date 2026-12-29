@@ -1,5 +1,3 @@
-import { QUOTE_COPY_SOURCE, quotedSource } from "./markdown-quote";
-
 // List continuations and nested quotes can be indented as far as code. The parsed
 // block tells us whether the marker is prose.
 const BROWSER_COMPLETE_LINE =
@@ -10,7 +8,6 @@ interface MarkdownNode {
   children?: MarkdownNode[] | undefined;
   position?:
     { start: { offset?: number | undefined }; end: { offset?: number | undefined } } | undefined;
-  data?: { hProperties?: Record<string, unknown> } | undefined;
 }
 
 function containsOffset(node: MarkdownNode, offset: number): boolean {
@@ -26,18 +23,6 @@ function textBlockAt(node: MarkdownNode, offset: number): MarkdownNode | undefin
     const block = textBlockAt(child, offset);
     if (block) return block;
   }
-}
-
-function setQuoteCopySource(node: MarkdownNode, source: string): void {
-  if (node.type === "blockquote") {
-    const start = node.position?.start.offset;
-    const end = node.position?.end.offset;
-    if (start !== undefined && end !== undefined) {
-      const properties = ((node.data ??= {}).hProperties ??= {});
-      properties[QUOTE_COPY_SOURCE] = quotedSource(source, start, end);
-    }
-  }
-  for (const child of node.children ?? []) setQuoteCopySource(child, source);
 }
 
 export function remarkHideBrowserComplete(this: { parse(source: string): MarkdownNode }) {
@@ -58,8 +43,6 @@ export function remarkHideBrowserComplete(this: { parse(source: string): Markdow
       },
     );
     if (visible === source) return;
-    const parsed = this.parse(visible);
-    setQuoteCopySource(parsed, visible);
-    tree.children = parsed.children ?? [];
+    tree.children = this.parse(visible).children ?? [];
   };
 }

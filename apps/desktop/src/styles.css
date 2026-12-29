@@ -634,27 +634,12 @@
 [data-panel] [data-panel] {
   background: transparent;
 }
-/* A full block, like code: a bar alone under a rule read as a box with its sides cut off. */
-.chat-quote {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--ds-space-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
-  background: color-mix(in oklab, var(--muted) 50%, transparent);
-  padding: var(--ds-space-3) var(--ds-space-2) var(--ds-space-3) var(--ds-space-3);
-}
-.chat-quote > blockquote {
-  flex: 1;
-  min-width: 0;
+.chat-markdown blockquote {
+  border-left: 2px solid var(--border);
+  padding-left: var(--ds-space-3);
 }
 .chat-markdown blockquote > * + * {
   margin-top: var(--ds-space-4);
-}
-.chat-markdown blockquote blockquote {
-  border-left: 2px solid var(--border);
-  padding-left: var(--ds-space-3);
-  color: var(--muted-foreground);
 }
 .chat-table {
   overflow-x: auto;
