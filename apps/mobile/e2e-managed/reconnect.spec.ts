@@ -62,7 +62,7 @@ test("a phone chat and its draft stay on screen while the machine reconnects", a
     await composer.focus();
     await composer.evaluate((node) => ((node as unknown as { kept: boolean }).kept = true));
     // Check all controls during the same outage, regardless of how long the assertions take.
-    const resume = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<undefined>();
     await host.dropSockets(resume.promise);
     try {
       // Said in the reply box, which stays writable: only sending waits.
@@ -72,7 +72,7 @@ test("a phone chat and its draft stay on screen while the machine reconnects", a
       await expect(ui.locator('form[data-expanded] button[type="submit"]:visible')).toBeDisabled();
       await phone.screenshot({ path: info.outputPath("reconnecting.png") });
     } finally {
-      resume.resolve();
+      resume.resolve(undefined);
     }
     await expect(composer).not.toHaveAttribute("placeholder", "Reconnecting…", { timeout: 30_000 });
     const seen = await ui

@@ -110,7 +110,7 @@ test("reopening the phone app reaches its machine without waiting for the accoun
       await signedIn(phone);
       await managedHost(phone);
       let online = Promise.resolve(false);
-      await phone.route("**/api/v1/**", (route) =>
+      await phone.route("**/api/v1/**", async (route) =>
         (await online) ? route.fallback() : route.abort("internetdisconnected"),
       );
       await phone.goto("http://localhost:8088/?view=workspaces");
