@@ -55,7 +55,7 @@ test("GitHub clones show their folder's icon rather than a remote image, and pro
       const [chatBox, projectBox] = await Promise.all([tab.boundingBox(), project.boundingBox()]);
       return chatBox && projectBox && chatBox.x - projectBox.x;
     };
-    await expect.poll(indent).toBe(8);
+    await expect.poll(indent).toBe(0);
     const guide = () => chats.evaluate((el) => getComputedStyle(el, "::before").content);
     await expect.poll(guide).toBe("none");
     await project.hover();
@@ -86,9 +86,17 @@ test("GitHub clones show their folder's icon rather than a remote image, and pro
     const add = nav.getByRole("button", { name: "Open project menu", exact: true });
     const header = add.locator("../..");
     await add.hover();
-    await expect(header).toHaveCSS("background-color", hovered);
-    await nav.getByRole("button", { name: "Projects", exact: true }).hover();
-    await expect(header).toHaveCSS("background-color", hovered);
+    // Adding a project and folding the section are independent controls.
+    await expect(header).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect(add).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    const toggle = nav.getByRole("button", { name: "Projects", exact: true });
+    await toggle.hover();
+    await expect(header).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect(add).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await toggle.click();
+    await expect(project).toBeHidden();
+    await toggle.click();
+    await expect(project).toBeVisible();
     await page.reload();
     await expect(row.locator("svg.lucide-folder")).toBeVisible();
     await expect(row.locator("img")).toHaveCount(0);

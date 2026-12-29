@@ -42,6 +42,7 @@ import {
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
 import { useSteadyInSave } from "./steady-save";
@@ -58,6 +59,7 @@ import {
   FolderInput,
   GitBranch,
   GitFork,
+  GripVertical,
   Pencil,
   Plug,
   Terminal,
@@ -65,6 +67,7 @@ import {
 } from "lucide-react";
 import { McpStatusDialog } from "@/agents/mcp-status-dialog";
 import {
+  isDefaultTabName,
   PANE_RENAME_CAPABILITY,
   PANE_TRANSFER_CAPABILITY,
   PANE_TRANSFER_WORKSPACE_CAPABILITY,
@@ -88,6 +91,7 @@ import { useSchedules } from "@/schedules/use-schedules";
 import { defaultPaneTitle, PROFILE_LABELS, tabTitle } from "./tab-title";
 
 interface Props {
+  toolbar?: HTMLElement | null;
   focusRequest?: PaneFocusRequest | null;
   onPaneFocus?: ((paneId: string) => void) | undefined;
   tab: WorkspaceTab;
@@ -616,6 +620,7 @@ export function PaneLayout(props: Props) {
 }
 
 function Pane({
+  toolbar,
   node,
   tab,
   project,
@@ -730,6 +735,22 @@ function Pane({
     const next = name && name !== fallbackTitle ? name : null;
     if (next !== (node.name ?? null)) onCommand({ kind: "pane.rename", ...target, name: next });
   };
+  // A single chat's tab already supplies its name and provider. Keep a separate
+  // header when the user has given the tab a distinct name, or when panes split.
+  const inline =
+    toolbar &&
+    node.profile === "chat" &&
+    tab.nodes.length === 1 &&
+    (isDefaultTabName(tab.name) || tab.name === title);
+  const placeHeader = (header: ReactNode) =>
+    inline ? (
+      createPortal(header, toolbar)
+    ) : (
+      <div className="flex shrink-0">
+        {header}
+        <div ref={setHeaderEnd} className="flex shrink-0 empty:hidden" />
+      </div>
+    );
   return (
     <section
       data-pane-id={node.id}
@@ -737,16 +758,23 @@ function Pane({
       aria-label={`${label} pane`}
       className={`relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden outline-none ${dragged ? "opacity-60" : ""} ${node.profile === "chat" ? "bg-background" : "bg-[var(--terminal-background)] text-[var(--terminal-foreground)]"}`}
     >
-      <div className="flex shrink-0">
+      {placeHeader(
         <PaneHeader
           tabIndex={0}
           onPointerDown={(event) => {
             if (movable && !(event.target as HTMLElement).closest("button, input"))
               onHeaderPress(event);
           }}
-          className={`min-w-0 flex-1 outline-none ${movable ? "cursor-grab select-none active:cursor-grabbing" : ""}`}
+          className={`min-w-0 flex-1 outline-none ${inline ? "group/inline gap-ds-1 px-0 [&_button]:inline-flex [&_button]:min-h-6 [&_button]:min-w-6 [&_button]:items-center [&_button]:justify-center" : ""} ${movable ? "cursor-grab select-none active:cursor-grabbing" : ""}`}
         >
-          {node.profile === "chat" ? (
+          {inline ? (
+            movable && (
+              <GripVertical
+                aria-label="Drag pane"
+                className="size-ds-icon-sm shrink-0 text-fg-secondary opacity-0 group-focus-within/inline:opacity-100 group-hover/inline:opacity-100 [@media(hover:none)]:opacity-100"
+              />
+            )
+          ) : node.profile === "chat" ? (
             <AgentPaneIcon sessionId={node.sessionId} />
           ) : terminalAgent ? (
             // An agent CLI in a terminal is marked as its tab marks it.
@@ -786,17 +814,19 @@ function Pane({
             />
           ) : (
             <div className="flex min-w-0 flex-1 items-center gap-ds-2" onDoubleClick={startRename}>
-              <SidebarTooltip
-                place="title-bar"
-                content={canRename ? `${title}. Double-click to rename.` : title}
-              >
-                <span className="block w-fit max-w-full min-w-0 truncate text-ui">{title}</span>
-              </SidebarTooltip>
+              {!inline && (
+                <SidebarTooltip
+                  place="title-bar"
+                  content={canRename ? `${title}. Double-click to rename.` : title}
+                >
+                  <span className="block w-fit max-w-full min-w-0 truncate text-ui">{title}</span>
+                </SidebarTooltip>
+              )}
               {changes?.branch && (
                 <SidebarTooltip place="title-bar" content={`Branch ${changes.branch}`}>
                   <span
                     data-chat-branch
-                    className="flex max-w-[40%] min-w-0 shrink items-center gap-ds-1 text-xs text-muted-foreground"
+                    className={`flex ${inline ? "max-w-36" : "max-w-[40%]"} min-w-0 shrink items-center gap-ds-1 text-xs text-muted-foreground`}
                   >
                     <GitBranch aria-hidden="true" className="size-ds-icon-xs shrink-0" />
                     <span className="truncate">{changes.branch}</span>
@@ -990,21 +1020,22 @@ function Pane({
           {agent && mcpOpen && (
             <McpStatusDialog agent={agent} open={mcpOpen} onOpenChange={setMcpOpen} />
           )}
-          <SidebarTooltip place="title-bar" content="Close pane" shortcut="close-pane">
-            <PaneHeaderButton
-              aria-label="Close pane"
-              data-steady-while-creating
-              {...steadyInSave}
-              disabled={!canEdit}
-              onClick={() => onCommand({ kind: "pane.close", ...target })}
-            >
-              <X />
-            </PaneHeaderButton>
-          </SidebarTooltip>
-        </PaneHeader>
-        {/* A panel beside the pane has its header here, level with the pane's own. */}
-        <div ref={setHeaderEnd} className="flex shrink-0 empty:hidden" />
-      </div>
+          {/* The tab close button already closes the only pane in a merged header. */}
+          {!inline && (
+            <SidebarTooltip place="title-bar" content="Close pane" shortcut="close-pane">
+              <PaneHeaderButton
+                aria-label="Close pane"
+                data-steady-while-creating
+                {...steadyInSave}
+                disabled={!canEdit}
+                onClick={() => onCommand({ kind: "pane.close", ...target })}
+              >
+                <X />
+              </PaneHeaderButton>
+            </SidebarTooltip>
+          )}
+        </PaneHeader>,
+      )}
       {node.profile !== "chat" ? (
         <terminalPane.Component
           key={`${node.profile}:${node.terminalProfile?.id ?? ""}:${node.terminalProfile?.version ?? ""}`}
@@ -1020,7 +1051,7 @@ function Pane({
             directory: agent?.directory ?? node.directory ?? project.directory,
           }}
         >
-          <SidePanelSlotContext value={headerEnd}>
+          <SidePanelSlotContext value={inline ? null : headerEnd}>
             <ChatPane
               project={project}
               tab={tab}
