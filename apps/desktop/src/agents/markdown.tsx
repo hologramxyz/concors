@@ -94,7 +94,7 @@ function CodeBlock({ children }: { children?: ReactNode }) {
   const [wrap, setWrap] = useState(false);
   return (
     // Clipped, not hidden: a hidden overflow would be the scroller its header sticks to.
-    <div data-panel className="my-4 isolate overflow-clip rounded-xl border bg-muted/50">
+    <div data-panel className="isolate my-4 overflow-clip rounded-xl border bg-muted/50">
       <div
         data-code-header
         className="chat-code-header flex items-center gap-1 py-1 pr-2 pl-3 text-xs text-muted-foreground"

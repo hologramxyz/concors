@@ -45,10 +45,13 @@ export function EdgeFade({
     // be over it. Read when a size changes, not on every scroll.
     let blank = { start: 0, end: 0 };
     const shown = { start: -1, end: -1 };
+    let clear = 0;
     const set = (edge: Edge, length: number) => {
       if (shown[edge] === length) return;
       shown[edge] = length;
       box.style.setProperty(`--edge-${edge}`, `${length}px`);
+      if (edge === "start" && !horizontal)
+        list.style.setProperty("--edge-clear-start", `${clear + length}px`);
       box.dataset[edge === "start" ? "fadeStart" : "fadeEnd"] = String(length > 0);
       const blur = box.querySelector<HTMLElement>(`:scope > [data-edge-blur="${edge}"]`);
       blur?.style.setProperty("--edge-length", `${length}px`);
@@ -82,11 +85,8 @@ export function EdgeFade({
         end: Math.max(0, parseFloat(end) - inset("end")),
       };
       // A sticky `top` counts from inside the scroller's padding, so that much is there already.
-      if (!horizontal)
-        list.style.setProperty(
-          "--edge-clear-start",
-          `${inset("start") + EDGE_FADE[size] - parseFloat(start)}px`,
-        );
+      clear = inset("start") - parseFloat(start);
+      shown.start = -1;
       update();
     };
     const resized = new ResizeObserver(measure);
