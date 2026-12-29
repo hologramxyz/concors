@@ -77,6 +77,13 @@ export function ProjectStep({
             <ul aria-label="Projects" className="divide-y rounded-xl border">
               {projects.map((project) => (
                 <li key={project.id} className="flex items-center gap-3 px-4 py-3">
+                  {/* As wide as a checkbox, so these rows and the ones to pick line up. */}
+                  <span className="inline-grid size-ds-4 shrink-0 place-items-center">
+                    <Check
+                      className="size-ds-icon-xs text-status-success-mark"
+                      aria-hidden="true"
+                    />
+                  </span>
                   <Folder
                     className="size-ds-icon-sm shrink-0 text-fg-secondary"
                     aria-hidden="true"
@@ -87,13 +94,7 @@ export function ProjectStep({
                       {project.directory}
                     </span>
                   </span>
-                  <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                    <Check
-                      className="size-ds-icon-xs text-status-success-mark"
-                      aria-hidden="true"
-                    />
-                    Added
-                  </span>
+                  <span className="shrink-0 text-xs text-muted-foreground">Added</span>
                 </li>
               ))}
               {suggestions.map((folder) => {
