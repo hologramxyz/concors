@@ -1280,11 +1280,7 @@ export function TeamConversation({
           {!grouped && (
             <header className="flex min-w-0 items-baseline gap-ds-2 text-ui leading-[20px]">
               <span data-message-author="" className="truncate font-bold">
-                {author
-                  ? author.kind === "bot"
-                    ? "@" + author.name
-                    : author.name
-                  : "Former member"}
+                {author?.name ?? "Former member"}
               </span>
               {author?.kind === "bot" && (
                 <span className="rounded-ds-sm bg-fill-control px-ds-1 text-xs font-medium text-fg-secondary">
@@ -1587,12 +1583,13 @@ export function TeamConversation({
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-ds-2 text-xs">
                               <span className="min-w-0 truncate font-medium">
-                                {author
-                                  ? author.kind === "bot"
-                                    ? "@" + author.name
-                                    : author.name
-                                  : "Former member"}
+                                {author?.name ?? "Former member"}
                               </span>
+                              {author?.kind === "bot" && (
+                                <span className="rounded-ds-sm bg-fill-control px-ds-1 text-xs font-medium text-fg-secondary">
+                                  Bot
+                                </span>
+                              )}
                               {m.threadId && (
                                 <span className="rounded-ds-sm bg-fill-control px-ds-1 text-xs text-fg-secondary">
                                   in thread
