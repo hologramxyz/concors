@@ -28,7 +28,7 @@ function StopSquare() {
     <span
       aria-hidden="true"
       data-stop-square=""
-      className="block size-[var(--stop-square,10px)] shrink-0 rounded-[min(var(--ds-radius-xs),30%)] bg-current"
+      className="block size-[var(--stop-square,10px)] shrink-0 rounded-[min(var(--ds-radius-sm),30%)] bg-current"
     />
   );
 }
