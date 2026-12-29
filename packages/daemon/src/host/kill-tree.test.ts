@@ -147,3 +147,19 @@ it("ends the console hosts of exited Windows terminals by when they were created
     "$until = @($epoch.AddMilliseconds(1040), $epoch.AddMilliseconds(3025))",
   );
 });
+
+it("requires a complete Windows console inventory and a fresh handle before ending a host", () => {
+  const { args } = windowsConsoleEndCommand(4321, [{ pid: 1000, since: 1000, until: 1040 }]);
+  const script = Buffer.from(args.at(-1) ?? "", "base64").toString("utf16le");
+  const stop = script.indexOf("$candidate.Kill()");
+  expect(stop).toBeGreaterThan(0);
+  const checks = script.slice(0, stop);
+  expect(checks).toContain("$ErrorActionPreference = 'Stop'");
+  expect(checks).toContain("if ($handle -eq [IntPtr]::Zero) { return }");
+  expect(checks).toContain("if ($status -ne 0) { return }");
+  expect(checks).toContain("finally { [void][Concors.Native]::CloseHandle($handle)");
+  expect(checks).toContain(
+    "if ($used.ContainsKey([int]$process.ProcessId)) { [Console]::WriteLine('busy'); return }",
+  );
+  expect(checks).toContain("$null = $candidate.Handle");
+});

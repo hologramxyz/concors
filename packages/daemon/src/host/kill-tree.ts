@@ -163,6 +163,27 @@ export function windowsConsoleEndCommand(
 $ErrorActionPreference = 'Stop'
 $clients = ([wmisearcher]"SELECT ProcessId FROM Win32_Process WHERE ${children}").Get()
 if ($clients.Count -gt 0) { [Console]::WriteLine('busy'); return }
+Add-Type -Namespace Concors -Name Native -MemberDefinition @'
+[DllImport("kernel32.dll")] public static extern IntPtr OpenProcess(int access, bool inherit, int id);
+[DllImport("kernel32.dll")] public static extern bool CloseHandle(IntPtr handle);
+[DllImport("ntdll.dll")] public static extern int NtQueryInformationProcess(IntPtr process, int kind, ref IntPtr value, int size, IntPtr returned);
+'@
+# A child can hand its console to a grandchild and exit. Inventory the clients
+# in this Windows session before considering any host. Unknown means leave it.
+$session = [Diagnostics.Process]::GetCurrentProcess().SessionId
+$used = @{}
+foreach ($peer in [Diagnostics.Process]::GetProcesses()) {
+  if ($peer.Id -eq 0 -or $peer.SessionId -ne $session) { continue }
+  $handle = [Concors.Native]::OpenProcess(0x1000, $false, $peer.Id)
+  if ($handle -eq [IntPtr]::Zero) { return }
+  try {
+    $console = [IntPtr]::Zero
+    # ProcessConsoleHostProcess returns a PID with two low flag bits.
+    $status = [Concors.Native]::NtQueryInformationProcess($handle, 49, [ref]$console, [IntPtr]::Size, [IntPtr]::Zero)
+    if ($status -ne 0) { return }
+    $used[[int]($console.ToInt64() -band -4)] = $true
+  } finally { [void][Concors.Native]::CloseHandle($handle) }
+}
 $epoch = [DateTime]::new(1970, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)
 $from = @(${times("since")})
 $until = @(${times("until")})
@@ -175,6 +196,7 @@ foreach ($process in ([wmisearcher]"SELECT ProcessId,CreationDate FROM Win32_Pro
         $candidate = [Diagnostics.Process]::GetProcessById([int]$process.ProcessId)
         # Pin the handle and recheck identity in case the PID was recycled after discovery.
         $null = $candidate.Handle
+        if ($used.ContainsKey([int]$process.ProcessId)) { [Console]::WriteLine('busy'); return }
         if ($candidate.ProcessName -eq 'conhost' -and
             [Math]::Abs(($candidate.StartTime.ToUniversalTime() - $created).TotalMilliseconds) -lt 1) {
           $candidate.Kill()
