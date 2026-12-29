@@ -32,6 +32,7 @@ interface MachineContextValue {
 }
 const idle: ConnectionSnapshot = {
   phase: "idle",
+  verifying: false,
   transport: null,
   workspace: null,
   agents: [],

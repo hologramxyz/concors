@@ -2455,6 +2455,20 @@ it("reports a Claude plan limit beside the turn so the chat can offer another ac
   });
   await expect.poll(() => limits()).toHaveLength(2);
   expect(limits()[1]?.params["resetsAt"]).toBe(new Date(1_900_000_000_000).toISOString());
+
+  // A refused account (an expired sign-in) asks to sign in again, apart from any limit.
+  emit({
+    type: "assistant",
+    error: "authentication_failed",
+    message: {
+      id: "auth",
+      content: [{ type: "text", text: "Failed to authenticate: OAuth session expired" }],
+    },
+  });
+  await expect
+    .poll(() => notifications.filter((n) => n.method === "account/signInExpired"))
+    .toHaveLength(1);
+  expect(limits()).toHaveLength(2);
 });
 
 it("shows the turn Claude starts by itself when a background task reports back", async () => {

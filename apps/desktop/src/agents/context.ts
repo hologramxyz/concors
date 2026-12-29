@@ -6,6 +6,11 @@ export const AgentsContext = createContext<AgentInfo[]>([]);
 export const AgentStartedContext = createContext<((sessionId: string) => void) | undefined>(
   undefined,
 );
+/**
+ * False while the machine cannot be told to be there, which the connection alone does not always
+ * know: a phone back from the background holds a socket that looks ready until it is checked.
+ */
+export const MachineReachableContext = createContext(true);
 export function useAgents() {
   return useContext(AgentsContext);
 }
