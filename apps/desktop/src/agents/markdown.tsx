@@ -34,11 +34,12 @@ import { canSaveFiles, saveFile } from "@/tauri";
 import { LinkMenu } from "./link-menu";
 import { isFileLink, localPreviewLink, previewLinkUrl } from "./preview-links";
 import { remarkFileMentions } from "./file-mentions";
-import { remarkHideBrowserComplete, remarkHideIncompleteLink } from "./browser-complete-markers";
+import { remarkHideBrowserComplete } from "./browser-complete-markers";
 import { AttachmentPreview, InlineImage } from "./attachment-preview";
 import { messageImageIndex } from "./message-images";
 import { diffLineKinds } from "./diff-lines";
 import { languageLabel } from "./language-label";
+import { withoutUnfinishedLink } from "./unfinished-link";
 import { linkedSession } from "./linked-session";
 import { pullRequestLink } from "./pull-request-link";
 import { SessionLink } from "./session-link";
@@ -443,6 +444,7 @@ export function AgentMarkdown({
   children: string;
   sourcePath?: string;
   shared?: boolean;
+  /** Whether more of the text is still to come: a link that has begun shows only its label. */
   streaming?: boolean;
   /** The agent message being shown, whose Markdown can refer to kept attachments. */
   item?: AgentItem;
@@ -451,7 +453,6 @@ export function AgentMarkdown({
   const plugins = [
     remarkGfm,
     ...(shared || item?.kind === "assistant" ? [remarkHideBrowserComplete] : []),
-    ...(streaming ? [remarkHideIncompleteLink] : []),
     // A partial file path must not become a link before the full destination arrives.
     ...(openFile && !shared ? [remarkFileMentions] : []),
   ];
@@ -474,7 +475,7 @@ export function AgentMarkdown({
           }
           components={shared ? sharedComponents : components}
         >
-          {children}
+          {streaming ? withoutUnfinishedLink(children) : children}
         </Markdown>
       </div>
     </MarkdownScope>

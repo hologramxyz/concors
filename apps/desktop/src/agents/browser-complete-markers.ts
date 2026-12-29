@@ -48,23 +48,3 @@ export function remarkHideBrowserComplete(this: { parse(source: string): Markdow
     file.value = visible; // Keep offsets aligned for the next remark transform.
   };
 }
-
-/** A streaming link can become a GFM autolink to a partial destination before its closing
- * parenthesis arrives. Keep only the label as plain text, and leave code and saved replies alone. */
-export function remarkHideIncompleteLink() {
-  return (tree: MarkdownNode, file: { toString(): string }) => {
-    const source = file.toString();
-    const tail = /(?:^|[\s(])(!?\[([^[\]\r\n]*)(?:\](?:\([^\s)]*)?)?)$/.exec(source);
-    if (!tail?.[1]) return;
-    const start = source.length - tail[1].length;
-    const block = textBlockAt(tree, start);
-    if (!block?.children) return;
-    const index = block.children.findIndex((node) => containsOffset(node, start));
-    const node = block.children[index];
-    if (node?.type !== "text" || !node.value) return;
-    const offset = node.value.lastIndexOf(tail[1].startsWith("!") ? "![" : "[");
-    if (offset < 0) return;
-    node.value = node.value.slice(0, offset) + tail[2];
-    block.children.length = index + 1;
-  };
-}
