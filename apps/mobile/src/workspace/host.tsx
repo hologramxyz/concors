@@ -31,12 +31,13 @@ import {
   type MobileAction,
   type MobileHostMessage,
   type MobileState,
+  connectionNotice,
 } from "@concors/client-core";
 import { createProtocolError } from "@concors/protocol";
 import { useAuth } from "../auth/provider";
 import { api } from "../auth/runtime";
 import { MachineSession, useMachine } from "../connection/provider";
-import { useCapabilities, useMachines } from "../queries";
+import { RECOVER_MS, useCapabilities, useMachines } from "../queries";
 import { config } from "../config";
 import { useAppearance } from "../appearance-provider";
 import { disablePush, enablePush, pushEnabled } from "../platform/notifications";
@@ -270,7 +271,19 @@ function SignedInWorkspace() {
     queryKey: ["organizations", auth.me?.user.id],
     queryFn: () => api.listOrganizations(),
     enabled: !!auth.me && !auth.direct,
+    refetchInterval: (query) => (query.state.status === "error" ? RECOVER_MS : false),
   });
+  // A machine reached again means the network is back: lists that failed while it was away are
+  // asked for now, not at their next turn.
+  const reached = connection.phase === "ready";
+  useEffect(() => {
+    if (!reached) return;
+    void query.refetchQueries({
+      predicate: (item) =>
+        item.state.status === "error" &&
+        (item.queryKey[0] === "machines" || item.queryKey[0] === "organizations"),
+    });
+  }, [reached, query]);
   const transport = connection.phase === "ready" && !failed ? connection.transport : null;
   const connectionId = useMemo(
     () => (transport ? `${rendererKey}:${newRequestId()}` : null),
@@ -379,11 +392,10 @@ function SignedInWorkspace() {
           connectionId,
           phase: connection.phase,
           verifying: connection.verifying,
-          message: machines.isError
-            ? "Could not load machines. Retry when connected."
-            : organizations.isError
-              ? "Could not load organizations. Retry when connected."
-              : connection.message,
+          message: connectionNotice(connection, {
+            machines: machines.isError,
+            organizations: organizations.isError,
+          }),
           capabilities: {
             ...(capabilities.data ?? NO_MOBILE_CAPABILITIES),
             remoteAccess: !!auth.me || auth.direct,
@@ -487,6 +499,8 @@ function SignedInWorkspace() {
           if (!config.demo && availability !== "connectable")
             throw new Error(`This machine is ${availability}.`);
         }
+        // Opening the machine already selected asks it again: the way back once access is restored.
+        if (action.machineId === machineId && connection.phase === "error") retry();
         selectMachine(action.machineId);
         return;
       case "retry":

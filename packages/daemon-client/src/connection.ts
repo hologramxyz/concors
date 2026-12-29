@@ -1474,6 +1474,8 @@ export class DaemonConnection {
 
     return new Promise<DaemonInfo>((resolve, reject) => {
       let settled = false;
+      // Whether this socket asked for the workspace behind its hello.
+      let asked = false;
       let handshakeTimer: ReturnType<typeof setTimeout> | undefined;
       let socket: WebSocketLike | null = null;
 
@@ -1527,6 +1529,12 @@ export class DaemonConnection {
           client: this.#client,
         };
         socket.send(JSON.stringify(hello));
+        // The daemon reads messages in order, so the workspace can be asked for behind the hello
+        // instead of a round trip later, once it has answered.
+        if (this.#workspaceListeners.size > 0) {
+          this.#askForWorkspace();
+          asked = true;
+        }
         handshakeTimer = setTimeout(() => {
           fail(
             createProtocolError(
@@ -1576,7 +1584,7 @@ export class DaemonConnection {
               }, WATCHDOG_CHECK_MS);
             }
             if (this.#hostUsageListeners.size > 0) this.#subscribeHostUsage(true);
-            if (this.#workspaceListeners.size > 0) this.#subscribeWorkspace();
+            if (this.#workspaceListeners.size > 0) this.#subscribeWorkspace(asked);
             else this.#forgetSessions();
             if (!settled) {
               settled = true;
@@ -1918,9 +1926,14 @@ export class DaemonConnection {
     this.#socket?.send(JSON.stringify({ type: "workspace.subscribe" }));
   }
 
-  #subscribeWorkspace(): void {
+  #askForWorkspace(): void {
     this.#resync = { agents: new Set(), terminals: new Set() };
     this.#socket?.send(JSON.stringify({ type: "workspace.subscribe" }));
+  }
+
+  /** `asked` when this socket already carried the request behind its hello. */
+  #subscribeWorkspace(asked = false): void {
+    if (!asked) this.#askForWorkspace();
     for (const [sessionId, { teamId, userId }] of this.#boards)
       this.bindTeamBoard(sessionId, teamId, userId);
   }

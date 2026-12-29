@@ -9,6 +9,7 @@ import {
   isExternal,
   isRelayed,
   isSettingUp,
+  isUnreachable,
   sizeName,
   statusTone,
   isSettling,
@@ -69,6 +70,28 @@ describe("status", () => {
     ).toBe("Installing");
     expect(describeStatus(READY)).toBe("Running");
     expect(describeStatus({ ...READY, status: "unknown" })).toBe("Busy");
+  });
+
+  it("calls a running machine offline once its Concors has stopped reporting in", () => {
+    const now = Date.parse("2026-12-26T12:00:00Z");
+    const seen = (ago: number) => ({
+      ...READY,
+      hostname: "m.example",
+      agentSeenAt: new Date(now - ago).toISOString(),
+    });
+    expect(describeStatus(seen(30_000), now)).toBe("Running");
+    expect(statusTone(seen(30_000), now)).toBe("success");
+    expect(describeStatus(seen(120_000), now)).toBe("Offline");
+    expect(statusTone(seen(120_000), now)).toBe("neutral");
+    expect(isUnreachable(seen(120_000), now)).toBe(true);
+    // Never heard from, or a control plane that does not say: left as it was.
+    expect(describeStatus({ ...READY, agentSeenAt: null }, now)).toBe("Running");
+    expect(describeStatus(READY, now)).toBe("Running");
+    // Its own states win: only a machine that is up and set up can be merely unreachable.
+    expect(describeStatus({ ...seen(120_000), status: "stopped" }, now)).toBe("Stopped");
+    expect(
+      describeStatus({ ...seen(120_000), provider: "external", agentInstalledAt: null }, now),
+    ).toBe("Setting up");
   });
 
   it("keeps polling only while the server may still change the machine", () => {
