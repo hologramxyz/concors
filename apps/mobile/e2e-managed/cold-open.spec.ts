@@ -109,9 +109,9 @@ test("reopening the phone app reaches its machine without waiting for the accoun
       const phone = await context.newPage();
       await signedIn(phone);
       await managedHost(phone);
-      let online = false;
+      let online = Promise.resolve(false);
       await phone.route("**/api/v1/**", (route) =>
-        online ? route.fallback() : route.abort("internetdisconnected"),
+        (await online) ? route.fallback() : route.abort("internetdisconnected"),
       );
       await phone.goto("http://localhost:8088/?view=workspaces");
       const ui = phone.frameLocator('iframe[title="Concors project"]');
@@ -128,8 +128,15 @@ test("reopening the phone app reaches its machine without waiting for the accoun
       await ui.getByRole("button", { name: "Retry" }).click();
       await expect(ui.getByRole("button", { name: "Retrying…" })).toBeDisabled();
       await expect(ui.getByRole("button", { name: "Retry", exact: true })).toBeEnabled();
-      online = true;
-      await ui.getByRole("button", { name: "Retry", exact: true }).click();
+      // A background reconnect can remove Retry between Playwright locating the button
+      // and tapping it. Hold all recovery responses until the tap has actually landed.
+      const network = Promise.withResolvers<boolean>();
+      online = network.promise;
+      try {
+        await ui.getByRole("button", { name: "Retry", exact: true }).click({ timeout: 10_000 });
+      } finally {
+        network.resolve(true);
+      }
       await expect(ui.locator('[aria-label="Chat timeline"]:visible')).toContainText("question", {
         timeout: 60_000,
       });
