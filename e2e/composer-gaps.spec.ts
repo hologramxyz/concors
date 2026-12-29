@@ -81,6 +81,11 @@ test("an empty composer is two lines tall, and one in a pane too short for that"
     // However narrow the pane, the height is the same.
     await page.setViewportSize({ width: 560, height: 850 });
     await expect.poll(height).toBe(99);
+    // A wide window moves the pane's header into the title bar, which leaves the chat more room.
+    await page.setViewportSize({ width: 1360, height: 850 });
+    await expect(
+      page.getByRole("main").getByRole("button", { name: "Pane actions", exact: true }),
+    ).toHaveCount(0);
     const rest = 850 - (await room());
     for (const [space, tall] of [
       [349, 99],

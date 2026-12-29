@@ -96,10 +96,9 @@ export function DeleteChatDialog({
   );
 }
 
-const SNOOZE_KEY = "concors.chatLimitKeptAt";
-function snoozedAt(): number {
+function snoozedAt(key: string): number {
   try {
-    return Number(localStorage.getItem(SNOOZE_KEY)) || 0;
+    return Number(localStorage.getItem(key)) || 0;
   } catch {
     return 0;
   }
@@ -107,36 +106,42 @@ function snoozedAt(): number {
 
 /**
  * A card at the foot of the sidebar once the machine holds AGENT_SESSION_WARNING chats. Its × and
- * "Keep all" in the review hide it until another chat is saved.
+ * "Done" in the review hide it until the machine reaches capacity.
  */
 export function ChatLimitBanner({
+  scope,
   workspace,
   chats,
   actions,
 }: {
+  scope: string;
   workspace: Pick<WorkspaceSnapshot, "projects"> | null;
   chats: readonly AgentInfo[];
   actions: ChatActions | null;
 }) {
   const [reviewing, setReviewing] = useState(false);
   const [reviews, setReviews] = useState(0);
-  const [keptAt, setKeptAt] = useState(snoozedAt);
-  const near = chats.length >= AGENT_SESSION_WARNING && chats.length > keptAt;
+  const key = "concors.chatLimitKeptAt:" + scope;
+  const [keptAt, setKeptAt] = useState(() => snoozedAt(key));
+  const threshold =
+    chats.length >= AGENT_SESSION_LIMIT ? AGENT_SESSION_LIMIT : AGENT_SESSION_WARNING;
+  const near = chats.length >= threshold && keptAt < threshold;
   if (!actions) return null;
-  const keepAll = () => {
+  const dismiss = () => {
     try {
-      localStorage.setItem(SNOOZE_KEY, String(chats.length));
+      localStorage.setItem(key, String(threshold));
     } catch {
       // Hidden for this window only.
     }
-    setKeptAt(chats.length);
+    setKeptAt(threshold);
   };
   return (
     <>
       <SidebarCardPlace show={near}>
         <SidebarCard
           role="status"
-          title="Close to the chat limit"
+          title={`${chats.length} of ${AGENT_SESSION_LIMIT} chats saved`}
+          description="At the limit, new chats can replace the oldest closed chats."
           action={
             <Button
               type="button"
@@ -147,10 +152,10 @@ export function ChatLimitBanner({
                 setReviewing(true);
               }}
             >
-              Review
+              Review chats
             </Button>
           }
-          onDismiss={keepAll}
+          onDismiss={dismiss}
         />
       </SidebarCardPlace>
       <ReviewChatsDialog
@@ -160,8 +165,8 @@ export function ChatLimitBanner({
         workspace={workspace}
         chats={chats}
         actions={actions}
-        onKeepAll={() => {
-          keepAll();
+        onDone={() => {
+          dismiss();
           setReviewing(false);
         }}
       />
@@ -170,8 +175,7 @@ export function ChatLimitBanner({
 }
 
 /**
- * Closed, unpinned chats, oldest first, with the oldest selected: as many as bring the machine
- * back under the warning. Pinning one here protects it and takes it off the list.
+ * Closed, unpinned chats, oldest first. Pinning a chat protects it and removes it from the list.
  */
 function ReviewChatsDialog({
   open,
@@ -179,28 +183,28 @@ function ReviewChatsDialog({
   workspace,
   chats,
   actions,
-  onKeepAll,
+  onDone,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   workspace: Pick<WorkspaceSnapshot, "projects"> | null;
   chats: readonly AgentInfo[];
   actions: ChatActions;
-  onKeepAll: () => void;
+  onDone: () => void;
 }) {
   const shown = shownSessions(workspace);
   const closed = chats
-    .filter((chat) => !shown.has(chat.id) && !chat.pinned && !ACTIVE.includes(chat.status))
+    .filter(
+      (chat) =>
+        !shown.has(chat.id) &&
+        !chat.pinned &&
+        !chat.personalBot &&
+        !chat.pending?.length &&
+        !chat.queue?.length &&
+        !ACTIVE.includes(chat.status),
+    )
     .sort((a, b) => a.updatedAt.localeCompare(b.updatedAt));
-  // Mounted afresh for each review (see its key), so the oldest are selected as it opens.
-  const [selected, setSelected] = useState<ReadonlySet<string>>(
-    () =>
-      new Set(
-        closed
-          .slice(0, Math.max(1, chats.length - (AGENT_SESSION_WARNING - 1)))
-          .map((chat) => chat.id),
-      ),
-  );
+  const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const now = useMinuteClock();
@@ -219,8 +223,10 @@ function ReviewChatsDialog({
         <DialogHeader>
           <DialogTitle>Review chats</DialogTitle>
           <DialogDescription>
-            This machine keeps up to {AGENT_SESSION_LIMIT} chats and has {chats.length}. Past the
-            limit, the oldest closed chats are removed. Pinned chats are always kept.
+            This machine has {chats.length} of {AGENT_SESSION_LIMIT} chats.{" "}
+            {closed.length
+              ? "Pin chats to keep them, or select chats to delete."
+              : "Close a chat or unpin one to make room."}
           </DialogDescription>
         </DialogHeader>
         {closed.length === 0 ? (
@@ -277,8 +283,8 @@ function ReviewChatsDialog({
           </p>
         )}
         <DialogFooter>
-          <Button type="button" variant="outline" disabled={busy} onClick={onKeepAll}>
-            Keep all
+          <Button type="button" variant="outline" disabled={busy} onClick={onDone}>
+            Done
           </Button>
           <Button
             type="button"

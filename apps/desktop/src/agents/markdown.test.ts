@@ -178,3 +178,49 @@ it("opens the kept copy of a named file the chat cannot open itself", () => {
   expect(html).toMatch(/<button[^>]*aria-haspopup="dialog"[^>]*>\/tmp\/out\/report\.md<\/button>/);
   expect(html).not.toMatch(/<button[^>]*>(<code[^>]*>)?notes\.md/);
 });
+
+describe("chat markdown presentation", () => {
+  const live = (children: string) =>
+    renderToStaticMarkup(
+      createElement(
+        TooltipProvider,
+        null,
+        createElement(AgentMarkdown, { item: { ...item, status: "running" }, children }),
+      ),
+    );
+  it("uses readable language labels and preserves signs while tinting only changed lines", () => {
+    const html = renderReply(
+      [
+        "```ts",
+        "const a = 1;",
+        "```",
+        "",
+        "```diff",
+        "--- a.ts",
+        "+++ b.ts",
+        "-old",
+        "+new",
+        "```",
+      ].join("\n"),
+    );
+    expect(html).toContain(">TypeScript<");
+    expect(html).toContain(">Diff<");
+    expect(html).toContain("<span>--- a.ts");
+    expect(html).toContain("<span>+++ b.ts");
+    expect(html).toContain('bg-status-danger-bg text-fg-primary">-old');
+    expect(html).toContain('bg-status-success-bg text-fg-primary">+new');
+  });
+  it("keeps partial link labels without exposing unfinished links", () => {
+    expect(
+      live('::browser-complete{title="Done"}\nSee [the guide](https://example.com/pa'),
+    ).toContain("See the guide</p>");
+    expect(live("See [the gui")).toContain("See the gui");
+    expect(live("See [the guide](https://example.com/pa")).toContain("See the guide</p>");
+    expect(live("See [the guide](https://example.com/pa)")).toContain(
+      'href="https://example.com/pa"',
+    );
+    expect(live("See ![image](attachment:in")).toContain("See image</p>");
+    expect(live("```md\n[the guide](https://exam")).toContain("[the guide](https://exam");
+    expect(renderReply("See [the guide](unfinished")).toContain("[the guide](unfinished");
+  });
+});

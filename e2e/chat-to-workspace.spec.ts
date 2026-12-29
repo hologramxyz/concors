@@ -293,6 +293,7 @@ test("a chat beside a terminal, or with a schedule, still moves, and its schedul
     endpoint: describeDaemonEndpoint("ws://127.0.0.1:7429/ws"),
     client: { kind: "test", name: "mixed move", version: "0.0.0" },
   });
+  let scheduleId: string | undefined;
   try {
     control.subscribeWorkspace(() => undefined);
     await control.connect();
@@ -326,6 +327,12 @@ test("a chat beside a terminal, or with a schedule, still moves, and its schedul
       crypto.randomUUID(),
     );
     expect(created.outcome.status).toBe("ok");
+    if (created.outcome.status === "ok") {
+      scheduleId = created.outcome.schedules.find(
+        (item) => item.target.kind === "session" && item.target.sessionId === session.id,
+      )?.id;
+    }
+    expect(scheduleId).toBeTruthy();
 
     const row = chatRow(page, "Origin");
     await row.hover();
@@ -343,12 +350,30 @@ test("a chat beside a terminal, or with a schedule, still moves, and its schedul
     await expect
       .poll(async () => {
         const list = await control.requestSchedule({ kind: "list" }, crypto.randomUUID());
-        return list.outcome.status === "ok" ? list.outcome.schedules?.[0]?.projectId : undefined;
+        return list.outcome.status === "ok"
+          ? list.outcome.schedules.find((item) => item.id === scheduleId)?.projectId
+          : undefined;
       })
       .toBe(destination()?.id);
   } finally {
-    control.disconnect();
-    await rm(from, { recursive: true, force: true });
-    await rm(to, { recursive: true, force: true });
+    try {
+      // Moving a chat can change its schedule revision. Clean up just this fixture.
+      if (scheduleId) {
+        const { outcome } = await control.requestSchedule({ kind: "list" }, crypto.randomUUID());
+        const saved =
+          outcome.status === "ok" && outcome.schedules.find((item) => item.id === scheduleId);
+        if (saved) {
+          const deleted = await control.requestSchedule(
+            { kind: "delete", id: saved.id, expectedRevision: saved.revision },
+            crypto.randomUUID(),
+          );
+          expect(deleted.outcome.status).toBe("ok");
+        }
+      }
+    } finally {
+      control.disconnect();
+      await rm(from, { recursive: true, force: true });
+      await rm(to, { recursive: true, force: true });
+    }
   }
 });

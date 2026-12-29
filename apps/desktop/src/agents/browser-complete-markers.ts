@@ -7,6 +7,7 @@ const BROWSER_COMPLETE_LINE =
 
 interface MarkdownNode {
   type: string;
+  value?: string | undefined;
   children?: MarkdownNode[] | undefined;
   position?:
     { start: { offset?: number | undefined }; end: { offset?: number | undefined } } | undefined;
@@ -41,7 +42,7 @@ function setQuoteCopySource(node: MarkdownNode, source: string): void {
 }
 
 export function remarkHideBrowserComplete(this: { parse(source: string): MarkdownNode }) {
-  return (tree: MarkdownNode, file: { toString(): string }) => {
+  return (tree: MarkdownNode, file: { value: string | Uint8Array; toString(): string }) => {
     const source = file.toString();
     const visible = source.replace(
       BROWSER_COMPLETE_LINE,
@@ -61,5 +62,26 @@ export function remarkHideBrowserComplete(this: { parse(source: string): Markdow
     const parsed = this.parse(visible);
     setQuoteCopySource(parsed, visible);
     tree.children = parsed.children ?? [];
+    file.value = visible; // Keep offsets aligned for the next remark transform.
+  };
+}
+
+/** A streaming link can become a GFM autolink to a partial destination before its closing
+ * parenthesis arrives. Keep only the label as plain text, and leave code and saved replies alone. */
+export function remarkHideIncompleteLink() {
+  return (tree: MarkdownNode, file: { toString(): string }) => {
+    const source = file.toString();
+    const tail = /(?:^|[\s(])(!?\[([^[\]\r\n]*)(?:\](?:\([^\s)]*)?)?)$/.exec(source);
+    if (!tail?.[1]) return;
+    const start = source.length - tail[1].length;
+    const block = textBlockAt(tree, start);
+    if (!block?.children) return;
+    const index = block.children.findIndex((node) => containsOffset(node, start));
+    const node = block.children[index];
+    if (node?.type !== "text" || !node.value) return;
+    const offset = node.value.lastIndexOf(tail[1].startsWith("!") ? "![" : "[");
+    if (offset < 0) return;
+    node.value = node.value.slice(0, offset) + tail[2];
+    block.children.length = index + 1;
   };
 }

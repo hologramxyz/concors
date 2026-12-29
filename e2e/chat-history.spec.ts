@@ -1,3 +1,4 @@
+import { createLocalBot } from "./support/bot-dock.ts";
 import type { Page } from "@playwright/test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -229,7 +230,7 @@ test("a reopened chat asks again for what it missed, and its retry fills it in",
   }
 });
 
-test("folded activity that fits on one screen keeps the tail until the reader pages", async ({
+test("folded activity that fits on one screen pages on scroll input without a click", async ({
   page,
 }) => {
   const directory = await mkdtemp(join(tmpdir(), "concors-folded-history-"));
@@ -248,15 +249,27 @@ test("folded activity that fits on one screen keeps the tail until the reader pa
     );
     const timeline = await openChat(page, directory);
     const tail = timeline.getByText("History 0 message 639", { exact: true });
-    const earlier = timeline.getByRole("button", { name: "Load earlier messages" });
-    await expect(earlier).toBeVisible();
+    await expect.poll(() => history.requests.length).toBe(3);
+    await expect(
+      timeline.getByRole("button", { name: /Load (earlier|newer) messages/ }),
+    ).toHaveCount(0);
     await expect(tail).toBeInViewport();
     expect(history.requests).toHaveLength(3);
-    await earlier.click();
+    await timeline.hover();
+    await page.mouse.wheel(0, -120);
     await expect(tail).toHaveCount(0);
     expect(history.requests).toHaveLength(4);
-    await timeline.getByRole("button", { name: "Load newer messages" }).click();
+    await timeline.press("PageDown");
     await expect(tail).toBeInViewport();
+    expect(history.requests).toHaveLength(4);
+    // Touch can also cross a boundary where there is no scrollable space.
+    await timeline.evaluate((el) => {
+      const touch = (clientY: number) => new Touch({ identifier: 1, target: el, clientY });
+      el.dispatchEvent(new TouchEvent("touchstart", { bubbles: true, touches: [touch(100)] }));
+      el.dispatchEvent(new TouchEvent("touchmove", { bubbles: true, touches: [touch(180)] }));
+      el.dispatchEvent(new TouchEvent("touchend", { bubbles: true }));
+    });
+    await expect(tail).toHaveCount(0);
     expect(history.requests).toHaveLength(4);
   } finally {
     await rm(directory, { recursive: true, force: true });
@@ -370,14 +383,9 @@ for (const singleRun of [false, true]) {
       expect(history.requests).toHaveLength(2);
       await expect(message).toBeInViewport();
       expect(Math.abs((await top()) - before)).toBeLessThan(2);
-      if (singleRun) {
-        // The page folded into one header. At scrollTop 0 no more upward
-        // scroll events are possible, so another page must be reachable by hand.
-        await timeline.getByRole("button", { name: "Load earlier messages" }).click();
-      } else {
-        await timeline.hover();
-        await page.mouse.wheel(0, -2000);
-      }
+      // A second gesture works even if the prepend folded into a single header.
+      await timeline.hover();
+      await page.mouse.wheel(0, -2000);
       await expect(timeline.locator('[data-message-position="400"]')).toBeAttached();
       expect(history.requests).toHaveLength(3);
       if (singleRun) {
@@ -388,7 +396,9 @@ for (const singleRun of [false, true]) {
         await expect.poll(() => timeline.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
         await page.mouse.wheel(0, -160);
         await expect.poll(() => timeline.evaluate((el) => el.scrollTop)).toBe(0);
-        await expect(timeline.getByRole("button", { name: "Load earlier messages" })).toBeVisible();
+        await expect(
+          timeline.getByRole("button", { name: /Load (earlier|newer) messages/ }),
+        ).toHaveCount(0);
         expect(history.requests).toHaveLength(3);
         await expect(message).toBeInViewport();
       }
@@ -397,3 +407,32 @@ for (const singleRun of [false, true]) {
     }
   });
 }
+
+test("a machine bot pages back and forward without following the wrong end", async ({ page }) => {
+  test.setTimeout(60000);
+  await mockChatHistory(page);
+  await signedIn(page);
+  await page.goto("/");
+  await createLocalBot(page, "Custom");
+  const log = page.getByRole("log", { name: "Conversation" });
+  const row = (n: number) => log.locator(`[data-team-message="history-0-${n}"]`);
+  await expect(row(639)).toBeInViewport();
+  for (const start of [560, 480, 400]) {
+    await log.evaluate((el) => {
+      el.scrollTop = 0;
+    });
+    await expect(row(start - 80)).toBeAttached();
+    await expect(row(start)).toBeInViewport();
+  }
+  await expect(row(639)).toHaveCount(0);
+  await log.evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+  });
+  await expect(row(639)).toBeAttached();
+  await expect(row(559)).toBeInViewport();
+  await expect(row(639)).not.toBeInViewport();
+  await log.evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+  });
+  await expect(row(639)).toBeInViewport();
+});

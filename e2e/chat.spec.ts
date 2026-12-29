@@ -131,18 +131,18 @@ test("shared chat streams, handles approvals and removes detached sidebar entrie
     await expect(page.getByLabel("Agent status: Interrupted").first()).toBeVisible();
     await page.getByRole("textbox", { name: "Message Codex" }).fill("approve command");
     await page.getByRole("button", { name: "Send message", exact: true }).click();
-    const approval = second.getByRole("region", { name: "Allow command execution?" });
+    const approval = second.getByRole("region", { name: "Allow Codex to run this command?" });
     await expect(approval).toBeVisible();
     // The question sits on the composer, so the turn's status is above it rather than between them.
     const waiting = second.locator("[data-chat-dock] [data-live-line]");
     await expect(waiting).toHaveText("Waiting for your approval");
     await expect(waiting.locator(".agent-shimmer, .braille-spinner")).toHaveCount(0);
     // What an agent asks can be selected and copied, like the messages above it.
-    const asked = approval.getByRole("heading", { name: "Allow command execution?" });
+    const asked = approval.getByRole("heading", { name: "Allow Codex to run this command?" });
     await asked.click({ clickCount: 3 });
     expect(
       await asked.evaluate((element) => element.ownerDocument.getSelection()?.toString().trim()),
-    ).toBe("Allow command execution?");
+    ).toBe("Allow Codex to run this command?");
     await second.getByRole("button", { name: "Decline", exact: true }).click();
     // The open chat has seen its finished turn, so it reads as Ready rather than Done.
     // A finished turn reads how long it worked; an activity under a second, what it did.
@@ -235,9 +235,10 @@ test("a quoted prompt in a reply copies as the Markdown the agent wrote", async 
     const quote = page.getByRole("log").locator(".chat-quote");
     await expect(quote.getByText("Part 1: Railway")).toBeVisible();
     await expect(quote).not.toContainText("browser-complete");
-    // A complete block, and no wider than the message it sits in.
-    await expect(quote).toHaveCSS("border-right-style", "solid");
-    await expect(quote).toHaveCSS("border-bottom-style", "solid");
+    // A quote has one leading rule, distinct from a fenced code panel.
+    await expect(quote).toHaveCSS("border-left-style", "solid");
+    await expect(quote).toHaveCSS("border-right-width", "0px");
+    await expect(quote).toHaveCSS("border-bottom-width", "0px");
     const widths = await quote.evaluate((element) => ({
       own: element.getBoundingClientRect().right,
       message: element.parentElement?.getBoundingClientRect().right,

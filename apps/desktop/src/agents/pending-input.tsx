@@ -17,6 +17,8 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Folder,
+  Server,
   MessageCircleQuestionMark,
   ShieldAlert,
   X,
@@ -25,7 +27,15 @@ import { primitive } from "@/design-system/tokens";
 import { Collapse } from "@/components/ui/collapse";
 import { HIDE_NATIVE_SCROLLBAR, OverlayScroll, OverlayScrollbar } from "./overlay-scrollbar";
 import { EDGE_FADE, EdgeFade } from "@/components/ui/edge-fade";
-import type { AgentItem, AgentPending } from "@concors/protocol";
+import {
+  agentProviderName,
+  type AgentInfo,
+  type AgentItem,
+  type AgentPending,
+} from "@concors/protocol";
+import { useFleet } from "@/machines/fleet-context";
+import { TerminalConnectionContext } from "@/terminal/connection-context";
+import { useHomePath } from "@/workspace/home-path";
 import { AgentMarkdown } from "./markdown";
 import { Button } from "@/components/ui/button";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
@@ -69,6 +79,7 @@ function pageable(pending: AgentPending) {
 
 function StackedInput({
   pending,
+  chatAgent,
   item,
   disabled,
   reveal = false,
@@ -83,6 +94,8 @@ function StackedInput({
   onRespond,
 }: {
   pending: AgentPending;
+  /** Only a chat can resolve its command to a connected machine. */
+  chatAgent?: Pick<AgentInfo, "provider" | "providerLabel" | "directory"> | undefined;
   /** The timeline item the request is about, which holds a Codex file change's diff. */
   item?: AgentItem | undefined;
   disabled: boolean;
@@ -159,8 +172,6 @@ function StackedInput({
     plain && !q.isSecret && (!q.options?.length || !!otherOpen[q.id]);
   const offeredIn = suggested ? pending.questions.find(boxShown)?.id : undefined;
   const hintId = useId();
-  const heading =
-    asker && pending.kind === "questions" ? `${asker} needs your input` : pending.title;
   const label = (decision: "accept" | "decline" | "cancel") =>
     pending.decisionLabels?.[decision] ??
     (decision === "accept" ? "Allow once" : decision === "decline" ? "Dismiss" : "Cancel turn");
@@ -184,9 +195,38 @@ function StackedInput({
     return () => observer.disconnect();
   }, []);
   // What the header shows whole, the details leave out; with nothing else to add there are none.
+  const request = review?.view.kind === "command" ? review.view : null;
+  const command = request?.command?.trim();
+  const commandAgent = command ? chatAgent : undefined;
+  const heading =
+    commandAgent && pending.title === "Allow command execution?"
+      ? `Allow ${commandAgent.providerLabel ?? agentProviderName(commandAgent.provider)} to run this command?`
+      : asker && pending.kind === "questions"
+        ? `${asker} needs your input`
+        : pending.title;
   const view = reviewView(review, !!review?.repeats && !clipped);
-  const reviewable = !!view;
-  const command = review?.view.kind === "command" ? review.view.command?.trim() : undefined;
+  // The chat expands a command in place. Other callers still use the details panel.
+  const reviewable = !!view && !commandAgent;
+  const actions =
+    pending.actions?.map((action) => ({
+      key: action.id,
+      label: action.label,
+      decision: action.decision,
+      actionId: action.id,
+    })) ??
+    pending.decisions.map((decision) => ({
+      key: decision,
+      label: label(decision),
+      decision,
+      actionId: undefined,
+    }));
+  // Keep every provider-defined choice and its payload, with Cancel first and the primary last.
+  const primary = actions.find((action) => action.decision === "accept");
+  if (commandAgent) {
+    const rank = (choice: (typeof actions)[number]) =>
+      choice.decision === "cancel" ? 0 : choice === primary ? 2 : 1;
+    actions.sort((a, b) => rank(a) - rank(b));
+  }
   // With neither a plan nor details, the header sits straight on the answers, as evenly spaced.
   const body = pending.plan !== undefined || reviewable;
   const section = useRef<HTMLElement>(null);
@@ -290,18 +330,34 @@ function StackedInput({
       data-pending-input
       // An approval stays whole above the composer, its answers always in view: it is capped to
       // the room the chat can give it, and its details scroll inside it, never the dock around it.
-      className={`selectable min-w-0 overflow-hidden ${frameless || plain ? "" : "rounded-xl border bg-card shadow-sm"} ${pending.kind === "approval" ? "flex max-h-[max(calc(100cqh-12rem),12rem)] flex-col" : ""}`}
+      className={`selectable min-w-0 overflow-hidden ${frameless || plain ? "" : commandAgent ? "rounded-ds-lg bg-surface-raised" : "rounded-xl border bg-card shadow-sm"} ${pending.kind === "approval" ? "flex max-h-[max(calc(100cqh-12rem),12rem)] flex-col" : ""}`}
     >
       <header
         hidden={embeddedQuestion}
-        className={`${embeddedQuestion ? "hidden" : "flex"} shrink-0 items-start gap-2.5 px-4 pt-3.5 ${pending.kind === "approval" && !body ? "pb-3.5" : ""}`}
+        className={`${embeddedQuestion ? "hidden" : "flex"} ${commandAgent ? "min-h-0 overflow-y-auto" : "shrink-0"} items-start gap-2.5 px-4 pt-3.5 ${pending.kind === "approval" && !body ? "pb-3.5" : ""}`}
       >
-        <span className="mt-px flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
+        <span
+          className={`mt-px flex size-6 shrink-0 items-center justify-center rounded-full ${commandAgent ? "bg-attention text-on-attention" : "bg-muted text-muted-foreground"}`}
+        >
           <Icon className="size-3.5" aria-hidden />
         </span>
-        <div className="min-w-0 space-y-0.5">
+        <div className={commandAgent ? "min-w-0 flex-1 space-y-ds-2" : "min-w-0 space-y-0.5"}>
           <h3 className="text-[length:var(--text-ui)] leading-6 font-medium">{heading}</h3>
-          {target ? (
+          {commandAgent && command && request ? (
+            <>
+              {review?.description && (
+                <p className="text-xs break-words text-muted-foreground">{review.description}</p>
+              )}
+              <CommandPreview key={pending.id} command={command} lead={lead} />
+              <CommandLocation folder={request.folder} directory={commandAgent.directory} />
+              {request.network && (
+                <p className="text-xs wrap-anywhere text-fg-secondary">
+                  Connects to {request.network}
+                </p>
+              )}
+              {request.timeout && <p className="text-xs text-fg-secondary">{request.timeout}</p>}
+            </>
+          ) : target ? (
             // The tool and what it acts on sit side by side, set apart by space and ink, as a
             // step row's verb and target are.
             <p className="flex min-w-0 gap-1.5 text-xs text-muted-foreground">
@@ -346,30 +402,26 @@ function StackedInput({
                   <AgentMarkdown>{pending.plan}</AgentMarkdown>
                 </div>
               )}
-              {view && <ApprovalReview view={view} />}
+              {reviewable && <ApprovalReview view={view} />}
             </div>
           )}
-          <footer className="flex shrink-0 flex-wrap justify-end gap-2 border-t bg-muted/50 px-4 py-2.5">
-            {(pending.actions
-              ? pending.actions.map((action) => ({
-                  key: action.id,
-                  label: action.label,
-                  decision: action.decision,
-                  actionId: action.id,
-                }))
-              : pending.decisions.map((decision) => ({
-                  key: decision,
-                  label: label(decision),
-                  decision,
-                  actionId: undefined,
-                }))
-            ).map((choice, index, choices) => (
+          <footer
+            className={
+              commandAgent
+                ? "flex shrink-0 flex-wrap justify-end gap-ds-2 px-ds-4 pb-ds-4"
+                : "flex shrink-0 flex-wrap justify-end gap-2 border-t bg-muted/50 px-4 py-2.5"
+            }
+          >
+            {actions.map((choice) => (
               <Button
                 key={choice.key}
+                className={commandAgent && choice.decision === "cancel" ? "mr-auto" : undefined}
                 variant={
-                  choices.findIndex((c) => c.decision === "accept") === index
+                  choice === primary
                     ? "default"
-                    : "outline"
+                    : commandAgent && choice.decision === "cancel"
+                      ? "ghost"
+                      : "outline"
                 }
                 disabled={disabled}
                 onClick={() =>
@@ -1682,6 +1734,84 @@ function revealIn(element: HTMLElement) {
   const view = timeline.getBoundingClientRect();
   if (box.bottom > view.bottom) timeline.scrollTop += box.bottom - view.bottom;
   else if (box.top < view.top) timeline.scrollTop -= view.top - box.top;
+}
+
+/** Show the actual request once, even when its summary was cut short by the provider. */
+function CommandPreview({ command, lead }: { command: string; lead: string }) {
+  const [open, setOpen] = useState(false);
+  const [clipped, setClipped] = useState(false);
+  const id = useId();
+  const measure = useCallback((node: HTMLElement | null) => {
+    if (!node) return;
+    const check = () => setClipped(node.scrollHeight > node.clientHeight + 1);
+    check();
+    const observer = new ResizeObserver(check);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+  const reason = lead.startsWith(command)
+    ? lead.slice(command.length).trim()
+    : command.startsWith(lead.trim())
+      ? ""
+      : lead;
+  return (
+    <>
+      {reason && (
+        <p className="text-xs wrap-anywhere whitespace-pre-wrap text-fg-secondary">{reason}</p>
+      )}
+      <div className="rounded-ds-sm bg-surface-sunken px-ds-3 py-ds-2">
+        <pre
+          id={id}
+          ref={open ? undefined : measure}
+          className={`font-mono text-ui wrap-anywhere whitespace-pre-wrap ${open ? "max-h-40 overflow-auto" : "line-clamp-3"}`}
+        >
+          {command}
+        </pre>
+        {(clipped || open) && (
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls={id}
+            className="mt-ds-1 flex cursor-pointer items-center gap-ds-1 rounded-ds-sm text-xs text-fg-secondary hover:text-fg-primary focus-visible:ring-1 focus-visible:ring-focus"
+            onClick={() => setOpen(!open)}
+          >
+            <ChevronRight className={`size-ds-icon-xs ${open ? "rotate-90" : ""}`} aria-hidden />
+            {open ? "Show less" : "Show full command"}
+          </button>
+        )}
+      </div>
+    </>
+  );
+}
+
+/** Never infer a command's working folder from its project, or its host from another pane. */
+function CommandLocation({ folder, directory }: { folder: string | undefined; directory: string }) {
+  const home = useHomePath();
+  const transport = useContext(TerminalConnectionContext);
+  const host = useFleet()?.sources.find(
+    (source) => transport && source.connection.transport === transport,
+  )?.host;
+  const remote = host && host.machineId !== "local";
+  const changed = folder && folder !== directory;
+  if (!remote && !changed) return null;
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-x-ds-4 gap-y-ds-1 text-xs text-fg-secondary">
+      {remote && (
+        <span className="flex min-w-0 items-center gap-ds-1" title={host.label}>
+          <Server className="size-ds-icon-sm shrink-0" aria-hidden />
+          <span className="sr-only">Machine </span>
+          <span className="wrap-anywhere">{host.label}</span>
+        </span>
+      )}
+      {changed && (
+        <span className="flex min-w-0 items-center gap-ds-1" title={folder}>
+          <Folder className="size-ds-icon-sm shrink-0" aria-hidden />
+          <span className="sr-only">Runs in </span>
+          <span className="wrap-anywhere">{home(folder)}</span>
+        </span>
+      )}
+    </div>
+  );
 }
 
 /**

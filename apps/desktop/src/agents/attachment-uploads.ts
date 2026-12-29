@@ -89,6 +89,7 @@ export function forgetFile(id: string): void {
 }
 
 export const filePreview = (id: string) => locals.get(id)?.preview ?? null;
+export const localFile = (id: string) => locals.get(id)?.file ?? null;
 export const hasFile = (id: string) => locals.has(id);
 export const uploading = (id: string) => !!locals.get(id)?.controller;
 
