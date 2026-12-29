@@ -11,7 +11,7 @@ import { createShareSession, forkDraft } from "./share-session";
 import { HostJobsContext } from "./host-jobs";
 import { useHostIndex } from "./use-host-index";
 import { HostSharesContext, SharingContext } from "./sharing";
-import type { Destination, ShareChoice, ShareMachine, Sharing } from "./share-types";
+import type { ShareChoice, ShareMachine, Sharing } from "./share-types";
 import { canWatch, grantWatch, revokeWatch, WatchPublisher } from "./watch-publisher";
 
 const fetchJobs = () => api.hostJobs();
@@ -137,7 +137,7 @@ function useTeamShares(
     if (!source || !canWatch(c)) throw new Error("Reconnect your machine and try again.");
     return { source, c };
   };
-  const publish = async (chat: ShareChoice, roomId: string, note: string, threadId?: string) => {
+  const publish = async (chat: ShareChoice, roomId: string, note: string) => {
     const { machineId, sessionId, projectId, projectName, title, provider, repository, actionId } =
       chat;
     if (!channels.some((r) => r.id === roomId) || (chat.roomId && chat.roomId !== roomId))
@@ -159,7 +159,6 @@ function useTeamShares(
         projectName,
         title,
         note,
-        ...(threadId ? { threadId } : {}),
         ...(provider ? { provider } : {}),
         ...(repository ? { repository } : {}),
         ...(actionId ? { actionId } : {}),
@@ -182,26 +181,6 @@ function useTeamShares(
   };
   const origin = (machine: string, id: string) =>
     JSON.stringify(["concors:fork", user, teamId, machine, id]);
-  const create = async (d: Destination, name: string, draft: string, share?: ChatShare) => {
-    const { source, c } = machine(d.machineId);
-    const target = destinations.find((m) => m.id === d.machineId);
-    const p = target?.projects.find((p) => p.id === d.projectId);
-    if (
-      !p ||
-      !target?.agents.includes(d.agent) ||
-      (share?.repository && p.repository?.toLowerCase() !== share.repository.toLowerCase())
-    )
-      throw new Error("Check the destination project and agent.");
-    if (draft.length > 16000) throw new Error("Shorten the context to fit in the first message.");
-    const agent = await createShareSession(c, d, name.slice(0, 100), draft);
-    if (share)
-      try {
-        localStorage.setItem(origin(d.machineId, agent.id), share.id);
-      } catch {
-        /* Optional backlink. */
-      }
-    return { source, agent };
-  };
   const value: Sharing = {
     teamId,
     user,
@@ -245,30 +224,21 @@ function useTeamShares(
         )
       )
         throw new Error("This chat changed. Review it before forking.");
-      const { source, agent } = await create(d, "Fork of " + s.title, forkDraft(turns), s);
-      fleet.visit(source.host, { kind: "agent", id: agent.id });
-    },
-    async start(roomId, threadId, d, context, message) {
-      const draft = context
-        ? "Thread context (quoted for reference)\n" +
-          context
-            .split("\n")
-            .map((l) => "> " + l)
-            .join("\n") +
-          "\n\n" +
-          message
-        : message;
-      const { source, agent } = await create(d, message.slice(0, 70), draft);
-      const chat = shareChoice(source, agent, teamId, user);
+      const { source, c } = machine(d.machineId);
+      const target = destinations.find((m) => m.id === d.machineId);
+      const project = target?.projects.find((p) => p.id === d.projectId);
+      if (
+        !project ||
+        !target?.agents.includes(d.agent) ||
+        (s.repository && project.repository?.toLowerCase() !== s.repository.toLowerCase())
+      )
+        throw new Error("Check the destination project and agent.");
+      const title = ("Fork of " + s.title).slice(0, 100);
+      const agent = await createShareSession(c, d, title, forkDraft(turns));
       try {
-        if (!chat) throw new Error("Could not identify the new chat.");
-        await publish(chat, roomId, "", threadId);
-      } catch (e) {
-        fleet.report(e);
-        throw new Error(
-          "Your draft was created. Check sharing from its project before continuing.",
-          { cause: e },
-        );
+        localStorage.setItem(origin(d.machineId, agent.id), s.id);
+      } catch {
+        /* Optional backlink. */
       }
       fleet.visit(source.host, { kind: "agent", id: agent.id });
     },
@@ -285,7 +255,6 @@ function useTeamShares(
     },
   };
   if (!state.home.data?.chatDiscovery) {
-    delete value.start;
     delete value.saveArtifact;
     value.artifacts = [];
   }

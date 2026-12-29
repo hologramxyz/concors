@@ -1,6 +1,6 @@
 import { Field, fieldLabel, fieldStack } from "@/components/ui/form-field";
 import { EmptyState } from "@/components/ui/empty-state";
-import { useState, type ReactNode } from "react";
+import { useState, useRef, useEffect, type ReactNode } from "react";
 import { ChevronRight, Globe, Lock, Mail, Plus, UserPlus, Users } from "lucide-react";
 import type { TeamCommand, TeamView } from "@concors/api-client";
 import { cn } from "cn";
@@ -22,6 +22,7 @@ import { InlineError, InlineErrorForm } from "@/components/ui/inline-errors";
 import { TeamProfile } from "./team-profile";
 import { Section as SettingsSection, SettingsCard } from "@/views/settings-primitives";
 import { BotAvatar, CustomizeBotDialog, PersonAvatar } from "./avatars";
+import { ChannelName } from "./channel-name";
 import { CreateBotDialog } from "./create-bot-dialog";
 import type { BotMachine } from "./use-bot-runtime";
 import { botProfile } from "./bot-profile";
@@ -315,7 +316,13 @@ function RoomDialog({ mode, roomId, onClose }: ConversationProps & { mode: "chan
   const usable = view?.bots.filter((b) => b.canDm && !b.externalProvider) ?? [];
   const title = {
     channel: solo ? "Channel with my bots" : "New channel",
-    add: "Add to #" + (room?.name ?? "channel"),
+    add: room ? (
+      <>
+        Add to <ChannelName channel={room} />
+      </>
+    ) : (
+      "Add to channel"
+    ),
   }[mode];
   const description = {
     channel: solo
@@ -506,7 +513,16 @@ function JoinInvitation({ id, name }: { id: string; name: string }) {
 }
 
 export function TeamSettings() {
-  const { user, home, data, team, switchTeam } = useTeam();
+  const { user, home, data, team, switchTeam, settingsTarget, clearSettingsTarget } = useTeam();
+  const members = useRef<HTMLDivElement>(null);
+  const inviteEmail = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!settingsTarget || !data.data) return;
+    const target = settingsTarget === "invite" ? inviteEmail.current : members.current;
+    target?.focus();
+    target?.scrollIntoView({ block: "center" });
+    clearSettingsTarget();
+  }, [settingsTarget, data.data, clearSettingsTarget]);
   const info = home.data;
   const view = data.data;
   const [notice, setNotice] = useState("");
@@ -581,7 +597,7 @@ export function TeamSettings() {
           description="Use your teammate’s verified Concors email. Only pilot members can join. Invitations expire in 30 days."
         >
           <SettingsCard>
-            <div className={box}>
+            <div className={box} ref={members} tabIndex={-1} role="group" aria-label="Team members">
               {view.members.map((m) => (
                 <div
                   key={m.id}
@@ -617,6 +633,7 @@ export function TeamSettings() {
               >
                 <Field label="Teammate’s email" className="min-w-48 flex-1">
                   <Input
+                    ref={inviteEmail}
                     name="email"
                     type="email"
                     required

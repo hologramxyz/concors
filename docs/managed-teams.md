@@ -4,7 +4,11 @@
 
 Open **Tasks** to see your own coding sessions across connected machines. Each conversation gets one card automatically. When several machines are connected, the cards show where each session runs. The first visit opens **List**. On desktop you can switch to **Board** and keep that preference.
 
-Filter by project or scan all four groups. **Needs you** collects pending decisions, paused queues and stopped turns. **Working** shows elapsed time, queued messages and background agents. **Ready for review** holds finished turns you haven’t read yet. Opening the chat moves the card to **Done**. Expand **Earlier** to see older results. Looking at the board leaves unread replies alone and uses no bot credits.
+Use **Filter tasks** to search by project, repository, status, agent or machine. Combine filters to narrow the results. **Display options** switches between List and Board and lets you group, sort, show or hide task details, and restore dismissed tasks.
+
+By default, tasks appear in three groups. **Needs you** shows pending questions, approvals, paused queues, stopped turns and unread results with explicit choices from the agent. **In progress** shows elapsed time, queued messages and background agents. Completed reports go straight to **Closed**, even when unread. Closed starts collapsed in List. Expand **Earlier** to see older results. Looking at the board leaves unread replies alone and uses no bot credits.
+
+When the agent proposes actions, each button sends the reply shown above it to that same chat. Choose **Dismiss** to close the task without sending a reply. You can also type your own follow-up.
 
 On desktop, open a card or list row to review the current turn and reply directly to that same session. Choose **Open chat** for the original conversation. Use the arrows to step through requests in the order shown on the board or list, or choose the chat name to open the full conversation. For a single choice, press its letter and Enter to confirm. After an answer, the popup advances to the next request and closes when the queue is clear. On a phone, every card opens its chat.
 
@@ -26,7 +30,9 @@ To share a running project preview, choose **Share with team** beside the previe
 
 ## Personal bots
 
-Open **Bot chats** in the lower right of the desktop app or in the phone header. Choose **New bot**. Choose an avatar and a template. Select **Custom** to set the bot name and optional instructions before creating it. Check the access and runtime summary before creating the bot. Expand **Bot settings** to change either. Rename the bot and adjust its model or instructions later. A private bot in a team workspace stays private. It cannot join team channels.
+On desktop, choose **Manage bots → New bot** or **Explore Concors → Add a bot** in the sidebar. You can also open **Bots → New bot** in the lower right on desktop or in the phone header.
+
+Pick a template under **Create on Concors**. **Custom** also takes a name and instructions. If external connections are unavailable, the dialog opens directly to templates. Select **Change** to adjust where it runs and who has access. Choose **Continue** to customize the avatar, then **Create bot**. If **Connect your bots** is available, you can also connect Devin or Grok Bot. Those bots run on their own service. Rename the bot and adjust its model or instructions later. A private bot in a team workspace stays private. It cannot join team channels.
 
 - **Your computer** is the first choice on a connected, updated machine. A saved runtime takes priority. Pick an installed agent such as Codex or Claude Code and a model. The bot has its own private chat and folder on that machine. You can start without any projects. It can find and read coding chats, start agents and send work across projects. You handle approvals. Keep the machine online. Sign in through the chat if prompted. Provider limits and charges apply. You can edit the role and responsibilities in **Bot settings**. Removing the bot takes it out of the directory and stops its access to coding chats.
 - **Concors Cloud** uses bot credits and can reply while your machine is offline. Coding work still needs a connected machine. Managed bots require access to the Teams pilot.
@@ -47,7 +53,7 @@ The private request includes the project and session IDs. The bot can read the c
 
 Teams is available only to designated pilot admins. Sign in to Concors with the approved GitHub account. Connecting a repository or receiving an invitation cannot enable the pilot. The server setup guide in `concors-server/docs/managed-team-pilot.md` covers the GitHub sign-in list and manual credit grants.
 
-For pilot admins, the sidebar has **Tasks**, **Pull requests** and **Artifacts**, then **Channels** and **Projects**. Use the account menu to invite people or manage the team. Check personal bot credits in **Settings → Usage**. Open `/?view=teams` to get to Teams with your machine offline.
+For pilot admins, the sidebar has **Tasks**, **Pull requests** and **Artifacts**, then **Channels** and **Projects**. Use the account menu to invite people or manage the team. Check personal bot credits under **Settings → Account & team → Bot credits** on desktop or **Settings → Usage** on mobile. Open `/?view=teams` to get to Teams with your machine offline.
 
 1. Create a team in **Settings → Team**, or with **Create a team** in the account menu. Under **Settings → Team → Members**, enter a teammate’s verified Concors email and choose **Send invite**. They must already have a pilot account. They can review the invitation in their email, sign in with GitHub and choose **Join team**, or accept inside **Settings → Team**. The sender or owner can resend or revoke a pending invitation. Resending gives them a fresh link valid for 30 days.
 2. Use **Bot chats → New bot** to set up an assistant or **+** beside **Channels** to create a team channel. Person-to-person direct messages are hidden. Existing conversations are retained. Choose private for a limited audience. Only the team owner can change visibility afterward. Human messages use no bot credits. If Maya and a bot share a name, type `@Maya` to reach the person or pick `@bot:maya` to ask the bot. Use the channel settings to choose which activity marks the room unread on this device.

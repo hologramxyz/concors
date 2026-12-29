@@ -8,7 +8,7 @@ Choose **Bots** in the bottom right of the desktop app to search conversations o
 
 ## Share a chat
 
-Choose **Only you** on a project chat and select a channel. Confirm the audience before sharing. Channel members can read previous and future messages while your machine is connected. They cannot type into your session or approve operations on your machine.
+Start a chat in a project. Choose **Only you** in its header and select a channel. You can also choose **Share a chat** in the channel composer and search for an existing chat by title or project. Confirm the audience before sharing. Channel members can read previous and future messages while your machine is connected. They cannot type into your session or approve operations on your machine.
 
 The original session stays under Projects. Open the read-only view from the channel message or **Shared chats**. Replies to a channel message stay in its thread. You can save a shortcut, copy an answer or use **Fork from here** below an answer to take the conversation through that point. The fork icon in the header takes the full visible conversation. Both create a private, unsent draft using your own provider.
 

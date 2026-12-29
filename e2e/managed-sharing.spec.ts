@@ -212,6 +212,10 @@ test("a teammate watches a live coding chat, forks privately and loses access on
     await fork.getByRole("combobox", { name: "Project" }).click();
     await other.getByRole("option", { name: "Viewer project" }).click();
     await other.screenshot({ path: testInfo.outputPath("fork.png"), animations: "disabled" });
+    await fork.screenshot({
+      path: testInfo.outputPath("fork-picker-dark.png"),
+      animations: "disabled",
+    });
     await fork.getByRole("button", { name: "Fork" }).click();
     const draft = other.getByRole("textbox", { name: "Message Codex" });
     await expect(draft).toHaveValue(/> Assistant\n> Hello from Codex/);
@@ -308,6 +312,8 @@ test("a teammate watches a live coding chat, forks privately and loses access on
       const post = page.getByRole("article").filter({ hasText: "Review this together" });
       await post.hover();
       await post.getByRole("button", { name: "Reply in thread" }).click();
+      await expect(button(page, "Ask a bot")).toBeVisible();
+      await expect(button(page, "Create shared chat")).toHaveCount(0);
       await button(page, "Ask a bot").click();
       const dialog = page.getByRole("dialog", { name: "Ask a bot" });
       await dialog.getByRole("textbox", { name: "Goal" }).fill("Verify release notes");

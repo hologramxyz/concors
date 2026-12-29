@@ -3,12 +3,15 @@ import { useState, type ReactNode } from "react";
 import { ChevronRight, Eye, EyeOff, GitFork, Lock, MessageSquare, Plus, X } from "lucide-react";
 import type { ChatShare } from "@concors/api-client";
 import { useShareAction } from "./use-share-action";
+import { ProviderIcon } from "@/agents/provider-icon";
+import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Field, fieldStack } from "@/components/ui/form-field";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectOption } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useFleet } from "@/machines/fleet-context";
+import { ChannelName } from "./channel-name";
 import { useAudience, useSharing } from "./sharing";
 import type { ShareChoice, Sharing } from "./share-types";
 
@@ -40,7 +43,7 @@ function ShareForm({
         <Select value={roomId} onValueChange={setRoomId} disabled={busy}>
           {channels.map((c) => (
             <SelectOption key={c.id} value={c.id}>
-              #{c.name}
+              <ChannelName channel={c} />
             </SelectOption>
           ))}
         </Select>
@@ -189,8 +192,19 @@ export function AttachChat({
   focus: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const term = query.trim().toLowerCase();
+  const matches = attachment.chats.filter((chat) =>
+    [chat.title, chat.projectName].some((value) => value.toLowerCase().includes(term)),
+  );
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        if (next) setQuery("");
+        setOpen(next);
+      }}
+    >
       <PopoverTrigger asChild>
         <Button
           type="button"
@@ -214,27 +228,51 @@ export function AttachChat({
         }}
       >
         <h3 className="mb-ds-2 font-medium">Share a chat</h3>
-        {!attachment.chats.length && (
-          <EmptyState compact inset="flush" title="No other chats available to share" />
+        {(attachment.chats.length > 1 || query) && (
+          <Input
+            type="search"
+            size="lg"
+            className="mb-ds-2"
+            aria-label="Search chats and projects"
+            placeholder="Search chats and projects"
+            value={query}
+            onChange={(event) => setQuery(event.currentTarget.value)}
+          />
         )}
-        {attachment.chats.map((chat) => (
-          <button
-            key={JSON.stringify([chat.machineId, chat.sessionId])}
-            type="button"
-            className="flex min-h-(--ds-size-touch) w-full items-center gap-ds-2 rounded-ds-sm p-ds-2 text-left outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
-            onClick={() => {
-              attachment.choose(chat);
-              setOpen(false);
-            }}
-          >
-            <MessageSquare className="size-ds-icon-sm shrink-0 text-fg-secondary" />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate">{chat.title}</span>
-              <span className="block truncate text-xs text-fg-secondary">{chat.projectName}</span>
-            </span>
-            <span className="text-xs text-fg-secondary">{stateLabel(chat.status)}</span>
-          </button>
-        ))}
+        <div className="max-h-[50dvh] overflow-y-auto">
+          {!matches.length && (
+            <EmptyState
+              compact
+              role="status"
+              inset="flush"
+              title={term ? "No matching chats" : "No other chats available to share"}
+            />
+          )}
+          {matches.map((chat) => (
+            <button
+              key={JSON.stringify([chat.machineId, chat.sessionId])}
+              type="button"
+              className="flex min-h-(--ds-size-touch) w-full items-center gap-ds-2 rounded-ds-sm p-ds-2 text-left outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
+              onClick={() => {
+                attachment.choose(chat);
+                setOpen(false);
+              }}
+            >
+              <span className="shrink-0 text-fg-secondary">
+                {chat.provider ? (
+                  <ProviderIcon provider={chat.provider} />
+                ) : (
+                  <MessageSquare className="size-ds-icon-md" />
+                )}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate">{chat.title}</span>
+                <span className="block truncate text-xs text-fg-secondary">{chat.projectName}</span>
+              </span>
+              <span className="text-xs text-fg-secondary">{stateLabel(chat.status)}</span>
+            </button>
+          ))}
+        </div>
       </PopoverContent>
     </Popover>
   );

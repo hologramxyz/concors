@@ -182,7 +182,7 @@ test("two teammates have separate session boards and can chat in the dock withou
     await newBot(page);
     await botSettings(page);
     await botChoice(page, "Runs on", "Concors Cloud");
-    await botSettings(page);
+    await button(page, "Done").click();
     await expect(page.getByLabel("Bot settings", { exact: true })).toContainText(
       "Uses Concors credits",
     );
@@ -215,6 +215,13 @@ test("two teammates have separate session boards and can chat in the dock withou
       page.locator("[data-bot-started-chat-card], [data-bot-started-chat-row]"),
     ).toHaveCount(0);
     await button(page, "Tasks").click();
+    // Completed sessions are grouped under Closed, which starts collapsed.
+    const showCompleted = async (client: Page) => {
+      const closed = client.getByRole("region", { name: "Closed", exact: true });
+      const toggle = closed.getByRole("button", { name: /^Closed/ });
+      if ((await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
+    };
+    await showCompleted(page);
     const personalCard = page
       .locator("[data-team-page]")
       .getByRole("button")
@@ -279,6 +286,8 @@ test("two teammates have separate session boards and can chat in the dock withou
     ).toBeVisible();
     await expect(page.locator("[data-team-message]")).toHaveCount(3);
     await expect(page.locator("[data-bot-greeting]")).toHaveCount(0);
+    // The directory excludes the bot currently open in the main view.
+    await button(page, "Tasks").click();
     await checkBots(page, ["researcher"], ["writer"]);
     await checkBots(other, [], ["researcher"]);
     await button(page, "Workspace: Hologram").click();
@@ -295,6 +304,7 @@ test("two teammates have separate session boards and can chat in the dock withou
     await botSettings(page);
     await botChoice(page, "Access", "Share with teammates");
     await page.getByLabel(caller.name, { exact: true }).check();
+    await button(page, "Done").click();
     await chooseTemplate(page, "Reviewer");
     await button(page, "Create bot").click();
     await expect(page.getByRole("heading", { name: "reviewer", exact: true })).toBeVisible();
@@ -350,6 +360,7 @@ test("two teammates have separate session boards and can chat in the dock withou
     await botSettings(page);
     await botChoice(page, "Access", "Share with teammates");
     // With nobody selected, teammates can use the bot in a channel but cannot DM it.
+    await button(page, "Done").click();
     await chooseTemplate(page, "Designer");
     await button(page, "Create bot").click();
     await expect(page.getByRole("heading", { name: "designer", exact: true })).toBeVisible();
@@ -579,6 +590,7 @@ test("two teammates have separate session boards and can chat in the dock withou
     expect((await sent).postDataJSON()).toMatchObject({ binding: null });
     await expect(page.getByRole("log")).toContainText("can you check?");
     await button(other, "Tasks").click();
+    await showCompleted(other);
     const sessions = other.locator("[data-team-page]");
     const session = sessions.getByRole("button").filter({ hasText: "Personal QA" });
     await expect(session).toContainText("Team QA");
@@ -588,6 +600,7 @@ test("two teammates have separate session boards and can chat in the dock withou
     await expect(sessions).not.toContainText("Release checklist");
     await expect(sessions.getByRole("button", { name: /^(Task board:|New task)/ })).toHaveCount(0);
     await button(page, "Tasks").click();
+    await showCompleted(page);
     await expect(personalCard).toBeVisible();
     await expect(page.locator("[data-team-page]")).not.toContainText("Personal QA");
     await checkStoredTasks(other, fixture, caller, false);
@@ -708,12 +721,13 @@ test("two teammates have separate session boards and can chat in the dock withou
     await expect(page.getByRole("log")).not.toContainText("What is ready for review?");
     await other.getByRole("button", { name: "Account: " + caller.name }).click();
     await other.getByRole("menuitem", { name: "Invite people" }).click();
-    await button(other, "Usage").click();
+    await button(other, "Billing & usage").click();
     const credits = other.getByRole("region", { name: "Bot credits" });
     await expect(credits).toContainText("$9.967");
     await expect(credits).toContainText("$0.033");
+    await credits.getByText("Recent activity", { exact: true }).click();
     await expect(
-      other.getByRole("region", { name: "Recent activity" }).getByRole("listitem"),
+      credits.getByRole("list", { name: "Recent activity" }).getByRole("listitem"),
     ).toHaveCount(3);
     await other.screenshot({ path: testInfo.outputPath("usage.png") });
 

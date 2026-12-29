@@ -97,7 +97,7 @@ export function ModelPicker({
       <DialogContent
         size="wide"
         data-team-model-picker=""
-        className="h-[min(46rem,90dvh)] gap-0 overflow-hidden p-0"
+        className="h-[min(50rem,90dvh)] gap-0 overflow-hidden p-0"
         onOpenAutoFocus={(event) => {
           // Leave the list visible until the person explicitly taps search.
           if (mobile) event.preventDefault();

@@ -166,6 +166,10 @@ export function useTeamState({
     );
     return { ...personalResource, data: { ...view, bots, rooms } };
   }, [personalResource, activeTeam]);
+  const [settingsTarget, setSettingsTarget] = useState<{
+    id: string;
+    section: "members" | "invite";
+  } | null>(null);
   const [place, setPlace] = useState<Place>({ section: "personal" });
   if (choice.user !== user || (selected && home.data && !activeTeam)) {
     if (choice.user === user) setChoice({ user, id: null });
@@ -257,7 +261,17 @@ export function useTeamState({
     markSeen,
     drafts,
     floats,
-    openSettings: () => openSettings("team"),
+    settingsTarget: settingsTarget?.id === activeTeam?.id ? settingsTarget?.section : undefined,
+    clearSettingsTarget: useCallback(() => setSettingsTarget(null), []),
+    openTeamSection: (section: "members" | "invite") => {
+      if (!activeTeam) return;
+      setSettingsTarget({ id: activeTeam.id, section });
+      openSettings("team");
+    },
+    openSettings: () => {
+      setSettingsTarget(null);
+      openSettings("team");
+    },
     openUsage: () => openSettings("usage"),
   };
 }
