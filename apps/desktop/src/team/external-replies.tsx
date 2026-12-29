@@ -25,7 +25,7 @@ export function ExternalReplies({
   botId: string;
   provider: ExternalProvider;
   state: "off" | "configured" | "verified";
-  /** A Devin bot whose chat access is not off: this key carries that too, so say so here. */
+  /** A Devin bot whose chat access is not off: its connector carries that too, however it was added. */
   chatAccess?: boolean;
   /** A copied prompt's link is still unopened. Once the bot opens it, the prompt is spent. */
   pending?: boolean;
@@ -114,7 +114,7 @@ export function ExternalReplies({
         This connector can answer each new message once within 24 hours.
         {devin
           ? chatAccess
-            ? " With chat access on, this key also lets Devin read, message and start chats in all your projects."
+            ? " With chat access on, it also lets Devin read, message and start chats in all your projects."
             : null
           : " It can’t read your chats."}
       </p>
