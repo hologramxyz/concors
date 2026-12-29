@@ -22,6 +22,8 @@ test("the composer keeps its controls and send button on one row at every width"
     await chooseProvider(page);
     const composer = page.getByRole("textbox", { name: "Message Codex" });
     await expect(composer).toBeEnabled();
+    // The account prompt moves the toolbar when it arrives. Let it settle before hovering.
+    await expect(page.getByRole("region", { name: "Codex account connection" })).toBeVisible();
     const effort = page.getByRole("button", { name: "Thinking effort", exact: true });
     const effortLabel = effort.locator("span");
     const modelLabel = page
