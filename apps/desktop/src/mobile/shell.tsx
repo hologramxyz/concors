@@ -371,10 +371,30 @@ function MobileWorkspaceContent({
     const timer = setTimeout(() => setRetrying(false), 1_500);
     return () => clearTimeout(timer);
   }, [retrying]);
+  // A page opened over the resumed chat (Tasks, say) ends the default route, but nothing was picked
+  // yet: going back to the project returns to that chat, not to the tab the machine last had open.
+  const [resumed, setResumed] = useState<{ machineId: string; target: MobileTarget } | null>(null);
+  if (
+    resume?.tab &&
+    resume.pane &&
+    host.machineId &&
+    (resumed?.machineId !== host.machineId || resumed.target.paneId !== resume.pane.id)
+  )
+    setResumed({
+      machineId: host.machineId,
+      target: { projectId: resume.project.id, tabId: resume.tab.id, paneId: resume.pane.id },
+    });
   const selected =
     resume ??
     (workspace
-      ? resolveMobileSelection(workspace, picked ? local.target : (host.lastTarget ?? {}))
+      ? resolveMobileSelection(
+          workspace,
+          picked
+            ? local.target
+            : resumed?.machineId === host.machineId
+              ? resumed.target
+              : (host.lastTarget ?? {}),
+        )
       : null);
   const { project, tab, pane } = selected ?? { project: null, tab: null, pane: null };
   // Unfolded, the project's panes sit side by side instead of one at a time behind their tabs.
@@ -860,14 +880,15 @@ function MobileWorkspaceContent({
     setSettingsPage(page);
     setSettingsOpen(true);
   };
+  // Whether something lies over the content. A page is the content, not a cover: a bot's chat is
+  // one, and its account and plan prompts and its model list only show while this holds.
   const unobscured =
     !sidebarOpen &&
     !files.sidebar.open &&
     !settingsOpen &&
     !resourcesOpen &&
     !searchOpen &&
-    !addingProject &&
-    !page;
+    !addingProject;
   const cycleTab = (delta: number) => {
     if (!project || !tab || !pane) return;
     const entries = projectPanes(project);
@@ -1115,10 +1136,20 @@ function MobileWorkspaceContent({
                                 selection={
                                   page || !project
                                     ? null
-                                    : { projectId: project.id, tabId: tab?.id ?? null }
+                                    : {
+                                        projectId: project.id,
+                                        tabId: tab?.id ?? null,
+                                        paneId: pane?.id ?? null,
+                                      }
                                 }
                                 onSelectAgent={openAgent}
                                 onSelectTab={(projectId, tabId) => select({ projectId, tabId })}
+                                onSelectPane={
+                                  unfolded
+                                    ? (projectId, tabId, paneId) =>
+                                        select({ projectId, tabId, paneId })
+                                    : undefined
+                                }
                                 onSelectProject={selectProject}
                                 onOpenPullRequests={openPullRequests}
                                 onNewTab={(projectId) => {
@@ -1307,7 +1338,6 @@ function MobileWorkspaceContent({
                                       command={command}
                                       onSelect={select}
                                       sides={page ? [] : sideNames(shown.length)}
-                                      shownPaneIds={shownIds}
                                       onPlace={placeTab}
                                       onNewTab={open}
                                       newTabAlone={headerTabs.inSidebar}
@@ -1402,6 +1432,7 @@ function MobileWorkspaceContent({
                                       onNavigate={(view) =>
                                         setPage({ kind: "pull-requests", view })
                                       }
+                                      onOpenChat={openAgent}
                                     />
                                   </div>
                                 ) : project && tab && pane ? (
@@ -1411,6 +1442,11 @@ function MobileWorkspaceContent({
                                       className="mobile-pane-column"
                                       data-pane-id={item.pane.id}
                                       data-pane-profile={item.pane.profile}
+                                      data-focused-terminal={
+                                        item.pane.profile === "shell" && item.pane.id === pane.id
+                                          ? ""
+                                          : undefined
+                                      }
                                       // Touching a pane makes it the one the tabs and shortcuts act on.
                                       onPointerDownCapture={() => {
                                         // A touch while typing puts the keyboard where it lands;

@@ -4,6 +4,8 @@ import { Plus } from "lucide-react";
 import type { MobileTarget } from "@concors/client-core";
 import type { WorkspaceOperation, WorkspaceProject, WorkspaceTab } from "@concors/protocol";
 import { useAgents } from "@/agents/context";
+import { ChangesToggle } from "@/changes/changes-toggle";
+import { useChangeSummary } from "@/changes/change-summary";
 import { TabStrip } from "@/workspace/tab-strip";
 import { TabButton } from "@/workspace/tab-button";
 import { projectTabs, type PaneNode } from "./selection";
@@ -70,7 +72,6 @@ export function MobileTabStrip({
   command,
   onSelect,
   sides = [],
-  shownPaneIds = [],
   onPlace,
   onNewTab,
   newTabAlone = false,
@@ -87,8 +88,6 @@ export function MobileTabStrip({
   onSelect(target: MobileTarget): void;
   /** The name of each side panes show on, left to right; empty when there is one pane. */
   sides?: readonly string[];
-  /** The pane on each of those sides. */
-  shownPaneIds?: readonly string[];
   onPlace?(target: MobileTarget, side: number): void;
   onNewTab(): void;
   /** No tabs are shown beside New tab, so it is drawn as the header's other buttons are. */
@@ -125,6 +124,10 @@ export function MobileTabStrip({
   const agents = useAgents();
   const groups = projectTabs(project, agents);
   const entries = groups.flatMap((group) => group.panes);
+  const changes = useChangeSummary(
+    pane?.profile === "chat" ? agents.find((agent) => agent.id === pane.sessionId) : undefined,
+    true,
+  );
   const active = tab && pane ? paneKey(tab.id, pane.id) : undefined;
   const current = entries.find((entry) => paneKey(entry.tab.id, entry.pane.id) === active);
   const menuEntry =
@@ -225,7 +228,7 @@ export function MobileTabStrip({
     canPlace
       ? sides.map((name, side) => ({
           name,
-          disabled: shownPaneIds[side] === paneId,
+          disabled: shown[side] === paneId,
           onSelect: (target: MobileTarget) => onPlace(target, side),
         }))
       : undefined;
@@ -359,6 +362,13 @@ export function MobileTabStrip({
             ),
           )}
         </TabStrip>
+        {pane?.profile === "chat" && pane.sessionId && (
+          <ChangesToggle
+            sessionId={pane.sessionId}
+            className="mobile-tab-strip-new"
+            summary={changes}
+          />
+        )}
         <button
           type="button"
           data-new-tab-trigger

@@ -73,23 +73,23 @@ export function TabStrip({
     // A strip that was hidden (no width) missed every selection made meanwhile, so coming back it
     // goes to the active tab as a strip just mounted does, however far away that is. A turned
     // screen comes back through sizes it does not keep, so that holds until a finger scrolls it.
-    let width = list.clientWidth;
-    let hidden = width === 0;
+    let hidden = list.clientWidth === 0;
     let returning = false;
+    let width = list.clientWidth;
     const onResize = () => {
-      if (hidden && list.clientWidth > 0) returning = true;
       width = list.clientWidth;
+      if (hidden && width > 0) returning = true;
       hidden = width === 0;
       const range = returning && !hidden ? activeRange(content) : null;
       if (range) {
         list.scrollLeft = revealedScrollLeft(list, range);
         inView.current = true;
-      } else revealIfClipped(list, content, inView.current);
+      } else if (!hidden) revealIfClipped(list, content, inView.current);
     };
     const onScroll = () => {
       // The strip changing width moves its scroll before the resize is seen: a fold opening, a
       // turn. That is not the person scrolling, so it says nothing of where they left the tab.
-      if (list.clientWidth !== width) return;
+      if (list.clientWidth !== width || hidden) return;
       const range = activeRange(content);
       inView.current = !range || overlapsStrip(list, range);
     };
@@ -108,8 +108,8 @@ export function TabStrip({
     observer.observe(list);
     observer.observe(content);
     list.addEventListener("wheel", onWheel, { passive: false });
-    list.addEventListener("scroll", onScroll, { passive: true });
     list.addEventListener("pointerdown", onTouch);
+    list.addEventListener("scroll", onScroll, { passive: true });
     return () => {
       observer.disconnect();
       list.removeEventListener("pointerdown", onTouch);

@@ -139,7 +139,24 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
   await projectDraft.fill("Add the known issues");
   await globalLauncher.click();
   await page.getByRole("button", { name: "New bot", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "New bot" })).toBeVisible();
+  const studio = page.getByRole("dialog", { name: "New bot" });
+  await expect(studio).toBeVisible();
+  const custom = studio.getByRole("button", { name: "Custom", exact: true });
+  await custom.click();
+  const name = studio.getByLabel("Bot name", { exact: true });
+  await name.fill("triage");
+  const instructions = studio.getByRole("textbox", { name: /Instructions/ });
+  await instructions.fill("Summarize issues.");
+  await studio.getByRole("button", { name: "Reviewer", exact: true }).click();
+  await expect(name).toHaveCount(0);
+  await custom.click();
+  await expect(name).toHaveValue("triage");
+  await expect(instructions).toHaveValue("Summarize issues.");
+  expect(
+    await name.evaluate((input) =>
+      Object.fromEntries(new FormData(input.closest("form") ?? undefined)),
+    ),
+  ).toMatchObject({ name: "triage", instructions: "Summarize issues.", template: "Custom" });
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog", { name: "New bot" })).toHaveCount(0);
   await expect(page.getByRole("log")).toContainText("Hello from Codex");
@@ -266,7 +283,8 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
     Math.round(anchor.y + anchor.height),
   );
   await expect(pmWindow).toHaveCSS("width", "384px");
-  const reply = dock.locator("[data-bot-bubble]").first();
+  // The reply is drawn a bubble per paragraph; the third is its longest.
+  const reply = dock.locator("[data-team-message] [data-bot-bubble]").nth(2);
   // The desktop conversation's 70% cap would squeeze long replies inside the dock.
   await expect.poll(async () => (await reply.boundingBox())?.width ?? 0).toBeGreaterThan(300);
   await page.screenshot({ path: testInfo.outputPath("chat.png"), animations: "disabled" });

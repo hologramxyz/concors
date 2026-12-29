@@ -36,6 +36,7 @@ export type RelayConnection = Pick<
   | "requestThemes"
   | "requestResource"
   | "requestPullRequests"
+  | "requestGit"
   | "requestTerminal"
   | "sendTerminalInput"
   | "onUpload"
@@ -196,6 +197,9 @@ export function createProtocolRelay(
           break;
         case "pull-request.request":
           await answer(connection.requestPullRequests(message.operation, message.requestId));
+          break;
+        case "git.request":
+          emit(await connection.requestGit(message.operation, message.requestId));
           break;
         case "provider.request":
           await answer(connection.requestProvider(message.operation, message.requestId));

@@ -1,3 +1,4 @@
+import type { Machine } from "../../packages/api-client/src/index.ts";
 import type { MachineProcess } from "../../packages/protocol/src/index.ts";
 import type { Page } from "@playwright/test";
 
@@ -7,10 +8,12 @@ export async function managedHost(
   includeUnavailable = false,
   workspaceSnapshotDelayMs = 0,
 ) {
+  let overrides: Partial<Machine> = {};
   let tokens = 0;
   let processes: MachineProcess[] | undefined;
   let losing: string | undefined;
   let lost = 0;
+  let rewrite: ((message: Record<string, unknown>) => unknown) | undefined;
   await page.route("**/api/v1/machines**", async (route) => {
     const request = route.request();
     const headers = {
@@ -47,6 +50,7 @@ export async function managedHost(
       hostname: "second.example",
       agentSeenAt: new Date().toISOString(),
       agentVersion: "0.2.0",
+      ...overrides,
     };
     await route.fulfill({
       status: token ? 201 : 200,
@@ -113,13 +117,16 @@ export async function managedHost(
       if (parsed.type === "workspace.snapshot" && workspaceSnapshotDelayMs)
         setTimeout(() => client.send(message), workspaceSnapshotDelayMs);
       else if (parsed.type === losing) lost++;
-      else client.send(message);
+      else client.send(rewrite ? JSON.stringify(rewrite(parsed)) : message);
     });
     server.addEventListener("close", () => client.close());
     client.onClose(() => server.close());
   });
   return {
     tokenCount: () => tokens,
+    setMachine: (fields: Partial<Machine>) => {
+      overrides = fields;
+    },
     /** Drops every open socket to the machine, as a network change does. */
     dropSockets: async () => {
       for (const socket of sockets) await socket.close();
@@ -130,6 +137,10 @@ export async function managedHost(
       losing = type;
     },
     lostCount: () => lost,
+    /** Changes what the machine says on its way to the app. */
+    rewrite: (change: (message: Record<string, unknown>) => unknown) => {
+      rewrite = change;
+    },
     setProcesses: (items: MachineProcess[]) => {
       processes = items;
     },

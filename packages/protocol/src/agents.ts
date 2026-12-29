@@ -345,6 +345,12 @@ export const AgentInfoSchema = z.object({
     .object({ resetsAt: z.string().max(40).nullable() })
     .nullable()
     .optional(),
+  /**
+   * The provider refused the chat's account during its last turn (an expired or revoked sign-in),
+   * though the machine may still report it as signed in, so the chat asks to sign in again. A new
+   * turn or a sign-in clears it.
+   */
+  signInExpired: z.boolean().optional(),
   startedAt: z.string().datetime(),
   turnStartedAt: z.string().datetime().nullable(),
   updatedAt: z.string().datetime(),
@@ -365,6 +371,9 @@ export function isPersonalBotChat(agent: AgentInfo) {
   return !!agent.personalBot || !!agent.privateBotHistory;
 }
 export const AgentOriginSchema = z.object({ supervisorId: Id, deliveryId: Id });
+/** `size`: over what one reply's copies may weigh. `count`: past the files one reply keeps. */
+export const UnkeptReasonSchema = z.enum(["size", "count"]);
+export type UnkeptReason = z.infer<typeof UnkeptReasonSchema>;
 export const AgentItemSchema = z.object({
   trigger: z.object({ triggerId: Id, eventId: Id, source: z.string().max(40) }).optional(),
   origin: AgentOriginSchema.optional(),
@@ -388,6 +397,14 @@ export const AgentItemSchema = z.object({
       }),
     )
     .max(MAX_MESSAGE_ATTACHMENTS)
+    .optional(),
+  /**
+   * Files the reply named that exist but were not kept, and which limit stopped them, so a link
+   * to one that has since gone can say why there is no copy.
+   */
+  unkept: z
+    .array(z.object({ source: z.string().max(4096), reason: UnkeptReasonSchema }))
+    .max(24)
     .optional(),
   status: z.enum(["running", "completed", "failed", "interrupted"]),
   createdAt: z.string().datetime(),

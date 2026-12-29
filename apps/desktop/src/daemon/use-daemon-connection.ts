@@ -75,6 +75,17 @@ function connectionKey(endpoint: DaemonEndpoint | null, machineId: string, scope
   return `${scope}:${machineId}:${endpoint?.url}:${endpoint?.token ?? ""}`;
 }
 
+/** Check an exact endpoint during machine discovery without opening a new connection. */
+export function hasEstablishedConnection(
+  endpoint: DaemonEndpoint | null,
+  machineId: string,
+  scope: string,
+): boolean {
+  if (!endpoint) return false;
+  const snapshot = pool.peek(connectionKey(endpoint, machineId, scope));
+  return !!snapshot && (snapshot.state.status === "ready" || snapshot.restoringSince !== null);
+}
+
 function acquire(
   endpoint: DaemonEndpoint,
   machineId: string,

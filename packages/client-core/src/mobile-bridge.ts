@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   teamAutomationCommandSchema,
   teamCommandSchema,
+  botSetupInputSchema,
   MachineSchema,
   MachineIconSchema,
   MeSchema,
@@ -33,7 +34,19 @@ export const MobileApiCallSchema = z.discriminatedUnion("method", [
   z.object({ method: z.literal("joinTeam"), args: z.tuple([z.uuid()]) }),
   z.object({ method: z.literal("teamView"), args: z.tuple([z.uuid()]) }),
   z.object({ method: z.literal("teamCommand"), args: z.tuple([z.uuid(), teamCommandSchema]) }),
+  // Connecting your own bot from a copied prompt: start the one-time link, watch it, retire it.
+  z.object({ method: z.literal("createBotSetup"), args: z.tuple([z.uuid(), botSetupInputSchema]) }),
+  z.object({ method: z.literal("botSetup"), args: z.tuple([z.uuid(), id]) }),
+  z.object({ method: z.literal("cancelBotSetup"), args: z.tuple([z.uuid(), id]) }),
+  // Reply setup for a connected bot: the copied prompt, and the key made by hand as its backup.
+  z.object({ method: z.literal("createBotReplySetup"), args: z.tuple([z.uuid(), z.uuid()]) }),
   z.object({ method: z.literal("teamKanban"), args: z.tuple([z.uuid(), KanbanInputSchema]) }),
+  /**
+   * Creates or replaces one connected bot's reply key. The result is that bot's MCP credential,
+   * shown once in its settings, as on desktop. It is never an account or machine credential.
+   */
+  z.object({ method: z.literal("issueBotReplyKey"), args: z.tuple([z.uuid(), z.uuid()]) }),
+  z.object({ method: z.literal("devinSessions"), args: z.tuple([z.uuid()]) }),
   z.object({ method: z.literal("teamAutomations"), args: z.tuple([z.uuid(), z.uuid()]) }),
   z.object({
     method: z.literal("changeTeamAutomation"),
@@ -53,6 +66,8 @@ export const MobileApiCallSchema = z.discriminatedUnion("method", [
         text: z.string().min(1).max(4000),
         binding: z.object({ machine: id, daemonId: z.uuid() }).nullable(),
         threadId: z.uuid().nullish(),
+        // The server refuses a message to a connected bot that does not name its provider.
+        external: z.enum(["devin", "grok-bot"]).optional(),
       }),
     ]),
   }),

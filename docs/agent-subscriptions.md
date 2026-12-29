@@ -81,6 +81,22 @@ when the chat starts another turn or the machine switches that engine's account.
 not signed in on the machine, or are at a limit themselves, are not offered; with none left the
 chat shows only the provider's own message. Nothing switches automatically.
 
+A turn the limit ends takes the chat's background sub-agents with it: they ran on the same account,
+so they are marked interrupted instead of left looking busy. The chat shows the limit once, in the
+provider's reply and the notice, not again as its error line. Offered accounts that share a name
+(the same email signed in twice) are told apart by the name they were added under and their usage,
+and one signed in as the very account that ran out says so and is listed last.
+A sub-agent the limit stopped stays interrupted even if its CLI reports it finishing later, and a
+failed turn whose reply already gave the reason shows how long it ran instead of the reason again.
+While the notice is on screen it stands alone: the request to connect an account is hidden, and
+returns once the notice is dismissed or has no account to offer, so there is always a way to sign in.
+
+Once the person does switch, a chat whose turn the limit ended (`failed`, with a conversation) is
+sent "Continue from where you stopped." on the new account, so each stopped chat does not have to
+be asked again. Sub-agents such a chat left in the background ran on the old account; they are
+marked interrupted rather than waited for, which would keep the chat's CLI on that account. A chat
+that finished its turn despite the limit is only moved over.
+
 ## Cross-machine model
 
 Credentials never leave a machine. Each machine holds its own independently minted sign-in per

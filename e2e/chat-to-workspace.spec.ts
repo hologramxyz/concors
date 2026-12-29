@@ -198,14 +198,11 @@ test("a chat dragged out of a split joins another workspace's tab beside what it
     await expect(page.getByRole("log", { name: "Chat timeline" }).first()).toContainText(
       "first message",
     );
-    await expect(rows(page, "Destination").locator(`li[data-drop-tab="${tabId}"]`)).toHaveCount(1);
-    // The tab it left kept its other pane, and the chat is listed where it went.
-    await rows(page, "Origin")
-      .locator('li[data-sidebar-row^="tab:"]')
-      .last()
-      .locator("button")
-      .first()
-      .click();
+    // Both splits show two panes. Wait for the destination to take over before switching back.
+    const movedTab = rows(page, "Destination").locator(`button[data-sidebar-tab-id="${tabId}"]`);
+    await expect(movedTab).toHaveAttribute("aria-current", "true");
+    // The first button in a split toggles its session list. Click the tab itself.
+    await rows(page, "Origin").locator("button[data-sidebar-tab-id]").last().click();
     await expect(visiblePanes(page)).toHaveCount(1);
     await expect(page.locator(`[data-pane-id="${chatId}"]`).filter({ visible: true })).toHaveCount(
       0,
@@ -213,7 +210,8 @@ test("a chat dragged out of a split joins another workspace's tab beside what it
 
     // The daemon's layout: after a reload the chat is still in the destination's tab.
     await page.reload();
-    await rows(page, "Destination").locator(`li[data-drop-tab="${tabId}"] button`).first().click();
+    await movedTab.click();
+    await expect(movedTab).toHaveAttribute("aria-current", "true");
     await expect(page.locator(`[data-pane-id="${chatId}"]`).filter({ visible: true })).toHaveCount(
       1,
     );

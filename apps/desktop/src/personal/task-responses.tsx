@@ -1,10 +1,12 @@
-import { useContext, useRef, useState, type ReactNode } from "react";
-import type { AgentPending, AgentInfo, quickChoices } from "@concors/protocol";
-import { useConversation } from "@/agents/conversation";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { LoaderCircle } from "lucide-react";
+import type { AgentItem, AgentPending, AgentInfo, quickChoices } from "@concors/protocol";
 import { PendingInput } from "@/agents/pending-input";
 import { Button } from "@/components/ui/button";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
+import { useBusyLook } from "@/workspace/steady-save";
 import type { QuickResponse, ResponseValue } from "./quick-responses";
+import { useTurnPrompt } from "./turn-prompt";
 
 interface RequestProps {
   sessionId: string;
@@ -150,21 +152,40 @@ export function ReviewRequest(
   );
 }
 
-/** Retry the actual text of a failed personal turn. A delivery or attachment
- * needs the original context, so take the person back to that conversation. */
+/** A delivery or attachment needs the original context, so it is retried from its conversation. */
+const canResend = (item: AgentItem | undefined): item is AgentItem =>
+  !!item?.text.trim() && !item.origin && !item.attachments?.length;
+
+/** Retry the actual text of a failed personal turn. When the machine could not be asked for that
+ * text, the button stays and pressing it asks again first. While a slow machine is being asked, it
+ * waits beside a line saying so. */
 export function TryAgain({ agent, canEdit }: { agent: AgentInfo; canEdit: boolean }) {
   const connection = useContext(TerminalConnectionContext);
-  const { items } = useConversation(agent.id);
-  const first = items.find((item) => item.turnId === agent.turnId && item.kind === "user");
+  const { prompt, looking, failed, find } = useTurnPrompt(agent);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  if (!first?.text.trim() || first.origin || first.attachments?.length || agent.queue?.length)
-    return null;
+  // Asking can take a while. Send nothing if the review closed or another turn began meanwhile.
+  const turn = useRef<string | null>(null);
+  useEffect(() => {
+    turn.current = agent.turnId;
+    return () => {
+      turn.current = null;
+    };
+  }, [agent.turnId]);
+  const slow = useBusyLook(looking || busy);
+  const offered = failed || canResend(prompt) || (looking && slow);
+  if (agent.queue?.length || (!offered && !error)) return null;
   const retry = async () => {
     if (!connection || !canEdit || busy) return;
     setBusy(true);
     setError("");
     try {
+      const first = await find();
+      if (turn.current !== agent.turnId) {
+        setBusy(false);
+        return;
+      }
+      if (!canResend(first)) throw new Error("Open the chat to send this again.");
       const result = await connection.requestAgent(
         { kind: "send", sessionId: agent.id, text: first.text },
         crypto.randomUUID(),
@@ -182,12 +203,26 @@ export function TryAgain({ agent, canEdit }: { agent: AgentInfo; canEdit: boolea
           {error}
         </span>
       )}
-      <Button
-        disabled={!canEdit || busy || connection?.state.status !== "ready"}
-        onClick={() => void retry()}
-      >
-        Try again
-      </Button>
+      {slow && !prompt && (
+        <span role="status" className="text-xs text-fg-secondary">
+          Finding message…
+        </span>
+      )}
+      {offered && (
+        <Button
+          disabled={!canEdit || busy || looking || connection?.state.status !== "ready"}
+          aria-busy={slow || undefined}
+          onClick={() => void retry()}
+        >
+          {slow && (
+            <LoaderCircle
+              className="size-ds-icon-sm animate-spin motion-reduce:animate-none"
+              aria-hidden="true"
+            />
+          )}
+          Try again
+        </Button>
+      )}
     </>
   );
 }

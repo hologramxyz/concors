@@ -48,6 +48,12 @@ describe("mobile host boundary", () => {
     ])
       expect(MobileApiCallSchema.safeParse(call(command)).success).toBe(false);
   });
+  it("lets a phone create one bot's reply key, addressed only by team and bot", () => {
+    const call = { method: "issueBotReplyKey", args: [crypto.randomUUID(), crypto.randomUUID()] };
+    expect(MobileApiCallSchema.parse(call)).toEqual(call);
+    for (const args of [[call.args[0]], [call.args[0], "bad"], [...call.args, { url: "x" }]])
+      expect(MobileApiCallSchema.safeParse({ ...call, args }).success).toBe(false);
+  });
   it("forwards a team bot's originating daemon without sending workspace details", () => {
     const binding = { machine: "local", daemonId: crypto.randomUUID() };
     const message = { id: crypto.randomUUID(), text: "@agent review this", binding };
@@ -157,6 +163,45 @@ describe("mobile host boundary", () => {
     expect(parseMobileRendererMessage(JSON.stringify({ type: "ready" }))).toEqual({
       type: "ready",
     });
+  });
+  it("keeps a connected bot's provider on a message, and nothing else unlisted", () => {
+    const team = "7b0c1c5e-3d7b-4f0e-9a51-6f1f6a1f3c11";
+    const message = { id: team, text: "hello", binding: null };
+    const sent = (extra: object) =>
+      MobileApiCallSchema.safeParse({
+        method: "sendTeamMessage",
+        args: [team, team, { ...message, ...extra }],
+      });
+    for (const external of ["devin", "grok-bot"])
+      expect(sent({ external }).data?.args[2]).toEqual({ ...message, external });
+    expect(sent({ token: "secret" }).data?.args[2]).toEqual(message);
+    expect(sent({ external: "other" }).success).toBe(false);
+  });
+  it("lets a phone connect a bot from a copied prompt, for the named providers only", () => {
+    const team = "7b0c1c5e-3d7b-4f0e-9a51-6f1f6a1f3c11";
+    for (const call of [
+      { method: "createBotSetup", args: [team, { provider: "devin", name: "devin" }] },
+      { method: "createBotSetup", args: [team, { provider: "grok-bot", name: "grok" }] },
+      { method: "botSetup", args: [team, "setup-id"] },
+      { method: "cancelBotSetup", args: [team, "setup-id"] },
+    ])
+      expect(MobileApiCallSchema.safeParse(call).success, JSON.stringify(call)).toBe(true);
+    for (const call of [
+      { method: "createBotSetup", args: ["team", { provider: "devin", name: "devin" }] },
+      { method: "createBotSetup", args: [team, { provider: "other", name: "devin" }] },
+      { method: "botSetup", args: [team] },
+      { method: "cancelBotSetup", args: [team, ""] },
+    ])
+      expect(MobileApiCallSchema.safeParse(call).success, JSON.stringify(call)).toBe(false);
+  });
+  it("lets a phone set up a connected bot's replies, by prompt or by key", () => {
+    const team = "7b0c1c5e-3d7b-4f0e-9a51-6f1f6a1f3c11";
+    const bot = "0f6a2c1d-5b1e-4c57-8f0a-2c9f3a7d4e22";
+    for (const method of ["createBotReplySetup", "issueBotReplyKey"]) {
+      expect(MobileApiCallSchema.safeParse({ method, args: [team, bot] }).success).toBe(true);
+      for (const args of [[team], [team, "bot"], [team, bot, "extra"]])
+        expect(MobileApiCallSchema.safeParse({ method, args }).success).toBe(false);
+    }
   });
   it("bounds GitHub and machine metadata calls without exposing credentials", () => {
     for (const call of [

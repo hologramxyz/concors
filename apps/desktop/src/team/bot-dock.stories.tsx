@@ -396,6 +396,12 @@ export const FirstBot: StoryObj = {
     await expect(launcher.querySelector("svg")).not.toBeNull();
     await userEvent.click(launcher);
     await waitFor(() => expect(canvas.getByText("No bots yet")).toBeVisible());
+    // Signed out there is no Devin or Grok Bot to connect, so the offer does not name them.
+    await expect(canvas.getByText("Create your first bot.")).toBeVisible();
+    await expect(canvas.queryByText(/Devin|Grok/)).toBeNull();
+    // The first bot is offered once, in the middle of the panel, not also in its header.
+    await expect(canvas.getAllByRole("button", { name: "New bot" })).toHaveLength(1);
+    await expect(canvas.getByRole("button", { name: "New bot" })).toHaveTextContent("New bot");
     await userEvent.click(canvas.getByRole("button", { name: "New bot" }));
     await waitFor(() => expect(screen.getByRole("dialog", { name: "New bot" })).toBeVisible(), {
       timeout: 5000,

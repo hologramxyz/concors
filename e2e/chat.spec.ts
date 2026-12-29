@@ -133,7 +133,8 @@ test("shared chat streams, handles approvals and removes detached sidebar entrie
     await page.getByRole("button", { name: "Send message", exact: true }).click();
     const approval = second.getByRole("region", { name: "Allow command execution?" });
     await expect(approval).toBeVisible();
-    const waiting = second.locator("[data-chat-footer] [data-live-line]");
+    // The question sits on the composer, so the turn's status is above it rather than between them.
+    const waiting = second.locator("[data-chat-dock] [data-live-line]");
     await expect(waiting).toHaveText("Waiting for your approval");
     await expect(waiting.locator(".agent-shimmer, .braille-spinner")).toHaveCount(0);
     // What an agent asks can be selected and copied, like the messages above it.
@@ -245,6 +246,8 @@ test("a quoted prompt in a reply copies as the Markdown the agent wrote", async 
     expect(widths.own).toBeLessThanOrEqual(widths.message ?? 0);
     expect(widths.scrolled).toBe(0);
     // One button for the whole quote, with the quote inside it copied along.
+    // The reply is written out, so the quote is whole once its last words are there.
+    await expect(page.getByRole("log")).toContainText("That's all.");
     const copy = page.getByRole("button", { name: "Copy quote", exact: true });
     await expect(copy).toHaveCount(1);
     await copy.click();

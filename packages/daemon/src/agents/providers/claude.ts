@@ -131,6 +131,7 @@ export class ClaudeProvider extends EventProvider {
   private resumed = false;
   /** When the plan limit this turn ran into resets, in seconds, as Claude reported it. */
   private limitResetsAt: number | undefined;
+  private limitReported = false;
   private tools = new Map<string, { name: string; input: unknown }>();
   /** Tool calls sub-agents made that have not reported back yet. */
   private subAgentTools = new Set<string>();
@@ -775,6 +776,7 @@ export class ClaudeProvider extends EventProvider {
   private startTurn(command: string | null = null) {
     const result = this.begin();
     this.limitResetsAt = undefined;
+    this.limitReported = false;
     this.activeCommand = command;
     this.compactCompleted = false;
     // A sub-agent left working in the background still reports to the call that started it.
@@ -833,6 +835,10 @@ export class ClaudeProvider extends EventProvider {
     }
     // Claude's own "You've hit your limit" reply; its text stays in the conversation as usual.
     if (m["type"] === "assistant" && m["error"] === "rate_limit" && !parent) this.reportLimit();
+    // Claude refused the account: an expired or revoked sign-in, while `claude auth status` may
+    // still say it is signed in. The chat then asks to sign in again.
+    if (m["type"] === "assistant" && m["error"] === "authentication_failed" && !parent)
+      this.emit("account/signInExpired", {});
     if (parent) {
       // A sub-agent's own tool calls are steps of the tool call that started it, shown on its
       // row rather than as the main conversation's. Its final report is that call's result.
@@ -1019,7 +1025,9 @@ export class ClaudeProvider extends EventProvider {
       void this.refreshContext();
       this.finish(
         m["is_error"] === true
-          ? array(m["errors"]).map(String).join("\n") || "Claude Code failed"
+          ? array(m["errors"]).map(String).join("\n") ||
+              // The limit is why it stopped; "failed" alone reads as something broken.
+              (this.limitReported ? "Usage limit reached" : "Claude Code failed")
           : undefined,
       );
     }
@@ -1030,6 +1038,7 @@ export class ClaudeProvider extends EventProvider {
    */
   private reportLimit(resetsAt?: number) {
     if (resetsAt) this.limitResetsAt = resetsAt;
+    this.limitReported = true;
     this.emit("account/limitReached", {
       resetsAt: this.limitResetsAt ? new Date(this.limitResetsAt * 1000).toISOString() : null,
     });

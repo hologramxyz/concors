@@ -1,6 +1,16 @@
 import { DiffLines } from "@/agents/pending-input";
 import { ChatMessage } from "./chat-message";
-import { memo, useContext, useId, useLayoutEffect, useRef, type RefObject } from "react";
+import {
+  memo,
+  useContext,
+  useId,
+  useLayoutEffect,
+  useRef,
+  type ReactNode,
+  type RefObject,
+} from "react";
+import { ArrivalsContext } from "@/team/arrivals";
+import { usePacedText } from "@/team/paced-text";
 import { FileLinkContext } from "@/files/context";
 import { formatDuration } from "./duration";
 import { extractToolCallFilePath } from "./paseo/extract-tool-call-file-path";
@@ -28,7 +38,9 @@ import { promptSourceLabel } from "./prompt-source";
 import { commandSummary, toolDisplayName, toolSummary } from "./tool-label";
 import { useShortPath } from "./short-path";
 import { ShellCommand } from "./shell-command";
+import { cn } from "@/lib/utils";
 import { sameRow } from "./stable-rows";
+import type { TurnFile } from "./turn-files";
 import { sameSpot, type BubbleSpot } from "./bubble-groups";
 import { BubbleMessage } from "./bubble-message";
 import {
@@ -42,6 +54,48 @@ import {
   type StepKind,
 } from "./step-groups";
 
+/**
+ * A message of an agent's chat. A reply is written out however it came (usePacedText): one that
+ * arrives whole at the foot starts from its first word, and its actions wait for the last one.
+ * History and your own messages are shown as they are.
+ */
+function WrittenMessage({
+  item,
+  copy,
+  actions,
+  children,
+}: {
+  item: TimelineEntry;
+  copy: boolean;
+  actions: ReactNode;
+  children: ReactNode;
+}) {
+  const arrivals = useContext(ArrivalsContext);
+  const reply = item.kind === "assistant";
+  const arriving =
+    (reply &&
+      arrivals?.arrives({
+        id: item.id,
+        createdAt: item.createdAt,
+        text: item.text,
+        fromBot: true,
+      })) ??
+    false;
+  const written = usePacedText(item.text, arriving, reply ? item.id : undefined);
+  return (
+    <ChatMessage
+      kind={item.kind === "user" ? "user" : "assistant"}
+      text={reply ? written.text : item.text}
+      item={item}
+      copy={copy && !written.writing}
+      written={reply}
+      actions={!written.writing && actions}
+    >
+      {children}
+    </ChatMessage>
+  );
+}
+
 /** Memoized by value: a streamed delta re-renders one row instead of re-parsing every message's
  * Markdown while the user scrolls, though the timeline rebuilds every row object it passes. */
 export const TimelineItem = memo(
@@ -54,8 +108,54 @@ export const TimelineItem = memo(
     before.final === next.final &&
     sameSpot(before.spot, next.spot) &&
     before.onFork === next.onFork &&
-    before.forkDisabled === next.forkDisabled,
+    before.forkDisabled === next.forkDisabled &&
+    before.files === next.files,
 );
+function sentTime(at: string) {
+  return new Date(at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+}
+
+const SHOWN_FILES = 3;
+/** The files a turn edited, under its last reply: each opens the file, as a path in the reply does. */
+function TurnFileChips({ files }: { files: readonly TurnFile[] }) {
+  const openFile = useContext(FileLinkContext);
+  const short = useShortPath();
+  const more = files.length - SHOWN_FILES;
+  return (
+    <ul
+      aria-label="Files changed"
+      className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1"
+    >
+      {files.slice(0, SHOWN_FILES).map((file) => {
+        const open = openFile?.(file.path) ?? null;
+        const name = file.path.split(/[\\/]/).pop() || file.path;
+        const label = (
+          <>
+            <FileCode className="size-ds-icon-xs shrink-0 text-fg-secondary" aria-hidden="true" />
+            <span className="truncate">{name}</span>
+            {file.added > 0 && <span className="text-status-success">+{file.added}</span>}
+            {file.removed > 0 && <span className="text-status-danger">−{file.removed}</span>}
+          </>
+        );
+        const chip =
+          "inline-flex h-6 max-w-48 items-center gap-1 rounded-ds-pill bg-fill-control px-2 text-xs";
+        return (
+          <li key={file.path} className="min-w-0" title={short(file.path)}>
+            {open ? (
+              <button type="button" className={cn(chip, "hover:bg-fill-active")} onClick={open}>
+                {label}
+              </button>
+            ) : (
+              <span className={chip}>{label}</span>
+            )}
+          </li>
+        );
+      })}
+      {more > 0 && <li className="text-xs text-muted-foreground">+{more} more</li>}
+    </ul>
+  );
+}
+
 function TimelineItemRow({
   item,
   workedFor,
@@ -65,6 +165,7 @@ function TimelineItemRow({
   spot,
   onFork,
   forkDisabled = false,
+  files,
 }: {
   item: TimelineEntry;
   workedFor?: string | undefined;
@@ -83,6 +184,8 @@ function TimelineItemRow({
   onFork?: ((turnId: string) => void) | undefined;
   /** The fork button stays in place but can't be used, as during a quick workspace save. */
   forkDisabled?: boolean;
+  /** On a turn's last reply: the files the turn edited. */
+  files?: readonly TurnFile[] | undefined;
 }) {
   const [open, setOpen] = useState(false);
   // A tool card's summary line, to tell when its command is cut off (set only for a tool card).
@@ -111,15 +214,13 @@ function TimelineItemRow({
         />
       );
     return (
-      <ChatMessage
-        kind={item.kind}
-        text={item.text}
+      <WrittenMessage
         item={item}
         copy={item.kind === "assistant" && !running && final}
         actions={
           item.kind === "assistant" &&
           !running &&
-          (onFork || worked) && (
+          (onFork || worked || final) && (
             <>
               {onFork && (
                 <SidebarTooltip place="above" content="Fork from here">
@@ -135,6 +236,12 @@ function TimelineItemRow({
                 </SidebarTooltip>
               )}
               {worked && <span className="text-xs text-muted-foreground">Worked for {worked}</span>}
+              {final && (
+                <time dateTime={item.createdAt} className="text-xs text-muted-foreground">
+                  {sentTime(item.createdAt)}
+                </time>
+              )}
+              {final && files && files.length > 0 && <TurnFileChips files={files} />}
             </>
           )
         }
@@ -146,7 +253,7 @@ function TimelineItemRow({
             ))}
           </p>
         )}
-      </ChatMessage>
+      </WrittenMessage>
     );
   }
   if (data?.type === "plan" || item.kind === "plan") return <PlanProgress item={item} />;

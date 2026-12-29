@@ -3,8 +3,8 @@ import type { WorkspaceSnapshot } from "@concors/protocol";
 import {
   rememberedChat,
   projectPanes,
-  projectTabs,
   projectTarget,
+  projectTabs,
   resolveMobileSelection,
   tabPanes,
 } from "./selection";

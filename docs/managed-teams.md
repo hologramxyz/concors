@@ -26,7 +26,7 @@ To share a running project preview, choose **Share with team** beside the previe
 
 ## Personal bots
 
-Open **Bot chats** in the lower right of the desktop app or in the phone header. Choose **New bot**. Choose an avatar and a template. Check the access and runtime summary before creating the bot. Expand **Bot settings** to change either. Rename the bot and adjust its model or instructions later. A private bot in a team workspace stays private. It cannot join team channels.
+Open **Bot chats** in the lower right of the desktop app or in the phone header. Choose **New bot**. Choose an avatar and a template. Select **Custom** to set the bot name and optional instructions before creating it. Check the access and runtime summary before creating the bot. Expand **Bot settings** to change either. Rename the bot and adjust its model or instructions later. A private bot in a team workspace stays private. It cannot join team channels.
 
 - **Your computer** is the first choice on a connected, updated machine. A saved runtime takes priority. Pick an installed agent such as Codex or Claude Code and a model. The bot has its own private chat and folder on that machine. You can start without any projects. It can find and read coding chats, start agents and send work across projects. You handle approvals. Keep the machine online. Sign in through the chat if prompted. Provider limits and charges apply. You can edit the role and responsibilities in **Bot settings**. Removing the bot takes it out of the directory and stops its access to coding chats.
 - **Concors Cloud** uses bot credits and can reply while your machine is offline. Coding work still needs a connected machine. Managed bots require access to the Teams pilot.
