@@ -1,3 +1,4 @@
+import { managedHost } from "./support/managed-host";
 import type { Page } from "@playwright/test";
 import { tmpdir } from "node:os";
 import {
@@ -456,4 +457,23 @@ test("retrying a queued bot command with a different shortcut reuses its receipt
   await button("Remove bot").click();
   await button("Remove bot").click();
   await expectBotAbsent(page, "researcher");
+});
+
+test("a new bot names the machine it runs on", async ({ page }) => {
+  await signedIn(page);
+  await managedHost(page);
+  await page.goto("/");
+  await seedProject(page, "Website", tmpdir());
+  const dialog = await newBot(page);
+  await botSettings(page);
+  const runtime = dialog.getByRole("combobox", { name: "Runs on", exact: true });
+  await expect(runtime).toContainText("This computer");
+  await expect(dialog).toContainText("Switching between this computer and Concors Cloud");
+  await dialog.getByRole("combobox", { name: "Machine", exact: true }).click();
+  await page.getByRole("option", { name: "Second machine", exact: true }).click();
+  await expect(runtime).toContainText("Second machine");
+  await expect(dialog).toContainText("Switching between Second machine and Concors Cloud");
+  await expect(runtime).not.toContainText("This computer");
+  await dialog.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(dialog.getByLabel("Bot settings", { exact: true })).toContainText("Second machine");
 });

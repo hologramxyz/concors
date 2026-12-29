@@ -115,8 +115,8 @@ test("the phone provisions a private space once for a first bot and its channel"
   await dialog.getByLabel("Bot settings", { exact: true }).click();
   const runtime = dialog.getByRole("combobox", { name: "Runs on" });
   await runtime.click();
-  await ui.getByRole("option", { name: "This computer", exact: true }).click();
-  await expect(runtime).toContainText("This computer");
+  await ui.getByRole("option", { name: "Second machine", exact: true }).click();
+  await expect(runtime).toContainText("Second machine");
   await runtime.click();
   await ui.getByRole("option", { name: "Concors Cloud", exact: true }).click();
   await button("Done").click();
