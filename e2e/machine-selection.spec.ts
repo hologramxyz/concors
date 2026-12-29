@@ -180,7 +180,10 @@ test("a background VM stays in Projects when its heartbeat is late", async ({ pa
   await page.clock.fastForward(16_000);
   const cloud = projects.getByRole("region", { name: "Renamed VM", exact: true });
   await expect(cloud).toContainText("VM work");
-  await expect(projects.getByText("Offline machine", { exact: true })).toHaveCount(0);
+  await expect(
+    projects.getByRole("button", { name: "Offline machine Offline", exact: true }),
+  ).toContainText("Offline");
+  await expect(cloud).not.toContainText("Offline");
   expect(vm.tokenCount()).toBe(tokens);
 
   // Refresh again while a network interruption keeps the socket from reconnecting.
@@ -193,12 +196,14 @@ test("a background VM stays in Projects when its heartbeat is late", async ({ pa
   await page.clock.fastForward(16_000);
   const reconnecting = projects.getByRole("region", { name: "Reconnecting VM", exact: true });
   await expect(reconnecting).toContainText("VM work");
-  await expect(reconnecting).toContainText("Offline");
+  await expect(reconnecting).toContainText("Reconnecting…");
 
   // A connection to the old address must not qualify a replacement with a stale heartbeat.
   vm.setMachine({ name: "Reconnecting VM", hostname: "replacement.example", agentSeenAt });
   await page.clock.fastForward(16_000);
-  await expect(reconnecting).toHaveCount(0);
+  await expect(
+    projects.getByRole("button", { name: "Reconnecting VM Offline", exact: true }),
+  ).toContainText("Offline");
   await expect(projects.getByText("VM work", { exact: true })).toHaveCount(0);
 });
 
@@ -257,7 +262,7 @@ test("the same project name on two machines keeps tasks and responses separate",
 test("Projects shows a cold offline machine without opening a connection", async ({ page }) => {
   await signedIn(page);
   const vm = await managedHost(page);
-  vm.setAvailability("offline");
+  vm.setMachine({ agentSeenAt: new Date(Date.now() - 120_000).toISOString() });
   await page.goto("/");
   const tree = page.getByRole("region", { name: "Projects", exact: true });
   await expect(tree.getByRole("button", { name: /^Second machine/ })).toContainText("Offline");
@@ -278,8 +283,8 @@ test("Projects keeps a background VM through stale heartbeats and reconnects", a
   await tree.getByText("Local work", { exact: true }).first().click();
   await expect(page.getByRole("heading", { name: "Local work", exact: true })).toBeVisible();
   // Wait for a changed name to prove the stale listing reached the tree.
-  vm.setListing({ name: "Second machine renamed" });
-  vm.setAvailability("offline");
+  const agentSeenAt = new Date(Date.now() - 120_000).toISOString();
+  vm.setMachine({ name: "Second machine renamed", agentSeenAt });
   await page.clock.fastForward(16_000);
   await expect(vmRow).toContainText("Second machine renamed");
   await expect(vmRow).not.toContainText("Offline");
@@ -292,7 +297,7 @@ test("Projects keeps a background VM through stale heartbeats and reconnects", a
   await vm.dropSockets();
   await page.clock.fastForward(16_000);
   await expect(vmRow).toContainText("Reconnecting");
-  vm.setListing({ name: "Second machine reconnecting" });
+  vm.setMachine({ name: "Second machine reconnecting", agentSeenAt });
   await page.clock.fastForward(16_000);
   await expect(vmRow).toContainText("Second machine reconnecting");
   await expect(tree.getByText("VM work", { exact: true }).first()).toBeVisible();
@@ -302,12 +307,12 @@ test("Projects keeps a background VM through stale heartbeats and reconnects", a
   await expect(vmRow).not.toContainText("Reconnecting");
   await expect(tree.getByText("VM work", { exact: true }).first()).toBeVisible();
 
-  vm.setAvailability("provisioning");
+  vm.setMachine({ status: "provisioning", hostname: null });
   await page.clock.fastForward(16_000);
   await expect(vmRow).toContainText("Setting up");
   await expect(tree.getByText("Local work", { exact: true }).first()).toBeVisible();
   await expect(tree.getByText("VM work", { exact: true })).toHaveCount(0);
-  vm.setAvailability("connectable");
+  vm.setMachine({});
   await page.clock.fastForward(16_000);
   await expect(tree.getByText("VM work", { exact: true }).first()).toBeVisible();
   await expect(vmRow).toHaveCount(1);
