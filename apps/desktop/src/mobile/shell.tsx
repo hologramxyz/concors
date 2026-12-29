@@ -15,7 +15,7 @@ import { PullRequestsPage } from "@/pull-requests/page";
 import { allPullRequests, type PullRequestsView } from "@/pull-requests/view";
 import { ColorThemeProvider } from "@/theme/color-theme-provider";
 import { useSupervisorAttention } from "@/team/supervisor-attention";
-import { connectionRefusal, machineAvailability } from "@concors/client-core";
+import { connectionRefusal, machineAvailability, machineDownMessage } from "@concors/client-core";
 import {
   useCallback,
   useEffect,
@@ -630,27 +630,57 @@ function MobileWorkspaceContent({
   const online = host.machines.find((machine) => machineAvailability(machine) === "connectable");
   const linked = host.machines.find((machine) => machine.id === host.target.machineId);
   const linkedDown = linked && linked !== online && machineAvailability(linked) !== "connectable";
-  const downMachine = linkedDown
-    ? linked
-    : host.machines.length === 1
-      ? host.machines[0]
-      : undefined;
-  const starting = !!downMachine && machineAvailability(downMachine) === "provisioning";
-  const unavailable =
+  // The machine the phone remembers was refused because it is off. The connection has stopped
+  // asking, so this is the same screen, and the effect below asks again once the list says it is
+  // back. The refusal is read as well as the list: either can be the first to know.
+  const opened = host.machines.find((machine) => machine.id === host.machineId);
+  const openedDown =
+    stopped &&
     !host.direct &&
-    !host.machineId &&
-    host.capabilities.remoteAccess &&
-    host.machines.length > 0 &&
-    (linkedDown || !online) &&
-    !workspace
+    !!opened &&
+    (machineAvailability(opened) !== "connectable" ||
+      host.message === machineDownMessage("offline") ||
+      host.message === machineDownMessage("provisioning"));
+  const downMachine = openedDown
+    ? opened
+    : linkedDown
+      ? linked
+      : host.machines.length === 1
+        ? host.machines[0]
+        : undefined;
+  const starting = !!downMachine && machineAvailability(downMachine) === "provisioning";
+  const unavailable = openedDown
+    ? `${opened.name} is ${starting ? "starting up" : "offline"}`
+    : !host.direct &&
+        !host.machineId &&
+        host.capabilities.remoteAccess &&
+        host.machines.length > 0 &&
+        (linkedDown || !online) &&
+        !workspace
       ? downMachine
         ? `${downMachine.name} is ${starting ? "starting up" : "offline"}`
         : "No machine is online"
       : null;
   // One other machine online is opened by name; with several, the person picks in Settings.
-  const others = linkedDown
-    ? host.machines.filter((machine) => machineAvailability(machine) === "connectable")
-    : [];
+  const others =
+    linkedDown || openedDown
+      ? host.machines.filter(
+          (machine) => machine !== downMachine && machineAvailability(machine) === "connectable",
+        )
+      : [];
+  // Asked once for each time the machine reports in, so a list that is ahead of the machine's own
+  // answer cannot turn this into a loop.
+  const reopen =
+    openedDown && machineAvailability(opened) === "connectable"
+      ? `${opened.id}:${opened.agentSeenAt}`
+      : null;
+  const reopenId = opened?.id;
+  const reopened = useRef<string | null>(null);
+  useEffect(() => {
+    if (!reopen || !reopenId || reopened.current === reopen) return;
+    reopened.current = reopen;
+    void hostAction({ kind: "select-machine", machineId: reopenId }).catch(() => undefined);
+  }, [reopen, reopenId]);
   const otherMachine = others.length === 1 ? others[0] : undefined;
   useEffect(() => {
     if (firstMachineId)

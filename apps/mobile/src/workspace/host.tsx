@@ -25,6 +25,7 @@ import { ApiError, MachineSchema, NO_MOBILE_CAPABILITIES, type Machine } from "@
 import {
   createProtocolRelay,
   machineAvailability,
+  machineDownMessage,
   newRequestId,
   parseMobileRendererMessage,
   MobileTargetSchema,
@@ -497,7 +498,7 @@ function SignedInWorkspace() {
           if (!machine) throw new Error("Machine is unavailable in this organization");
           const availability = machineAvailability(machine);
           if (!config.demo && availability !== "connectable")
-            throw new Error(`This machine is ${availability}.`);
+            throw new Error(machineDownMessage(availability));
         }
         // Opening the machine already selected asks it again: the way back once access is restored.
         if (action.machineId === machineId && connection.phase === "error") retry();

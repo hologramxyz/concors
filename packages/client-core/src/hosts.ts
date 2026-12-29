@@ -57,6 +57,11 @@ export function preferredConnection(host: Host): Connection | undefined {
 
 export type HostAvailability = "connectable" | "provisioning" | "offline";
 /** An online machine is not necessarily the one this device has connected to. */
+/** What a connection says when it is refused because the machine is off or not ready yet. */
+export function machineDownMessage(availability: HostAvailability): string {
+  return `This machine is ${availability}.`;
+}
+
 export function machineStatusLabel(availability: HostAvailability, connected = false): string {
   if (connected) return "Connected";
   return { connectable: "Online", provisioning: "Provisioning", offline: "Offline" }[availability];

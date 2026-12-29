@@ -285,3 +285,58 @@ test("a link to a machine that is off says so, offers one that is on, and opens 
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test("a remembered machine that is off says how to bring it back, and opens once it is back", async ({
+  page: desktop,
+  browser,
+}) => {
+  const directory = await mkdtemp(join(tmpdir(), "concors-phone-remembered-"));
+  const shots = process.env["CONCORS_OFFLINE_SHOTS"];
+  try {
+    await signedIn(desktop);
+    await managedHost(desktop);
+    await desktop.goto("/");
+    await seedProject(desktop, "Phone remembered", directory, {
+      url: "ws://127.0.0.1:7430/ws",
+      initialPane: "default",
+    });
+    await desktop.close();
+    for (const colorScheme of ["light", "dark"] as const) {
+      const context = await browser.newContext({ ...phoneContext, colorScheme });
+      try {
+        const phone = await context.newPage();
+        await signedIn(phone);
+        const machine = await managedHost(phone);
+        const link = "http://localhost:8088/session?machineId=second-machine";
+        await phone.goto(link);
+        const ui = phone.frameLocator('iframe[title="Concors project"]');
+        const project = ui.getByRole("button", { name: "Phone remembered" }).first();
+        await expect(project).toBeVisible({ timeout: 60_000 });
+        // The phone now remembers the machine. It goes off, and the link is opened again.
+        machine.setAvailability("offline");
+        await phone.goto(link);
+        const notice = ui.getByRole("heading", { name: "Second machine is offline", exact: true });
+        await expect(notice).toBeVisible({ timeout: 60_000 });
+        await expect(
+          ui.getByText("Turn it on and check its connection. It opens here once it is back."),
+        ).toBeVisible();
+        await expect(ui.getByRole("button", { name: "Check again" })).toBeVisible();
+        await expect(ui.getByRole("button", { name: "Manage machines" })).toBeVisible();
+        await expect(ui.getByRole("heading", { name: "Can't open this machine" })).toHaveCount(0);
+        if (shots) await phone.screenshot({ path: join(shots, `remembered-${colorScheme}.png`) });
+        // Light waits for the phone to notice by itself; dark asks.
+        machine.setAvailability("connectable");
+        if (colorScheme === "dark") await ui.getByRole("button", { name: "Check again" }).click();
+        await expect(project).toBeVisible({ timeout: 60_000 });
+        await expect(notice).toHaveCount(0);
+        await expect(ui.getByText("This machine is offline.")).toHaveCount(0);
+        if (shots)
+          await phone.screenshot({ path: join(shots, `remembered-back-${colorScheme}.png`) });
+      } finally {
+        await context.close();
+      }
+    }
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
