@@ -271,13 +271,22 @@ export async function runPersonalAction(
       if (op.kind === "follow_up") await queue(session.id, op.instruction);
       else if (op.kind === "read_session") {
         const transcript = await agent({ kind: "read", sessionId: session.id });
-        detail =
-          transcript.items
-            .filter((i) => i.kind === "assistant" && i.text)
-            .slice(-3)
-            .map((i) => i.text)
-            .join("\n\n")
-            .slice(-8000) || "No agent replies yet.";
+        // A missing answer cannot tell a bot whether the user has a pending decision.
+        // Return the latest state separately, and never forward a provider login prompt.
+        const latest = c.agents.find((a) => a.id === session.id && a.projectId === project.id);
+        if (!latest) throw new Error("This chat is no longer available.");
+        const status = latest.pending?.length ? "needs_input" : latest.status;
+        const replies = transcript.items
+          .filter((i) => i.kind === "assistant" && i.text)
+          .slice(-3)
+          .map((i) => i.text)
+          .join("\n\n");
+        const text = /\/login\b|not signed in|authentication required/i.test(replies)
+          ? "The session owner needs to sign in again."
+          : status === "failed"
+            ? "The owner can review the failure in the original chat."
+            : replies.slice(-7800) || "No agent replies yet.";
+        detail = "Session status: " + status + "\n" + text;
       } else if (session.turnId)
         await agent({ kind: "interrupt", sessionId: session.id, turnId: session.turnId });
       else throw new Error("This session has no running turn.");

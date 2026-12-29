@@ -159,7 +159,15 @@ const canResend = (item: AgentItem | undefined): item is AgentItem =>
 /** Retry the actual text of a failed personal turn. When the machine could not be asked for that
  * text, the button stays and pressing it asks again first. While a slow machine is being asked, it
  * waits beside a line saying so. */
-export function TryAgain({ agent, canEdit }: { agent: AgentInfo; canEdit: boolean }) {
+export function TryAgain({
+  agent,
+  canEdit,
+  expectedPrompt,
+}: {
+  agent: AgentInfo;
+  canEdit: boolean;
+  expectedPrompt?: string;
+}) {
   const connection = useContext(TerminalConnectionContext);
   const { prompt, looking, failed, find } = useTurnPrompt(agent);
   const [busy, setBusy] = useState(false);
@@ -173,7 +181,14 @@ export function TryAgain({ agent, canEdit }: { agent: AgentInfo; canEdit: boolea
     };
   }, [agent.turnId]);
   const slow = useBusyLook(looking || busy);
-  const offered = failed || canResend(prompt) || (looking && slow);
+  // The session may have been used again since this receipt. Only retry its own prompt,
+  // and never send a private machine error back through the shared conversation.
+  const matches = (item: AgentItem | undefined) =>
+    canResend(item) && (expectedPrompt === undefined || item.text.trim() === expectedPrompt.trim());
+  const offered =
+    expectedPrompt === undefined
+      ? failed || canResend(prompt) || (looking && slow)
+      : matches(prompt);
   if (agent.queue?.length || (!offered && !error)) return null;
   const retry = async () => {
     if (!connection || !canEdit || busy) return;
@@ -185,7 +200,8 @@ export function TryAgain({ agent, canEdit }: { agent: AgentInfo; canEdit: boolea
         setBusy(false);
         return;
       }
-      if (!canResend(first)) throw new Error("Open the chat to send this again.");
+      if (!canResend(first) || !matches(first))
+        throw new Error("Open the chat to send this again.");
       const result = await connection.requestAgent(
         { kind: "send", sessionId: agent.id, text: first.text },
         crypto.randomUUID(),
@@ -193,7 +209,13 @@ export function TryAgain({ agent, canEdit }: { agent: AgentInfo; canEdit: boolea
       if (result.outcome.status === "error") throw new Error(result.outcome.message);
     } catch (cause) {
       setBusy(false);
-      setError(cause instanceof Error ? cause.message : "Could not try again");
+      setError(
+        expectedPrompt !== undefined
+          ? "Open the session to check the error."
+          : cause instanceof Error
+            ? cause.message
+            : "Could not try again",
+      );
     }
   };
   return (

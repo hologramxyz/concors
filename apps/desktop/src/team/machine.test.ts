@@ -27,7 +27,7 @@ function setup(operation: TeamOperation) {
   const connection = {
     state: { status: "ready" },
     workspace: { epoch: "e", projects: [{ id: "p", version: 1, name: "App" }] },
-    agents: [{ id: "s", projectId: "p" }],
+    agents: [{ id: "s", projectId: "p", status: "needs_input", pending: [] }],
     requestPullRequests,
     requestAgent,
   } as unknown as DaemonConnection;
@@ -164,6 +164,20 @@ it("merges only while a commit the bot named is still the head, with a supported
     expect.any(String),
   );
 });
+it("reports waiting state without echoing login commands or private provider details", async () => {
+  const { action, connection, requestAgent } = setup({ kind: "read_session", sessionId: "s" });
+  requestAgent.mockResolvedValue({
+    outcome: {
+      status: "ok",
+      conversation: {
+        items: [{ kind: "assistant", text: "Please run /login for private@example.com" }],
+      },
+    },
+  });
+  await expect(runPersonalAction(action, "mine", connection)).resolves.toBe(
+    "Session status: needs_input\nThe session owner needs to sign in again.",
+  );
+});
 it("sends what a read returned to the agent, and rejects sessions outside the workspace", async () => {
   const { action, connection, requestAgent } = setup({ kind: "read_session", sessionId: "s" });
   requestAgent.mockResolvedValue({
@@ -178,8 +192,16 @@ it("sends what a read returned to the agent, and rejects sessions outside the wo
     },
   });
   // Only the agent's replies are read back, never tool output.
-  await expect(runPersonalAction(action, "mine", connection)).resolves.toBe("Private preview");
-  expect(api.teamAction).toHaveBeenLastCalledWith("a", "mine", "p", "done", "Private preview");
+  await expect(runPersonalAction(action, "mine", connection)).resolves.toBe(
+    "Session status: needs_input\nPrivate preview",
+  );
+  expect(api.teamAction).toHaveBeenLastCalledWith(
+    "a",
+    "mine",
+    "p",
+    "done",
+    "Session status: needs_input\nPrivate preview",
+  );
   const wrong = setup({
     kind: "follow_up",
     sessionId: "other-project-session",
