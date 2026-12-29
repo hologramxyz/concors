@@ -37,7 +37,6 @@ import { remarkFileMentions } from "./file-mentions";
 import { remarkHideBrowserComplete, remarkHideIncompleteLink } from "./browser-complete-markers";
 import { AttachmentPreview, InlineImage } from "./attachment-preview";
 import { messageImageIndex } from "./message-images";
-import { QUOTE_COPY_SOURCE, quotedSource } from "./markdown-quote";
 import { linkedSession } from "./linked-session";
 import { pullRequestLink } from "./pull-request-link";
 import { SessionLink } from "./session-link";
@@ -191,34 +190,7 @@ function CodeBlock({ children }: { children?: ReactNode }) {
 const MarkdownScope = createContext<{
   item?: AgentItem | undefined;
   sourcePath?: string | undefined;
-  source?: string | undefined;
 }>({});
-/** A quote inside a quote is copied with the one around it. */
-const InsideQuote = createContext(false);
-
-/** Agents quote what is meant to be pasted elsewhere, such as a prompt, so it copies like code. */
-function MarkdownQuote({ children, node }: ComponentProps<"blockquote"> & ExtraProps) {
-  const { source } = useContext(MarkdownScope);
-  const nested = useContext(InsideQuote);
-  const start = node?.position?.start.offset,
-    end = node?.position?.end.offset;
-  if (nested) return <blockquote>{children}</blockquote>;
-  const filtered = node?.properties[QUOTE_COPY_SOURCE];
-  const copy =
-    typeof filtered === "string"
-      ? filtered
-      : source !== undefined && start !== undefined && end !== undefined
-        ? quotedSource(source, start, end)
-        : undefined;
-  return (
-    <div className="chat-quote">
-      <InsideQuote value>
-        <blockquote>{children}</blockquote>
-      </InsideQuote>
-      {copy !== undefined && <CopyButton text={copy} label="Copy quote" />}
-    </div>
-  );
-}
 
 function MarkdownImage({ src, alt }: ComponentProps<"img">) {
   const { item } = useContext(MarkdownScope);
@@ -481,7 +453,6 @@ const components: Components = {
   pre: CodeBlock,
   img: MarkdownImage,
   a: MarkdownLink,
-  blockquote: MarkdownQuote,
 };
 
 // Shared messages come from another computer. They must not offer local file,
@@ -516,7 +487,7 @@ export function AgentMarkdown({
     ...(openFile && !shared ? [remarkFileMentions] : []),
   ];
   return (
-    <MarkdownScope value={{ item, sourcePath, source: children }}>
+    <MarkdownScope value={{ item, sourcePath }}>
       <div className="chat-markdown min-w-0 break-words">
         <Markdown
           remarkPlugins={plugins}

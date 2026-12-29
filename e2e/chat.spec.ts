@@ -220,11 +220,10 @@ test("shared chat streams, handles approvals and removes detached sidebar entrie
   }
 });
 
-test("a quoted prompt in a reply copies as the Markdown the agent wrote", async ({ page }) => {
+test("a quote in a reply reads as body text beside a bar", async ({ page }) => {
   const directory = await mkdtemp(join(tmpdir(), "concors-chat-quote-"));
   try {
     await signedIn(page);
-    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
     await page.goto("/");
     await seedProject(page, "Chat quote", directory);
     await page.getByRole("button", { name: "New tab options", exact: true }).click();
@@ -232,7 +231,7 @@ test("a quoted prompt in a reply copies as the Markdown the agent wrote", async 
     await chooseProvider(page);
     await page.getByRole("textbox", { name: "Message Codex" }).fill("quoted-prompt");
     await page.getByRole("button", { name: "Send message", exact: true }).click();
-    const quote = page.getByRole("log").locator(".chat-quote");
+    const quote = page.getByRole("log").locator(".chat-markdown > blockquote");
     await expect(quote.getByText("Part 1: Railway")).toBeVisible();
     await expect(quote).not.toContainText("browser-complete");
     // A quote has one leading rule, distinct from a fenced code panel.
@@ -246,27 +245,9 @@ test("a quoted prompt in a reply copies as the Markdown the agent wrote", async 
     }));
     expect(widths.own).toBeLessThanOrEqual(widths.message ?? 0);
     expect(widths.scrolled).toBe(0);
-    // One button for the whole quote, with the quote inside it copied along.
     // The reply is written out, so the quote is whole once its last words are there.
     await expect(page.getByRole("log")).toContainText("That's all.");
-    const copy = page.getByRole("button", { name: "Copy quote", exact: true });
-    await expect(copy).toHaveCount(1);
-    await copy.click();
-    await expect
-      .poll(() => page.evaluate(() => navigator.clipboard.readText()))
-      .toBe(
-        [
-          "Put the site live at [the domain](https://example.com).",
-          "Then check that it responds.",
-          "",
-          "**Part 1: Railway**",
-          "",
-          "1. Open the project.",
-          "2. Click **+ New**.",
-          "",
-          "> A note inside the prompt.",
-        ].join("\n"),
-      );
+    await expect(page.getByRole("button", { name: "Copy quote" })).toHaveCount(0);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

@@ -632,24 +632,12 @@
   background: inherit;
   pointer-events: none;
 }
-.chat-quote {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--ds-space-2);
+.chat-markdown blockquote {
   border-inline-start: var(--ds-space-1) solid var(--ds-border-hover);
   padding-inline-start: var(--ds-space-3);
 }
-.chat-quote > blockquote {
-  flex: 1;
-  min-width: 0;
-}
 .chat-markdown blockquote > * + * {
   margin-top: var(--ds-space-4);
-}
-.chat-markdown blockquote blockquote {
-  border-left: 2px solid var(--border);
-  padding-left: var(--ds-space-3);
-  color: var(--muted-foreground);
 }
 .chat-table {
   overflow-x: auto;
