@@ -279,6 +279,21 @@ test("shared composer preserves attachments and queued messages across pane chan
   await choose(ui, "Tabs", activeTerminal);
   await choose(ui, "Tabs", activeChat);
   await expect(ui.locator("[data-composer-queue]")).toContainText("A queued follow-up");
+  // The question sits on the composer: the turn's status and the queued message are above it.
+  const place = async (target: Locator) => {
+    const found = await target.boundingBox();
+    if (!found) throw new Error("not on screen");
+    return found;
+  };
+  const [status, queued, allow, input] = await Promise.all([
+    place(ui.locator("[data-live-line]")),
+    place(ui.locator("[data-composer-queue]")),
+    place(ui.getByRole("button", { name: "Allow once", exact: true })),
+    place(composer),
+  ]);
+  expect(status.y + status.height).toBeLessThanOrEqual(queued.y);
+  expect(queued.y + queued.height).toBeLessThanOrEqual(allow.y);
+  expect(allow.y + allow.height).toBeLessThanOrEqual(input.y);
   await ui.getByRole("button", { name: "Allow once", exact: true }).click();
   await expect(ui.getByText(/This is a simulated response/)).toBeVisible();
   await expect(ui.locator("[data-composer-queue]")).toHaveCount(0);
@@ -448,8 +463,13 @@ test("composer stays visible with keyboard-sized viewport and return inserts a n
     overflow: document.documentElement.scrollWidth > window.innerWidth,
   }));
   expect(layout.bottom).toBeLessThanOrEqual(layout.height);
-  expect(layout.top).toBeGreaterThan(100);
+  // A question may take the room down to the floating header, 68px tall, and no further.
+  expect(layout.top).toBeGreaterThanOrEqual(68);
   expect(layout.overflow).toBe(false);
+  // The list above the composer scrolls when it is short of room; the question's buttons stay in reach.
+  await expect(ui.getByRole("button", { name: "Allow once", exact: true })).toBeInViewport({
+    ratio: 1,
+  });
 });
 test("touch swipes reveal and dismiss the push sidebar", async ({ page }) => {
   const ui = await enter(page);
@@ -1089,6 +1109,77 @@ test("a phone tab that shares its desktop tab renames itself, leaving its siblin
   // The chat beside it on desktop keeps its own name.
   await expect(label(activeChat)).toHaveText(chatLabel);
   await page.screenshot({ path: test.info().outputPath("mobile-pane-renamed.png") });
+});
+
+test("a tab that grows wider keeps the selected tab after it in view", async ({ page }) => {
+  const ui = await enter(page);
+  const strip = tabStrip(ui);
+  for (let count = 3; count <= 5; count++) {
+    await newTab(ui);
+    await ui
+      .getByRole("dialog", { name: "New tab", exact: true })
+      .getByRole("button", { name: "New chat", exact: true })
+      .click();
+    await expect(strip.locator("[data-pane-choice]")).toHaveCount(count);
+  }
+  // How far the selected tab reaches past either end of the part of the strip that scrolls.
+  const hidden = () =>
+    strip.evaluate((node) => {
+      const list = node.querySelector(".tab-strip")?.getBoundingClientRect();
+      const active = node.querySelector("[data-active-tab]")?.getBoundingClientRect();
+      if (!list || !active) return Infinity;
+      return Math.max(list.left - active.left, active.right - list.right, 0);
+    });
+  await expect(strip.locator("[data-pane-choice]").last()).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(hidden).toBeLessThanOrEqual(1);
+  // Another chat naming itself is not the person scrolling the selected tab away.
+  await strip
+    .locator("[data-tab-id]")
+    .nth(2)
+    .getByRole("button", { name: /^More actions for / })
+    .press("Enter");
+  await ui.getByRole("menuitem", { name: "Rename", exact: true }).click();
+  const dialog = ui.getByRole("dialog", { name: "Rename", exact: true });
+  await dialog
+    .getByRole("textbox", { name: "Name", exact: true })
+    .fill("Fix tab switching on the Duo");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(strip.locator("[data-pane-choice]").nth(2)).toContainText("Fix tab switching");
+  await expect.poll(hidden).toBeLessThanOrEqual(1);
+  await page.screenshot({ path: test.info().outputPath("mobile-tab-pushed.png") });
+});
+
+test("a phone unfolding keeps the selected tab in view", async ({ page }) => {
+  const ui = await enter(page);
+  const strip = tabStrip(ui);
+  for (let count = 3; count <= 6; count++) {
+    await newTab(ui);
+    await ui
+      .getByRole("dialog", { name: "New tab", exact: true })
+      .getByRole("button", { name: "New chat", exact: true })
+      .click();
+    await expect(strip.locator("[data-pane-choice]")).toHaveCount(count);
+  }
+  const hidden = () =>
+    strip.evaluate((node) => {
+      const list = node.querySelector(".tab-strip")?.getBoundingClientRect();
+      const active = node.querySelector("[data-active-tab]")?.getBoundingClientRect();
+      if (!list || !active) return Infinity;
+      return Math.max(list.left - active.left, active.right - list.right, 0);
+    });
+  const scrolled = () =>
+    strip.evaluate((node) => {
+      const list = node.querySelector(".tab-strip");
+      return list ? list.scrollWidth - list.clientWidth : 0;
+    });
+  await expect(strip.locator("[data-pane-choice]").last()).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(hidden).toBeLessThanOrEqual(1);
+  // The wider strip starts again from its first tab, which is not the person scrolling there.
+  await page.setViewportSize({ width: 700, height: 900 });
+  await expect(ui.locator(".mobile-sidebar")).toHaveAttribute("aria-hidden", "false");
+  expect(await scrolled()).toBeGreaterThan(0);
+  await expect.poll(hidden).toBeLessThanOrEqual(1);
 });
 
 test("tab menus pin, fork and delete chats with desktop's actions, and undo a delete", async ({
