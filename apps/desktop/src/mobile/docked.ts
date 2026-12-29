@@ -18,19 +18,32 @@ export function dockedSidebarWidth(width: number, height: number): number | null
   return parseInt(resolveLayout().sidebar, 10);
 }
 
+/** A header's controls and the gap under them: the least a status bar must be for them to fit in it. */
+const HEADER_ROW = 68;
+
+/**
+ * Whether the header's controls sit in the status bar's strip, beside the clock. An unfolded phone
+ * held upright has a strip that tall with the clock in its corner; a phone's is shorter and has the
+ * camera in the middle, and a tablet's is shorter still.
+ */
+export function headerSharesStatusBar(width: number, safeTop: number): boolean {
+  return width >= MIN_WIDTH && safeTop >= HEADER_ROW;
+}
+
 /** How long after a turn or a fold the window may still be changing size. */
 const SETTLE_MS = 250;
 
 /**
- * The window's docked sidebar width. The keyboard shortens the window without the screen having
+ * The window's size once settled. The keyboard shortens the window without the screen having
  * changed, so typing must not fold the panes away: once the window has settled at a width, the
  * height is the tallest seen there. A turn or a fold changes the width and passes through sizes it
  * does not keep, so until it settles the window is taken as it is.
  */
-export function useDockedSidebarWidth() {
-  const [width, setWidth] = useState(() =>
-    dockedSidebarWidth(window.innerWidth, window.innerHeight),
-  );
+function useSettledWindow() {
+  const [size, setSize] = useState(() => ({
+    width: window.innerWidth,
+    height: window.innerHeight,
+  }));
   useEffect(() => {
     const seen = { width: window.innerWidth, height: window.innerHeight };
     let settling: number | undefined;
@@ -41,7 +54,9 @@ export function useDockedSidebarWidth() {
         seen.width = window.innerWidth;
         seen.height = window.innerHeight;
       } else seen.height = Math.max(seen.height, window.innerHeight);
-      setWidth(dockedSidebarWidth(seen.width, seen.height));
+      setSize((size) =>
+        size.width === seen.width && size.height === seen.height ? size : { ...seen },
+      );
     };
     window.addEventListener("resize", resize);
     return () => {
@@ -49,7 +64,73 @@ export function useDockedSidebarWidth() {
       window.clearTimeout(settling);
     };
   }, []);
+  return size;
+}
+
+/** The window's docked sidebar width, which the keyboard never changes. */
+export function useDockedSidebarWidth() {
+  const { width, height } = useSettledWindow();
+  return dockedSidebarWidth(width, height);
+}
+
+/** An unfolded phone's shorter side is under this; the smallest tablet's is over it. */
+const TABLET_SIDE = 700;
+
+/**
+ * Whether the screen is an unfolded phone: the sidebar docks, on a screen smaller than a tablet's.
+ * Its header has no room to name the project beside the tabs, so the project is picked in the
+ * docked sidebar and the header keeps only its tabs. A tablet keeps its project button.
+ */
+export function unfoldedPhone(width: number, height: number): boolean {
+  return dockedSidebarWidth(width, height) !== null && Math.min(width, height) < TABLET_SIDE;
+}
+
+/** Whether the window is an unfolded phone, which the keyboard never changes. */
+export function useUnfoldedPhone() {
+  const { width, height } = useSettledWindow();
+  return unfoldedPhone(width, height);
+}
+
+/** Under this much beside the sidebar, the tabs beside the header's buttons would show barely one. */
+const MIN_TABS_ROW = 600;
+
+/**
+ * Whether the tabs sit in the header's one row, between the sidebar button and the project's
+ * buttons, on an unfolded phone. Upright with the sidebar open leaves too little beside it: there
+ * the header has no tabs (tabsStayInSidebar). `sidebar` is the width the sidebar takes beside the
+ * chat now (none while it is collapsed).
+ */
+export function tabsShareHeader(width: number, unfolded: boolean, sidebar: number): boolean {
+  return unfolded && width - sidebar >= MIN_TABS_ROW;
+}
+
+/**
+ * Whether the header leaves the tabs to the sidebar, on an unfolded phone whose open sidebar leaves
+ * no room for them in the header's row. The sidebar lists the project's tabs already, so a second
+ * row would only repeat them; the header keeps New tab.
+ */
+export function tabsStayInSidebar(width: number, unfolded: boolean, sidebar: number): boolean {
+  return unfolded && sidebar > 0 && !tabsShareHeader(width, unfolded, sidebar);
+}
+
+/** The window's width, which the keyboard never changes: it only shortens the window. */
+function useWindowWidth() {
+  const [width, setWidth] = useState(() => window.innerWidth);
+  useEffect(() => {
+    const resize = () => setWidth(window.innerWidth);
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
+  }, []);
   return width;
+}
+
+/** Where the window's tabs are: in the header's row, or left to the open sidebar. */
+export function useHeaderTabs(unfolded: boolean, sidebar: number) {
+  const width = useWindowWidth();
+  return {
+    inHeader: tabsShareHeader(width, unfolded, sidebar),
+    inSidebar: tabsStayInSidebar(width, unfolded, sidebar),
+  };
 }
 
 /** A column narrower than a phone has no room for a chat. */
@@ -119,11 +200,5 @@ export function shownPanes(
 
 /** The window's pane column count, which the keyboard never changes: it only shortens the window. */
 export function usePaneColumns(sidebar: number | null) {
-  const [width, setWidth] = useState(() => window.innerWidth);
-  useEffect(() => {
-    const resize = () => setWidth(window.innerWidth);
-    window.addEventListener("resize", resize);
-    return () => window.removeEventListener("resize", resize);
-  }, []);
-  return paneColumnCount(width, sidebar);
+  return paneColumnCount(useWindowWidth(), sidebar);
 }

@@ -264,6 +264,8 @@ export type TeamReaction = z.infer<typeof teamReaction>;
 export const replySnapshot = z.object({
   seq: z.number().int().nonnegative(),
   text: z.string().max(8000),
+  // While a tool runs: what the bot is doing ("" before it says). Absent on older servers.
+  status: z.string().max(200).optional(),
 });
 export const replyFrame = z.union([replySnapshot, z.object({ done: z.literal(true) })]);
 export const roomView = z.object({

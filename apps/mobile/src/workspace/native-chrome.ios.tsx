@@ -161,7 +161,7 @@ export function NativeChrome({ host, snapshot, send }: NativeChromeProps) {
           send({
             type: "native-event",
             scope: snapshot.scope,
-            connectionId: snapshot.connectionId,
+            machineId: snapshot.machineId,
             surfaceId: surface.id,
             event,
           });

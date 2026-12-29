@@ -151,18 +151,27 @@ test("account settings connects and disconnects GitHub without exposing credenti
       return null;
     };
   });
+  // Connecting GitHub can make Teams available (a pilot's GitHub), so the account is read again.
+  let accountReads = 0;
+  page.on("request", (request) => {
+    if (request.method() === "GET" && new URL(request.url()).pathname === "/api/v1/me")
+      accountReads++;
+  });
   await page.goto("/");
   await page.getByRole("button", { name: /^Account:/ }).click();
   await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
   await page.getByRole("button", { name: "Connect GitHub", exact: true }).click();
   await expect(page.getByRole("link", { name: "Continue on GitHub" })).toBeVisible();
   expect(opened).toEqual(["https://github.com/login/oauth/authorize?state=test-only"]);
+  const beforeConnected = accountReads;
   await githubApi(page);
   await page.getByRole("button", { name: "Refresh GitHub" }).click();
   await expect(page.getByRole("group", { name: "GitHub integration" })).toContainText("Connected");
+  await expect.poll(() => accountReads).toBe(beforeConnected + 1);
   await expect(page.getByText("Connected across your VPSs.")).toHaveCount(0);
   await page.getByRole("button", { name: "Disconnect", exact: true }).click();
   await expect(page.getByRole("button", { name: "Connect GitHub", exact: true })).toBeVisible();
+  await expect.poll(() => accountReads).toBe(beforeConnected + 2);
 });
 
 test("GitHub sign-in appears connected before repository access is enabled", async ({ page }) => {
@@ -760,11 +769,18 @@ test("a long GitHub account name shows in full, with the actions on their own li
     await page.setViewportSize({ width, height: 850 });
     await expect(name).toBeVisible();
     expect(await name.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
-    const nameBox = await name.boundingBox();
-    const action = await group
+    // Read together: the sidebar is still sliding to its narrow width, so the name wraps
+    // differently from one frame to the next and two reads would not be of the same layout.
+    const reconnect = await group
       .getByRole("button", { name: "Reconnect", exact: true })
-      .boundingBox();
-    if (!nameBox || !action) throw new Error("The GitHub row is not laid out");
-    expect(action.y).toBeGreaterThanOrEqual(nameBox.y + nameBox.height);
+      .elementHandle();
+    const [nameBottom, actionTop] = await name.evaluate(
+      (node, button) => [
+        node.getBoundingClientRect().bottom,
+        button?.getBoundingClientRect().top ?? -1,
+      ],
+      reconnect,
+    );
+    expect(actionTop).toBeGreaterThanOrEqual(nameBottom);
   }
 });

@@ -10,11 +10,15 @@ export function PlanProgress({
   compact = false,
   docked = false,
   animate = false,
+  open,
+  onOpenChange,
 }: {
   item: AgentItem;
   compact?: boolean;
   docked?: boolean;
   animate?: boolean;
+  open?: boolean | undefined;
+  onOpenChange?: ((open: boolean) => void) | undefined;
 }) {
   const steps = item.presentation?.steps ?? [];
   if (!steps.length && !item.text.trim()) return null;
@@ -22,10 +26,16 @@ export function PlanProgress({
   const current = docked ? steps.find((s) => s.status === "inProgress") : undefined;
   return (
     <Details
-      defaultOpen={!compact}
+      defaultOpen={open ?? !compact}
+      onOpenChange={onOpenChange}
       aria-label={compact || docked ? "Agent tasks" : "Agent plan"}
       data-panel
-      className={`group/plan rounded-xl border bg-muted/50 ${docked ? "" : compact ? "mb-2" : "my-4"}`}
+      // Docked on a desktop, the tasks sit on the dock's surface instead of a card of their own.
+      className={`group/plan ${
+        docked && !compact
+          ? ""
+          : `rounded-xl border bg-muted/50 ${docked ? "" : compact ? "mb-2" : "my-4"}`
+      }`}
     >
       <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm">
         <ListTodo className="size-ds-icon-sm shrink-0" />
