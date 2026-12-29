@@ -394,7 +394,13 @@ function Choice({
           )}
         />
       </button>
-      {children && <div className="pl-[50px]">{children}</div>}
+      {children && (
+        // The icon's column and gap again, so what the card adds starts where its description does.
+        <div className="flex gap-3.5">
+          <span aria-hidden="true" className="w-9 shrink-0" />
+          <div className="min-w-0 flex-1">{children}</div>
+        </div>
+      )}
     </div>
   );
 }
