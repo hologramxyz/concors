@@ -477,7 +477,20 @@ test("the sidebar's Manage bots lists bots, and a new Custom bot takes a name an
   await expect(dialog.getByRole("textbox")).toHaveCount(0);
   await dialog.getByRole("button", { name: "Custom", exact: true }).click();
   await dialog.getByRole("textbox", { name: "Name", exact: true }).fill("standup");
-  await dialog.getByRole("textbox", { name: "Instructions" }).fill("Keep it short.");
+  const instructions = dialog.getByRole("textbox", { name: "Instructions" });
+  await expect(instructions).toHaveAttribute("placeholder", /optional/i);
+  const profile = () =>
+    instructions.evaluate((input) => Object.fromEntries(new FormData(input.closest("form")!)));
+  expect(await profile()).toMatchObject({ name: "standup", instructions: "", template: "Custom" });
+  await instructions.fill("Keep it short.");
+  await dialog.getByRole("button", { name: "Reviewer", exact: true }).click();
+  await expect(instructions).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Custom", exact: true }).click();
+  expect(await profile()).toMatchObject({
+    name: "standup",
+    instructions: "Keep it short.",
+    template: "Custom",
+  });
   await page.screenshot({ path: testInfo.outputPath("custom-bot.png"), animations: "disabled" });
 });
 

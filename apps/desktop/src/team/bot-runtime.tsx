@@ -78,12 +78,9 @@ export function AgentBotSetup({ runtime: r }: { runtime: Runtime }) {
         onChange={r.selectProvider}
       />
       <p className="text-xs text-fg-secondary">
-        Uses {nickname && nickname !== UNNAMED_SUBSCRIPTION ? nickname : "the active account"} for{" "}
-        {r.selected?.label ?? "this agent"} on this machine. Provider charges apply. No Concors
-        credits.
-      </p>
-      <p className="text-xs text-fg-secondary">
-        Can read and direct your coding chats across projects while this machine is online.
+        Uses {nickname && nickname !== UNNAMED_SUBSCRIPTION ? nickname : "your subscription"}. No
+        Concors credits. Can read and direct coding chats across projects while this machine is
+        online.
       </p>
     </div>
   );

@@ -1042,7 +1042,7 @@ function EditableText({
   );
 }
 
-const INSTRUCTIONS_HINT = "Tell it what to do in every chat.";
+const INSTRUCTIONS_HINT = "Optional instructions for every chat.";
 const editable =
   "absolute inset-0 size-full resize-none cursor-text border-0 bg-transparent p-0 text-center outline-none placeholder:text-fg-tertiary";
 
@@ -1204,7 +1204,7 @@ export function NewBotStudio({
               value={handle}
               ref={(input) =>
                 input?.setCustomValidity(
-                  taken.some((name) => name.toLowerCase() === handle.trim().toLowerCase())
+                  taken.some((name) => name.trim().toLowerCase() === handle.trim().toLowerCase())
                     ? "A bot already has this name."
                     : "",
                 )
