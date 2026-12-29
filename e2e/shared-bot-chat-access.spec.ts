@@ -86,7 +86,7 @@ for (const shared of ["one teammate", "the whole team", "no one"] as const) {
       animations: "disabled",
     });
     const only = page.getByText(/Only you can message this bot/);
-    const scope = page.getByText(/this key also lets Devin read, message and start chats/);
+    const scope = page.getByText(/it also lets Devin read, message and start chats/);
     if (shared === "no one") {
       await expect(access.getByText("On", { exact: true })).toBeVisible();
       await expect(access.getByRole("button", { name: "Turn off", exact: true })).toBeVisible();
