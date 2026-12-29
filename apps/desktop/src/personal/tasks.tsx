@@ -334,6 +334,7 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
         selector={<ActiveFilters {...filtering} />}
         icon={<SquareKanban className="size-ds-icon-sm shrink-0 text-fg-secondary" />}
         title="Tasks"
+        keepTitle
       >
         <div
           role="group"

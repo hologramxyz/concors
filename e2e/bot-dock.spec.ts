@@ -185,22 +185,27 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
   await page.getByRole("textbox", { name: "Message Codex" }).click();
   await expect(list).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: "Message Codex" })).toBeFocused();
-  await page.setViewportSize({ width: 760, height: 640 });
+  // Wide, the centred composer ends before the launcher.
   const send = page.getByRole("button", { name: "Send message", exact: true });
   await expect(send).toBeVisible();
   const button = await send.boundingBox();
   const launcherBox = await globalLauncher.boundingBox();
   if (!button || !launcherBox) throw new Error("Missing chat controls");
   expect(button.x + button.width).toBeLessThan(launcherBox.x);
-  // On a smaller split, the send button sits above even the tallest stack.
-  await page.setViewportSize({ width: 520, height: 850 });
-  await expect
-    .poll(async () => {
-      const input = await send.boundingBox();
-      const rail = await globalLauncher.boundingBox();
-      return input && rail && input.y + input.height <= rail.y;
-    })
-    .toBe(true);
+  // Without room beside it, the send button sits above even the tallest stack.
+  for (const size of [
+    { width: 760, height: 640 },
+    { width: 520, height: 850 },
+  ]) {
+    await page.setViewportSize(size);
+    await expect
+      .poll(async () => {
+        const input = await send.boundingBox();
+        const rail = await globalLauncher.boundingBox();
+        return input && rail && input.y + input.height <= rail.y;
+      })
+      .toBe(true);
+  }
   await page.setViewportSize({ width: 760, height: 640 });
   const notice = page.getByRole("button", { name: "Dismiss account connection" });
   await expect(notice).toBeVisible();

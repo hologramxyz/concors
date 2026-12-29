@@ -153,14 +153,15 @@ export function AppSidebar(props: AppSidebarProps) {
               onIntent={pullRequests.preload}
             />
             <TeamNav section="artifacts" active={props.view === "teams"} />
-            {props.addBot && (
-              <SidebarItem
-                icon={<Bot aria-hidden className="size-ds-icon-sm" />}
-                label="Manage bots"
-                className="text-fg-secondary"
-                onClick={props.addBot.list}
-              />
-            )}
+            {/* In place before bots have loaded: a row arriving late would move the projects, and
+                close a menu open over them. */}
+            <SidebarItem
+              icon={<Bot aria-hidden className="size-ds-icon-sm" />}
+              label="Manage bots"
+              className="text-fg-secondary"
+              disabled={!props.addBot}
+              onClick={() => props.addBot?.list()}
+            />
           </div>
           <TeamConversations active={props.view === "teams"} />
           <>
