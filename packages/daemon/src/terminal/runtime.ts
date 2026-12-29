@@ -227,14 +227,24 @@ export function consoleBatches(clear: LeftConsole[]): LeftConsole[][] {
   return batches;
 }
 
-// The shell can finish before a background job using its console. Keep waiting outside the
-// cleanup queue so a long-running job cannot delay the next stop or keep the daemon alive.
-async function reclaim(batch: LeftConsole[], delay = 5_000): Promise<void> {
+// A peer can disappear between enumeration and opening its handle. A fresh
+// inventory may succeed, but a permanently denied lookup must not keep polling.
+export function consoleRetry(output: string, delay: number, retries: number) {
+  if (output.trim() === "done") return null;
+  if (output.trim() === "busy") return { delay, next: Math.min(delay * 2, 120_000), retries };
+  if (!retries) return null;
+  return { delay: 2_000, next: delay, retries: retries - 1 };
+}
+
+// A job can outlive its shell. Wait outside the cleanup queue and recheck
+// ownership on every attempt, including after an incomplete inventory.
+async function reclaim(batch: LeftConsole[], delay = 5_000, retries = 2): Promise<void> {
   const output = await run(windowsConsoleEndCommand(process.pid, batch), LEFTOVERS_MS);
-  if (output.trim() !== "busy") return;
+  const retry = consoleRetry(output, delay, retries);
+  if (!retry) return;
   setTimeout(() => {
-    turn = turn.then(() => reclaim(batch, Math.min(delay * 2, 120_000)));
-  }, delay).unref();
+    turn = turn.then(() => reclaim(batch, retry.next, retry.retries));
+  }, retry.delay).unref();
 }
 
 export class TerminalRuntime {

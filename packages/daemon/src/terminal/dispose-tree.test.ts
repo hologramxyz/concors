@@ -8,7 +8,13 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, expect, it } from "vitest";
 import { resolveTerminalCommand } from "./profiles.ts";
 import { WINDOWS_ORPHAN_TREES, windowsConsoleEndCommand } from "../host/kill-tree.ts";
-import { clearConsoles, consoleBatches, endLeftovers, TerminalRuntime } from "./runtime.ts";
+import {
+  clearConsoles,
+  consoleBatches,
+  consoleRetry,
+  endLeftovers,
+  TerminalRuntime,
+} from "./runtime.ts";
 
 const directories: string[] = [];
 afterEach(async () => {
@@ -244,4 +250,14 @@ it("keeps overlapping consoles together inside the Windows command line limit", 
   expect(consoleBatches(Array.from({ length: WINDOWS_ORPHAN_TREES + 1 }, () => pair[0]!))).toEqual(
     [],
   );
+});
+
+it("rechecks an incomplete Windows inventory only twice and stops on a confirmed result", () => {
+  expect(consoleRetry("done\r\n", 5000, 2)).toBeNull();
+  const first = consoleRetry("", 5000, 2);
+  expect(first).toEqual({ delay: 2000, next: 5000, retries: 1 });
+  const second = consoleRetry("Access denied", first!.next, first!.retries);
+  expect(second).toEqual({ delay: 2000, next: 5000, retries: 0 });
+  expect(consoleRetry("", second!.next, second!.retries)).toBeNull();
+  expect(consoleRetry("busy\n", 5000, 0)).toEqual({ delay: 5000, next: 10000, retries: 0 });
 });

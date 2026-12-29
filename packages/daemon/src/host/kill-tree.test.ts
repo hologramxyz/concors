@@ -153,6 +153,7 @@ it("requires a complete Windows console inventory and a fresh handle before endi
   const script = Buffer.from(args.at(-1) ?? "", "base64").toString("utf16le");
   const stop = script.indexOf("$candidate.Kill()");
   expect(stop).toBeGreaterThan(0);
+  expect(script.indexOf("[Console]::WriteLine('done')")).toBeGreaterThan(stop);
   const checks = script.slice(0, stop);
   expect(checks).toContain("$ErrorActionPreference = 'Stop'");
   expect(checks).toContain("if ($handle -eq [IntPtr]::Zero) { return }");
