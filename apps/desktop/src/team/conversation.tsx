@@ -224,6 +224,9 @@ export interface MachineChat {
   edit?: (() => void) | undefined;
   model: ReactNode;
   feedback: ReactNode;
+  /** Its turn runs, or waits for you: Stop stands in the composer, whether or not it can stop yet. */
+  running: boolean;
+  /** Stops that turn; none while the machine has yet to confirm it, or is already asked to. */
   stop: (() => void) | undefined;
   prepare: (
     text: string,
@@ -283,7 +286,7 @@ export function TeamConversation({
   const bot = room?.kind === "dm" ? view.bots.find((b) => room.bots.includes(b.id)) : undefined;
   /** A bot conversation: bubbles, followed at its foot (glide-end.ts). */
   const bubbleChat = !!bot;
-  // Your messages to a bot sit in its colour (the colour of its avatar).
+  // Your messages to a bot, and the Send that sends them, are in its colour (its avatar's).
   const botColor = useBotColor(bot?.name, bot?.appearance);
   const remote = useApiResource("team-room:" + teamId + ":" + id, () => api.teamRoom(teamId, id), {
     enabled: !onMachine,
@@ -936,6 +939,7 @@ export function TeamConversation({
                   keptAvatar(prompt, index === 0, talking.has(prompt) ? "success" : undefined)
                 }
                 arriveAfter={bot && arrivals.entranceLeft(prompt, duration("base"))}
+                fresh={arrivals.opened}
                 team={teamId}
                 room={id}
                 turn={turn}
@@ -968,6 +972,7 @@ export function TeamConversation({
                 })}
             className="selectable wrap-anywhere"
             grouped={personalTurn.grouped}
+            fresh={arrivals.opened}
             status={personalTurn.shown.word}
             loader={personalTurn.shown.loader}
             arriveAfter={
@@ -1164,6 +1169,7 @@ export function TeamConversation({
       const resumed = arrivals.resume(m.id, duration("base"));
       // A reply that was streaming keeps the avatar it streamed beside.
       const replyTo = m.botId ? arrivals.replyTo(m.id) : undefined;
+      const carriesOn = resumed ?? undefined;
       return (
         <BubbleArticle
           key={m.id}
@@ -1177,7 +1183,12 @@ export function TeamConversation({
           <BubbleRow
             side={mine ? "own" : "bot"}
             still={!arriving && resumed === null}
-            style={resumed === null ? undefined : { animationDelay: `-${Math.round(resumed)}ms` }}
+            takesOver={replyTo ? { into: carriesOn } : undefined}
+            style={
+              carriesOn === undefined || replyTo
+                ? undefined
+                : { animationDelay: `-${Math.round(carriesOn)}ms` }
+            }
             first={!grouped}
             last={last}
             avatar={
@@ -1901,6 +1912,7 @@ export function TeamConversation({
             )}
             <TeamComposer
               local={local}
+              tint={botColor}
               attachment={attachment}
               docked={docked}
               teamId={teamId}

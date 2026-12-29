@@ -281,6 +281,7 @@ function MachineConversation({
             stored: (id) => storedAs(operation, id),
           };
         },
+        running: canEdit && (working || agent.status === "needs_input"),
         stop:
           (working || agent.status === "needs_input") &&
           agent.turnId &&

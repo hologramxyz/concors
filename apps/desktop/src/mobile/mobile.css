@@ -74,7 +74,11 @@ body {
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior: none;
 }
-/* Shared actions keep the desktop styling with room to tap, including portaled dialogs. */
+/* Shared actions keep the desktop styling with room to tap, including portaled dialogs. The square
+   in Stop (agents/stop-button.tsx) grows with its button. */
+:root {
+  --stop-square: 16px;
+}
 [data-slot="button"] {
   min-height: 44px;
 }
@@ -1811,7 +1815,8 @@ body {
 }
 .mobile-composer[data-expanded="false"] {
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  /* The last one opens for Stop beside Send. */
+  grid-template-columns: 44px minmax(0, 1fr) auto;
   grid-template-areas: "attachments attachments attachments" "attach message action";
   align-items: center;
   column-gap: 2px;

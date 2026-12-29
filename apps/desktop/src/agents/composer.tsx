@@ -22,7 +22,6 @@ import {
   Shield,
   ShieldCheck,
   ShieldOff,
-  Square,
   X,
   File as FileIcon,
   RotateCw,
@@ -59,6 +58,8 @@ import { accountName } from "./account-name";
 import { useProviderUpdate } from "./provider-update-state";
 import { openExternal } from "@/tauri/open-external";
 import { ControlTooltip } from "./control-tooltip";
+import { SendOrStop } from "./send-or-stop";
+import type { StopAction } from "./stop-button";
 import { useClippedControls } from "./use-clipped-controls";
 import { useComposerWheel } from "./composer-wheel";
 import { useTextareaAutosize } from "./use-textarea-autosize";
@@ -114,7 +115,7 @@ import {
   type UploadAttachment,
   type UploadOutcome,
 } from "./attachment-uploads";
-import { CrossFade, Reveal, RevealInline, RevealList } from "@/components/ui/reveal";
+import { Reveal, RevealList } from "@/components/ui/reveal";
 /** What an older machine is told when a file is past its limits; it has no uploads. */
 const UPDATE_FOR_MORE = "This machine needs a Concors update to attach more or larger files.";
 const UPLOAD_LIMIT = `${MAX_UPLOAD_BYTES / 1024 / 1024} MB`;
@@ -265,7 +266,8 @@ export function AgentComposer({
     (!files || !!agent.controls.steerAttachments);
   // A quick workspace save leaves a queued message's Steer in place, unusable, rather than hiding it.
   const steerShown = useShownThroughQuickSave(connected);
-  const showStop = looksActive && (!compact || (!draft.trim() && !attachments.length));
+  // Nothing to send: Send's place is then Stop's while a turn runs (SendOrStop).
+  const empty = !draft.trim() && !attachments.length;
   const sendLabel = !looksActive
     ? "Send message"
     : followUps === "steer" && canSteer(draft, attachments.length)
@@ -311,7 +313,20 @@ export function AgentComposer({
     dictationBase.current = base;
     dictation.start();
   };
-  const showDictate = compact && !showStop && !draft.trim() && !attachments.length;
+  const showDictate = compact && !looksActive && empty;
+  // Stop beside Send adds a seventh 44px target and a 4px gap. Keep both
+  // actions within reach on narrow panes by moving dictation into More.
+  const [narrowToolbar, setNarrowToolbar] = useState(false);
+  useLayoutEffect(() => {
+    const row = toolbar.current;
+    if (!row || !compact || !expanded) return;
+    const measure = () => setNarrowToolbar(row.clientWidth < 7 * 44 + 4);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, [compact, expanded]);
+  const dictateInMenu = compact && narrowToolbar && looksActive && !empty;
   useCommand(
     "start-dictation",
     visible && !compact && canDictate,
@@ -1146,7 +1161,7 @@ export function AgentComposer({
     <>
       <BillingBadge agent={agent} />
       <ContextMeter agent={agent} />
-      {!showDictate && microphone()}
+      {!showDictate && !dictateInMenu && microphone()}
     </>
   );
   const durableRows = agent.queue?.map((entry, i, all) => (
@@ -1195,25 +1210,13 @@ export function AgentComposer({
       </button>
     </div>
   ));
-  const stopButton = (
-    <ControlTooltip text="Stop agent" shortcut="Esc">
-      <button
-        type="button"
-        aria-label="Interrupt agent"
-        disabled={!connected || !agent.turnId || agent.turnId.startsWith("pending:")}
-        onClick={onInterrupt}
-        // A phone's composer has one button whose work changes, so Stop is filled like Send
-        // there, as the native composer draws it.
-        className={
-          compact
-            ? "rounded-lg bg-primary p-2 text-primary-foreground disabled:bg-surface-disabled disabled:text-fg-disabled"
-            : "rounded-lg border p-2"
-        }
-      >
-        <Square className="size-ds-icon-sm" />
-      </button>
-    </ControlTooltip>
-  );
+  const stop: StopAction = {
+    label: "Interrupt agent",
+    hint: { text: "Stop agent", shortcut: "Esc" },
+    disabled: !connected || !agent.turnId || agent.turnId.startsWith("pending:"),
+    waiting: connected,
+    onStop: onInterrupt,
+  };
   // Keep the tooltip anchored while the send button is disabled between turns.
   const sendDisabled =
     !connected ||
@@ -1223,7 +1226,7 @@ export function AgentComposer({
     busy ||
     configuring ||
     uncertain ||
-    (!draft.trim() && !attachments.length) ||
+    empty ||
     (!agent.threadId && !agentStarting);
   const sendButton = (
     <ControlTooltip
@@ -1243,7 +1246,8 @@ export function AgentComposer({
         type="submit"
         aria-label={sendLabel}
         disabled={sendDisabled}
-        className="rounded-lg bg-primary p-2 text-primary-foreground disabled:bg-surface-disabled disabled:text-fg-disabled"
+        // On its way, it keeps its fill until Stop takes its place, rather than blinking grey between.
+        className={`rounded-lg bg-primary p-2 text-primary-foreground ${busy && empty ? "" : "disabled:bg-surface-disabled disabled:text-fg-disabled"}`}
       >
         {busy || deferred ? (
           <LoaderCircle className="size-ds-icon-sm animate-spin" />
@@ -1720,7 +1724,7 @@ export function AgentComposer({
                     {!compact && settingControls}
                     {!compact ? (
                       extraControls
-                    ) : hasComposerOptions(agent, effortModel) ? (
+                    ) : dictateInMenu || hasComposerOptions(agent, effortModel) ? (
                       <Popover.Root>
                         <ControlTooltip text="More options">
                           <Popover.Trigger
@@ -1743,6 +1747,7 @@ export function AgentComposer({
                             <div className="mobile-composer-options-grid">
                               {settingControls}
                               {extraControls}
+                              {dictateInMenu && microphone()}
                             </div>
                           </Popover.Content>
                         </Popover.Portal>
@@ -1759,17 +1764,15 @@ export function AgentComposer({
                   )}
                   <div className="mobile-composer-primary ml-auto flex shrink-0 items-center gap-1">
                     {!compact && <div className="agent-composer-utilities">{utilityControls}</div>}
-                    {compact ? (
-                      // One button, whose work changes: the old one fades into the new.
-                      <CrossFade id={showStop ? "stop" : showDictate ? "dictate" : "send"}>
-                        {showStop ? stopButton : showDictate ? microphone(true) : sendButton}
-                      </CrossFade>
-                    ) : (
-                      <>
-                        <RevealInline show={showStop}>{stopButton}</RevealInline>
-                        {sendButton}
-                      </>
-                    )}
+                    <SendOrStop
+                      running={looksActive}
+                      empty={empty}
+                      stop={stop}
+                      id={showDictate ? "dictate" : "send"}
+                      field={compact ? undefined : textarea}
+                    >
+                      {showDictate ? microphone(true) : sendButton}
+                    </SendOrStop>
                   </div>
                 </div>
               </div>

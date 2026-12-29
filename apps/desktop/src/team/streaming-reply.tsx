@@ -189,6 +189,7 @@ export function StreamingReply({
   onTalking,
   avatar,
   arriveAfter,
+  fresh = false,
 }: {
   team: string;
   room: string;
@@ -212,6 +213,8 @@ export function StreamingReply({
   avatar?: ReactNode;
   /** In a bot conversation the row arrives like a message, after your own (BubbleLive). */
   arriveAfter?: number | undefined;
+  /** It is new to a bot conversation already on screen (BubbleLive). */
+  fresh?: boolean;
 }) {
   // `status`: what it is doing while a tool runs ("" before it says), from servers that say.
   const { text, status } = useReply(team, room, turn, resource);
@@ -242,6 +245,7 @@ export function StreamingReply({
             })}
         className="selectable wrap-anywhere"
         arriveAfter={arriveAfter}
+        fresh={fresh}
         status={status || THINKING.word}
         text={writing}
         earlier={

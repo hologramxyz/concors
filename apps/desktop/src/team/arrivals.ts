@@ -63,6 +63,11 @@ export class Arrivals {
     this.#ready = true;
   }
 
+  /** Whether the conversation has drawn what it opened with, so what appears now is new. */
+  get opened() {
+    return this.#ready;
+  }
+
   /**
    * Whether what is drawn now is the live end. A page of newer history loaded below is not news,
    * so nothing in it arrives.
@@ -102,7 +107,8 @@ export class Arrivals {
 
   /** The live stream answering message `prompt` shows `text`. */
   streamed(prompt: string, text: string, now = performance.now()) {
-    const since = this.#streamed.get(prompt)?.since ?? now;
+    // Words already there when the conversation opened never arrived, so there is nothing to resume.
+    const since = this.#streamed.get(prompt)?.since ?? (this.#ready ? now : -Infinity);
     this.#streamed.set(prompt, { text, since });
   }
 

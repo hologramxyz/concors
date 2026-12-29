@@ -87,10 +87,11 @@ for (const mode of ["light", "dark"] as const) {
         .toBe(controlRadius);
       await expect(input).toHaveValue("Shape changes keep this draft");
       await input.click();
-      await expect(ui.locator(".mobile-composer-primary button:not([inert] *)")).toHaveCSS(
-        "border-radius",
-        controlRadius,
-      );
+      // A draft while the agent works: Stop beside Send, both the same shape.
+      const actions = ui.locator(".mobile-composer-primary button:not([inert] *)");
+      await expect(actions).toHaveCount(2);
+      for (const action of await actions.all())
+        await expect(action).toHaveCSS("border-radius", controlRadius);
       // The button's corner plus the 9px around it, so it sits evenly in the composer's corner.
       await expect(ui.locator(".mobile-composer")).toHaveCSS(
         "border-radius",

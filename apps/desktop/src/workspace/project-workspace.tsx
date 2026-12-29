@@ -5,6 +5,7 @@ import { useWindowChrome } from "@/window/context";
 import { FilesToggle } from "@/files/sidebar";
 import { fileTab, fileTabLabel, pageTab, pageTabLabel } from "@/startup/desktop-chunks";
 import { useFiles, fileScope } from "@/files/context";
+import { TeamHeader } from "@/team/parts";
 import { ProjectFileLinks } from "@/files/provider";
 import { useCommand } from "@/shortcuts/context";
 import { MenuShortcutKeys } from "@/shortcuts/shortcut-keys";
@@ -15,7 +16,7 @@ import { ResumeChatDialog } from "@/agents/resume-chat";
 import { nextWorkspaceTabName } from "@concors/protocol";
 import { ContextMenu } from "radix-ui";
 import { useContext, useEffect, useRef, useState } from "react";
-import { FolderOpen, MessageSquarePlus, Pencil, Plus, X } from "lucide-react";
+import { Folder, FolderOpen, MessageSquarePlus, Pencil, Plus, X } from "lucide-react";
 import type {
   AgentInfo,
   PaneProfile,
@@ -269,6 +270,11 @@ export function ProjectWorkspace({
   if (!project)
     return (
       <div className="flex h-full flex-col">
+        {/* The band has no tabs to show yet, so it names the page, as every other page's does. */}
+        <TeamHeader
+          icon={<Folder className="size-ds-icon-sm shrink-0 text-fg-secondary" />}
+          title="Projects"
+        />
         <EmptyState
           titleAs="h2"
           icon={<FolderOpen />}

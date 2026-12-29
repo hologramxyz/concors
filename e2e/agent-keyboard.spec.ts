@@ -82,7 +82,7 @@ test("composer tooltips share Plan mode styling and show the available shortcuts
       await expect(tooltip).toHaveCount(0);
       const button = page.getByRole("button", { name, exact: true });
       // The disabled send control delegates pointer and keyboard focus to its tooltip anchor.
-      if (name === "Send message" || name === "Queue message") {
+      if (name === "Send message") {
         await expect(button).toBeDisabled();
         await page.getByRole("note", { name, exact: true }).hover();
       } else await button.hover();
@@ -116,7 +116,12 @@ test("composer tooltips share Plan mode styling and show the available shortcuts
     await expect(page.getByRole("button", { name: "Interrupt agent", exact: true })).toBeEnabled();
     await expect(page.getByRole("log")).toContainText("Hello from");
     expect(await hover("Interrupt agent", /^Stop agent/, "Esc")).toEqual(planStyle);
-    expect(await hover("Queue message", /^Queue message/, "Enter")).toEqual(planStyle);
+    // With nothing to send, Stop stands in Send's place; a draft brings Send back beside it.
+    await expect(page.locator('form button[type="submit"]')).toHaveCount(0);
+    await composer.fill("And the docs");
+    expect(await hover("Steer message", /^Steer message/, "Enter")).toEqual(planStyle);
+    expect(await hover("Interrupt agent", /^Stop agent/, "Esc")).toEqual(planStyle);
+    await composer.fill("");
     await composer.press("Control+d");
     await expect(page.getByRole("group", { name: "Dictation" })).toBeFocused();
     await hover("Cancel dictation", /^Cancel dictation/, "Esc");
