@@ -197,3 +197,26 @@ export const LanguageLabels: Story = {
     ]);
   },
 };
+
+/** A link whose address is still arriving reads as its label; the finished one before it is a link. */
+export const StreamingLink: Story = {
+  render: () => (
+    <div className="bg-background p-ds-6">
+      <div className="mx-auto max-w-chat">
+        <AgentMarkdown writing>
+          {
+            "The export is described in [the reports guide](https://example.com/reports), and the empty rows in [the notes on importing](https://example.com/imp"
+          }
+        </AgentMarkdown>
+      </div>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement);
+    await expect(page.getAllByRole("link")).toHaveLength(1);
+    await expect(page.getByRole("link", { name: "the reports guide" })).toBeVisible();
+    await expect(canvasElement.textContent).toBe(
+      "The export is described in the reports guide, and the empty rows in the notes on importing",
+    );
+  },
+};
