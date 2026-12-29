@@ -5,13 +5,13 @@ import {
   type WebSocketFactory,
 } from "@concors/daemon-client";
 import type { ClientInfo } from "@concors/protocol";
-import { ConnectionAccessError } from "./connection.ts";
+import { ConnectionAccessError, MachineUnavailableError } from "./connection.ts";
 import { machineAvailability, machineHost, preferredConnection, type Host } from "./hosts.ts";
 import type { MachineCredentialStore } from "./machine-credential-store.ts";
 
 export function managedHost(machine: Machine, now = Date.now(), saved?: Host): Host {
   if (machineAvailability(machine, now) !== "connectable")
-    throw new ConnectionAccessError(`This machine is ${machineAvailability(machine, now)}.`);
+    throw new MachineUnavailableError(`This machine is ${machineAvailability(machine, now)}.`);
   return machineHost(machine, saved);
 }
 

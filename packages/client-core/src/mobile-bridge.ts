@@ -204,6 +204,7 @@ export const MobileStateSchema = z.object({
   phase: z.enum(["idle", "connecting", "ready", "reconnecting", "paused", "error"]),
   /** Back from the background on a quiet socket that has yet to answer: ready, but unproven. */
   verifying: z.boolean().optional(),
+  waitingForMachine: z.boolean().optional(),
   message: z.string().nullable(),
   capabilities: MobileCapabilitiesSchema,
   demo: z.boolean(),

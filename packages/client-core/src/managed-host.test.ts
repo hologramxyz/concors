@@ -92,7 +92,8 @@ afterEach(() => {
 function setup({
   tokenStatus = 201,
   socketStatus,
-}: { tokenStatus?: number; socketStatus?: number } = {}) {
+  getMachine = () => machine,
+}: { tokenStatus?: number; socketStatus?: number; getMachine?: () => Machine } = {}) {
   vi.useFakeTimers();
   vi.setSystemTime(now);
   const mint = vi.fn(async () => json({ token: `token-${mint.mock.calls.length}` }, tokenStatus));
@@ -101,7 +102,7 @@ function setup({
     if (url.endsWith("/token")) return mint();
     if (url.endsWith("/me")) return json(me);
     if (url.endsWith("/machines")) return json({ machines: [machine] });
-    return json({ machine });
+    return json({ machine: getMachine() });
   });
   const api = createApiClient({
     baseUrl: "https://api.example",
@@ -249,10 +250,24 @@ it("keeps retrying a socket that will not open, never reporting a network failur
   await vi.advanceTimersByTimeAsync(2_000);
   expect(t.mint).toHaveBeenCalledTimes(4);
 });
+it("waits for fresh discovery when a saved machine has a stale heartbeat", async () => {
+  let current = { ...machine, agentSeenAt: new Date(now - 120_000).toISOString() };
+  const t = setup({ getMachine: () => current });
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(t.controller.getSnapshot().waitingForMachine).toBe(true);
+  expect(t.mint).toHaveBeenCalledTimes(1);
+  expect(t.webSocketFactory).not.toHaveBeenCalled();
+  current = { ...machine, agentSeenAt: new Date().toISOString() };
+  t.controller.retry();
+  await flush();
+  expect(t.controller.getSnapshot().waitingForMachine).toBe(false);
+  expect(t.webSocketFactory).toHaveBeenCalledTimes(1);
+});
 it.each([403, 404])("does not retry forbidden/missing machines: %s", async (tokenStatus) => {
   const t = setup({ tokenStatus });
   await vi.advanceTimersByTimeAsync(60_000);
   expect(t.mint).toHaveBeenCalledTimes(1);
+  expect(t.controller.getSnapshot().waitingForMachine).toBe(false);
   expect(t.controller.getSnapshot().message).toBe("Access revoked");
 });
 it("does not open a socket when secure persistence fails", async () => {
