@@ -6,7 +6,7 @@ Open **Tasks** to see your own coding sessions across connected machines. Each c
 
 Use **Filter tasks** to search by project, repository, status, agent or machine. Combine filters to narrow the results. **Display options** switches between List and Board and lets you group, sort, show or hide task details, and restore dismissed tasks.
 
-By default, tasks appear in three groups. **Needs you** shows pending questions, approvals, paused queues, stopped turns and unread results with explicit choices from the agent. **In progress** shows elapsed time, queued messages and background agents. Completed reports go straight to **Closed**, even when unread. Closed starts collapsed in List. Expand **Earlier** to see older results. Looking at the board leaves unread replies alone and uses no bot credits.
+By default, tasks appear in three groups. **Needs you** shows pending questions, approvals, paused queues, stopped turns and unread results with explicit choices from the agent. **In progress** shows elapsed time, queued messages and background agents. Finished reports appear in **Completed**. The collapsed header counts unread replies. A dot marks each unread result until you open its chat. Expand **Earlier** to see older results. Looking at the board leaves unread replies alone and uses no bot credits.
 
 When the agent proposes actions, each button sends the reply shown above it to that same chat. Choose **Dismiss** to close the task without sending a reply. You can also type your own follow-up.
 

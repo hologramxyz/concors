@@ -72,7 +72,7 @@ it("keeps Devin-only sections visible without putting finished reports in Needs 
   const groups = sectionsFor([], choices, filters, { group: "Status", empty: false }, sessions);
   expect(groups.map((g) => [g.title, g.sessions[0]?.id])).toEqual([
     ["In progress", session.id],
-    ["Closed", "result"],
+    ["Completed", "result"],
   ]);
   for (const group of ["None", "Agent", "Project", "Machine"] as const) {
     const sections = sectionsFor([], choices, filters, { group, empty: false }, sessions);

@@ -76,7 +76,7 @@ export interface PersonalWorkspace {
 const icons = {
   "Needs you": <CircleHelp className="size-ds-icon-sm text-status-warning-mark" />,
   "In progress": <CircleDashed className="size-ds-icon-sm text-fg-secondary" />,
-  Closed: <CheckCircle2 className="size-ds-icon-sm text-status-success-mark" />,
+  Completed: <CheckCircle2 className="size-ds-icon-sm text-status-success-mark" />,
 };
 
 export function StartChat({ workspace, canEdit, onStartChat }: PersonalWorkspace) {
@@ -180,8 +180,8 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
     return () => clearTimeout(timer);
   }, [receipt]);
   const [showInactive, setShowInactive] = useState(false);
-  const [showClosed, setShowClosed] = useState(false);
-  const [collapsed, collapse] = useState<Record<string, boolean>>({ "Status/Closed": true });
+  const [showCompleted, setShowCompleted] = useState(false);
+  const [collapsed, collapse] = useState<Record<string, boolean>>({ "Status/Completed": true });
   const compact = useContext(CompactLayoutContext);
   const now = useMinuteClock();
   const fleet = useFleet();
@@ -258,7 +258,7 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
   const hidden = scoped.filter(isHidden);
   const hiddenKeys = new Set(hidden.map((row) => row.key));
   const rows = scoped.filter((row) => !hiddenKeys.has(row.key));
-  // Unread results start in Closed until their brief arrives. Include them in the
+  // Unread results start in Completed until their brief arrives. Include them in the
   // request even when a saved Needs you filter would hide them on first load.
   const scope = { ...filters, Status: allValues };
   const previewRows =
@@ -387,27 +387,29 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
           {sections.map(({ key, title: group, tasks, sessions }) => {
             const status = statusGroups ? (group as TaskGroup) : undefined;
             const reminders = status === "Needs you";
+            const unread =
+              status === "Completed" ? tasks.filter((row) => unreadResult(row.agent)).length : 0;
             const earlier = reminders
               ? tasks.filter((t) => inactiveReminder(t, now)).length
-              : status === "Closed" && recentFirst
+              : status === "Completed" && recentFirst
                 ? earlierCount(tasks, now)
                 : 0;
             const [showEarlier, setShowEarlier] = reminders
               ? ([showInactive, setShowInactive] as const)
-              : ([showClosed, setShowClosed] as const);
+              : ([showCompleted, setShowCompleted] as const);
             const visible = reminders
               ? [...waiting, ...tasks.filter((task) => task.stage === "Ready for review")]
               : earlier && !showEarlier
                 ? tasks.slice(0, -earlier)
                 : tasks;
             const inView =
-              status === "Closed" && recentFirst
+              status === "Completed" && recentFirst
                 ? devinDoneInView(visible.length, sessions.length)
                 : sessions.length;
             const older = sessions.length - inView;
             const count = (reminders ? visible.length : tasks.length) + sessions.length;
             const foldKey =
-              status === "Closed" && filters.Status === "Closed" ? "filtered/Closed" : key;
+              status === "Completed" && filters.Status === "Completed" ? "filtered/Completed" : key;
             const folded = list && !!collapsed[foldKey];
             const heading = (
               <>
@@ -430,6 +432,14 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
                 >
                   {count}
                 </span>
+                {unread > 0 && (
+                  <span
+                    className="shrink-0 text-xs font-medium text-fg-secondary"
+                    data-unread-results=""
+                  >
+                    {unread} unread
+                  </span>
+                )}
               </>
             );
             return (

@@ -154,7 +154,7 @@ export function useTaskDisplay(multipleMachines = false) {
 
 // A finished external session has no decision to act on in Concors.
 function devinGroup(task: DevinTask) {
-  return task.stage === "Ready for review" ? "Closed" : groupForStage[task.stage];
+  return task.stage === "Ready for review" ? "Completed" : groupForStage[task.stage];
 }
 
 export function filterDevin(

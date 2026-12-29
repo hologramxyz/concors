@@ -14,6 +14,7 @@ import {
   currentBrief,
   taskCardSummary,
   taskTitle,
+  unreadResult,
   taskProgress,
   type PersonalTask,
 } from "./work";
@@ -65,6 +66,14 @@ export function TaskCard({
 }) {
   const { agent, stage, project } = task;
   const title = taskTitle(task, brief);
+  const unread = task.stage === "Done" && unreadResult(agent) && (
+    <span
+      role="img"
+      aria-label="Unread result"
+      title="Unread result"
+      className="inline-block size-1.5 shrink-0 rounded-full bg-fg-primary"
+    />
+  );
   const owner = properties?.Agent !== false && <TaskOwner agent={agent} showAssignment />;
   const status = showStatus && (
     <span className="shrink-0 text-xs text-fg-secondary">{groupForStage[stage]}</span>
@@ -189,6 +198,7 @@ export function TaskCard({
             title={title}
           >
             {status}
+            {unread}
             <span className="truncate">{title}</span>
           </span>
           {showSummary && (
@@ -247,7 +257,7 @@ export function TaskCard({
           )}
           title={title}
         >
-          {title}
+          {unread} {title}
         </span>
         {line}
       </button>

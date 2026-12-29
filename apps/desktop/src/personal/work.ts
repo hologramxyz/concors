@@ -9,7 +9,7 @@ import { hasConversation } from "@/agents/provider-switch";
 import { briefLine } from "./brief";
 import { taskAction, webhookTitle } from "./task-action";
 
-export const taskGroups = ["Needs you", "In progress", "Closed"] as const;
+export const taskGroups = ["Needs you", "In progress", "Completed"] as const;
 export type TaskGroup = (typeof taskGroups)[number];
 
 // Only live requests enter the decision queue. Proposed actions have their own send flow.
@@ -17,7 +17,7 @@ export const groupForStage = {
   "Needs you": "Needs you",
   "Ready for review": "Needs you",
   Working: "In progress",
-  Done: "Closed",
+  Done: "Completed",
 } as const satisfies Record<string, TaskGroup>;
 export type Stage = keyof typeof groupForStage;
 

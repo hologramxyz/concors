@@ -94,9 +94,9 @@ for (const provider of ["Claude Code", "Codex", "OpenCode", "Antigravity"]) {
       // the shared test machine.
       await expect.poll(() => sent).toHaveLength(1);
       await page.getByRole("button", { name: "Tasks", exact: true }).click();
-      await page.getByRole("button", { name: /^Closed\s*\d+$/ }).click();
+      await page.getByRole("button", { name: /^Completed\s*\d+/ }).click();
       const card = page
-        .getByRole("region", { name: /^(Needs you|Closed)$/ })
+        .getByRole("region", { name: /^(Needs you|Completed)$/ })
         .locator("[data-session-card]")
         .filter({ has: page.locator("[data-task-owner]").getByText(provider, { exact: true }) })
         .filter({ hasText: /Review the sample checkout|Checkout palette review/ });
@@ -339,8 +339,8 @@ test("the first Tasks visit leads from an empty board to a project and a chat", 
   await button("Send message").click();
   await expect(page.getByRole("log")).toContainText("Hello from");
   await button("Tasks").click();
-  const closed = page.getByRole("region", { name: "Closed", exact: true });
-  const toggle = closed.getByRole("button", { name: /^Closed\s*1$/ });
+  const closed = page.getByRole("region", { name: "Completed", exact: true });
+  const toggle = closed.getByRole("button", { name: /^Completed\s*1\b/ });
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   await toggle.click();
   await expect(closed.locator("[data-session-card]")).toHaveCount(1);
@@ -424,8 +424,8 @@ test("answer a personal task and follow up in the same session without a team", 
     await dialog.getByRole("radio", { name: "Blue Use blue" }).click();
     await button("Confirm").click();
     await expect(dialog).toHaveCount(0);
-    const closed = page.getByRole("region", { name: "Closed", exact: true });
-    await closed.getByRole("button", { name: /^Closed/ }).click();
+    const closed = page.getByRole("region", { name: "Completed", exact: true });
+    await closed.getByRole("button", { name: /^Completed/ }).click();
     await closed.getByRole("button").filter({ hasText: "Personal studio" }).click();
     await dialog.getByLabel("Message this session").fill("hello again");
     await dialog.getByRole("button", { name: "Send to session" }).click();
@@ -469,10 +469,10 @@ test("answer a personal task and follow up in the same session without a team", 
     await page.keyboard.press("Escape");
     await button("Tasks").click();
     if (
-      (await closed.getByRole("button", { name: /^Closed/ }).getAttribute("aria-expanded")) ===
+      (await closed.getByRole("button", { name: /^Completed/ }).getAttribute("aria-expanded")) ===
       "false"
     )
-      await closed.getByRole("button", { name: /^Closed/ }).click();
+      await closed.getByRole("button", { name: /^Completed/ }).click();
     await expect(closed).toContainText("Personal studio");
     expect(requests).toEqual([]);
   } finally {
@@ -727,7 +727,7 @@ test("filter sessions, step through requests and review an unread result once", 
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   const tasks = page.locator("[data-team-page]");
   const waiting = tasks.getByRole("region", { name: "Needs you", exact: true });
-  const done = tasks.getByRole("region", { name: "Closed", exact: true });
+  const done = tasks.getByRole("region", { name: "Completed", exact: true });
   const preview = "Open PR https://github.com/example/project/pull/42 and approve it.";
   const operations: string[] = [];
   let rejectDismiss = false;
@@ -805,7 +805,7 @@ test("filter sessions, step through requests and review an unread result once", 
       0,
     );
     await expect(tasks.getByRole("region", { name: "In progress", exact: true })).toBeVisible();
-    await expect(done.getByRole("button", { name: /^Closed/ })).toHaveAttribute(
+    await expect(done.getByRole("button", { name: /^Completed/ })).toHaveAttribute(
       "aria-expanded",
       "false",
     );
@@ -911,7 +911,10 @@ test("filter sessions, step through requests and review an unread result once", 
     await expect(waiting.locator("[data-task-project]")).toHaveText(["Desktop", "Website"]);
     await expect(waiting.getByRole("heading")).toHaveAccessibleName("Needs you 2");
     await waiting.getByRole("button", { name: "Allow once" }).click();
-    await expect(cards).toHaveCount(2);
+    // The approval can settle before Playwright samples the intermediate working state.
+    await expect(done).toContainText("Desktop");
+    await expect(done.locator("[data-unread-results]")).toHaveText("1 unread");
+    await expect(cards).toHaveCount(1);
     await expect(waiting.getByRole("button", { name: "Allow once" })).toHaveCount(0);
     await expect(dialog).toHaveCount(0);
     await expect(waiting).not.toContainText("Desktop");
@@ -923,6 +926,7 @@ test("filter sessions, step through requests and review an unread result once", 
     await button("Tasks").click();
     await expect(done).toContainText("Desktop");
     await expect(done).toContainText("The fixture test suite finished.");
+    await expect(done.locator("[data-unread-results]")).toHaveCount(0);
     await expect(waiting).toContainText("Website");
     await expect(waiting).not.toContainText("Desktop");
 
@@ -967,7 +971,7 @@ test("filter sessions, step through requests and review an unread result once", 
     await expect(done).toContainText("Website");
     expect(operations.slice(beforeReview).filter((kind) => kind !== "read")).toEqual(["seen"]);
     await done.getByRole("button").filter({ hasText: "Website" }).click();
-    await expect(dialog.getByText("Closed", { exact: true })).toBeVisible();
+    await expect(dialog.getByText("Completed", { exact: true })).toBeVisible();
     const beforeFollowUp = operations.length;
     await expect(dialog.getByRole("button", { name: "Request update" })).toHaveCount(0);
     await expect(dialog.getByLabel("Message this session")).toHaveValue("");

@@ -323,7 +323,7 @@ function DismissReview({
       <Button
         variant="outline"
         disabled={!supported || !canEdit || busy}
-        title="Move to Closed"
+        title="Mark as read"
         onClick={() => void dismissReview()}
       >
         Dismiss
