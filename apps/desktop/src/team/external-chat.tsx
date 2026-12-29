@@ -107,8 +107,10 @@ export function ExternalSettings({
               : "Grok Bot routine"}
           </h3>
           <p className="text-fg-secondary">
-            Only you can message this bot. It uses your provider account and costs no Concors
-            credits.
+            {sharedBot(bot)
+              ? "You and the teammates it’s shared with can message this bot."
+              : "Only you can message this bot."}{" "}
+            It uses your provider account and costs no Concors credits.
           </p>
           <ExternalStatus provider={bot.externalProvider} status={status} />
           {status && status.state !== "disconnected" && (

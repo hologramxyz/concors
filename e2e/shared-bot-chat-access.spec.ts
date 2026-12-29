@@ -85,16 +85,22 @@ for (const shared of ["one teammate", "the whole team", "no one"] as const) {
       path: testInfo.outputPath("chat-access.png"),
       animations: "disabled",
     });
+    const only = page.getByText(/Only you can message this bot/);
     const scope = page.getByText(/this key also lets Devin read, message and start chats/);
     if (shared === "no one") {
       await expect(access.getByText("On", { exact: true })).toBeVisible();
       await expect(access.getByRole("button", { name: "Turn off", exact: true })).toBeVisible();
       await expect(scope).toBeVisible();
+      await expect(only).toBeVisible();
       return;
     }
     await expect(access.getByText("Off", { exact: true })).toBeVisible();
     await expect(access.getByText(/Off while this bot is shared with teammates/)).toBeVisible();
     await expect(access.getByRole("button")).toHaveCount(0);
     await expect(scope).toHaveCount(0);
+    await expect(only).toHaveCount(0);
+    await expect(
+      page.getByText(/You and the teammates it’s shared with can message this bot/),
+    ).toBeVisible();
   });
 }
