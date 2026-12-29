@@ -155,14 +155,6 @@ export function AppSidebar(props: AppSidebarProps) {
               onIntent={pullRequests.preload}
             />
             <TeamNav section="artifacts" active={props.view === "teams"} />
-            {props.onManageBots && (
-              <SidebarItem
-                icon={<Bot aria-hidden className="size-ds-icon-sm" />}
-                label="Manage bots"
-                className="text-fg-secondary"
-                onClick={props.onManageBots}
-              />
-            )}
           </div>
           <TeamConversations active={props.view === "teams"} />
           <>
@@ -367,6 +359,18 @@ export function AppSidebar(props: AppSidebarProps) {
             </div>
           </>
         </SidebarList>
+        {/* The dock loads after first paint. Keep this entry below the scroller so it
+            cannot move Projects while someone is already using a machine submenu. */}
+        {props.onManageBots && (
+          <div className="shrink-0 px-2 pt-2">
+            <SidebarItem
+              icon={<Bot aria-hidden className="size-ds-icon-sm" />}
+              label="Manage bots"
+              className="text-fg-secondary"
+              onClick={props.onManageBots}
+            />
+          </div>
+        )}
         <div ref={footer} className="shrink-0 space-y-1 p-2">
           <UpdateBadge collapsed={false} />
           <AccountMenu
