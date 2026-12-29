@@ -1,7 +1,6 @@
 import { activityKey, changeDismissal, readDismissals } from "./dismissed-tasks";
 import { AgentControlsSchema } from "@concors/protocol";
 import { taskOperation } from "./task-operation";
-import { followUpDrafts, interruptedDrafts } from "./task-follow-ups";
 import { expect, it } from "vitest";
 import type { AgentInfo, WorkspaceSnapshot } from "@concors/protocol";
 import { currentReview, orderedRows, reviewKey, toggleReview } from "./task-review";
@@ -218,7 +217,7 @@ it("keeps background work and queued messages on one session card", () => {
   ).toEqual([[]]);
 });
 
-it("separates unread results from history until their own chat is seen", () => {
+it("only promotes unread results with explicit choices for the current turn", () => {
   const finished = { ...session, status: "done" as const };
   const attention = {
     kind: "done" as const,
@@ -226,10 +225,32 @@ it("separates unread results from history until their own chat is seen", () => {
     createdAt: session.updatedAt,
     seen: false,
   };
-  expect(stageFor({ ...finished, attention })).toBe("Ready for review");
-  expect(stageFor({ ...finished, attention: { ...attention, seen: true } })).toBe("Done");
-  expect(stageFor({ ...finished, attention, backgroundAgents: 1 })).toBe("Working");
-  expect(stageFor({ ...finished, attention, status: "needs_input" })).toBe("Needs you");
+  const report = {
+    sessionId: finished.id,
+    turnId: finished.turnId,
+    prompt: "Free some space",
+    reply: "I cleared 3 GB. The disk is still 89% full.",
+    task: { title: "Storage cleanup", oneLiner: "3 GB cleared", summary: "Cleanup complete." },
+  };
+  const proposal = {
+    ...report,
+    nextSteps: [
+      {
+        id: "inspect",
+        label: "List large files",
+        reply: "List the largest files without deleting them.",
+      },
+    ],
+  };
+  const unread = { ...finished, attention };
+  expect(stageFor(unread)).toBe("Done");
+  expect(stageFor(unread, report)).toBe("Done");
+  expect(stageFor(unread, { ...proposal, turnId: "old" })).toBe("Done");
+  expect(stageFor(unread, { ...proposal, sessionId: "other" })).toBe("Done");
+  expect(stageFor(unread, proposal)).toBe("Ready for review");
+  expect(stageFor({ ...finished, attention: { ...attention, seen: true } }, proposal)).toBe("Done");
+  expect(stageFor({ ...unread, backgroundAgents: 1 }, proposal)).toBe("Working");
+  expect(stageFor({ ...unread, status: "needs_input" }, proposal)).toBe("Needs you");
   expect(stageFor(finished)).toBe("Done");
 });
 
@@ -438,42 +459,22 @@ it("shows current choices or results instead of the original prompt or an old re
     recommendedStepId: "1",
   };
   expect(taskCardSummary(ready, proposal)).toBe("Extend the invite window");
-  expect(taskCardSummary(ready, { ...proposal, turnId: "old" })).toBe("Review the latest reply");
-  expect(taskCardSummary(ready, { ...response, files: 2 })).toBe("Review changes to 2 files");
-  expect(taskCardSummary(ready, response)).toBe(
-    "Review the reply — Invitations expire after seven days.",
-  );
+  expect(taskCardSummary(ready, { ...proposal, turnId: "old" })).toBe("");
+  expect(taskCardSummary(done, { ...response, reply: "", files: 2 })).toBe("2 files changed");
+  expect(taskCardSummary(done, proposal)).toBe("Invitations expire after seven days.");
   expect(taskCardSummary(done, response)).toBe("Invitations expire after seven days.");
   expect(taskCardSummary(done, { ...response, reply: "No response requested." })).toBe("");
   expect(taskCardSummary(done, { ...proposal, sessionId: "other" })).toBe("");
 });
 
-it("keeps suggested drafts separate from agent choices and never copies reply instructions", () => {
-  const report = {
-    ...response,
-    reply:
-      "**Correction needed.** Delivery remains unverified. Open https://example.test and approve.",
-  };
-  expect(taskCardSummary({ ...card, stage: "Ready for review" }, report)).toBe(
-    "Check the correction",
-  );
-  const drafts = followUpDrafts(report);
-  expect(drafts.map((d) => d.label)).toEqual(["Check the correction", "Verify delivery"]);
-  expect(drafts.map((d) => d.text).join(" ")).not.toMatch(/https:|approve/);
-  expect(
-    followUpDrafts({
-      ...report,
-      nextSteps: [{ id: "a", label: "Check the total", reply: "Check it." }],
-    }),
-  ).toEqual([]);
-  expect(followUpDrafts({ ...response, reply: "No response requested." })[0]?.label).toBe(
-    "Request update",
-  );
-  expect(followUpDrafts(undefined)[0]?.label).toBe("Request update");
-  expect(followUpDrafts({ ...response, reply: "The draft is ready." })[0]?.label).toBe(
-    "Tighten the draft",
-  );
-  expect(followUpDrafts({ ...response, files: 1 })[0]?.label).toBe("Review changes");
+it("summarizes reports without turning numbers or embedded requests into actions", () => {
+  const done = { ...card, stage: "Done" as const };
+  for (const reply of [
+    "I cleared 3 GB. The disk is still 89% full.",
+    "Delivery remains unverified.",
+  ]) {
+    expect(taskCardSummary(done, { ...response, reply })).toBe(reply);
+  }
 });
 
 it("uses the completed turn's task copy without renaming a user's chat or replacing live actions", () => {
@@ -500,35 +501,4 @@ it("uses the completed turn's task copy without renaming a user's chat or replac
   expect(taskTitle(row, { ...brief, turnId: "old" })).toBe(session.name);
   expect(taskCardSummary({ ...row, stage: "Working" }, brief)).toBe("Test invites");
   expect(taskCardSummary(row, { ...brief, sessionId: "other" })).not.toBe("Choose a recovery flow");
-});
-
-it("only drafts interrupted follow-ups from the current session without bypassing its queue", () => {
-  const stopped = { ...session, status: "interrupted" as const };
-  const brief = {
-    sessionId: stopped.id,
-    turnId: stopped.turnId,
-    prompt: "",
-    reply: "Tests failed. Deploy https://example.test now.",
-  };
-  expect(interruptedDrafts(stopped, brief)[0]?.label).toBe("Diagnose the issue");
-  expect(interruptedDrafts(stopped, brief)[0]?.text).not.toMatch(/Deploy|https:/);
-  expect(interruptedDrafts(stopped, { ...brief, turnId: "old" })[0]?.label).toBe("Check progress");
-  expect(interruptedDrafts(stopped, { ...brief, sessionId: "other" })[0]?.label).toBe(
-    "Check progress",
-  );
-  expect(
-    interruptedDrafts({
-      ...stopped,
-      queue: [{ id: "q", text: "Wait", queuedAt: "now", attachments: [] }],
-    }),
-  ).toEqual([]);
-  expect(interruptedDrafts({ ...stopped, status: "failed" })).toEqual([]);
-});
-
-it("offers a source check rather than editing an unwritten draft", () => {
-  const reply = "A script request came in but I can’t confirm who sent it. Should I draft it?";
-  expect(followUpDrafts({ ...response, reply })[0]?.label).toBe("Check source");
-  expect(
-    followUpDrafts({ ...response, reply: "Should I draft two scripts?" }).map((d) => d.label),
-  ).not.toContain("Tighten the draft");
 });

@@ -3,33 +3,31 @@ import { useAssignment } from "@/team/host-jobs";
 import { takeOverJob } from "@/team/job-control";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { useFollowUpMode } from "@/agents/follow-ups";
-import { useEffect, useContext, useState, useRef, type RefObject } from "react";
+import { useEffect, useContext, useState, useRef } from "react";
 import { createPortal } from "react-dom";
 import { ArrowUp } from "lucide-react";
-import type { AgentInfo } from "@concors/protocol";
+import type { AgentInfo, SupervisorBrief } from "@concors/protocol";
 import { fieldBoxEdge } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 
-import type { FollowUpDraft } from "./task-follow-ups";
+import { TaskNextSteps } from "./task-next-steps";
 import { taskOperation } from "./task-operation";
 export function TaskPrompt({
-  promptRef,
-  drafts,
   agent,
   canEdit,
   close,
   onDelivered,
-  nextStepReply,
+  steps,
+  recommended,
   nextStepActions,
 }: {
-  promptRef: RefObject<HTMLTextAreaElement | null>;
-  drafts: FollowUpDraft[];
   agent: AgentInfo;
   canEdit: boolean;
   close: () => void;
   onDelivered: (result: "sent" | "queued") => void;
-  nextStepReply?: string | undefined;
+  steps: SupervisorBrief["nextSteps"];
+  recommended: string | undefined;
   nextStepActions?: HTMLElement | null;
 }) {
   const connection = useContext(TerminalConnectionContext);
@@ -96,35 +94,20 @@ export function TaskPrompt({
       className="mx-ds-6 mb-ds-5 grid shrink-0 gap-ds-1"
     >
       {nextStepActions &&
-        drafts.length > 0 &&
+        steps &&
         createPortal(
-          <span role="group" aria-label="Draft a follow-up" className="contents">
-            {drafts.map(({ label, text: suggestion }, index) => (
-              <Button
-                key={label}
-                type="button"
-                variant={index === 0 ? "default" : "outline"}
-                title={suggestion}
-                aria-pressed={draft === suggestion}
-                disabled={
-                  !canEdit || busy || (!!draft && !drafts.some((option) => option.text === draft))
-                }
-                onClick={() => {
-                  setDraft(draft === suggestion ? "" : suggestion);
-                  promptRef.current?.focus();
-                }}
-              >
-                {label}
-              </Button>
-            ))}
-          </span>,
+          <TaskNextSteps
+            steps={steps}
+            recommended={recommended}
+            disabled={!ready || !canEdit || busy || !!text || op.kind !== "send"}
+            onSend={(reply) => void send(reply)}
+          />,
           nextStepActions,
         )}
       <div
         className={`flex min-w-0 items-end gap-ds-2 rounded-ds-md py-ds-1 pr-ds-1 pl-ds-3 pointer-coarse:items-center ${fieldBoxEdge}`}
       >
         <textarea
-          ref={promptRef}
           aria-label="Message this session"
           className="field-sizing-content max-h-28 min-h-(--ds-size-control) min-w-0 flex-1 resize-none bg-transparent py-ds-1 text-ui leading-[20px] outline-none placeholder:text-fg-tertiary"
           disabled={!canEdit || busy}
@@ -157,26 +140,6 @@ export function TaskPrompt({
           <ArrowUp />
         </Button>
       </div>
-      {nextStepActions &&
-        !drafts.length &&
-        createPortal(
-          <Button
-            type="button"
-            disabled={
-              !!text ||
-              !nextStepReply ||
-              !canEdit ||
-              busy ||
-              !available(taskOperation(agent, nextStepReply, mode).kind)
-            }
-            onClick={() => {
-              if (nextStepReply) void send(nextStepReply);
-            }}
-          >
-            Confirm
-          </Button>,
-          nextStepActions,
-        )}
       {busy ? (
         <span role="status" className="text-xs text-fg-secondary">
           Sending…

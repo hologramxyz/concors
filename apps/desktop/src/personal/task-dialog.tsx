@@ -5,7 +5,6 @@ import type { SupervisorBrief } from "@concors/protocol";
 import { OpenTaskChat, TaskMachine, TaskOwner, TaskProject, type TaskOrigin } from "./task-labels";
 import type { WorkspaceImage } from "@/workspace/use-project-icons";
 import { TaskPreview } from "./task-markdown";
-import { followUpDrafts, interruptedDrafts } from "./task-follow-ups";
 import { TaskPrompt } from "./task-prompt";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -14,14 +13,12 @@ import { MachineScope } from "@/machines/fleet";
 import type { Source } from "@/machines/fleet-context";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { shortAge } from "@/lib/format-date";
-import { taskSummary, taskTitle, currentBrief, type PersonalTask } from "./work";
+import { groupForStage, taskSummary, taskTitle, currentBrief, type PersonalTask } from "./work";
 import type { ReviewState } from "./task-review";
 import { needsYouSpot } from "./needs-you-spot";
 import { OverviewReview } from "./overview-review";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { TaskMedia } from "./task-media";
-import { ReviewActions } from "./task-responses";
-import { TaskNextSteps } from "./task-next-steps";
 
 /** The desktop Needs you queue from Overview. Only the request changes as you step
  * through it. Opening the linked chat always takes you back to its project and machine. */
@@ -50,8 +47,6 @@ export function TaskDialog({
 }) {
   const position = keys.indexOf(review.key);
   const opener = useRef<HTMLElement | null>(null);
-  const prompt = useRef<HTMLTextAreaElement>(null);
-  const writeFollowUp = () => prompt.current?.focus();
   const close = () => setReview(null);
   // Measure the opening item over the workspace, then keep the arrows in place
   // when the request changes or the person opens the command details.
@@ -139,14 +134,8 @@ export function TaskDialog({
   const age = shortAge(agent.updatedAt, now);
   const finished = active.stage === "Ready for review" || active.stage === "Done";
   const task = finished ? brief?.task : undefined;
-  const steps = finished ? brief?.nextSteps : undefined;
-  const drafts = !canEdit ? [] : finished ? followUpDrafts(brief) : interruptedDrafts(agent, brief);
-  const [choice, setChoice] = useState<{ key: string; id: string | null }>();
-  const [nextStepActions, setNextStepActions] = useState<HTMLSpanElement | null>(null);
-  const pick = (id: string | null) => setChoice({ key: review.key, id });
-  const chosen = steps?.find(
-    ({ id }) => id === (choice?.key === review.key ? choice.id : brief?.recommendedStepId),
-  );
+  const steps = finished && agent.status === "done" && agent.turnId ? brief?.nextSteps : undefined;
+  const [nextStepActions, setNextStepActions] = useState<HTMLDivElement | null>(null);
   const summary = task?.summary || brief?.reply || taskSummary(agent, brief);
   const headline = task?.oneLiner || title;
   const openChat = () => {
@@ -199,7 +188,7 @@ export function TaskDialog({
                 machine={machine}
                 brief={brief}
                 canEdit={canEdit}
-                waited={age === "now" ? "Waiting since just now" : `Waiting ${age}`}
+                waited={age === "now" ? "Just now" : `Waiting ${age}`}
                 index={position}
                 count={keys.length}
                 onMove={(offset) => {
@@ -215,18 +204,17 @@ export function TaskDialog({
                 step={review}
                 onClose={close}
                 onOpen={openChat}
-                draftActions={
-                  drafts.length ? <span ref={setNextStepActions} className="contents" /> : null
-                }
               />
             ) : (
-              <div className="grid gap-ds-3">
+              <div className="grid gap-ds-3 pb-ds-4">
                 <div className="sticky top-0 z-10 -mx-ds-6 flex min-h-(--ds-size-control) items-center gap-ds-1 bg-(--ds-glass-solid) px-ds-6 text-xs text-fg-secondary">
                   <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-ds-2 gap-y-ds-1 sm:gap-x-ds-3">
                     {project}
                     {owner}
                     {machine}
-                    {active.stage !== "Ready for review" && <span>{active.stage}</span>}
+                    {active.stage !== "Ready for review" && (
+                      <span>{groupForStage[active.stage]}</span>
+                    )}
                     <time className="tabular-nums" dateTime={agent.updatedAt}>
                       {age}
                     </time>
@@ -258,51 +246,33 @@ export function TaskDialog({
                   <EmptyState compact inset="flush" title="No session summary yet" />
                 ) : null}
                 <TaskMedia key={agent.id} agent={agent} names={task?.attachmentNames} />
-                {steps && (
-                  <TaskNextSteps
-                    steps={steps}
-                    recommended={brief?.recommendedStepId}
-                    selected={chosen?.id}
-                    onSelect={pick}
-                    onOther={() => {
-                      pick(null);
-                      writeFollowUp();
-                    }}
-                    canEdit={canEdit}
-                  />
-                )}
-                {/* Keep local draft actions visible on long results. Confirm stays below the choices it sends. */}
-                <ReviewActions alignStart={drafts.length > 0} sticky={!steps}>
-                  {drafts.length > 0 && <span ref={setNextStepActions} className="contents" />}
-                  {active.stage === "Ready for review" &&
-                    agent.attention?.kind === "done" &&
-                    !agent.attention.seen && (
-                      <DismissReview
-                        key={agent.attention.id}
-                        sessionId={agent.id}
-                        attentionId={agent.attention.id}
-                        canEdit={canEdit}
-                        secondary={!!steps || drafts.length > 0}
-                      />
-                    )}
-                  {active.stage === "Working" && canEdit && (
-                    <Button onClick={writeFollowUp}>Write follow-up</Button>
+                {steps && <div ref={setNextStepActions} />}
+                {active.stage === "Ready for review" &&
+                  agent.attention?.kind === "done" &&
+                  !agent.attention.seen && (
+                    <DismissReview
+                      key={agent.attention.id}
+                      sessionId={agent.id}
+                      attentionId={agent.attention.id}
+                      canEdit={canEdit}
+                      onDismissed={() => {
+                        // A late acknowledgement must not close a different task.
+                        if (node.current) close();
+                      }}
+                    />
                   )}
-                  {steps && <span ref={setNextStepActions} className="contents" />}
-                </ReviewActions>
               </div>
             )}
           </div>
           <TaskPrompt
             key={review.key}
-            promptRef={prompt}
             agent={agent}
             canEdit={canEdit}
             close={close}
             onDelivered={onDelivered}
-            drafts={drafts}
-            nextStepReply={chosen?.reply}
-            nextStepActions={steps || drafts.length ? nextStepActions : null}
+            steps={steps}
+            recommended={brief?.recommendedStepId}
+            nextStepActions={nextStepActions}
           />
         </MachineScope>
       </DialogContent>
@@ -314,12 +284,12 @@ function DismissReview({
   sessionId,
   attentionId,
   canEdit,
-  secondary,
+  onDismissed,
 }: {
   sessionId: string;
   attentionId: string;
   canEdit: boolean;
-  secondary: boolean;
+  onDismissed: () => void;
 }) {
   const connection = useContext(TerminalConnectionContext);
   const [busy, setBusy] = useState(false);
@@ -339,6 +309,7 @@ function DismissReview({
         crypto.randomUUID(),
       );
       if (result.outcome.status === "error") throw new Error(result.outcome.message);
+      onDismissed();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not dismiss this review.");
     } finally {
@@ -348,11 +319,11 @@ function DismissReview({
   };
   if (state?.status === "ready" && !supported) return null;
   return (
-    <>
+    <div className="flex flex-wrap justify-end gap-ds-2">
       <Button
-        variant={secondary ? "outline" : "default"}
+        variant="outline"
         disabled={!supported || !canEdit || busy}
-        title="Move to Done"
+        title="Move to Closed"
         onClick={() => void dismissReview()}
       >
         Dismiss
@@ -362,6 +333,6 @@ function DismissReview({
           {error}
         </p>
       )}
-    </>
+    </div>
   );
 }

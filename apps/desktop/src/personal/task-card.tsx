@@ -8,7 +8,15 @@ import { shortAge } from "@/lib/format-date";
 import { taskCardClass } from "@/team/task-card-class";
 import { TaskOwner, TaskProject, TaskMachine, type TaskOrigin } from "./task-labels";
 import type { WorkspaceImage } from "@/workspace/use-project-icons";
-import { currentBrief, taskCardSummary, taskTitle, taskProgress, type PersonalTask } from "./work";
+import type { Properties } from "./task-view";
+import {
+  groupForStage,
+  currentBrief,
+  taskCardSummary,
+  taskTitle,
+  taskProgress,
+  type PersonalTask,
+} from "./work";
 import { quickCommand, quickResponses } from "./quick-responses";
 import { QuickResponses } from "./task-responses";
 
@@ -30,6 +38,9 @@ export function TaskCard({
   brief,
   list,
   showMachine,
+  machineName,
+  properties,
+  showStatus,
   projectImage,
   now,
   canEdit,
@@ -42,6 +53,9 @@ export function TaskCard({
   brief: SupervisorBrief | undefined;
   list: boolean;
   showMachine: boolean;
+  machineName?: string;
+  properties?: Properties;
+  showStatus?: boolean;
   projectImage: WorkspaceImage | null;
   now: number;
   canEdit: boolean;
@@ -51,6 +65,12 @@ export function TaskCard({
 }) {
   const { agent, stage, project } = task;
   const title = taskTitle(task, brief);
+  const owner = properties?.Agent !== false && <TaskOwner agent={agent} showAssignment />;
+  const status = showStatus && (
+    <span className="shrink-0 text-xs text-fg-secondary">{groupForStage[stage]}</span>
+  );
+  const showSummary = properties?.Summary !== false;
+  const showAge = properties?.Age !== false;
   const dismissButton = dismiss && (
     <Button
       type="button"
@@ -85,8 +105,10 @@ export function TaskCard({
     "aria-haspopup": review ? ("dialog" as const) : undefined,
   };
   const provider = agent.providerLabel ?? agentProviderName(agent.provider);
-  const projectPill = <TaskProject name={heading} origin={origin} image={projectImage} />;
-  const metadata = (
+  const projectPill = properties?.Project !== false && (
+    <TaskProject name={heading} origin={origin} image={projectImage} />
+  );
+  const metadata = (projectPill || owner || status || showMachine) && (
     <span
       data-task-metadata=""
       className={cn(
@@ -96,8 +118,9 @@ export function TaskCard({
       title={[heading, provider, origin?.label].filter(Boolean).join(" / ")}
     >
       {projectPill}
-      <TaskOwner agent={agent} showAssignment />
-      {origin && <TaskMachine origin={origin} />}
+      {owner}
+      {status}
+      {showMachine && (origin ? <TaskMachine origin={origin} /> : machineName)}
     </span>
   );
   const workingSince = stage === "Working" && agent.status === "working" && agent.turnStartedAt;
@@ -119,19 +142,21 @@ export function TaskCard({
   const extra = [files ? `${files} file${files === 1 ? "" : "s"} changed` : "", ...progress].filter(
     Boolean,
   );
-  const line = summary && (choices.length > 0 || summary !== title) && (
-    <span
-      className={cn(
-        "min-w-0 text-xs wrap-anywhere",
-        stage !== "Needs you" && "text-fg-secondary",
-        command && "font-mono whitespace-pre-wrap",
-        !choices.length && "line-clamp-2",
-      )}
-      title={summary}
-    >
-      {summary}
-    </span>
-  );
+  const line = (showSummary || choices.length > 0) &&
+    summary &&
+    (choices.length > 0 || summary !== title) && (
+      <span
+        className={cn(
+          "min-w-0 text-xs wrap-anywhere",
+          stage !== "Needs you" && "text-fg-secondary",
+          command && "font-mono whitespace-pre-wrap",
+          !choices.length && "line-clamp-2",
+        )}
+        title={summary}
+      >
+        {summary}
+      </span>
+    );
   const focus =
     "min-w-0 text-left outline-none after:absolute after:inset-0 focus-visible:after:ring-1 focus-visible:after:ring-focus focus-visible:after:ring-inset";
   if (list)
@@ -148,41 +173,58 @@ export function TaskCard({
           {...trigger}
           className={cn(
             focus,
-            "grid flex-1 grid-cols-[min(30%,4*var(--ds-size-control-lg))_minmax(0,1fr)_auto] items-center gap-x-ds-3 gap-y-ds-1 after:rounded-ds-sm",
+            "grid flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-ds-3 gap-y-ds-1 after:rounded-ds-sm [&>[data-task-owner]]:col-start-1 [&>[data-task-owner]]:row-start-1",
+            owner && "grid-cols-[min(30%,4*var(--ds-size-control-lg))_minmax(0,1fr)_auto]",
             stage === "Working" && "[--task-age-width:calc(2*var(--ds-size-control-lg))]",
-            "@3xl:grid-cols-[calc(4*var(--ds-size-control-lg))_min(28%,8*var(--ds-size-control-lg))_minmax(0,1fr)_fit-content(min(20%,5*var(--ds-size-control-lg)))_var(--task-age-width,var(--ds-size-control))]",
+            owner && "@3xl:[--task-owner:calc(4*var(--ds-size-control-lg))]",
+            showSummary && "@3xl:[--task-title:min(28%,8*var(--ds-size-control-lg))]",
+            "@3xl:grid-cols-[var(--task-owner,)_var(--task-title,)_minmax(0,1fr)_fit-content(min(30%,8*var(--ds-size-control-lg)))_var(--task-age-width,var(--ds-size-control))]",
+            !showAge && "@3xl:[--task-age-width:0px]",
           )}
         >
-          <TaskOwner agent={agent} showAssignment />
+          {owner}
           <span
             data-task-title=""
-            className="col-start-2 row-start-1 truncate font-semibold"
+            className="row-start-1 flex min-w-0 items-center gap-ds-2 font-semibold"
             title={title}
           >
-            {title}
+            {status}
+            <span className="truncate">{title}</span>
           </span>
+          {showSummary && (
+            <span
+              data-task-summary=""
+              className={cn(
+                "row-start-2 truncate text-xs text-fg-secondary @3xl:col-auto @3xl:row-start-1",
+                owner ? "col-start-2" : "col-start-1",
+              )}
+              title={summary}
+            >
+              {summary === title ? "" : summary}
+            </span>
+          )}
           <span
-            data-task-summary=""
-            className="col-start-2 row-start-2 truncate text-xs text-fg-secondary empty:hidden @3xl:col-start-3 @3xl:row-start-1"
-            title={summary}
+            className={cn(
+              "row-start-3 flex min-w-0 items-center gap-ds-1 empty:hidden @3xl:col-start-[-3] @3xl:row-start-1 @3xl:justify-end",
+              owner ? "col-start-2" : "col-start-1",
+            )}
           >
-            {summary === title ? "" : summary}
-          </span>
-          <span className="col-start-2 row-start-3 flex min-w-0 items-center gap-ds-1 @3xl:col-start-4 @3xl:row-start-1 @3xl:justify-end">
             {projectPill}
-            {origin && (
+            {(origin || showMachine) && (
               <span
                 className={
                   showMachine ? "truncate text-xs text-fg-secondary @3xl:order-first" : "sr-only"
                 }
               >
-                {origin.label}
+                {origin?.label ?? machineName}
               </span>
             )}
           </span>
-          <span className="col-start-3 row-start-1 text-right text-xs text-fg-secondary tabular-nums @3xl:col-start-5">
-            {time}
-          </span>
+          {showAge && (
+            <span className="col-start-[-2] row-start-1 text-right text-xs text-fg-secondary tabular-nums">
+              {time}
+            </span>
+          )}
         </button>
         {dismissButton}
       </article>
@@ -198,7 +240,13 @@ export function TaskCard({
         {...trigger}
       >
         {metadata}
-        <span className="line-clamp-2 font-medium wrap-anywhere" title={title}>
+        <span
+          className={cn(
+            "line-clamp-2 font-medium wrap-anywhere",
+            !metadata && dismiss && "pr-ds-6",
+          )}
+          title={title}
+        >
           {title}
         </span>
         {line}
@@ -210,11 +258,13 @@ export function TaskCard({
           ))}
         </span>
       )}
-      <div className="flex flex-wrap items-center gap-ds-2">
+      <div className="flex flex-wrap items-center gap-ds-2 empty:hidden">
         {controls}
-        <span className="pointer-events-none ml-auto text-xs text-fg-secondary tabular-nums">
-          {time}
-        </span>
+        {showAge && (
+          <span className="pointer-events-none ml-auto text-xs text-fg-secondary tabular-nums">
+            {time}
+          </span>
+        )}
       </div>
       {dismissButton}
     </article>
