@@ -16,6 +16,7 @@ import {
 import { JumpToLatest } from "@/components/ui/jump-to-latest";
 import { EmptyState } from "@/components/ui/empty-state";
 import { EditMessage, MessageActions, type MessageAction } from "./message-actions";
+import { firstUnread, readOnArrival } from "./new-line";
 import type { TeamRoomView, TeamMessage, TeamView } from "@concors/api-client";
 import type { WorkspaceSnapshot } from "@concors/protocol";
 import {
@@ -326,7 +327,7 @@ export function TeamConversation({
     if (activeThreadId && !compact) threadComposer.current?.focus({ preventScroll: true });
   }, [activeThreadId, compact]);
   const searchInput = useRef<HTMLInputElement>(null);
-  const [wasSeen] = useState(() => seen[id]);
+  const [read, setRead] = useState(() => seen[id]);
   const [away, setAway] = useState(false);
   const [newBelow, setNewBelow] = useState(false);
   // The thread that is scrolled up from its end.
@@ -591,11 +592,20 @@ export function TeamConversation({
       : null;
 
   const latestTopId = topMessages.at(-1)?.id;
-  const firstNew =
-    !bot && wasSeen
-      ? topMessages.find((m) => Date.parse(m.createdAt) > Date.parse(wasSeen) && m.userId !== user)
-          ?.id
-      : null;
+  const firstNew = bot ? undefined : firstUnread(topMessages, read, user)?.id;
+  // The newest message there was before the last change: at first the room's own, since the messages
+  // may still be those kept from the last visit. What comes after it arrived while this was open.
+  const newest = useRef(room?.lastAt ?? null);
+  const loaded = useRef(false);
+  const latestTopAt = topMessages.at(-1)?.createdAt;
+  useLayoutEffect(() => {
+    if (bot || !thread.data) return;
+    if (loaded.current && nearEnd.current && document.visibilityState === "visible")
+      setRead(readOnArrival(topMessages, read, user, newest.current));
+    loaded.current = true;
+    if (latestTopAt && !(Date.parse(newest.current ?? "") >= Date.parse(latestTopAt)))
+      newest.current = latestTopAt;
+  }, [bot, thread.data, topMessages, latestTopAt, read, user]);
   const latestAuthor = topMessages.at(-1)?.userId;
   useEffect(() => {
     if (!onMachine && !away) markSeen(id, lastAt);
