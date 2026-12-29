@@ -3,6 +3,11 @@
 import { useMemo } from "react";
 import { highlightToKeyedLines } from "./paseo/highlight-cache";
 import { SYNTAX_COLORS } from "../theme/syntax-palette";
+import { diffLineKinds } from "./diff-lines";
+const DIFF_LINE = {
+  added: "bg-status-success-bg text-status-success",
+  removed: "bg-status-danger-bg text-status-danger",
+};
 const LANGUAGE_ALIASES: Record<string, string> = {
   typescript: "ts",
   javascript: "js",
@@ -17,6 +22,24 @@ const LANGUAGE_ALIASES: Record<string, string> = {
   markdown: "md",
   elixir: "ex",
 };
+/** Each line is a block as wide as the longest, so its fill runs the whole width when it scrolls. */
+function DiffCode({ code }: { code: string }) {
+  const lines = code.split("\n");
+  const kinds = diffLineKinds(lines);
+  return (
+    <code className="inline-block min-w-full">
+      {lines.map((line, index) => {
+        const kind = kinds[index];
+        return (
+          <span key={index} className={`block ${kind ? DIFF_LINE[kind] : ""}`}>
+            {line}
+            {index < lines.length - 1 ? "\n" : ""}
+          </span>
+        );
+      })}
+    </code>
+  );
+}
 export default function HighlightedCode({
   code,
   language,
@@ -27,6 +50,7 @@ export default function HighlightedCode({
   const normalized = language?.trim().split(/\s+/)[0]?.toLowerCase().replace(/^\./, "") ?? "";
   const ext = LANGUAGE_ALIASES[normalized] ?? normalized;
   const lines = useMemo(() => highlightToKeyedLines(code, ext || null), [code, ext]);
+  if (ext === "diff" || ext === "patch") return <DiffCode code={code} />;
   if (!lines) return <code>{code}</code>;
   return (
     <code>
