@@ -628,7 +628,12 @@ function MobileWorkspaceContent({
   // A link to a machine that is off says so too, even with another machine online: that one is
   // offered, never opened in the link's place.
   const online = host.machines.find((machine) => machineAvailability(machine) === "connectable");
-  const linked = host.machines.find((machine) => machine.id === host.target.machineId);
+  // A remembered machine can already be selected when a link reopens. Give it the same
+  // recovery controls as a fresh link, without changing machines or retrying revoked access.
+  const waitingFor = host.waitingForMachine ? host.machineId : null;
+  const linked = host.machines.find(
+    (machine) => machine.id === (waitingFor ?? host.target.machineId),
+  );
   const linkedDown = linked && linked !== online && machineAvailability(linked) !== "connectable";
   const downMachine = linkedDown
     ? linked
@@ -638,7 +643,7 @@ function MobileWorkspaceContent({
   const starting = !!downMachine && machineAvailability(downMachine) === "provisioning";
   const unavailable =
     !host.direct &&
-    !host.machineId &&
+    (!host.machineId || (waitingFor && linkedDown)) &&
     host.capabilities.remoteAccess &&
     host.machines.length > 0 &&
     (linkedDown || !online) &&
