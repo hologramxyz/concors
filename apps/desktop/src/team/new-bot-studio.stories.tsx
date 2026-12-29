@@ -48,6 +48,28 @@ export const Ready: StoryObj = {
   },
 };
 
+export const Custom: StoryObj = {
+  render: () => <Example />,
+  play: async ({ userEvent }) => {
+    const dialog = within(
+      await screen.findByRole("dialog", { name: "New bot" }, { timeout: 8000 }),
+    );
+    const custom = dialog.getByRole("button", { name: "Custom" });
+    await userEvent.click(custom);
+    await expect(custom).toHaveAccessibleDescription(/add instructions now or later/i);
+    const name = dialog.getByRole("textbox", { name: "Bot name" });
+    await userEvent.clear(name);
+    await userEvent.type(name, "triage");
+    await expect(dialog.getByRole("textbox", { name: /Instructions/ })).not.toBeRequired();
+    await userEvent.click(dialog.getByRole("button", { name: "Create bot" }));
+    await expect(submit).toHaveBeenLastCalledWith({
+      name: "triage",
+      template: "Custom",
+      instructions: "",
+    });
+  },
+};
+
 export const External: StoryObj = {
   render: () => <Example external="devin" />,
   play: async ({ userEvent }) => {
