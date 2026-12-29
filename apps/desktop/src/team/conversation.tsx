@@ -1690,10 +1690,10 @@ export function TeamConversation({
                   "mx-auto w-full max-w-ds-reading",
                   bot && !docked ? "pb-ds-group" : "py-ds-group",
                   // Nothing said yet: its empty state is in the middle.
-                  !bot && !topMessages.length && "flex min-h-full flex-col",
+                  !bot && thread.data && !topMessages.length && "flex min-h-full flex-col",
                 )}
               >
-                {bot && !thread.data && !thread.error && !sending && (
+                {!thread.data && !thread.error && !sending && (
                   <div role="status" className="space-y-6 py-3 motion-safe:animate-pulse">
                     <span className="sr-only">Loading conversation</span>
                     <div className="ml-auto h-10 w-2/5 rounded-full bg-muted" />
@@ -1710,7 +1710,7 @@ export function TeamConversation({
                     empty={!allMessages.length && !sending && !thread.error}
                   />
                 )}
-                {!topMessages.length && !bot && (
+                {!bot && thread.data && !topMessages.length && (
                   <EmptyState
                     icon={
                       room.kind !== "channel" ? (
