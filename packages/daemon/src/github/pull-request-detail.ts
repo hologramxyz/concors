@@ -17,6 +17,8 @@ import type { GitHubRepository } from "./remotes.ts";
 export interface PullRequestRecord {
   readonly id: string;
   readonly detail: PullRequestDetail;
+  /** Its branch is in someone else's fork: a local branch of the same name is not it. */
+  readonly fork?: boolean;
 }
 
 export const PULL_REQUEST_DETAIL_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
@@ -26,7 +28,7 @@ export const PULL_REQUEST_DETAIL_QUERY = `query($owner: String!, $name: String!,
     pullRequest(number: $number) {
       id number title url body state isDraft mergeable mergeStateStatus
       createdAt updatedAt baseRefName headRefName headRefOid
-      additions deletions changedFiles reviewDecision viewerDidAuthor
+      additions deletions changedFiles reviewDecision viewerDidAuthor isCrossRepository
       author { login }
       commits(last: 1) {
         totalCount
@@ -42,6 +44,7 @@ export const PULL_REQUEST_DETAIL_QUERY = `query($owner: String!, $name: String!,
       labels(first: 20) { nodes { name color } }
       comments(last: 30) { totalCount nodes { id body createdAt author { login } } }
       reviews(last: 20) { nodes { id body state submittedAt createdAt author { login } } }
+      latestOpinionatedReviews(first: 50) { nodes { state } }
     }
   }
 }`;
@@ -78,6 +81,7 @@ const PullRequestNode = z.object({
   baseRefName: z.string(),
   headRefName: z.string(),
   headRefOid: z.string().regex(/^[0-9a-f]{40}$/),
+  isCrossRepository: z.boolean().optional(),
   additions: z.number().int().nonnegative(),
   deletions: z.number().int().nonnegative(),
   changedFiles: z.number().int().nonnegative(),
@@ -120,6 +124,9 @@ const PullRequestNode = z.object({
       )
       .nullish(),
   }),
+  latestOpinionatedReviews: z
+    .object({ nodes: z.array(z.object({ state: z.string() }).nullish()).nullish() })
+    .nullish(),
   reviews: z
     .object({
       nodes: z
@@ -280,6 +287,7 @@ export function readPullRequestDetail(body: unknown): PullRequestRecord {
   const preferred = methods[repository.viewerDefaultMergeMethod ?? ""];
   return {
     id: node.id,
+    fork: node.isCrossRepository === true,
     detail: {
       repository: clip(repository.nameWithOwner, 200),
       number: node.number,
@@ -300,7 +308,14 @@ export function readPullRequestDetail(body: unknown): PullRequestRecord {
       additions: node.additions,
       deletions: node.deletions,
       changedFiles: node.changedFiles,
-      review: reviews[node.reviewDecision ?? ""] ?? null,
+      // Any reviewer whose latest review requests changes counts, whatever GitHub decides overall:
+      // it gives no decision where the branch requires no reviews, and calls a pull request
+      // approved or still awaiting review while someone outside the required reviewers objects.
+      review: node.latestOpinionatedReviews?.nodes?.some(
+        (review) => review?.state === "CHANGES_REQUESTED",
+      )
+        ? "changes-requested"
+        : (reviews[node.reviewDecision ?? ""] ?? null),
       mergeable:
         node.mergeable === "MERGEABLE"
           ? "mergeable"

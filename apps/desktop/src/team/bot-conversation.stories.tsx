@@ -14,6 +14,7 @@ import {
   BubbleRow,
   BubbleToolbar,
   BubbleWorking,
+  LiveBubble,
   TimeDivider,
 } from "./bot-bubbles";
 import { ownBubbleClass } from "./bubble-classes";
@@ -24,6 +25,7 @@ import { THINKING, useSteadyFace, workingFace, type WorkingFace } from "./workin
 import { workingLabel } from "./working-label";
 import { WorkingStatus } from "./working-status";
 import { gliding, observeFoot } from "./glide-end";
+import { usePacedText } from "./paced-text";
 
 const meta: Meta = { title: "Team/Bot conversation", parameters: { layout: "fullscreen" } };
 export default meta;
@@ -526,7 +528,7 @@ function Writing({
         text={text}
         avatar={avatar(true)}
       >
-        {text && <AgentMarkdown>{text}</AgentMarkdown>}
+        {(written) => <AgentMarkdown>{written}</AgentMarkdown>}
       </BubbleLive>
       <div className="mt-ds-6 flex justify-center gap-ds-2">
         <Button
@@ -769,6 +771,88 @@ export const ReducedMotion: Story = {
   },
 };
 
+const WHOLE =
+  "The shop on the corner opens at seven, but the owner is usually there by six, sweeping the step and putting out crates of oranges. By eight there is a line for coffee, mostly regulars who do not need to order out loud. On rainy days the windows fog up and people stay longer than they planned.";
+
+/** A stored reply as a bot's own chat draws it (agents/bubble-message.tsx): written out, paced. */
+function WrittenReply({ text }: { text: string }) {
+  const written = usePacedText(text, true);
+  return (
+    <BubbleArticle>
+      <BubbleRow
+        side="bot"
+        first
+        last
+        avatar={avatar()}
+        bubble={
+          <LiveBubble text={written.text}>
+            <AgentMarkdown>{written.text}</AgentMarkdown>
+          </LiveBubble>
+        }
+        toolbar={!written.writing && <Toolbar side="bot" minutes={0} />}
+      />
+    </BubbleArticle>
+  );
+}
+
+function Whole() {
+  const [replied, setReplied] = useState(0);
+  return (
+    <Column>
+      <Own first minutes={1}>
+        Give me a test paragraph
+      </Own>
+      {replied ? (
+        <WrittenReply key={replied} text={WHOLE} />
+      ) : (
+        <BubbleWorking avatar={avatar(true)} status={THINKING.word} />
+      )}
+      <div className="mt-ds-6 flex justify-center gap-ds-2">
+        <Button size="sm" variant="secondary" onClick={() => setReplied((n) => n + 1)}>
+          Reply at once
+        </Button>
+        <Button size="sm" variant="ghost" onClick={() => setReplied(0)}>
+          Start again
+        </Button>
+      </div>
+    </Column>
+  );
+}
+
+/**
+ * A harness that hands over its whole reply at once: the paragraph is still written out, whole
+ * words at a time from its first, rather than dropped on the page (usePacedText). It only ever
+ * grows, and its toolbar waits for its last word.
+ */
+export const ReplyArrivesWhole: Story = {
+  render: () => <Whole />,
+  play: async ({ canvasElement }) => {
+    press(canvasElement, "Reply at once");
+    const bubble = canvasElement.querySelector<HTMLElement>("[data-live-bubble]");
+    if (!bubble) throw new Error("The reply's bubble");
+    const first = bubble.textContent;
+    await expect(first.length).toBeGreaterThan(0);
+    await expect(first.length).toBeLessThan(WHOLE.length);
+    const seen = [first];
+    while (bubble.textContent !== WHOLE) {
+      await frame();
+      const now = bubble.textContent;
+      if (now === seen.at(-1)) continue;
+      // Only ever more of the same reply, ending on a whole word.
+      await expect(WHOLE.startsWith(now)).toBe(true);
+      await expect(now.length).toBeGreaterThan(seen.at(-1)?.length ?? 0);
+      // Markdown drops the space a run ends on.
+      await expect(WHOLE[now.length] ?? " ").toBe(" ");
+      seen.push(now);
+    }
+    // Written over several frames, not in one.
+    await expect(seen.length).toBeGreaterThan(5);
+    await waitFor(() =>
+      expect(canvasElement.querySelector("[aria-label='Copy message']")).not.toBeNull(),
+    );
+  },
+};
+
 /**
  * Right after you send, the working row arrives like a message (fade and rise), starting once
  * your message's own entrance has finished, rather than appearing at full in one frame.
@@ -811,7 +895,7 @@ export const OpenedMidReply: Story = {
         Where is the checklist pull request?
       </Own>
       <BubbleLive data-team-stream="turn" text={REPLY[1] ?? ""} avatar={avatar(true)}>
-        <AgentMarkdown>{REPLY[1] ?? ""}</AgentMarkdown>
+        {(written) => <AgentMarkdown>{written}</AgentMarkdown>}
       </BubbleLive>
     </Column>
   ),
@@ -1225,7 +1309,7 @@ function AfterApproval() {
         text={text}
         avatar={avatar(true)}
       >
-        {text && <AgentMarkdown>{text}</AgentMarkdown>}
+        {(written) => <AgentMarkdown>{written}</AgentMarkdown>}
       </BubbleLive>
       <div className="mt-ds-6 flex justify-center gap-ds-2">
         <Button size="sm" variant="secondary" onClick={() => setFace(THINKING)}>

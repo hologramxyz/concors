@@ -1160,6 +1160,22 @@ html[data-pane-resizing="row"] * {
     padding-bottom: var(--bot-rail-clearance, var(--ds-space-3));
   }
 }
+/* The same for the Changes footer: too narrow to end beside the launcher, it ends above it. */
+@container chat-with-sub-agent (max-width: 360px) {
+  .changes-panel h2 {
+    flex-shrink: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .changes-footer {
+    padding-right: var(--ds-space-3);
+    padding-bottom: var(--bot-rail-clearance, var(--ds-space-3));
+  }
+  .changes-list:has(+ .changes-footer)::after {
+    display: none;
+  }
+}
 /* The smallest pane a window allows leaves just enough for the send button and the box around it. */
 @container agent-composer (max-width: 60px) {
   .agent-composer-toolbar.agent-composer-toolbar {
@@ -1461,6 +1477,17 @@ html[data-pane-resizing="row"] * {
 .chat-with-sub-agent {
   container: chat-with-sub-agent / inline-size;
 }
+.changes-panel {
+  flex: 0 0 50%;
+}
+/* The Bots dock floats over the list's bottom corner: its last rows scroll up clear of it.
+   The room is the list's last item, not its padding, so a short pane can still shrink the list. */
+.changes-list::after {
+  content: "";
+  flex: none;
+  height: max(0px, var(--bot-rail-clearance, 0px) - var(--ds-space-3));
+  margin-top: calc(-1 * var(--ds-space-2));
+}
 .sub-agent-panel {
   /* Its first line is level with the chat's, which starts lower in a narrow pane (below). */
   --sub-agent-top: 44px;
@@ -1472,6 +1499,13 @@ html[data-pane-resizing="row"] * {
   }
 }
 @container chat-with-sub-agent (max-width: 760px) {
+  .changes-panel {
+    position: absolute;
+    inset: 0;
+    /* Over the chat and under the Bots dock (20), whose launcher stays pressable. */
+    z-index: 15;
+    border-left-width: 0;
+  }
   .sub-agent-panel {
     --sub-agent-top: var(--ds-space-4);
     position: absolute;

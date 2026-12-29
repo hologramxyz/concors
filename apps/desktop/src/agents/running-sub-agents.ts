@@ -27,8 +27,45 @@ export function knownSubAgentRows(items: readonly AgentItem[], tracked: readonly
   ].sort((a, b) => a.position - b.position);
 }
 
+/**
+ * The same rows, each listing the steps its sub-agents took under earlier calls of its turn as
+ * well. Codex reports one sub-agent across several calls (spawn, then wait), and a step stays on
+ * the call that was the latest when it was taken: whichever call shows the sub-agent has to list
+ * all of them, or the early ones vanish when a later call takes over.
+ */
+export function withEarlierSteps(rows: readonly AgentItem[]): AgentItem[] {
+  // Each turn's steps in the order they were first reported, so the oldest are the ones dropped.
+  const taken = new Map<string, AgentActivityStep[]>();
+  return rows.map((row) => {
+    const data = row.presentation;
+    const children = data?.children ?? [];
+    if (data?.type !== "sub_agent" || !children.length) return row;
+    const own = data.activity ?? [];
+    const ids = new Set(own.map((step) => step.id));
+    const turn = taken.get(row.turnId) ?? [];
+    const earlier = turn.filter(
+      (step) => !ids.has(step.id) && children.some((child) => child.id === step.childId),
+    );
+    const seen = new Set(turn.map((step) => step.id));
+    // A call with one sub-agent need not say whose its steps are.
+    const only = children.length === 1 ? children[0]?.id : undefined;
+    const mine = own.flatMap((step) => {
+      const childId = step.childId ?? only;
+      return childId && !seen.has(step.id) ? [{ ...step, childId }] : [];
+    });
+    taken.set(row.turnId, [...turn, ...mine]);
+    if (!earlier.length) return row;
+    return {
+      ...row,
+      presentation: { ...data, activity: [...earlier, ...own].slice(-SUB_AGENT_STEPS) },
+    };
+  });
+}
+
 /** A child that ended badly, by however its CLI words it ("failed", "errored", "interrupted"). */
-const FAILED = /fail|error|interrupt|cancel|abort|kill/i;
+export const FAILED_SUB_AGENT = /fail|error|interrupt|cancel|abort|kill/i;
+/** Of those, a child that was stopped rather than one that went wrong: no error to look into. */
+export const STOPPED_SUB_AGENT = /interrupt|cancel|abort|kill/i;
 
 /**
  * A chat's sub-agents in the order they started: those working now, and those of its latest batch
@@ -59,7 +96,7 @@ export function pinnedSubAgents(rows: readonly AgentItem[], chat: ChatTurn): Run
     const ended = (working: boolean, status: string): RunningSubAgent["finished"] =>
       working
         ? undefined
-        : row.status === "failed" || row.status === "interrupted" || FAILED.test(status)
+        : row.status === "failed" || row.status === "interrupted" || FAILED_SUB_AGENT.test(status)
           ? "failed"
           : "done";
     if (!children.length) {
@@ -100,6 +137,58 @@ export function pinnedSubAgents(rows: readonly AgentItem[], chat: ChatTurn): Run
 /** Which sub-agents are working now, in the order they started. */
 export function runningSubAgents(rows: readonly AgentItem[], chat: ChatTurn): RunningSubAgent[] {
   return pinnedSubAgents(rows, chat).filter((agent) => !agent.finished);
+}
+
+/**
+ * The timeline rows that do not show every sub-agent of their call, each with those it does show.
+ * A row with none left to show stays out.
+ *
+ * A working sub-agent shows once, in the strip above the composer, so its call's row keeps only
+ * those that have ended: one that finishes or fails while its siblings still work must not vanish
+ * from both places.
+ *
+ * Codex reports one sub-agent across several calls of a turn (spawn, then wait, then perhaps
+ * another wait). An ended one shows once as well: in the call that says most about how it ended,
+ * the later one when two say as much. An earlier call may never have heard, and still call it
+ * running. Calls of different turns do not answer for each other.
+ */
+export function rowsShownPinned(
+  rows: readonly AgentItem[],
+  running: readonly RunningSubAgent[],
+): Map<string, readonly string[]> {
+  const working = new Map(running.map((agent) => [agent.key, agent.item.turnId]));
+  const inStrip = (row: AgentItem, id: string) => working.get(id) === row.turnId;
+  const calls = rows.flatMap((row) =>
+    row.presentation?.type === "sub_agent"
+      ? [{ row, children: row.presentation.children ?? [] }]
+      : [],
+  );
+  const key = (row: AgentItem, id: string) => `${row.turnId}\n${id}`;
+  const told = (child: { status: string; message?: string | null | undefined }) =>
+    LIVE_SUB_AGENT.includes(child.status) ? 0 : child.message ? 2 : 1;
+  const home = new Map<string, { row: string; told: number }>();
+  for (const { row, children } of calls) {
+    for (const child of children) {
+      if ((home.get(key(row, child.id))?.told ?? 0) <= told(child))
+        home.set(key(row, child.id), { row: row.id, told: told(child) });
+    }
+  }
+  const pinned = new Map<string, readonly string[]>();
+  for (const { row, children } of calls) {
+    if (!children.length) {
+      if (working.has(row.id)) pinned.set(row.id, []);
+      continue;
+    }
+    const shown = children.filter(
+      (child) => !inStrip(row, child.id) && home.get(key(row, child.id))?.row === row.id,
+    );
+    if (shown.length < children.length)
+      pinned.set(
+        row.id,
+        shown.map((child) => child.id),
+      );
+  }
+  return pinned;
 }
 
 /**

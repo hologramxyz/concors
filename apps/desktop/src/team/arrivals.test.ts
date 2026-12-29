@@ -124,4 +124,15 @@ describe("Arrivals", () => {
     arrivals.streamed("prompt-2", "Hello");
     expect(arrivals.arrives(message("echo", 7, "Hello there"))).toBe(true);
   });
+
+  it("knows a live row that worked before it said anything, until its reply is stored", () => {
+    const arrivals = new Arrivals(OPENED);
+    arrivals.open();
+    expect(arrivals.waited("prompt")).toBe(false);
+    arrivals.waiting("prompt");
+    arrivals.streamed("prompt", "The whole reply, all at once.");
+    expect(arrivals.waited("prompt")).toBe(true);
+    arrivals.arrives(message("reply", 5, "The whole reply, all at once.", true));
+    expect(arrivals.waited("prompt")).toBe(false);
+  });
 });

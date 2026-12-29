@@ -7,7 +7,12 @@ import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { Activity } from "./activity";
 import { formatDuration } from "./duration";
 import { PlanProgress } from "./plan-progress";
-import { stepCount, subAgentLabel } from "./running-sub-agents";
+import {
+  FAILED_SUB_AGENT,
+  STOPPED_SUB_AGENT,
+  stepCount,
+  subAgentLabel,
+} from "./running-sub-agents";
 import { Report, Steps } from "./sub-agent-card";
 import { LIVE_SUB_AGENT, SubAgentViewContext, type SubAgentTarget } from "./sub-agent-context";
 import { TimelineItem } from "./timeline-item";
@@ -57,6 +62,18 @@ export function SubAgentPanel({
   const running =
     (turnActive || (!!item.presentation?.background && item.status === "running")) &&
     LIVE_SUB_AGENT.includes(child?.status ?? item.status);
+  // As its card says it: its own way of ending first, then the call's.
+  const how = child?.status ?? "";
+  const ended =
+    FAILED_SUB_AGENT.test(how) && !STOPPED_SUB_AGENT.test(how)
+      ? "failed"
+      : STOPPED_SUB_AGENT.test(how)
+        ? "stopped"
+        : item.status === "failed"
+          ? "failed"
+          : item.status === "interrupted"
+            ? "stopped"
+            : "done";
   const label = subAgentLabel(item.presentation?.agentType, target.index);
   const allSteps = item.presentation?.activity ?? [];
   const steps = children.length > 1 ? allSteps.filter((s) => s.childId === childId) : allSteps;
@@ -124,9 +141,9 @@ export function SubAgentPanel({
           <span className="shrink-0 text-xs text-muted-foreground" role="status">
             {running
               ? "Working"
-              : child?.status === "failed" || item.status === "failed"
+              : ended === "failed"
                 ? "Failed"
-                : item.status === "interrupted"
+                : ended === "stopped"
                   ? "Interrupted"
                   : "Done"}
           </span>
