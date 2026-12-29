@@ -500,14 +500,22 @@ test("failed sessions open from the card on the board and in the list", async ({
   }
 });
 
-for (const width of [1280, 390])
-  test(`a failed task can be tried again when its message is far back at ${width}px`, async ({
+for (const [width, refused] of [
+  [1280, false],
+  [390, false],
+  [1280, true],
+  [390, true],
+] as const)
+  test(`a failed task can be tried again when its message is far back${refused ? " and the machine refuses to find it at first" : ""} at ${width}px`, async ({
     page,
   }) => {
     const directory = await mkdtemp(join(tmpdir(), "concors-failed-far-"));
     const button = (name: string) => page.getByRole("button", { name, exact: true });
     const prompt = "Please fail after 250 steps";
     const sent: string[] = [];
+    let refusing = false;
+    let refusals = 0;
+    let held: (() => void)[] | undefined;
     try {
       await signedIn(page);
       await page.routeWebSocket("ws://127.0.0.1:7429/ws", (client) => {
@@ -516,7 +524,16 @@ for (const width of [1280, 390])
           const message = JSON.parse(String(raw));
           if (message.type === "agent.request" && message.operation.kind === "send")
             sent.push(message.operation.text);
-          daemon.send(raw);
+          const asks =
+            message.type === "agent.request" && message.operation.kind === "list-messages";
+          if (asks && held) held.push(() => daemon.send(raw));
+          else if (asks && refusing) {
+            refusals++;
+            const outcome = { status: "error", message: "The machine didn’t answer." };
+            client.send(
+              JSON.stringify({ type: "agent.result", requestId: message.requestId, outcome }),
+            );
+          } else daemon.send(raw);
         });
       });
       await page.goto("/");
@@ -530,15 +547,39 @@ for (const width of [1280, 390])
         .getByRole("button")
         .filter({ hasText: "Check the error and decide whether to retry" });
       await expect(card).toBeVisible();
+      refusing = refused;
       // A newly opened app loads at most the chat's last 240 rows, which the steps fill.
       await page.reload();
       await button("Tasks").click();
       await page.setViewportSize({ width, height: 844 });
       await expect(card).toBeVisible();
       await card.click();
-      const again = page.getByRole("dialog").getByRole("button", { name: "Try again" });
+      const dialog = page.getByRole("dialog");
+      const again = dialog.getByRole("button", { name: "Try again" });
       await expect(again).toBeEnabled();
       expect(sent).toEqual([prompt]);
+      if (refused) {
+        const asked = refusals;
+        expect(asked).toBeGreaterThan(0);
+        await expect(dialog.getByRole("alert")).toHaveCount(0);
+        // Pressing asks for the message again, and says why when that fails too.
+        await again.click();
+        await expect(dialog.getByRole("alert")).toHaveText("The machine didn’t answer.");
+        expect(refusals).toBe(asked + 1);
+        await expect(again).toBeEnabled();
+        // Closing the review while the machine is still looking sends nothing once it answers.
+        held = [];
+        await again.click();
+        await expect.poll(() => held?.length).toBe(1);
+        await dialog.getByRole("button", { name: "Close review" }).click();
+        held.forEach((answer) => answer());
+        held = undefined;
+        await page.waitForTimeout(1_000);
+        expect(sent).toEqual([prompt]);
+        await card.click();
+        await expect(again).toBeEnabled();
+        refusing = false;
+      }
       await again.click();
       await expect.poll(() => sent).toEqual([prompt, prompt]);
       // The second turn fails too, and nothing more is sent without another press.
