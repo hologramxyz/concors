@@ -582,8 +582,8 @@ function Dock(props: Props & { page: string }) {
   // Resizing a chat from its top or left edge, or the corner between: it stays in its corner by
   // the launcher and grows up and left. A pane that shrinks makes it smaller for as long as it
   // has to; the size chosen comes back with the room.
-  const clearance = useChatClearance(dock, available && !compact && windows.open.length > 0);
-  const chatPane = pane && { width: pane.width, height: pane.height - clearance };
+  const clearance = useChatClearance(dock, available && !compact);
+  const chatPane = pane && { width: pane.width, height: pane.height - clearance.page };
   const sizeOf = (key: string) => {
     const chosen = sized.get(key);
     return chosen && chatPane && !compact
@@ -1411,7 +1411,7 @@ function Dock(props: Props & { page: string }) {
         // The cover stays off the room under the chats for their shadow, where nothing floats.
         style={
           {
-            bottom: clearance,
+            bottom: clearance.page,
             right: layout.narrow ? railRight : rowRight(open),
             "--edge-cover-end": primitive.space[4],
           } as CSSProperties
@@ -1570,31 +1570,44 @@ function Dock(props: Props & { page: string }) {
         </div>
       </EdgeFade>
       {showRail && (
-        <div className="absolute inset-y-0 right-ds-4 left-ds-4 flex min-w-0 flex-col items-end justify-end pt-ds-4 pb-ds-4">
+        <>
           {open && (
-            // Anchored to the launcher like a popover: right-aligned, just above it.
-            <div
-              ref={panelRef}
-              tabIndex={-1}
-              className={cn(paneClass, "rounded-b-ds-lg border-b outline-none")}
-              style={{ width: directoryWidth }}
-              onPointerDown={() => {
-                inside.current = true;
-              }}
-            >
-              <div className="flex h-ds-header shrink-0 items-center gap-ds-1 px-ds-2 text-ui">
-                <span className="min-w-0 flex-1 truncate pl-ds-2 ds-page-title">Bots</span>
-                {create}
-                <Button variant="ghost" size="icon" aria-label="Close bot chats" onClick={closeAll}>
-                  <X />
-                </Button>
+            // Anchored in the launcher's corner like a popover.
+            <div className="absolute inset-y-0 right-ds-4 left-ds-4 flex min-w-0 flex-col items-end justify-end py-ds-4">
+              <div
+                ref={panelRef}
+                tabIndex={-1}
+                className={cn(paneClass, "rounded-b-ds-lg border-b outline-none")}
+                style={{ width: directoryWidth }}
+                onPointerDown={() => {
+                  inside.current = true;
+                }}
+              >
+                <div className="flex h-ds-header shrink-0 items-center gap-ds-1 px-ds-2 text-ui">
+                  <span className="min-w-0 flex-1 truncate pl-ds-2 ds-page-title">Bots</span>
+                  {create}
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Close bot chats"
+                    onClick={closeAll}
+                  >
+                    <X />
+                  </Button>
+                </div>
+                {directory}
               </div>
-              {directory}
             </div>
           )}
-          {/* Kept while it is hidden (under the panel), so its faces are drawn when it is back. */}
-          {!onlyOnPage && <div className={showLauncher ? "contents" : "hidden"}>{launcher}</div>}
-        </div>
+          {/* A thread runs to the window's edge, so the rail floats above its reply box. */}
+          <div
+            className="absolute right-ds-4 flex pb-ds-4 transition-[bottom] duration-(--ds-motion-duration-base) ease-ds-move motion-reduce:transition-none"
+            style={{ bottom: clearance.thread }}
+          >
+            {/* Kept while it is hidden (under the panel), so its faces are drawn when it is back. */}
+            {!onlyOnPage && <div className={showLauncher ? "contents" : "hidden"}>{launcher}</div>}
+          </div>
+        </>
       )}
     </aside>
   );

@@ -198,7 +198,18 @@ test("a thread resizes, remembers its width and leaves room for the conversation
       };
     });
   await expect.poll(layout).toMatchObject({ left: 16, right: 16 });
-  expect((await layout()).outside).toBeGreaterThanOrEqual(44);
+  // It runs to the window's edge, and the rail floats above its reply box, clear of Send.
+  expect((await layout()).outside).toBeLessThanOrEqual(1);
+  const rail = page.locator('[data-bot-dock] button[title="Bots"]');
+  await expect
+    .poll(async () => {
+      const [bots, reply] = [
+        await rail.boundingBox(),
+        await panel.locator("[data-team-composer]").boundingBox(),
+      ];
+      return !!bots && !!reply && bots.y + bots.height < reply.y;
+    })
+    .toBe(true);
   await divider.hover();
   const edge = await divider.boundingBox();
   if (!edge) throw new Error("Missing thread divider");

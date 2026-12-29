@@ -4,27 +4,39 @@ import { useLayoutEffect, useState, type RefObject } from "react";
 // the dock has its own composers, whose sizes must never feed back into their own placement.
 const inputs = "form[data-team-composer], form.agent-composer-form";
 
+const none = { page: 0, thread: 0 };
+
+/**
+ * How far from the dock's foot a surface clears the inputs on the page: `page` all of them, for the
+ * row of chats and the Bots panel, which reach across it; `thread` an open thread's reply box, for
+ * the rail, since a thread runs to the window's edge under it. Other inputs end beside the rail.
+ */
 export function useChatClearance(dock: RefObject<HTMLElement | null>, active: boolean) {
-  const [bottom, setBottom] = useState(0);
+  const [clearance, setClearance] = useState(none);
   useLayoutEffect(() => {
-    const page = dock.current?.parentElement?.querySelector("main");
-    if (!active || !page) return;
+    const main = dock.current?.parentElement?.querySelector("main");
+    if (!active || !main) return;
     const measure = () => {
       const area = dock.current?.getBoundingClientRect();
       if (!area) return;
-      let space = 0;
-      for (const input of page.querySelectorAll(inputs)) {
+      let page = 0;
+      let thread = 0;
+      for (const input of main.querySelectorAll(inputs)) {
         const box = input.getBoundingClientRect();
-        if (box.width && box.height && box.bottom > area.top + area.height / 2)
-          space = Math.max(space, area.bottom - box.top);
+        if (!box.width || !box.height || box.bottom <= area.top + area.height / 2) continue;
+        const space = Math.ceil(area.bottom - box.top);
+        page = Math.max(page, space);
+        if (input.closest("[data-team-thread-panel]")) thread = Math.max(thread, space);
       }
-      setBottom(Math.ceil(space));
+      setClearance((prev) =>
+        prev.page === page && prev.thread === thread ? prev : { page, thread },
+      );
     };
     const resize = new ResizeObserver(measure);
     const observe = () => {
       resize.disconnect();
-      resize.observe(page);
-      for (const input of page.querySelectorAll(inputs)) resize.observe(input);
+      resize.observe(main);
+      for (const input of main.querySelectorAll(inputs)) resize.observe(input);
       measure();
     };
     const changes = new MutationObserver((records) => {
@@ -34,11 +46,11 @@ export function useChatClearance(dock: RefObject<HTMLElement | null>, active: bo
             return observe();
     });
     observe();
-    changes.observe(page, { childList: true, subtree: true });
+    changes.observe(main, { childList: true, subtree: true });
     return () => {
       changes.disconnect();
       resize.disconnect();
     };
   }, [active, dock]);
-  return active ? bottom : 0;
+  return active ? clearance : none;
 }

@@ -1498,10 +1498,7 @@ export function TeamConversation({
   );
 
   return (
-    <section
-      data-team-conversation=""
-      className={cn("relative isolate flex h-full min-h-0", !docked && "dock-aware-thread")}
-    >
+    <section data-team-conversation="" className="relative isolate flex h-full min-h-0">
       <ChannelDiscovery
         className={cn(
           "flex min-w-0 flex-1 flex-col",
