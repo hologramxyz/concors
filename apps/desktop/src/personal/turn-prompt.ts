@@ -49,12 +49,13 @@ export function loadedTurnPrompt(
 }
 
 /**
- * The message that started the agent's latest turn, from the loaded chat when it is there. When the
- * machine could not be asked for it, `failed` is true and `find` asks again.
+ * The message that started the agent's latest turn, from the loaded chat when it is there. `looking`
+ * is true until the chat or the machine answers. When neither could, `failed` is true and `find`
+ * asks again.
  */
 export function useTurnPrompt(agent: AgentInfo) {
   const connection = useContext(TerminalConnectionContext);
-  const { items, ready, hasEarlier } = useConversation(agent.id);
+  const { items, ready, hasEarlier, error } = useConversation(agent.id);
   const { id, turnId, historyRevision = 0 } = agent;
   const supported =
     connection?.state.status === "ready" &&
@@ -97,5 +98,7 @@ export function useTurnPrompt(agent: AgentInfo) {
     setFound({ key, item });
     return item;
   };
-  return { prompt, failed: !prompt && !!current?.failed, find };
+  const failed = !prompt && (!!current?.failed || (supported && !!turnId && !ready && !!error));
+  const looking = supported && !!turnId && !prompt && !failed && !current;
+  return { prompt, looking, failed, find };
 }

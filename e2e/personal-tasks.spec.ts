@@ -599,6 +599,88 @@ for (const [width, refused] of [
     }
   });
 
+for (const width of [1280, 390])
+  test(`a failed task shows it is still looking for its message while the machine is silent at ${width}px`, async ({
+    page,
+  }) => {
+    const directory = await mkdtemp(join(tmpdir(), "concors-failed-silent-"));
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    const prompt = "Please fail after 250 steps";
+    const sent: string[] = [];
+    let silent: string[] = [];
+    let held: { answer: () => void; refuse: () => void }[] = [];
+    try {
+      await signedIn(page);
+      await page.routeWebSocket("ws://127.0.0.1:7429/ws", (client) => {
+        const daemon = client.connectToServer();
+        client.onMessage((raw) => {
+          const message = JSON.parse(String(raw));
+          const kind = message.type === "agent.request" ? message.operation.kind : "";
+          if (kind === "send") sent.push(message.operation.text);
+          if (!silent.includes(kind)) return daemon.send(raw);
+          const outcome = { status: "error", message: "The machine didn’t answer." };
+          const refusal = { type: "agent.result", requestId: message.requestId, outcome };
+          held.push({
+            answer: () => daemon.send(raw),
+            refuse: () => client.send(JSON.stringify(refusal)),
+          });
+        });
+      });
+      await page.goto("/");
+      await seedProject(page, "Website", directory, { initialPane: "default" });
+      await chooseProvider(page);
+      await page.getByRole("textbox", { name: "Message Codex" }).fill(prompt);
+      await button("Send message").click();
+      await button("Tasks").click();
+      const card = page
+        .getByRole("region", { name: "Needs you", exact: true })
+        .getByRole("button")
+        .filter({ hasText: "Check the error and decide whether to retry" });
+      await expect(card).toBeVisible();
+      const dialog = page.getByRole("dialog");
+      const again = dialog.getByRole("button", { name: "Try again" });
+      const finding = dialog.getByRole("status").filter({ hasText: "Finding message…" });
+      const open = async (kinds: string[]) => {
+        silent = kinds;
+        held = [];
+        await page.setViewportSize({ width: 1280, height: 844 });
+        await page.reload();
+        await button("Tasks").click();
+        await page.setViewportSize({ width, height: 844 });
+        await card.click();
+        await expect(finding).toBeVisible();
+        await expect(again).toBeDisabled();
+        await expect(again).toHaveAttribute("aria-busy", "true");
+        expect(held.length).toBeGreaterThan(0);
+      };
+
+      // Not even the chat's latest page comes: once that fails, the button waits for a press.
+      await open(["read", "list-messages"]);
+      held.forEach(({ refuse }) => refuse());
+      await expect(again).toBeEnabled();
+      await expect(finding).toHaveCount(0);
+      held = [];
+      await again.click();
+      await expect(finding).toBeVisible();
+      await expect(again).toBeDisabled();
+      held.forEach(({ refuse }) => refuse());
+      await expect(dialog.getByRole("alert")).toHaveText("The machine didn’t answer.");
+      await expect(finding).toHaveCount(0);
+
+      // Only the lookup is slow: its answer makes the button ready and sends nothing by itself.
+      await open(["list-messages"]);
+      silent = [];
+      held.forEach(({ answer }) => answer());
+      await expect(again).toBeEnabled();
+      await expect(finding).toHaveCount(0);
+      expect(sent).toEqual([prompt]);
+      await again.click();
+      await expect.poll(() => sent).toEqual([prompt, prompt]);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
 test("filter sessions, step through requests and review an unread result once", async ({
   page,
 }, info) => {
