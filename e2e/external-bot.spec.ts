@@ -153,7 +153,7 @@ for (const mode of ["devin", "grok-bot", "devin-automation"] as const) {
       await botSettings(page);
       const runsOn = dialog.getByRole("combobox", { name: "Runs on", exact: true });
       await runsOn.click();
-      await expect(page.getByRole("option", { name: "Your computer" })).toBeVisible();
+      await expect(page.getByRole("option", { name: "This computer" })).toBeVisible();
       await expect(page.getByRole("option", { name: /Devin|Grok Bot/ })).toHaveCount(0);
       await page.keyboard.press("Escape");
       await dialog.getByRole("button", { name: "Done", exact: true }).click();

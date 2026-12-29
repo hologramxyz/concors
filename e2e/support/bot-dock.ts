@@ -97,8 +97,8 @@ export async function createLocalBot(page: Page, template: Template) {
   const dialog = await newBot(page);
   await botSettings(page);
   const runtime = dialog.getByRole("combobox", { name: "Runs on", exact: true });
-  if (!(await runtime.textContent())?.includes("Your computer")) {
-    await botChoice(page, "Runs on", "Your computer");
+  if (!(await runtime.textContent())?.includes("This computer")) {
+    await botChoice(page, "Runs on", "This computer");
   }
   await dialog.getByRole("combobox", { name: "Agent", exact: true }).click();
   await page.getByRole("menuitemradio", { name: "Codex", exact: true }).click();
