@@ -35,18 +35,29 @@ export async function findTurnPrompt(
   return index?.hasMore ? undefined : first;
 }
 
+/**
+ * The turn's first loaded message. Rows that start inside the turn may only hold one sent later in
+ * it, so when the machine can be asked for the first one, that is left to `findTurnPrompt`.
+ */
+export function loadedTurnPrompt(
+  items: AgentItem[],
+  turnId: string | null | undefined,
+  { hasEarlier, canAsk }: { hasEarlier: boolean; canAsk: boolean },
+): AgentItem | undefined {
+  if (canAsk && hasEarlier && items[0]?.turnId === turnId) return undefined;
+  return items.find((item) => item.turnId === turnId && item.kind === "user");
+}
+
 /** The message that started the agent's latest turn, from the loaded chat when it is there. */
 export function useTurnPrompt(agent: AgentInfo): AgentItem | undefined {
   const connection = useContext(TerminalConnectionContext);
   const { items, ready, hasEarlier } = useConversation(agent.id);
   const { id, turnId, historyRevision = 0 } = agent;
-  const loaded = items.find((item) => item.turnId === turnId && item.kind === "user");
-  // A window that starts inside the turn may only hold a message sent later in it.
-  const whole = loaded && !(hasEarlier && items[0]?.turnId === turnId);
   const supported =
     connection?.state.status === "ready" &&
-    connection.state.daemon.capabilities?.includes("agent-message-navigation");
-  const missing = ready && !whole && supported;
+    !!connection.state.daemon.capabilities?.includes("agent-message-navigation");
+  const loaded = loadedTurnPrompt(items, turnId, { hasEarlier, canAsk: supported });
+  const missing = ready && !loaded && supported;
   const key = `${id} ${turnId} ${historyRevision}`;
   const [found, setFound] = useState<{ key: string; item: AgentItem | undefined }>();
   useEffect(() => {
@@ -70,5 +81,5 @@ export function useTurnPrompt(agent: AgentInfo): AgentItem | undefined {
       off();
     };
   }, [connection, missing, id, turnId, key]);
-  return whole ? loaded : found?.key === key ? found.item : undefined;
+  return loaded ?? (found?.key === key ? found.item : undefined);
 }

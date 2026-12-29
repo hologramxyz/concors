@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import type { AgentItem, AgentOperation } from "@concors/protocol";
-import { findTurnPrompt } from "./turn-prompt";
+import { findTurnPrompt, loadedTurnPrompt } from "./turn-prompt";
 
 /** A machine holding these rows, answering as the daemon does: pages of 80, newest last. */
 function machine(rows: Pick<AgentItem, "kind" | "turnId">[], listed = 200) {
@@ -53,4 +53,12 @@ it("never offers another turn's message, or one it cannot tell is the first", as
   expect(await machine([sent("old"), ...steps("turn", 100)]).find("turn")).toBeUndefined();
   const many = Array.from({ length: 3 }, () => [sent("turn"), ...steps("turn", 100)]).flat();
   expect(await machine(many, 2).find("turn")).toBeUndefined();
+});
+it("uses a loaded message that may not be the first only when the machine cannot be asked", () => {
+  const rows = [sent("turn"), ...steps("turn", 3)] as AgentItem[];
+  expect(loadedTurnPrompt(rows, "turn", { hasEarlier: true, canAsk: true })).toBeUndefined();
+  expect(loadedTurnPrompt(rows, "turn", { hasEarlier: true, canAsk: false })).toBe(rows[0]);
+  expect(loadedTurnPrompt(rows, "turn", { hasEarlier: false, canAsk: true })).toBe(rows[0]);
+  const after = [sent("old") as AgentItem, ...rows];
+  expect(loadedTurnPrompt(after, "turn", { hasEarlier: true, canAsk: true })).toBe(rows[0]);
 });
