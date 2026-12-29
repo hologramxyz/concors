@@ -1,3 +1,4 @@
+import type { TurnFile } from "./turn-files";
 import type { ConversationHistory } from "./conversation-history";
 import type { TimelineEntry } from "./thinking";
 
@@ -60,6 +61,7 @@ interface Kept {
   footers: { durations: Map<string, string>; hidden: Set<string>; interrupted: Set<string> };
   replies: Set<string>;
   sent: string[];
+  turnFiles: Map<string, TurnFile[]>;
 }
 // Per chat, like its open disclosures: the derivations the timeline last rendered.
 const kept = new WeakMap<ConversationHistory, Partial<Kept>>();

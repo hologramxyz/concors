@@ -14,12 +14,16 @@ function activeRange(content: HTMLElement) {
   return active && { left: active.offsetLeft, right: active.offsetLeft + active.offsetWidth };
 }
 
-/** Nudges an active tab cut by the edge back in. One scrolled wholly away is left there. */
-function revealIfClipped(list: HTMLElement, content: HTMLElement) {
+/**
+ * Nudges an active tab cut by the edge back in, and one that was `inView` until the tabs before it
+ * grew or the strip shrank. One scrolled wholly away by hand is left there.
+ */
+function revealIfClipped(list: HTMLElement, content: HTMLElement, inView: boolean) {
   // Not a tab on its way out: the one that replaces it gets its own scroll, once it is gone.
   if (content.querySelector("[data-active-tab].tab-closing")) return;
   const range = activeRange(content);
-  if (range && overlapsStrip(list, range)) list.scrollLeft = revealedScrollLeft(list, range);
+  if (range && (inView || overlapsStrip(list, range)))
+    list.scrollLeft = revealedScrollLeft(list, range);
 }
 
 /**
@@ -49,16 +53,45 @@ export function TabStrip({
   children: ReactNode;
 }) {
   const contentRef = useRef<HTMLDivElement>(null);
+  // Whether the active tab was showing where the strip last came to rest. A resize that pushes it
+  // out is not a scroll, so this still says where the person left it.
+  const inView = useRef(true);
 
   useEffect(() => {
     const list = listRef.current;
     const content = contentRef.current;
     if (!list || !content) return;
-    const onResize = () => revealIfClipped(list, content);
+    // A strip that was hidden (no width) missed every selection made meanwhile, so coming back it
+    // goes to the active tab as a strip just mounted does, however far away that is. A turned
+    // screen comes back through sizes it does not keep, so that holds until a finger scrolls it.
+    let hidden = list.clientWidth === 0;
+    let returning = false;
+    let width = list.clientWidth;
+    const onResize = () => {
+      width = list.clientWidth;
+      if (hidden && width > 0) returning = true;
+      hidden = width === 0;
+      const range = returning && !hidden ? activeRange(content) : null;
+      if (range) {
+        list.scrollLeft = revealedScrollLeft(list, range);
+        inView.current = true;
+      } else if (!hidden) revealIfClipped(list, content, inView.current);
+    };
+    const onScroll = () => {
+      // The strip changing width moves its scroll before the resize is seen: a fold opening, a
+      // turn. That is not the person scrolling, so it says nothing of where they left the tab.
+      if (list.clientWidth !== width || hidden) return;
+      const range = activeRange(content);
+      inView.current = !range || overlapsStrip(list, range);
+    };
+    const onTouch = () => {
+      returning = false;
+    };
     // Not React's onWheel, which is passive and could not stop the page taking the same event.
     const onWheel = (event: WheelEvent) => {
       const delta = wheelScrollDelta(event, list.clientWidth);
       if (!delta || list.scrollWidth <= list.clientWidth) return;
+      returning = false;
       event.preventDefault();
       list.scrollLeft += delta;
     };
@@ -66,9 +99,13 @@ export function TabStrip({
     observer.observe(list);
     observer.observe(content);
     list.addEventListener("wheel", onWheel, { passive: false });
+    list.addEventListener("pointerdown", onTouch);
+    list.addEventListener("scroll", onScroll, { passive: true });
     return () => {
       observer.disconnect();
+      list.removeEventListener("pointerdown", onTouch);
       list.removeEventListener("wheel", onWheel);
+      list.removeEventListener("scroll", onScroll);
     };
   }, [listRef]);
 
@@ -84,7 +121,7 @@ export function TabStrip({
         first = false;
         return;
       }
-      revealIfClipped(list, content);
+      revealIfClipped(list, content, inView.current);
     });
     observer.observe(active);
     return () => observer.disconnect();
@@ -103,14 +140,17 @@ export function TabStrip({
     if (!range) return;
     if (!before || before.scopeId !== scopeId) {
       list.scrollLeft = revealedScrollLeft(list, range);
+      inView.current = true;
     } else if (before.activeId !== activeId || isTabReorder(before.order, order)) {
+      // On its way there, whatever the scroll says meanwhile.
+      inView.current = true;
       list.scrollTo({
         left: revealedScrollLeft(list, range),
         behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
       });
     } else {
       // Tabs came or went. Someone closing tabs at the far end stays there.
-      revealIfClipped(list, content);
+      revealIfClipped(list, content, false);
     }
   }, [listRef, scopeId, activeId, order]);
 
