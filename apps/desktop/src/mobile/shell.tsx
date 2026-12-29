@@ -61,6 +61,7 @@ import { MobileWorkspaceTree } from "./workspace-tree";
 import { ChatMenuProvider } from "./chat-menu";
 import { ChatPane } from "@/agents/chat";
 import { AgentDraftScopeContext } from "@/agents/draft";
+import { MachineReachableContext } from "@/agents/context";
 import { TerminalPane } from "@/terminal/terminal-pane";
 import { ProjectSetupDialog } from "@/workspace/project-setup-dialog";
 import { NewWorkspaceMenu } from "@/workspace/new-workspace-menu";
@@ -74,8 +75,16 @@ import { WorkspaceSearch } from "@/search/workspace-search";
 import { MobileAccountMenu } from "@/components/account-menu";
 import { Button } from "@/components/ui/button";
 import { embeddedConnection, getHostState, hostAction, subscribeHost } from "./bridge";
-import { rememberedChat, resolveMobileSelection, projectPanes } from "./selection";
-import { shownPanes, useDockedSidebarWidth, usePaneColumns, type PaneRow } from "./docked";
+import { rememberedChat, resolveMobileSelection, projectPanes, projectTarget } from "./selection";
+import {
+  headerSharesStatusBar,
+  shownPanes,
+  useDockedSidebarWidth,
+  usePaneColumns,
+  useHeaderTabs,
+  useUnfoldedPhone,
+  type PaneRow,
+} from "./docked";
 import { useSidebarGesture } from "./sidebar-gesture";
 import { SettingsDrawer } from "./settings-drawer";
 import { MobileTabStrip } from "./tab-strip";
@@ -115,6 +124,14 @@ export function MobileApp() {
       if (host?.safeArea) style.setProperty(`--mobile-safe-${edge}`, `${host.safeArea[edge]}px`);
       else style.removeProperty(`--mobile-safe-${edge}`);
     }
+    const corner = () =>
+      document.documentElement.toggleAttribute(
+        "data-status-corner",
+        headerSharesStatusBar(window.innerWidth, host?.safeArea?.top ?? 0),
+      );
+    corner();
+    window.addEventListener("resize", corner);
+    return () => window.removeEventListener("resize", corner);
   }, [host?.safeArea]);
   return host ? (
     <CompactLayoutContext value={true}>
@@ -153,24 +170,48 @@ export function MobileApp() {
   );
 }
 function MobileWorkspace({ host }: { host: MobileState }) {
-  const connection = useMemo(
-    () => (host.connectionId ? embeddedConnection(host.connectionId) : null),
-    [host.connectionId],
-  );
+  // One replica per machine, made when the machine first connects and kept while it reconnects:
+  // a new one starts with no agents or messages, which blanked the chat until they loaded again.
+  const [held, setHeld] = useState<{
+    machineId: string | null;
+    speakThrough: (connectionId: string | null) => void;
+    connection: DaemonConnection;
+  } | null>(null);
+  if (held ? held.machineId !== host.machineId : !!host.connectionId) {
+    let current = host.connectionId;
+    setHeld(
+      host.connectionId
+        ? {
+            machineId: host.machineId,
+            speakThrough: (connectionId) => {
+              current = connectionId;
+            },
+            connection: embeddedConnection(() => current),
+          }
+        : null,
+    );
+  }
+  const connection = held?.machineId === host.machineId ? held.connection : null;
+  const speakThrough = connection ? held?.speakThrough : undefined;
   return (
     <TerminalConnectionContext value={connection}>
-      <MobileFilesProvider direct={host.direct}>
-        <MobileWorkspaceContent host={host} connection={connection} />
-      </MobileFilesProvider>
+      <MachineReachableContext value={!host.verifying}>
+        <MobileFilesProvider direct={host.direct}>
+          <MobileWorkspaceContent host={host} connection={connection} speakThrough={speakThrough} />
+        </MobileFilesProvider>
+      </MachineReachableContext>
     </TerminalConnectionContext>
   );
 }
 function MobileWorkspaceContent({
   host,
   connection,
+  speakThrough,
 }: {
   host: MobileState;
   connection: DaemonConnection | null;
+  /** Names which of the native host's sockets the replica speaks through; it changes on a reconnect. */
+  speakThrough: ((connectionId: string | null) => void) | undefined;
 }) {
   const files = useFiles();
   // Docked, the sidebar stays beside the chat and is never opened over it. Collapsed, it leaves
@@ -244,6 +285,9 @@ function MobileWorkspaceContent({
   const sidebar = useRef<HTMLElement>(null);
   const pullRequestsScroll = useRef<HTMLDivElement>(null);
   const workspace = replica?.machineId === host.machineId ? replica.workspace : null;
+  // A socket still being checked after a return to the app stays ready here: only the chat holds
+  // Send for it, through MachineReachableContext. Treating it as a disconnect would close open
+  // editors, and their unsaved changes, every time the app comes back.
   const ready = host.phase === "ready" && connection?.state.status === "ready" && !!workspace;
   const canEdit = !!ready && !pending;
   // As on desktop, a reconnect that settles within two seconds never flashes a notice.
@@ -306,6 +350,14 @@ function MobileWorkspaceContent({
   const { project, tab, pane } = selected ?? { project: null, tab: null, pane: null };
   // Unfolded, the project's panes sit side by side instead of one at a time behind their tabs.
   const columns = usePaneColumns(dockedWidth);
+  // An unfolded phone picks its project in the docked sidebar: the header keeps only the tabs.
+  const unfolded = useUnfoldedPhone();
+  // The chat's own layout follows it too (mobile.css).
+  useLayoutEffect(() => {
+    document.documentElement.toggleAttribute("data-unfolded-phone", unfolded);
+    return () => document.documentElement.removeAttribute("data-unfolded-phone");
+  }, [unfolded]);
+  const headerTabs = useHeaderTabs(unfolded, docked && !files.sidebar.open ? dockedWidth : 0);
   const paneEntries = project ? projectPanes(project) : [];
   const [row, setRow] = useState<PaneRow>({ shown: [] });
   const shownIds = shownPanes(
@@ -404,9 +456,6 @@ function MobileWorkspaceContent({
     const offState = connection.subscribe(() => {
       if (current) refresh((value) => value + 1);
     });
-    void connection.connect().catch((cause: unknown) => {
-      if (current) setError(cause instanceof Error ? cause.message : "Could not open project");
-    });
     return () => {
       current = false;
       offWorkspace();
@@ -414,6 +463,20 @@ function MobileWorkspaceContent({
       connection.disconnect();
     };
   }, [connection, host.machineId]);
+  useEffect(() => {
+    if (!connection || !speakThrough || !host.connectionId) return;
+    let current = true;
+    speakThrough(host.connectionId);
+    void connection.connect().catch((cause: unknown) => {
+      if (current) setError(cause instanceof Error ? cause.message : "Could not open project");
+    });
+    return () => {
+      current = false;
+      speakThrough(null);
+      // The next socket picks up what is still waiting, as on desktop.
+      connection.disconnect({ reconnecting: true });
+    };
+  }, [connection, speakThrough, host.connectionId]);
   const targetKey = JSON.stringify(host.target);
   const handledTarget = useRef<string | null>(null);
   useEffect(() => {
@@ -572,11 +635,14 @@ function MobileWorkspaceContent({
     )?.focus({ preventScroll: true });
   }, [panesElement, sideBySide, selectedPaneId]);
   const selectProject = (projectId: string) => {
-    const target =
+    const target = projectTarget(
+      projectId,
+      project && tab && pane ? { projectId: project.id, tabId: tab.id, paneId: pane.id } : null,
       memories.current.get(`${host.machineId}:${projectId}`) ??
-      host.lastWorkspaceTargets?.[projectId];
+        host.lastWorkspaceTargets?.[projectId],
+    );
     select(
-      target && workspace && resolveMobileSelection(workspace, target)?.project.id === projectId
+      workspace && resolveMobileSelection(workspace, target)?.project.id === projectId
         ? target
         : { projectId },
     );
@@ -960,13 +1026,24 @@ function MobileWorkspaceContent({
                                 workspace={workspace}
                                 canEdit={canEdit}
                                 collapsed={false}
+                                workspaceTap={unfolded ? "open" : "toggle"}
                                 selection={
                                   page || !project
                                     ? null
-                                    : { projectId: project.id, tabId: tab?.id ?? null }
+                                    : {
+                                        projectId: project.id,
+                                        tabId: tab?.id ?? null,
+                                        paneId: pane?.id ?? null,
+                                      }
                                 }
                                 onSelectAgent={openAgent}
                                 onSelectTab={(projectId, tabId) => select({ projectId, tabId })}
+                                onSelectPane={
+                                  unfolded
+                                    ? (projectId, tabId, paneId) =>
+                                        select({ projectId, tabId, paneId })
+                                    : undefined
+                                }
                                 onSelectProject={selectProject}
                                 onOpenPullRequests={openPullRequests}
                                 onNewTab={(projectId) => {
@@ -1044,7 +1121,17 @@ function MobileWorkspaceContent({
                           inert={sidebarOpen || files.sidebar.open}
                           aria-hidden={sidebarOpen || files.sidebar.open || undefined}
                         >
-                          <header className="mobile-header">
+                          <header
+                            className="mobile-header"
+                            data-tabs-in-row={
+                              (headerTabs.inHeader || headerTabs.inSidebar) && !page && project
+                                ? ""
+                                : undefined
+                            }
+                            data-tabs-in-sidebar={
+                              headerTabs.inSidebar && !page && project ? "" : undefined
+                            }
+                          >
                             <div className="mobile-header-row">
                               <NativeHeaderButton
                                 icon="menu"
@@ -1081,6 +1168,8 @@ function MobileWorkspaceContent({
                                     "Pull requests"
                                   )}
                                 </h1>
+                              ) : project && workspace && unfolded ? (
+                                <span className="mobile-header-space" />
                               ) : project && workspace ? (
                                 <WorkspaceSwitcher
                                   workspace={workspace}
@@ -1141,6 +1230,7 @@ function MobileWorkspaceContent({
                                       command={command}
                                       onSelect={select}
                                       onNewTab={open}
+                                      newTabAlone={headerTabs.inSidebar}
                                     />
                                   );
                                 }}
