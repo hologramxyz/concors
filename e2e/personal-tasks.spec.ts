@@ -500,6 +500,55 @@ test("failed sessions open from the card on the board and in the list", async ({
   }
 });
 
+for (const width of [1280, 390])
+  test(`a failed task can be tried again when its message is far back at ${width}px`, async ({
+    page,
+  }) => {
+    const directory = await mkdtemp(join(tmpdir(), "concors-failed-far-"));
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    const prompt = "Please fail after 250 steps";
+    const sent: string[] = [];
+    try {
+      await signedIn(page);
+      await page.routeWebSocket("ws://127.0.0.1:7429/ws", (client) => {
+        const daemon = client.connectToServer();
+        client.onMessage((raw) => {
+          const message = JSON.parse(String(raw));
+          if (message.type === "agent.request" && message.operation.kind === "send")
+            sent.push(message.operation.text);
+          daemon.send(raw);
+        });
+      });
+      await page.goto("/");
+      await seedProject(page, "Website", directory, { initialPane: "default" });
+      await chooseProvider(page);
+      await page.getByRole("textbox", { name: "Message Codex" }).fill(prompt);
+      await button("Send message").click();
+      await button("Tasks").click();
+      const waiting = page.getByRole("region", { name: "Needs you", exact: true });
+      const card = waiting
+        .getByRole("button")
+        .filter({ hasText: "Check the error and decide whether to retry" });
+      await expect(card).toBeVisible();
+      // A newly opened app loads at most the chat's last 240 rows, which the steps fill.
+      await page.reload();
+      await button("Tasks").click();
+      await page.setViewportSize({ width, height: 844 });
+      await expect(card).toBeVisible();
+      await card.click();
+      const again = page.getByRole("dialog").getByRole("button", { name: "Try again" });
+      await expect(again).toBeEnabled();
+      expect(sent).toEqual([prompt]);
+      await again.click();
+      await expect.poll(() => sent).toEqual([prompt, prompt]);
+      // The second turn fails too, and nothing more is sent without another press.
+      await expect(card).toBeVisible();
+      expect(sent).toEqual([prompt, prompt]);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
 test("filter sessions, step through requests and review an unread result once", async ({
   page,
 }, info) => {

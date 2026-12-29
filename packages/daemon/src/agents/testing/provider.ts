@@ -744,8 +744,22 @@ export class TestAgentProvider implements AgentProvider {
         .catch(() => {
           if (checkout) this.finish("failed");
         });
-    } else if (text.includes("fail")) this.finish("failed");
-    else if (text.includes("long-summary")) {
+    } else if (text.includes("fail")) {
+      // "fail after 250 steps" leaves its prompt further back than a chat loads by itself.
+      const steps = Number(/after (\d+) steps/.exec(text)?.[1] ?? 0);
+      for (let step = 1; step <= steps; step++)
+        this.emit("item/completed", {
+          item: {
+            id: `step-${step}-${this.turnId}`,
+            type: "commandExecution",
+            command: `pnpm test --shard ${step}/${steps}`,
+            cwd: this.cwd,
+            status: "completed",
+            exitCode: 0,
+          },
+        });
+      this.finish("failed");
+    } else if (text.includes("long-summary")) {
       // One long opening sentence, which Overview keeps whole and clamps at two lines.
       this.reply(
         this.turnId,
