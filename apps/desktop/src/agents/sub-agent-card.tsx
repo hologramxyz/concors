@@ -78,7 +78,7 @@ export function SubAgentCard({
       aria-busy={running}
       aria-label="Sub-agent activity"
       data-panel
-      className="overflow-hidden rounded-ds-md bg-surface-raised"
+      className="overflow-clip rounded-ds-md bg-surface-raised"
     >
       <div className="flex items-start">
         <button

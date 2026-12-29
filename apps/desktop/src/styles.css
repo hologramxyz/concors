@@ -560,6 +560,34 @@
   background: var(--muted);
   font-size: 12px;
 }
+/* A code block's header stays in view, below the chat's fade, while its block scrolls past. It has
+   to hide the code under it, so it is solid: what the block sits on, with the block's fill over it.
+   The same fill goes on above it, where the block's own edge clips it. */
+.chat-code-header {
+  --code-fill: color-mix(in oklab, var(--muted) 50%, transparent);
+  position: sticky;
+  top: var(--edge-clear-start, 0px);
+  z-index: 1;
+  background:
+    linear-gradient(var(--code-fill), var(--code-fill)), var(--code-behind, var(--ds-surface));
+}
+.chat-code-header::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 100%;
+  height: 100vh;
+  background: inherit;
+}
+:is([data-bot-bubble], [data-sub-agent], .pull-request-text) {
+  --code-behind: var(--ds-surface-raised);
+}
+[data-sub-agent] .chat-code-header {
+  --code-fill: transparent;
+}
+/* A scroller inside the chat has no fade to clear; the chat's own is set on it (EdgeFade). */
+.chat-scroll {
+  --edge-clear-start: 0px;
+}
 .chat-markdown code {
   font-size: 12px;
   overflow-wrap: anywhere;

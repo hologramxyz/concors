@@ -16,7 +16,8 @@ type Edge = "start" | "end";
  * Near either end of the scroll the fade shortens with what is left, so the first and last item are
  * always clear. `axis="x"` fades the left and right edges instead. Something that floats over an end
  * sets `--edge-inset-start` or `--edge-inset-end` on a parent: the content is gone from there on, and
- * the fade comes before it. `cover` lays the page's surface over the edge instead of fading the
+ * the fade comes before it. What sticks to the top inside uses `--edge-clear-start` as its `top`, to
+ * rest below the fade. `cover` lays the page's surface over the edge instead of fading the
  * content, for content floating over a page that must not show the page through it.
  */
 export function EdgeFade({
@@ -80,6 +81,12 @@ export function EdgeFade({
         start: Math.max(0, parseFloat(start) - inset("start")),
         end: Math.max(0, parseFloat(end) - inset("end")),
       };
+      // A sticky `top` counts from inside the scroller's padding, so that much is there already.
+      if (!horizontal)
+        list.style.setProperty(
+          "--edge-clear-start",
+          `${inset("start") + EDGE_FADE[size] - parseFloat(start)}px`,
+        );
       update();
     };
     const resized = new ResizeObserver(measure);
