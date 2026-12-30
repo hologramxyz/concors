@@ -1,10 +1,13 @@
 import { useCallback, useRef, useState } from "react";
+import { cn } from "cn";
 import type { TeamRoomView, TeamView } from "@concors/api-client";
 import { api } from "@/auth/api";
 import { useApiResource } from "@/data/api-resource";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { openExternal } from "@/tauri";
+import { settingsInset } from "@/views/settings-classes";
+import { PageSection, SettingsCard } from "@/views/settings-primitives";
 import { ExternalReplies } from "./external-replies";
 import { ExternalControl } from "./external-control";
 import { useTeam } from "./state";
@@ -46,6 +49,7 @@ export function ExternalStatus({
   status,
   shared = false,
   onSetUpReplies,
+  className = "mb-ds-2",
 }: {
   provider: ExternalProvider;
   status: Status;
@@ -53,11 +57,13 @@ export function ExternalStatus({
   shared?: boolean;
   /** Opens reply setup. Offered to the owner while the bot can be messaged but cannot answer. */
   onSetUpReplies?: (() => void) | undefined;
+  /** Its room: by default the gap to the composer below it. */
+  className?: string;
 }) {
   const link = status?.sessionUrl;
   const needsReplies = !shared && status?.state === "ready" && status.replyState === "off";
   return (
-    <div className="mb-ds-2 flex items-center gap-ds-2 text-xs text-fg-secondary">
+    <div className={cn("flex items-center gap-ds-2 text-xs text-fg-secondary", className)}>
       <span role="status" className="min-w-0 flex-1">
         {provider === "devin" ? "Devin" : "Grok Bot"} ·{" "}
         {status ? label(status, provider) : "Connecting…"}
@@ -171,41 +177,50 @@ export function ExternalSettings({
         <BotSettingsFade scroller={scroller}>
           <div
             ref={scroller}
-            className="grid content-start gap-ds-4 overflow-y-auto p-ds-5 text-ui"
+            className="overflow-y-auto p-ds-5 text-ui group-data-[pane=beside]/settings:pt-ds-10"
           >
-            <h3 className="font-medium">
-              {bot.externalProvider === "devin"
-                ? status?.replyState
-                  ? "Devin automation"
-                  : "Devin session"
-                : "Grok Bot routine"}
-            </h3>
-            <p className="text-fg-secondary">
-              {!owner
-                ? "Shared by " +
-                  lender +
-                  ". This chat is private to you. Your messages use their provider account and cost no Concors credits."
-                : bot.sharedWithTeam
-                  ? "Everyone in the team can message this bot, each in a private chat. It uses your provider account and costs no Concors credits."
-                  : shared
-                    ? "You and " +
-                      shared +
-                      (shared === 1 ? " teammate" : " teammates") +
-                      " can message this bot, each in a private chat. It uses your provider account and costs no Concors credits."
-                    : "Only you can message this bot. It uses your provider account and costs no Concors credits."}
-            </p>
-            {canShare && (
-              <Button
-                variant="outline"
-                className="justify-self-start"
-                onClick={() => setSharing(true)}
-              >
-                Share with teammates
-              </Button>
-            )}
-            {started && (
-              <ExternalStatus provider={bot.externalProvider} status={status} shared={!owner} />
-            )}
+            <PageSection
+              narrow
+              title={
+                bot.externalProvider === "devin"
+                  ? status?.replyState
+                    ? "Devin automation"
+                    : "Devin session"
+                  : "Grok Bot routine"
+              }
+              description={
+                !owner
+                  ? "Shared by " +
+                    lender +
+                    ". This chat is private to you. Your messages use their provider account and cost no Concors credits."
+                  : bot.sharedWithTeam
+                    ? "Everyone in the team can message this bot, each in a private chat. It uses your provider account and costs no Concors credits."
+                    : shared
+                      ? "You and " +
+                        shared +
+                        (shared === 1 ? " teammate" : " teammates") +
+                        " can message this bot, each in a private chat. It uses your provider account and costs no Concors credits."
+                      : "Only you can message this bot. It uses your provider account and costs no Concors credits."
+              }
+              action={
+                canShare && (
+                  <Button variant="outline" onClick={() => setSharing(true)}>
+                    Share with teammates
+                  </Button>
+                )
+              }
+            >
+              {started && (
+                <SettingsCard>
+                  <ExternalStatus
+                    provider={bot.externalProvider}
+                    status={status}
+                    shared={!owner}
+                    className={settingsInset}
+                  />
+                </SettingsCard>
+              )}
+            </PageSection>
             {owner && status && status.state !== "disconnected" && (
               <>
                 {status.replyState && (
@@ -229,32 +244,39 @@ export function ExternalSettings({
                     teamId={teamId}
                     botId={bot.id}
                     state={status.control}
-                    first={!status.replyState}
                     refresh={refresh}
                   />
                 )}
-                <p className="text-fg-secondary">
-                  Disconnecting removes saved keys and stops new replies. Work already running or
-                  billed by the provider can continue.
-                </p>
-                {confirm ? (
-                  <div className="flex gap-ds-2">
-                    <Button variant="destructive" disabled={busy} onClick={() => void disconnect()}>
-                      Confirm disconnect
-                    </Button>
-                    <Button variant="outline" disabled={busy} onClick={() => setConfirm(false)}>
-                      Cancel
-                    </Button>
+                <SettingsCard className="mt-ds-section">
+                  <div className={cn("grid justify-items-start gap-ds-3", settingsInset)}>
+                    <p className="text-fg-secondary">
+                      Disconnecting removes saved keys and stops new replies. Work already running
+                      or billed by the provider can continue.
+                    </p>
+                    {confirm ? (
+                      <div className="flex gap-ds-2">
+                        <Button
+                          variant="destructive"
+                          disabled={busy}
+                          onClick={() => void disconnect()}
+                        >
+                          Confirm disconnect
+                        </Button>
+                        <Button variant="outline" disabled={busy} onClick={() => setConfirm(false)}>
+                          Cancel
+                        </Button>
+                      </div>
+                    ) : (
+                      <Button variant="outline" onClick={() => setConfirm(true)}>
+                        Disconnect
+                      </Button>
+                    )}
                   </div>
-                ) : (
-                  <Button variant="outline" onClick={() => setConfirm(true)}>
-                    Disconnect
-                  </Button>
-                )}
+                </SettingsCard>
               </>
             )}
             {error && (
-              <p role="alert" className="text-status-danger">
+              <p role="alert" className="mt-ds-3 text-status-danger">
                 {error}
               </p>
             )}

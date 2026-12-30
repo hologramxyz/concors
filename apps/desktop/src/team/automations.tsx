@@ -22,6 +22,8 @@ import { Details } from "@/components/ui/details";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useApiResource } from "@/data/api-resource";
+import { settingsInset } from "@/views/settings-classes";
+import { PageSection, SettingsCard } from "@/views/settings-primitives";
 import { BotSettingsInPane } from "./bot-settings-pane";
 import { BotSettingsSubView } from "./bot-settings-panel";
 import { CopyField } from "./copy-field";
@@ -347,21 +349,25 @@ export function BotAutomations({ team, room, active }: Chat) {
     // column when no content panel places it).
     <div className="flex min-h-full flex-col gap-4">
       {secret && (
-        <>
-          <h3 className="font-medium">Connect your webhook</h3>
-          <p className="leading-relaxed text-muted-foreground">
-            Copy the token now. It’s shown only once. Anyone with it can trigger this prompt and
-            spend your credits.
-          </p>
-          <CopyField label="POST URL" value={(list.data?.webhookBase ?? "") + secret.id} />
-          <CopyField label="Authorization header" value={"Bearer " + secret.token} />
-          <p className="text-ui text-muted-foreground">
-            Send a unique Idempotency-Key header per event to prevent duplicate runs on retries.
-          </p>
-          <div className="flex flex-wrap justify-end gap-2">
+        <PageSection
+          title="Connect your webhook"
+          description="Copy the token now. It’s shown only once. Anyone with it can trigger this prompt and spend your credits."
+        >
+          <SettingsCard>
+            <div className={settingsInset}>
+              <CopyField label="POST URL" value={(list.data?.webhookBase ?? "") + secret.id} />
+            </div>
+            <div className={settingsInset}>
+              <CopyField label="Authorization header" value={"Bearer " + secret.token} />
+              <p className={cn("mt-ds-2", fieldHelp)}>
+                Send a unique Idempotency-Key header per event to prevent duplicate runs on retries.
+              </p>
+            </div>
+          </SettingsCard>
+          <div className="mt-ds-3 flex flex-wrap justify-end gap-2">
             <Button onClick={() => setSecret(null)}>Done</Button>
           </div>
-        </>
+        </PageSection>
       )}
       {edit &&
         (pane ? (
@@ -376,229 +382,228 @@ export function BotAutomations({ team, room, active }: Chat) {
         ))}
       {(!edit || pane) && !secret && (
         <>
-          {list.data && list.data.items.length > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="font-medium">Schedules and webhooks</h3>
-              {create}
-            </div>
+          {!list.data && !list.error && (
+            <p role="status" className="text-ui">
+              Loading automations…
+            </p>
           )}
-          <div className={empty ? "flex flex-1 flex-col" : "grid grid-cols-1 gap-3"}>
-            {!list.data && !list.error && (
-              <p role="status" className="text-ui">
-                Loading automations…
-              </p>
-            )}
-            {list.data?.items.length === 0 && (
-              <EmptyState
-                raised
-                icon={<CalendarClock />}
-                title="No automations yet"
-                description="Run a prompt on a schedule or from a webhook."
-                action={create}
-              />
-            )}
-            {list.data?.items.map((item) => {
-              const Icon = item.trigger.kind === "webhook" ? Webhook : Clock3;
-              const status =
-                item.lastError ??
-                (item.status === "reserved"
-                  ? "Running"
-                  : item.status === "done"
-                    ? "Completed"
-                    : item.status === "failed"
-                      ? "Failed"
-                      : "Last run");
-              return (
-                <div
-                  key={item.id}
-                  className="grid min-w-0 gap-2 rounded-ds-lg bg-surface-raised p-3.5 text-ui"
-                >
-                  <div className="flex items-center gap-2">
-                    <Icon className="size-4 shrink-0 text-muted-foreground" />
-                    <span className="min-w-0 flex-1 font-medium break-words">{item.name}</span>
-                    {!item.enabled && (
-                      <span className="rounded-ds-sm bg-fill-control px-ds-2 py-0.5 text-xs">
-                        Paused
-                      </span>
-                    )}
-                  </div>
-                  <p className="line-clamp-2 break-words text-fg-secondary">{item.prompt}</p>
-                  <div className="grid gap-ds-1 text-xs">
-                    <span className="flex flex-wrap gap-x-ds-2">
-                      {scheduleLabel(item.trigger).map((part) => (
-                        <span key={part}>{part}</span>
-                      ))}
-                    </span>
-                    {item.nextAt && (
-                      <span className="flex flex-wrap gap-x-ds-2">
-                        <span>Next run</span>
-                        <span>{dateLabel(item.nextAt)}</span>
-                      </span>
-                    )}
-                    {item.lastAt && (
-                      <span
-                        className={cn(
-                          "flex flex-wrap gap-x-ds-2",
-                          item.lastError || item.status === "failed"
-                            ? "text-status-danger"
-                            : "text-fg-secondary",
-                        )}
-                      >
-                        <span>{status}</span>
-                        <span>{dateLabel(item.lastAt)}</span>
-                      </span>
-                    )}
-                    {item.callbackUrl && (
-                      <div
-                        className={
-                          item.lastCallbackError && item.lastCallbackAt
-                            ? "text-status-danger"
-                            : "text-fg-secondary"
-                        }
-                      >
-                        <span className="flex flex-wrap gap-x-ds-2">
-                          <span>
-                            {!item.lastCallbackAt
-                              ? "Callback configured"
-                              : item.lastCallbackError
-                                ? `Callback failed (${item.lastCallbackStatus ?? item.lastCallbackError})`
-                                : `Callback delivered (${item.lastCallbackStatus ?? "OK"})`}
+          {empty && (
+            <EmptyState
+              raised
+              icon={<CalendarClock />}
+              title="No automations yet"
+              description="Run a prompt on a schedule or from a webhook."
+              action={create}
+            />
+          )}
+          {!!list.data?.items.length && (
+            <PageSection title="Schedules and webhooks" action={create}>
+              <SettingsCard>
+                {list.data?.items.map((item) => {
+                  const Icon = item.trigger.kind === "webhook" ? Webhook : Clock3;
+                  const status =
+                    item.lastError ??
+                    (item.status === "reserved"
+                      ? "Running"
+                      : item.status === "done"
+                        ? "Completed"
+                        : item.status === "failed"
+                          ? "Failed"
+                          : "Last run");
+                  return (
+                    <div key={item.id} className={cn("grid min-w-0 gap-2 text-ui", settingsInset)}>
+                      <div className="flex items-center gap-2">
+                        <Icon className="size-4 shrink-0 text-muted-foreground" />
+                        <span className="min-w-0 flex-1 font-medium break-words">{item.name}</span>
+                        {!item.enabled && (
+                          <span className="rounded-ds-sm bg-fill-control px-ds-2 py-0.5 text-xs">
+                            Paused
                           </span>
-                          {item.lastCallbackAt && <span>{dateLabel(item.lastCallbackAt)}</span>}
+                        )}
+                      </div>
+                      <p className="line-clamp-2 break-words text-fg-secondary">{item.prompt}</p>
+                      <div className="grid gap-ds-1 text-xs">
+                        <span className="flex flex-wrap gap-x-ds-2">
+                          {scheduleLabel(item.trigger).map((part) => (
+                            <span key={part}>{part}</span>
+                          ))}
                         </span>
-                        {item.lastCallbackAt &&
-                          item.lastCallbackError &&
-                          item.lastCallbackStatus != null && (
-                            <p className="break-words">{item.lastCallbackError}</p>
-                          )}
-                      </div>
-                    )}
-                  </div>
-                  {!!item.runs?.length && (
-                    <Details className="group/runs min-w-0 text-xs">
-                      <summary className="flex w-fit cursor-pointer list-none items-center gap-ds-1 rounded-ds-sm font-medium outline-none focus-visible:ring-1 focus-visible:ring-focus [&::-webkit-details-marker]:hidden">
-                        <ChevronRight
-                          aria-hidden="true"
-                          className="size-ds-icon-xs shrink-0 transition-transform duration-(--ds-motion-duration-quick) ease-ds-move group-data-expanded/runs:rotate-90 motion-reduce:transition-none"
-                        />
-                        Recent runs ({item.runs.length})
-                      </summary>
-                      <ol className="mt-ds-2 max-h-52 space-y-ds-3 overflow-auto pl-ds-5">
-                        {item.runs.map((run) => (
-                          <li key={run.id} className="grid gap-ds-1">
-                            <div className="flex flex-wrap justify-between gap-ds-2">
-                              <span className={run.error ? "text-status-danger" : ""}>
-                                {run.status === "done"
-                                  ? "Completed"
-                                  : run.status === "failed"
-                                    ? "Failed"
-                                    : "Running"}
+                        {item.nextAt && (
+                          <span className="flex flex-wrap gap-x-ds-2">
+                            <span>Next run</span>
+                            <span>{dateLabel(item.nextAt)}</span>
+                          </span>
+                        )}
+                        {item.lastAt && (
+                          <span
+                            className={cn(
+                              "flex flex-wrap gap-x-ds-2",
+                              item.lastError || item.status === "failed"
+                                ? "text-status-danger"
+                                : "text-fg-secondary",
+                            )}
+                          >
+                            <span>{status}</span>
+                            <span>{dateLabel(item.lastAt)}</span>
+                          </span>
+                        )}
+                        {item.callbackUrl && (
+                          <div
+                            className={
+                              item.lastCallbackError && item.lastCallbackAt
+                                ? "text-status-danger"
+                                : "text-fg-secondary"
+                            }
+                          >
+                            <span className="flex flex-wrap gap-x-ds-2">
+                              <span>
+                                {!item.lastCallbackAt
+                                  ? "Callback configured"
+                                  : item.lastCallbackError
+                                    ? `Callback failed (${item.lastCallbackStatus ?? item.lastCallbackError})`
+                                    : `Callback delivered (${item.lastCallbackStatus ?? "OK"})`}
                               </span>
-                              <time
-                                dateTime={run.at}
-                                className="text-fg-secondary"
-                                title={new Date(run.at).toLocaleString()}
-                              >
-                                {dateLabel(run.at)}
-                              </time>
-                            </div>
-                            {run.error && (
-                              <p className="wrap-anywhere text-status-danger">{run.error}</p>
-                            )}
-                            {run.callbackError ? (
-                              <p className="wrap-anywhere text-status-danger">
-                                {run.callbackError}
-                              </p>
-                            ) : (
-                              run.callbackStatus != null && (
-                                <p className="text-fg-secondary">
-                                  Callback delivered (HTTP {run.callbackStatus})
-                                </p>
-                              )
-                            )}
-                            {run.status === "running" &&
-                              Date.now() - Date.parse(run.at) > 15 * 60_000 && (
-                                <span>Completion unconfirmed. Check the bot chat.</span>
+                              {item.lastCallbackAt && <span>{dateLabel(item.lastCallbackAt)}</span>}
+                            </span>
+                            {item.lastCallbackAt &&
+                              item.lastCallbackError &&
+                              item.lastCallbackStatus != null && (
+                                <p className="break-words">{item.lastCallbackError}</p>
                               )}
-                          </li>
-                        ))}
-                      </ol>
-                    </Details>
-                  )}
-                  {item.trigger.kind === "webhook" && (
-                    <CopyField label="POST URL" value={list.data?.webhookBase + item.id} />
-                  )}
-                  {confirm?.id === item.id ? (
-                    <div className="grid gap-2 border-t pt-3">
-                      <p>
-                        {confirm.kind === "delete"
-                          ? "Delete this automation? Past messages and charges will stay in your history."
-                          : "Replace the token? The current token will stop working immediately."}
-                      </p>
-                      <div className="flex flex-wrap gap-2">
-                        <Button variant="outline" disabled={busy} onClick={() => setConfirm(null)}>
-                          Cancel
-                        </Button>
-                        <Button
-                          variant="destructive"
-                          disabled={busy}
-                          onClick={() => void change(confirm)}
-                        >
-                          {confirm.kind === "delete" ? "Delete automation" : "Replace token"}
-                        </Button>
+                          </div>
+                        )}
                       </div>
-                    </div>
-                  ) : (
-                    <div className="flex flex-wrap items-center gap-1 border-t pt-2">
-                      <Button
-                        variant="ghost"
-                        size="md"
-                        disabled={busy}
-                        onClick={() =>
-                          void change({ kind: "enable", id: item.id, enabled: !item.enabled })
-                        }
-                      >
-                        {item.enabled ? <Pause /> : <Play />}
-                        {item.enabled ? "Pause" : "Resume"}
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="md"
-                        disabled={busy}
-                        onClick={() => {
-                          setEdit(item);
-                          setConfirm(null);
-                          setError("");
-                        }}
-                      >
-                        Edit
-                      </Button>
-                      {item.trigger.kind === "webhook" && (
-                        <Button
-                          variant="ghost"
-                          size="md"
-                          disabled={busy}
-                          onClick={() => setConfirm({ kind: "rotate", id: item.id })}
-                        >
-                          Replace token
-                        </Button>
+                      {!!item.runs?.length && (
+                        <Details className="group/runs min-w-0 text-xs">
+                          <summary className="flex w-fit cursor-pointer list-none items-center gap-ds-1 rounded-ds-sm font-medium outline-none focus-visible:ring-1 focus-visible:ring-focus [&::-webkit-details-marker]:hidden">
+                            <ChevronRight
+                              aria-hidden="true"
+                              className="size-ds-icon-xs shrink-0 transition-transform duration-(--ds-motion-duration-quick) ease-ds-move group-data-expanded/runs:rotate-90 motion-reduce:transition-none"
+                            />
+                            Recent runs ({item.runs.length})
+                          </summary>
+                          <ol className="mt-ds-2 max-h-52 space-y-ds-3 overflow-auto pl-ds-5">
+                            {item.runs.map((run) => (
+                              <li key={run.id} className="grid gap-ds-1">
+                                <div className="flex flex-wrap justify-between gap-ds-2">
+                                  <span className={run.error ? "text-status-danger" : ""}>
+                                    {run.status === "done"
+                                      ? "Completed"
+                                      : run.status === "failed"
+                                        ? "Failed"
+                                        : "Running"}
+                                  </span>
+                                  <time
+                                    dateTime={run.at}
+                                    className="text-fg-secondary"
+                                    title={new Date(run.at).toLocaleString()}
+                                  >
+                                    {dateLabel(run.at)}
+                                  </time>
+                                </div>
+                                {run.error && (
+                                  <p className="wrap-anywhere text-status-danger">{run.error}</p>
+                                )}
+                                {run.callbackError ? (
+                                  <p className="wrap-anywhere text-status-danger">
+                                    {run.callbackError}
+                                  </p>
+                                ) : (
+                                  run.callbackStatus != null && (
+                                    <p className="text-fg-secondary">
+                                      Callback delivered (HTTP {run.callbackStatus})
+                                    </p>
+                                  )
+                                )}
+                                {run.status === "running" &&
+                                  Date.now() - Date.parse(run.at) > 15 * 60_000 && (
+                                    <span>Completion unconfirmed. Check the bot chat.</span>
+                                  )}
+                              </li>
+                            ))}
+                          </ol>
+                        </Details>
                       )}
-                      <Button
-                        className="ml-auto"
-                        variant="ghost"
-                        size="icon-sm"
-                        disabled={busy}
-                        aria-label={"Delete " + item.name}
-                        onClick={() => setConfirm({ kind: "delete", id: item.id })}
-                      >
-                        <Trash2 />
-                      </Button>
+                      {item.trigger.kind === "webhook" && (
+                        <CopyField label="POST URL" value={list.data?.webhookBase + item.id} />
+                      )}
+                      {confirm?.id === item.id ? (
+                        <div className="grid gap-2 border-t pt-3">
+                          <p>
+                            {confirm.kind === "delete"
+                              ? "Delete this automation? Past messages and charges will stay in your history."
+                              : "Replace the token? The current token will stop working immediately."}
+                          </p>
+                          <div className="flex flex-wrap gap-2">
+                            <Button
+                              variant="outline"
+                              disabled={busy}
+                              onClick={() => setConfirm(null)}
+                            >
+                              Cancel
+                            </Button>
+                            <Button
+                              variant="destructive"
+                              disabled={busy}
+                              onClick={() => void change(confirm)}
+                            >
+                              {confirm.kind === "delete" ? "Delete automation" : "Replace token"}
+                            </Button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="flex flex-wrap items-center gap-1 border-t pt-2">
+                          <Button
+                            variant="ghost"
+                            size="md"
+                            disabled={busy}
+                            onClick={() =>
+                              void change({ kind: "enable", id: item.id, enabled: !item.enabled })
+                            }
+                          >
+                            {item.enabled ? <Pause /> : <Play />}
+                            {item.enabled ? "Pause" : "Resume"}
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="md"
+                            disabled={busy}
+                            onClick={() => {
+                              setEdit(item);
+                              setConfirm(null);
+                              setError("");
+                            }}
+                          >
+                            Edit
+                          </Button>
+                          {item.trigger.kind === "webhook" && (
+                            <Button
+                              variant="ghost"
+                              size="md"
+                              disabled={busy}
+                              onClick={() => setConfirm({ kind: "rotate", id: item.id })}
+                            >
+                              Replace token
+                            </Button>
+                          )}
+                          <Button
+                            className="ml-auto"
+                            variant="ghost"
+                            size="icon-sm"
+                            disabled={busy}
+                            aria-label={"Delete " + item.name}
+                            onClick={() => setConfirm({ kind: "delete", id: item.id })}
+                          >
+                            <Trash2 />
+                          </Button>
+                        </div>
+                      )}
                     </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+                  );
+                })}
+              </SettingsCard>
+            </PageSection>
+          )}
         </>
       )}
       {!(edit && pane) && problem}

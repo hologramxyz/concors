@@ -2,10 +2,13 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { useContext, useRef, useState, type ComponentProps } from "react";
 import type { TeamView } from "@concors/api-client";
 import { CalendarClock, Palette, Pencil, SlidersHorizontal, Users } from "lucide-react";
+import { cn } from "cn";
 import { Tabs } from "radix-ui";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
-import { Field, fieldStack } from "@/components/ui/form-field";
+import { Field } from "@/components/ui/form-field";
+import { settingsInset } from "@/views/settings-classes";
+import { PageSection, SettingsCard } from "@/views/settings-primitives";
 import { BotSettingsFade, BotSettingsPanel } from "./bot-settings-panel";
 import { BotAutomations } from "./automations";
 import { BotAvatar } from "./avatars";
@@ -124,8 +127,13 @@ export function BotSettings({
           </Tabs.List>
           {/* As a pane it is edited in place, and what was typed is kept while another tab shows. */}
           <Panel value="general" {...(pane && { forceMount: true })}>
-            <div className="space-y-6">
-              <div className="flex flex-col items-center gap-ds-2 rounded-ds-lg bg-surface-raised p-ds-5 text-center">
+            <div>
+              <div
+                className={cn(
+                  "flex flex-col items-center gap-ds-2 text-center",
+                  pane ? "mb-ds-5" : "mb-ds-section rounded-ds-lg bg-surface-raised p-ds-5",
+                )}
+              >
                 {owner ? (
                   // The character opens from the avatar itself, as in the empty chat's header. The badge sits
                   // on the avatar's edge, so it is drawn at full contrast: it is the only way in.
@@ -176,36 +184,34 @@ export function BotSettings({
                     </Field>
                   </BotProfileInPlace>
                 ) : (
-                  <div className={fieldStack}>
-                    <Field group label="Bot name">
+                  <SettingsCard>
+                    <Field group label="Bot name" className={settingsInset}>
                       <p>@{bot.name}</p>
                     </Field>
                     {bot.role && (
-                      <Field group label="Role">
+                      <Field group label="Role" className={settingsInset}>
                         <p className="wrap-anywhere">{bot.role}</p>
                       </Field>
                     )}
-                    <Field group label="Responsibilities">
+                    <Field group label="Responsibilities" className={settingsInset}>
                       {job}
                     </Field>
-                    <Field group label="Model">
+                    <Field group label="Model" className={settingsInset}>
                       {model}
                     </Field>
-                  </div>
+                  </SettingsCard>
                 )
               ) : (
                 <>
-                  <section className="space-y-2">
-                    <h3 className="font-medium">Model</h3>
-                    {model}
-                  </section>
-                  <section className="space-y-2">
-                    <h3 className="font-medium">Job</h3>
-                    {job}
-                  </section>
+                  <PageSection title="Model">{model}</PageSection>
+                  <PageSection title="Job">
+                    <SettingsCard>
+                      <div className={settingsInset}>{job}</div>
+                    </SettingsCard>
+                  </PageSection>
                 </>
               )}
-              <p className="pt-ds-2 text-xs leading-relaxed text-fg-secondary">
+              <p className="mt-ds-5 text-xs leading-relaxed text-fg-secondary">
                 Replies use your credits.{" "}
                 {place.solo ? "Notes are private." : "Notes are shared with the team."}
               </p>

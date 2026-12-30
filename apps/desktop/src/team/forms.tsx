@@ -21,6 +21,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { InlineError, InlineErrorForm } from "@/components/ui/inline-errors";
 import { TeamProfile } from "./team-profile";
+import { settingsInset } from "@/views/settings-classes";
 import { Section as SettingsSection, SettingsCard } from "@/views/settings-primitives";
 import { BotAvatar, CustomizeBotDialog, PersonAvatar } from "./avatars";
 import { BotSettingsInPane } from "./bot-settings-pane";
@@ -193,11 +194,11 @@ export function BotInstructionsField({
   );
 }
 
-export function BotProfileFields({ bot, personal = false }: { bot?: Profile; personal?: boolean }) {
+function BotProfileFields({ bot }: { bot: Profile }) {
   return (
     <div className={fieldStack}>
       <BotNameField bot={bot} />
-      <BotRoleDetails bot={bot} personal={personal} />
+      <BotRoleDetails bot={bot} />
     </div>
   );
 }
@@ -289,7 +290,10 @@ export function EditBotDialog({ bot, onClose }: { bot: Bot; onClose: () => void 
 
 const PROFILE = ["name", "role", "instructions"] as const;
 
-/** Edit bot's form in place: its actions are there only while something differs from the bot. */
+/**
+ * Edit bot's form in place, as rows of a settings block, `children` the last of them. Its actions
+ * are there only while something differs from the bot.
+ */
 export function BotProfileInPlace({ bot, children }: { bot: Bot; children: ReactNode }) {
   const [changed, setChanged] = useState(false);
   // Cancelling and saving both reset the form, whose fields then start again from the bot's.
@@ -297,7 +301,6 @@ export function BotProfileInPlace({ bot, children }: { bot: Bot; children: React
   const { busy, error, onSubmit } = useEditBot(bot);
   return (
     <InlineErrorForm
-      className={fieldStack}
       onSubmit={onSubmit}
       onInput={(event) => {
         const { elements } = event.currentTarget;
@@ -313,29 +316,35 @@ export function BotProfileInPlace({ bot, children }: { bot: Bot; children: React
         setRound((count) => count + 1);
       }}
     >
-      <BotNameField key={"name-" + round} bot={bot} help={RENAMING} />
-      <BotRoleField key={"role-" + round} bot={bot} />
-      <div>
-        <BotInstructionsField key={"instructions-" + round} bot={bot} />
-        <Reveal show={changed}>
-          <div className="grid gap-ds-3 pt-ds-3">
-            {error && (
-              <p role="alert" className="text-status-danger">
-                {error}
-              </p>
-            )}
-            <div className="flex justify-end gap-ds-2">
-              <Button type="reset" variant="ghost" disabled={busy}>
-                Cancel
-              </Button>
-              <Button type="submit" disabled={busy}>
-                {busy ? "Saving…" : "Save changes"}
-              </Button>
+      <SettingsCard>
+        <div className={settingsInset}>
+          <BotNameField key={"name-" + round} bot={bot} help={RENAMING} />
+        </div>
+        <div className={settingsInset}>
+          <BotRoleField key={"role-" + round} bot={bot} />
+        </div>
+        <div className={settingsInset}>
+          <BotInstructionsField key={"instructions-" + round} bot={bot} />
+          <Reveal show={changed}>
+            <div className="grid gap-ds-3 pt-ds-3">
+              {error && (
+                <p role="alert" className="text-status-danger">
+                  {error}
+                </p>
+              )}
+              <div className="flex justify-end gap-ds-2">
+                <Button type="reset" variant="ghost" disabled={busy}>
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={busy}>
+                  {busy ? "Saving…" : "Save changes"}
+                </Button>
+              </div>
             </div>
-          </div>
-        </Reveal>
-      </div>
-      {children}
+          </Reveal>
+        </div>
+        <div className={settingsInset}>{children}</div>
+      </SettingsCard>
     </InlineErrorForm>
   );
 }

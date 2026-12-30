@@ -274,7 +274,7 @@ test("twenty bots scroll above New bot, which stays in view", async ({ page }) =
 
 test("a bot's settings fade where there is more to scroll to", async ({ page }) => {
   await manageBots(page, { bots: [{ name: "scout" }, { name: "relay", provider: "devin" }] });
-  await page.setViewportSize({ width: 1280, height: 480 });
+  await page.setViewportSize({ width: 1280, height: 400 });
   await page.goto("/");
   await openStudio(page);
   await manageRow(page).click();
@@ -390,4 +390,45 @@ test("a bot is edited in place, and only saving changes it", async ({ page }) =>
       instructions: "Keep the board tidy.",
     },
   ]);
+});
+
+test("every kind of bot's settings are blocks spaced as in Settings", async ({ page }) => {
+  await manageBots(page, {
+    bots: [{ name: "scout" }, { name: "relay", provider: "devin" }],
+  });
+  await page.goto("/");
+  await openStudio(page);
+  await manageRow(page).click();
+  const dialog = page.getByRole("dialog", { name: "Manage bots" });
+  await opened(dialog);
+  const settings = dialog.getByRole("region", { name: "Bot settings" });
+  /** From each title, or the helper line under it, to its block, and from a block to the next title. */
+  const gaps = async () => {
+    const sections = settings.locator("[data-page-section]:visible");
+    await expect(sections.first()).toBeVisible();
+    return sections.evaluateAll((all) =>
+      all.map((section, at) => {
+        const block = section.querySelector("[data-settings-card]")?.getBoundingClientRect();
+        const heading = section.firstElementChild?.getBoundingClientRect();
+        const before = all[at - 1]?.getBoundingClientRect();
+        return {
+          block: Math.round((block?.top ?? 0) - (heading?.bottom ?? 0)),
+          section: before && Math.round(section.getBoundingClientRect().top - before.bottom),
+        };
+      }),
+    );
+  };
+  const rows = settings.locator("[data-settings-card]:visible > *");
+  await expect(rows).toHaveCount(4);
+  await dialog.getByRole("tab", { name: "Access" }).click();
+  expect(await gaps()).toEqual([{ block: 12 }, { block: 12, section: 32 }]);
+  await dialog.getByRole("tab", { name: "Automations" }).click();
+  expect(await gaps()).toEqual([{ block: 12 }]);
+  await dialog.getByRole("option", { name: "relay" }).click();
+  await expect(settings.getByRole("heading", { name: "Replies via MCP" })).toBeVisible();
+  expect(await gaps()).toEqual([{ block: 12 }, { block: 12, section: 32 }]);
+  // The first section's action is clear of Close.
+  const share = await boxOf(settings.getByRole("button", { name: "Share with teammates" }));
+  const close = await boxOf(dialog.getByRole("button", { name: "Close", exact: true }));
+  expect(share.y).toBeGreaterThanOrEqual(close.y + close.height);
 });

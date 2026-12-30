@@ -68,7 +68,8 @@ export function BotSettingsPanel({
       )}
       <DialogContent
         closeLabel="Close bot settings"
-        className="group/settings right-0 left-auto h-dvh max-h-dvh w-full max-w-[420px] translate-x-0 gap-0 overflow-hidden rounded-none p-0 sm:right-2 sm:h-[calc(100dvh-1rem)] sm:rounded-ds-xl"
+        // The panel is the raised surface itself, so the blocks on it are a fill.
+        className="group/settings right-0 left-auto h-dvh max-h-dvh w-full max-w-[420px] translate-x-0 gap-0 overflow-hidden rounded-none p-0 **:data-settings-card:bg-fill-control sm:right-2 sm:h-[calc(100dvh-1rem)] sm:rounded-ds-xl"
       >
         <div className={heading}>
           <DialogTitle className="shrink-0">Bot settings</DialogTitle>

@@ -56,23 +56,29 @@ function SectionHeading({
   title,
   description,
   action,
+  narrow = false,
 }: {
   readonly as: "h2" | "h3";
   readonly id?: string;
   readonly title: string;
   readonly description?: string | undefined;
   readonly action?: ReactNode;
+  readonly narrow?: boolean;
 }) {
+  const helper = description && <p className="mt-0.5 text-xs text-fg-secondary">{description}</p>;
   return (
-    <div className="mb-ds-3 flex items-center justify-between gap-ds-3">
-      <div className="min-w-0">
-        <Heading id={id} className="text-ui font-medium">
-          {title}
-        </Heading>
-        {description && <p className="mt-0.5 text-xs text-fg-secondary">{description}</p>}
+    <div className="mb-ds-3">
+      <div className="flex items-center justify-between gap-ds-3">
+        <div className="min-w-0">
+          <Heading id={id} className="text-ui font-medium">
+            {title}
+          </Heading>
+          {!narrow && helper}
+        </div>
+        {/* A button is taller than the title; it must not push the block below further away. */}
+        {action && <div className="-my-ds-1 flex shrink-0 items-center gap-ds-2">{action}</div>}
       </div>
-      {/* A button is taller than the title; it must not push the block below further away. */}
-      {action && <div className="-my-ds-1 flex shrink-0 items-center gap-ds-2">{action}</div>}
+      {narrow && helper}
     </div>
   );
 }
@@ -149,11 +155,14 @@ export function PageSection({
   description,
   action,
   label,
+  narrow = false,
   children,
 }: {
   readonly title: string;
   readonly description?: string | undefined;
   readonly action?: ReactNode;
+  /** In a narrow pane: the helper line runs under the title and its action, not beside the action. */
+  readonly narrow?: boolean;
   /** The section's name for assistive tech, when the heading alone does not say. */
   readonly label?: string;
   readonly children: ReactNode;
@@ -165,7 +174,14 @@ export function PageSection({
       {...(label ? { "aria-label": label } : { "aria-labelledby": id })}
       className="min-w-0 not-first:mt-ds-section"
     >
-      <SectionHeading as="h3" id={id} title={title} description={description} action={action} />
+      <SectionHeading
+        as="h3"
+        id={id}
+        title={title}
+        description={description}
+        action={action}
+        narrow={narrow}
+      />
       {children}
     </section>
   );

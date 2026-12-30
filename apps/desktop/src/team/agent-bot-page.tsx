@@ -7,6 +7,7 @@ import { machineAccount, useMachineAccount } from "@/agents/machine-account";
 import { signsInThroughConcors, UNNAMED_SUBSCRIPTION } from "@/agents/account-name";
 import type { ProviderStatus } from "@concors/protocol";
 import type { DaemonConnection } from "@concors/daemon-client";
+import { cn } from "cn";
 import { Bot } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
 import { AgentStartedContext } from "@/agents/context";
@@ -29,7 +30,9 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogFooter } from "@/components/ui/dialog";
 import type { PersonalWorkspace } from "@/personal/tasks";
 import { useAgentBots, type AgentBot } from "./agent-bots";
-import { BotProfileFields } from "./forms";
+import { BotNameField, BotRoleDetails } from "./forms";
+import { settingsInset } from "@/views/settings-classes";
+import { SettingsCard } from "@/views/settings-primitives";
 import { botProfile } from "./bot-profile";
 import { TeamHeader } from "./parts";
 import { useTeam } from "./state";
@@ -150,27 +153,37 @@ function BotSettings({ agent, onClose }: { agent: AgentBot; onClose: () => void 
         onSubmit={onSubmit}
       >
         {remove ? (
-          <p className="font-medium">Remove @{agent.personalBot.name} from Bots?</p>
+          <>
+            <p className="font-medium">Remove @{agent.personalBot.name} from Bots?</p>
+            <p className="text-fg-secondary">
+              This bot will disappear from Bots. Its private history stays on this machine.
+            </p>
+          </>
         ) : (
-          <div className="flex flex-col items-center gap-ds-2 rounded-ds-lg bg-fill-control p-ds-6 text-center">
-            <BotAvatar
-              name={agent.personalBot.name}
-              appearance={agent.personalBot.appearance}
-              size={72}
-              animate
-              working={agent.status === "working"}
-            />
-            <h3 className="ds-page-title wrap-anywhere">{agent.personalBot.name}</h3>
-          </div>
+          <>
+            <div className="flex flex-col items-center gap-ds-2 text-center">
+              <BotAvatar
+                name={agent.personalBot.name}
+                appearance={agent.personalBot.appearance}
+                size={72}
+                animate
+                working={agent.status === "working"}
+              />
+              <h3 className="max-w-full truncate text-lg font-medium">{agent.personalBot.name}</h3>
+            </div>
+            <SettingsCard className="shrink-0">
+              <div className={cn("text-fg-secondary", settingsInset)}>
+                <BotAccount agent={agent} />
+              </div>
+              <div className={settingsInset}>
+                <BotNameField bot={agent.personalBot} />
+              </div>
+              <div className={settingsInset}>
+                <BotRoleDetails personal bot={agent.personalBot} />
+              </div>
+            </SettingsCard>
+          </>
         )}
-        <div className="text-fg-secondary">
-          {remove ? (
-            "This bot will disappear from Bots. Its private history stays on this machine."
-          ) : (
-            <BotAccount agent={agent} />
-          )}
-        </div>
-        {!remove && <BotProfileFields personal bot={agent.personalBot} />}
         {error && (
           <p role="alert" className="text-ui text-status-danger">
             {error}
