@@ -13,11 +13,14 @@ import { taskCardClass } from "./task-card-class";
 export function BotCard({
   entry,
   busy,
+  onlyMe,
   onOpen,
   onEdit,
 }: {
   entry: ChatEntry;
   busy: boolean;
+  /** Says only this person can use it. */
+  onlyMe: boolean;
   onOpen: () => void;
   /** Its settings, for whoever may change them. */
   onEdit?: (() => void) | undefined;
@@ -46,11 +49,22 @@ export function BotCard({
       {entry.job && (
         <p className="mt-ds-1 line-clamp-2 text-xs wrap-anywhere text-fg-secondary">{entry.job}</p>
       )}
-      <div className="mt-auto flex flex-wrap gap-x-ds-3 gap-y-ds-1 pt-ds-3 text-xs text-fg-secondary">
-        {entry.model}
+      {/* One line: the model has what the rest leaves, so it is cut first, then where it runs. Under
+          a job it sits at the card's foot, level with the others in its row. */}
+      <div
+        className={cn(
+          "flex gap-ds-3 pt-ds-3 text-xs whitespace-nowrap text-fg-secondary",
+          entry.job && "mt-auto",
+        )}
+      >
+        <span className="flex max-w-max min-w-ds-icon-xs flex-1 overflow-hidden empty:hidden">
+          {entry.model}
+        </span>
         {entry.runs && <BotFact icon={entry.runs.icon}>{entry.runs.label}</BotFact>}
-        {entry.own && (
-          <BotFact icon={<Lock className="size-ds-icon-xs shrink-0" />}>Only me</BotFact>
+        {onlyMe && (
+          <span className="flex shrink-0">
+            <BotFact icon={<Lock className="size-ds-icon-xs shrink-0" />}>Only me</BotFact>
+          </span>
         )}
       </div>
       {edit && (

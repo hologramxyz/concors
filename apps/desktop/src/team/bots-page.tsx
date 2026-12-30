@@ -4,7 +4,6 @@ import { describeAuthError } from "@/auth/auth-state";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import type { PersonalWorkspace } from "@/personal/tasks";
-import { PageSection } from "@/views/settings-primitives";
 import { BotCard } from "./bot-card";
 import { BotSearch } from "./bot-directory";
 import { matchBots } from "./bot-connect";
@@ -14,36 +13,9 @@ import { ConversationDialog } from "./forms";
 import { TeamHeader } from "./parts";
 import { useTeam } from "./state";
 
-function Cards({
-  bots,
-  busy,
-  onOpen,
-  onEdit,
-}: {
-  bots: ChatEntry[];
-  busy: boolean;
-  onOpen: (entry: ChatEntry) => void;
-  onEdit: (entry: ChatEntry) => void;
-}) {
-  return (
-    // As many as fit, from the left; a narrow page has one, as wide as it can be.
-    <ul className="grid grid-cols-[repeat(auto-fill,minmax(0,280px))] gap-ds-group">
-      {bots.map((entry) => (
-        <BotCard
-          key={entry.key}
-          entry={entry}
-          busy={busy}
-          onOpen={() => onOpen(entry)}
-          onEdit={entry.settings || entry.character ? () => onEdit(entry) : undefined}
-        />
-      ))}
-    </ul>
-  );
-}
-
 /**
- * Manage bots: what each bot is, as cards, a team's apart from the person's own. A bot opens as its
- * full chat here, never floating, and Collapse there leads back to this page.
+ * Manage bots: what each bot is, as cards, a team's before the person's own. A bot opens as its full
+ * chat here, never floating, and Collapse there leads back to this page.
  */
 export function BotsPage(props: PersonalWorkspace & { machine: string }) {
   const { user, home, activeTeam, data, solo, soloData, go } = useTeam();
@@ -99,17 +71,9 @@ export function BotsPage(props: PersonalWorkspace & { machine: string }) {
     }
   };
   const create = () => setCreating(true);
-  const matching = matchBots(entries, query);
+  // Each kind keeps the order the lists show it in.
+  const matching = matchBots(entries, query).sort((a, b) => Number(a.own) - Number(b.own));
   const edited = entries.find((entry) => entry.key === editing?.key);
-  const cards = {
-    busy,
-    onOpen: (entry: ChatEntry) => void openBot(entry),
-    onEdit: (entry: ChatEntry) => void editBot(entry),
-  };
-  const groups = [
-    { title: "Team", bots: matching.filter((entry) => !entry.own) },
-    { title: "Personal", bots: matching.filter((entry) => entry.own) },
-  ].filter(({ bots }) => bots.length);
   return (
     <div className="flex h-full min-h-0 flex-col">
       <TeamHeader
@@ -137,16 +101,21 @@ export function BotsPage(props: PersonalWorkspace & { machine: string }) {
           )}
           {!matching.length ? (
             <EmptyState compact title="No matching bots" inset="flush" />
-          ) : activeTeam ? (
-            <div>
-              {groups.map(({ title, bots }) => (
-                <PageSection key={title} title={title}>
-                  <Cards {...cards} bots={bots} />
-                </PageSection>
-              ))}
-            </div>
           ) : (
-            <Cards {...cards} bots={matching} />
+            // As many as fit, from the left; a narrow page has one, as wide as it can be.
+            <ul className="grid grid-cols-[repeat(auto-fill,minmax(0,280px))] gap-ds-group">
+              {matching.map((entry) => (
+                <BotCard
+                  key={entry.key}
+                  entry={entry}
+                  busy={busy}
+                  // In Personal every bot is only the person's, so no card says it.
+                  onlyMe={entry.own && !!activeTeam}
+                  onOpen={() => void openBot(entry)}
+                  onEdit={entry.settings || entry.character ? () => void editBot(entry) : undefined}
+                />
+              ))}
+            </ul>
           )}
         </div>
       ) : (

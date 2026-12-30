@@ -4,7 +4,7 @@ import { test, expect, signedIn } from "./signed-in.ts";
 const team = "497141d7-7756-46ad-a1f7-5af3dc35bc70";
 const model = "deepseek/deepseek-v4.1-flash";
 
-/** A team with a bot of the person's and a teammate's, and one private bot in the same workspace. */
+/** A team with a bot of the person's and a teammate's, and one private bot in each workspace. */
 async function withBots(page: Page) {
   await signedIn(page, "Morgan", undefined, { teamPilot: true });
   const bot = (id: string, more: object = {}) => ({
@@ -76,7 +76,11 @@ async function withBots(page: Page) {
       });
     if (path.endsWith("/mine"))
       return route.fulfill({
-        json: { ...view, bots: [bot("notes", { workspaceId: team })], rooms: [room("notes")] },
+        json: {
+          ...view,
+          bots: [bot("notes", { workspaceId: team }), bot("diary")],
+          rooms: [room("notes"), room("diary")],
+        },
       });
     return route.fulfill({ json: { messages: [], reactions: [], turns: [], actions: [] } });
   });
@@ -93,24 +97,30 @@ test("Manage bots shows what each bot is, and its chat leads back to it", async 
   await row.click();
 
   const main = page.getByRole("main");
-  const shared = main.getByRole("region", { name: "Team", exact: true });
-  const own = main.getByRole("region", { name: "Personal", exact: true });
-  await expect(shared.getByRole("listitem")).toHaveCount(2);
-  await expect(own.getByRole("listitem")).toHaveCount(1);
+  // One grid, the team's bots before the person's own.
+  const cards = main.getByRole("listitem");
+  await expect(cards).toHaveCount(3);
+  await expect(cards.nth(2)).toContainText("notes");
+  await expect(main.getByRole("heading", { name: /^(Team|Personal)$/ })).toHaveCount(0);
 
-  const scout = shared.getByRole("listitem").filter({ hasText: "scout" });
+  const scout = cards.filter({ hasText: "scout" });
   await expect(scout).toContainText("The scout's job");
   await expect(scout).toContainText("DeepSeek V4.1 Flash");
   await expect(scout).toContainText("Concors Cloud");
   await expect(scout).not.toContainText("Only me");
   await expect(scout.getByTitle("Unread")).toBeVisible();
-  await expect(own.getByRole("listitem")).toContainText("Only me");
+  await expect(cards.nth(2)).toContainText("Only me");
+  // What it says of itself stays on one line, the model cut first.
+  const [model, lock] = [cards.nth(2).getByText("DeepSeek"), cards.nth(2).getByText("Only me")];
+  const [modelBox, lockBox] = [await model.boundingBox(), await lock.boundingBox()];
+  expect(Math.abs((modelBox?.y ?? 0) - (lockBox?.y ?? 99))).toBeLessThan(1);
+  expect(await model.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+  for (const whole of [lock, cards.nth(2).getByText("Concors Cloud")])
+    expect(await whole.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(false);
 
   // Only the owner's cards have the pencil, which opens the bot's settings.
   await expect(
-    shared.getByRole("listitem").filter({ hasText: "triage" }).getByRole("button", {
-      name: "Edit bot",
-    }),
+    cards.filter({ hasText: "triage" }).getByRole("button", { name: "Edit bot" }),
   ).toHaveCount(0);
   await scout.hover();
   await scout.getByRole("button", { name: "Edit bot" }).click();
@@ -119,14 +129,24 @@ test("Manage bots shows what each bot is, and its chat leads back to it", async 
 
   const search = main.getByRole("searchbox", { name: "Search bots" });
   await search.fill("NOT");
-  await expect(main.getByRole("listitem")).toHaveCount(1);
-  await expect(shared).toHaveCount(0);
+  await expect(cards).toHaveCount(1);
   await search.fill("");
 
   await scout.getByRole("button", { name: "scout", exact: true }).click();
   await expect(page.getByPlaceholder("Message @scout")).toBeVisible();
   await expect(row).toHaveAttribute("aria-current", "page");
   await page.getByRole("button", { name: "Collapse", exact: true }).click();
-  await expect(shared.getByRole("listitem")).toHaveCount(2);
+  await expect(cards).toHaveCount(3);
   await expect(page.getByPlaceholder("Message @scout")).toHaveCount(0);
+});
+
+test("Personal does not say on each card that it is the person's own", async ({ page }) => {
+  await withBots(page);
+  await page
+    .getByRole("navigation", { name: "Primary" })
+    .getByRole("button", { name: "Manage bots", exact: true })
+    .click();
+  const card = page.getByRole("main").getByRole("listitem").filter({ hasText: "diary" });
+  await expect(card).toContainText("Concors Cloud");
+  await expect(card).not.toContainText("Only me");
 });
