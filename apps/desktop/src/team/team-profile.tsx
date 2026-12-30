@@ -36,7 +36,11 @@ export function TeamLogo({
       )}
       style={style}
     >
-      {Array.from(team.name.trim())[0]?.toUpperCase()}
+      {/* Trimmed to its capital, as a project's tile is: its line is taller than the small sizes,
+          and would push the letter down. */}
+      <span className="[text-box:trim-both_cap_alphabetic]">
+        {Array.from(team.name.trim())[0]?.toUpperCase()}
+      </span>
     </span>
   );
 }
