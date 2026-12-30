@@ -109,10 +109,18 @@ test("a bot's settings are the panel's, for its owner and for a teammate", async
   const button = (name: string) => dialog.getByRole("button", { name, exact: true });
   await expect(dialog.getByRole("tab")).toHaveText(["General", "Access", "Automations"]);
   await expect(dialog.getByText("Replies use your credits.")).toBeAttached();
+  const view = (name: string | RegExp) => dialog.getByRole("region", { name });
   await button("Customize character").click();
-  await opened(page.getByRole("dialog", { name: "Customize scout" }));
-  await page.keyboard.press("Escape");
-  await expect(dialog).toBeVisible();
+  const character = view("Customize scout");
+  await expect(character).toBeFocused();
+  await expect(dialog.getByRole("tab")).toHaveCount(0);
+  await character.getByRole("radio", { name: "Violet" }).check({ force: true });
+  await button("Save character").click();
+  await expect(character).toHaveCount(0);
+  await expect(button("Customize character")).toBeFocused();
+  expect(sent.splice(0)).toMatchObject([
+    { kind: "configure_bot", botId: "scout", appearance: { palette: "violet" } },
+  ]);
 
   await button("Edit bot").click();
   const edit = page.getByRole("dialog", { name: "Edit bot" });
@@ -123,13 +131,20 @@ test("a bot's settings are the panel's, for its owner and for a teammate", async
   expect(sent).toEqual([{ kind: "configure_bot", botId: "scout", name: "scouting" }]);
 
   await button("Change bot model").click();
-  const models = page.getByRole("dialog", { name: "Choose a model" });
-  await opened(models);
+  await expect(view("Choose a model").getByRole("searchbox")).toBeVisible();
+  // Escape leaves what is open in the pane, not Manage bots.
   await page.keyboard.press("Escape");
+  await expect(view("Choose a model")).toHaveCount(0);
+  await expect(dialog.getByRole("tab", { name: "General" })).toBeVisible();
   await dialog.getByRole("tab", { name: "Automations" }).click();
   await expect(dialog.getByText("Morning briefing")).toBeVisible();
   await button("New automation").click();
   await expect(dialog.getByLabel("Prompt", { exact: true })).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+  await button("Back").click();
+  await expect(dialog.getByText("Morning briefing")).toBeVisible();
+  await button("Edit").click();
+  await expect(dialog.getByLabel("Name", { exact: true })).toHaveValue("Morning briefing");
 
   // Another bot starts on General, with only what a teammate may do.
   await dialog.getByRole("option", { name: "triage" }).click();
@@ -145,8 +160,14 @@ test("a bot's settings are the panel's, for its owner and for a teammate", async
   await dialog.getByRole("option", { name: "scouting" }).click();
   await dialog.getByRole("tab", { name: "Access" }).click();
   await button("Manage access").click();
-  await opened(page.getByRole("dialog", { name: /Who can message/ }));
-  await page.keyboard.press("Escape");
+  await view("Who can message scouting").getByLabel("Maya").check();
+  await button("Save").click();
+  await expect(view("Who can message scouting")).toHaveCount(0);
+  await expect(dialog.getByRole("tab", { name: "Access" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  expect(sent.at(-1)).toEqual({ kind: "share", botId: "scout", people: ["other"] });
   // A channel under Access opens, which leaves Manage bots.
   await dialog.getByRole("button", { name: "general" }).click();
   await expect(dialog).toHaveCount(0);
@@ -276,4 +297,31 @@ test("a bot's settings fade where there is more to scroll to", async ({ page }) 
     });
     expect(Math.round(gap)).toBe(20);
   }
+});
+
+test("going back finds the settings scrolled where they were", async ({ page }) => {
+  await manageBots(page, { bots: [{ name: "scout" }, { name: "relay", provider: "devin" }] });
+  await page.setViewportSize({ width: 1280, height: 480 });
+  await page.goto("/");
+  await openStudio(page);
+  await manageRow(page).click();
+  const dialog = page.getByRole("dialog", { name: "Manage bots" });
+  const button = (name: string) => dialog.getByRole("button", { name, exact: true });
+  await opened(dialog);
+  const model = button("Change bot model");
+  await model.scrollIntoViewIfNeeded();
+  const place = await boxOf(model);
+  await model.click();
+  await expect(model).toBeHidden();
+  await button("Back").click();
+  expect(await boxOf(model)).toEqual(place);
+  // Another bot leaves it too, and it is not open there again on return.
+  await model.click();
+  await dialog.getByRole("option", { name: "relay" }).click();
+  await button("Share with teammates").click();
+  await expect(dialog.getByText("Everyone in Studio")).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+  await dialog.getByRole("option", { name: "scout" }).click();
+  await expect(model).toBeVisible();
+  await expect(button("Back")).toHaveCount(0);
 });

@@ -15,6 +15,8 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { botModelTrigger } from "@/components/bot-model-trigger";
+import { BotSettingsInPane } from "./bot-settings-pane";
+import { BotSettingsSubView } from "./bot-settings-panel";
 import { ModelLogo } from "./model-logo";
 import { shortModelName, useTeam } from "./state";
 import { EdgeFade } from "@/components/ui/edge-fade";
@@ -59,41 +61,62 @@ export function ModelPicker({
 }) {
   const { home } = useTeam();
   const mobile = useContext(CompactLayoutContext);
+  const pane = useContext(BotSettingsInPane);
   const [open, setOpen] = useState(false);
   const info = home.data;
   if (!info?.models.length) return null;
   const retired = !info.models.includes(model);
   const name =
     info.modelDetails?.find((entry) => entry.id === model)?.name ?? shortModelName(model);
+  const trigger = (
+    <Button
+      type="button"
+      variant={placement === "composer" ? "ghost" : "outline"}
+      size={placement === "composer" ? "sm" : "md"}
+      aria-label={label}
+      className={cn(
+        "min-w-0 font-normal",
+        placement === "composer" && botModelTrigger,
+        placement === "settings" && "max-w-52",
+        placement === "field" && "w-full",
+      )}
+      {...(pane && { onClick: () => setOpen(true) })}
+    >
+      {retired ? (
+        <TriangleAlert aria-hidden="true" className="size-ds-icon-sm text-status-warning-mark" />
+      ) : (
+        <ModelLogo model={model} size={16} />
+      )}
+      <span className={cn("truncate", placement === "field" && "flex-1 text-left")}>
+        {retired ? "Replace model" : name}
+      </span>
+      <ChevronDown className="size-ds-icon-xs shrink-0 opacity-60" />
+    </Button>
+  );
+  const choices = (
+    <ModelChoices
+      home={info}
+      current={model}
+      choose={async (id) => {
+        if (id !== model) await onSelect(id);
+        setOpen(false);
+      }}
+    />
+  );
+  if (pane)
+    return (
+      <>
+        {trigger}
+        {open && (
+          <BotSettingsSubView label="Choose a model" scroll={false} onBack={() => setOpen(false)}>
+            {choices}
+          </BotSettingsSubView>
+        )}
+      </>
+    );
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button
-          type="button"
-          variant={placement === "composer" ? "ghost" : "outline"}
-          size={placement === "composer" ? "sm" : "md"}
-          aria-label={label}
-          className={cn(
-            "min-w-0 font-normal",
-            placement === "composer" && botModelTrigger,
-            placement === "settings" && "max-w-52",
-            placement === "field" && "w-full",
-          )}
-        >
-          {retired ? (
-            <TriangleAlert
-              aria-hidden="true"
-              className="size-ds-icon-sm text-status-warning-mark"
-            />
-          ) : (
-            <ModelLogo model={model} size={16} />
-          )}
-          <span className={cn("truncate", placement === "field" && "flex-1 text-left")}>
-            {retired ? "Replace model" : name}
-          </span>
-          <ChevronDown className="size-ds-icon-xs shrink-0 opacity-60" />
-        </Button>
-      </DialogTrigger>
+      <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent
         size="wide"
         data-team-model-picker=""
@@ -103,14 +126,7 @@ export function ModelPicker({
           if (mobile) event.preventDefault();
         }}
       >
-        <ModelChoices
-          home={info}
-          current={model}
-          choose={async (id) => {
-            if (id !== model) await onSelect(id);
-            setOpen(false);
-          }}
-        />
+        {choices}
       </DialogContent>
     </Dialog>
   );
@@ -125,6 +141,7 @@ function ModelChoices({
   current: string;
   choose: (id: string) => Promise<void>;
 }) {
+  const pane = !!useContext(BotSettingsInPane);
   const [search, setSearch] = useState("");
   const [provider, setProvider] = useState("");
   const [busy, setBusy] = useState(false);
@@ -140,6 +157,7 @@ function ModelChoices({
     return rows.length ? [{ title, rows }] : [];
   });
 
+  const Note = pane ? "p" : DialogDescription;
   const pick = async (id: string) => {
     setBusy(true);
     try {
@@ -159,8 +177,8 @@ function ModelChoices({
   ];
   return (
     <>
-      <div data-model-search="" className="space-y-3 border-b px-5 py-4">
-        <DialogTitle>Choose a model</DialogTitle>
+      <div data-model-search="" className={cn("space-y-3 border-b px-5", pane ? "pb-4" : "py-4")}>
+        {!pane && <DialogTitle>Choose a model</DialogTitle>}
         {!home.models.includes(current) && (
           <p role="status" className="text-ui text-muted-foreground">
             This bot’s previous model is unavailable. Choose a replacement to resume chat and
@@ -188,12 +206,19 @@ function ModelChoices({
           />
         </div>
       </div>
-      <div data-model-body="" className="flex min-h-0 flex-1 flex-col sm:flex-row">
+      <div
+        data-model-body=""
+        className={cn("flex min-h-0 flex-1 flex-col", !pane && "sm:flex-row")}
+      >
         <div
           role="group"
           aria-label="Providers"
           data-model-providers=""
-          className="chat-scroll grid max-h-[45%] shrink-0 grid-cols-2 gap-1 overflow-x-hidden overflow-y-auto border-b bg-muted/25 p-2 sm:flex sm:max-h-none sm:w-48 sm:flex-col sm:border-r sm:border-b-0 sm:p-3"
+          className={cn(
+            "chat-scroll grid max-h-[45%] shrink-0 grid-cols-2 gap-1 overflow-x-hidden overflow-y-auto border-b bg-muted/25 p-2",
+            // Beside the list where there is room for both; a pane is as narrow as a phone.
+            !pane && "sm:flex sm:max-h-none sm:w-48 sm:flex-col sm:border-r sm:border-b-0 sm:p-3",
+          )}
         >
           {filters.map(({ name, icon, count }) => (
             <button
@@ -303,11 +328,11 @@ function ModelChoices({
           {error}
         </p>
       )}
-      <DialogDescription className="border-t px-5 py-3 text-xs">
+      <Note className="border-t px-5 py-3 text-xs text-fg-secondary">
         {home.modelDetails?.length
           ? "Estimated USD per 1M tokens, before the 10% usage fee. Actual rates may vary."
           : "This server does not provide price estimates."}
-      </DialogDescription>
+      </Note>
     </>
   );
 }

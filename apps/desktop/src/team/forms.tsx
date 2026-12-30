@@ -1,6 +1,6 @@
 import { Field, fieldLabel, fieldStack } from "@/components/ui/form-field";
 import { EmptyState } from "@/components/ui/empty-state";
-import { useState, useRef, useEffect, type ReactNode } from "react";
+import { useContext, useState, useRef, useEffect, type ReactNode } from "react";
 import { ChevronRight, Globe, Lock, Mail, Plus, UserPlus, Users } from "lucide-react";
 import type { TeamCommand, TeamView } from "@concors/api-client";
 import { cn } from "cn";
@@ -22,6 +22,8 @@ import { InlineError, InlineErrorForm } from "@/components/ui/inline-errors";
 import { TeamProfile } from "./team-profile";
 import { Section as SettingsSection, SettingsCard } from "@/views/settings-primitives";
 import { BotAvatar, CustomizeBotDialog, PersonAvatar } from "./avatars";
+import { BotSettingsInPane } from "./bot-settings-pane";
+import { BotSettingsSubView } from "./bot-settings-panel";
 import { ChannelName } from "./channel-name";
 import { CreateBotDialog } from "./create-bot-dialog";
 import type { BotMachine } from "./use-bot-runtime";
@@ -793,6 +795,7 @@ export function ShareBotDialog({
   bot: TeamView["bots"][number];
   onClose: () => void;
 }) {
+  const pane = useContext(BotSettingsInPane);
   const { user, team, data } = useTeam();
   const { busy, error, onSubmit } = useSubmit(async (form) => {
     if (!team) return;
@@ -807,35 +810,51 @@ export function ShareBotDialog({
   });
   if (!team || !data.data || bot.owner !== user) return null;
   const people = data.data.members.filter((member) => member.id !== user);
+  const title = "Who can message " + bot.name;
+  const description = bot.externalProvider
+    ? "Everyone in the team, or only the people you pick, can message it, each in a private chat. Their messages use your provider account."
+    : "Anyone in a channel with it can mention it there. These people can also message it directly.";
+  const fields = (
+    <>
+      {bot.externalProvider && (
+        <Choice name="everyone" value="on" checked={!!bot.sharedWithTeam}>
+          <Users className="size-ds-icon-sm" />
+          Everyone in {team.name}
+        </Choice>
+      )}
+      <Picker people={people} selected={bot.sharedWith} />
+      {error && (
+        <p role="alert" className="text-ui text-status-danger">
+          {error}
+        </p>
+      )}
+    </>
+  );
+  const save = (
+    <Button type="submit" disabled={busy}>
+      Save
+    </Button>
+  );
+  if (pane)
+    return (
+      <BotSettingsSubView label={title} busy={busy} onBack={onClose}>
+        <form className="grid grid-cols-1 gap-4" onSubmit={onSubmit}>
+          <p className="text-fg-secondary">{description}</p>
+          {fields}
+          <div className="flex justify-end">{save}</div>
+        </form>
+      </BotSettingsSubView>
+    );
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-md">
         <form className="grid grid-cols-1 gap-4" onSubmit={onSubmit}>
           <DialogHeader>
-            <DialogTitle className="truncate">Who can message {bot.name}</DialogTitle>
-            <DialogDescription>
-              {bot.externalProvider
-                ? "Everyone in the team, or only the people you pick, can message it, each in a private chat. Their messages use your provider account."
-                : "Anyone in a channel with it can mention it there. These people can also message it directly."}
-            </DialogDescription>
+            <DialogTitle className="truncate">{title}</DialogTitle>
+            <DialogDescription>{description}</DialogDescription>
           </DialogHeader>
-          {bot.externalProvider && (
-            <Choice name="everyone" value="on" checked={!!bot.sharedWithTeam}>
-              <Users className="size-ds-icon-sm" />
-              Everyone in {team.name}
-            </Choice>
-          )}
-          <Picker people={people} selected={bot.sharedWith} />
-          {error && (
-            <p role="alert" className="text-ui text-status-danger">
-              {error}
-            </p>
-          )}
-          <DialogFooter>
-            <Button type="submit" disabled={busy}>
-              Save
-            </Button>
-          </DialogFooter>
+          {fields}
+          <DialogFooter>{save}</DialogFooter>
         </form>
       </DialogContent>
     </Dialog>

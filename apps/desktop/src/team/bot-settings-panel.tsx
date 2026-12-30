@@ -1,5 +1,14 @@
-import { useContext, type ReactNode, type RefObject } from "react";
-import { Settings } from "lucide-react";
+import {
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
+import { createPortal } from "react-dom";
+import { ArrowLeft, Settings } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DialogContent,
@@ -8,7 +17,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { EdgeFade } from "@/components/ui/edge-fade";
-import { BotSettingsInPane } from "./bot-settings-pane";
+import { BotSettingsInPane, type BotSettingsPane } from "./bot-settings-pane";
 import { useStacked } from "./two-pane-dialog";
 
 const heading =
@@ -85,5 +94,102 @@ export function BotSettingsFade({
     <EdgeFade scroller={scroller} className="flex-1 has-[>[data-state=inactive]]:hidden">
       {children}
     </EdgeFade>
+  );
+}
+
+/**
+ * The settings of one bot as a pane, and what they open: a sub-view lies over them, so going back
+ * finds the tab, its scroll and anything typed as they were.
+ */
+export function BotSettingsPaneHost({
+  onSubView,
+  children,
+}: {
+  onSubView: BotSettingsPane["onSubView"];
+  children: ReactNode;
+}) {
+  const [host, setHost] = useState<HTMLElement | null>(null);
+  const pane = useMemo(() => ({ host, onSubView }), [host, onSubView]);
+  return (
+    <BotSettingsInPane value={pane}>
+      {/* Both in one cell, which is as tall as the taller. Hidden, the settings keep their scroll. */}
+      <div className="group/pane grid min-h-0 min-w-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] *:[grid-area:1/1]">
+        <div className="flex min-h-0 flex-col group-has-[>[data-bot-sub-view]>*]/pane:invisible">
+          {children}
+        </div>
+        <div ref={setHost} data-bot-sub-view="" className="flex min-h-0 flex-col empty:hidden" />
+      </div>
+    </BotSettingsInPane>
+  );
+}
+
+/** What a bot's settings open, in Manage bots: it takes the pane, under a row that goes back. */
+export function BotSettingsSubView({
+  label,
+  busy = false,
+  scroll = true,
+  onBack,
+  children,
+}: {
+  /** What it is, for assistive tech: the pane has no title of its own. */
+  label: string;
+  /** It is saving, and stays until that is done. */
+  busy?: boolean;
+  /** Off for what has its own part that scrolls. */
+  scroll?: boolean;
+  onBack: () => void;
+  children: ReactNode;
+}) {
+  const pane = useContext(BotSettingsInPane);
+  const view = useRef<HTMLElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const onSubView = pane?.onSubView;
+  useEffect(() => {
+    onSubView?.(() => {
+      if (!busy) onBack();
+    });
+  });
+  useEffect(() => () => onSubView?.(null), [onSubView]);
+  useEffect(() => {
+    const from = document.activeElement;
+    view.current?.focus({ preventScroll: true });
+    return () => {
+      // Back to what opened it, unless the focus has gone somewhere else (another bot).
+      if (document.activeElement === document.body && from instanceof HTMLElement)
+        from.focus({ preventScroll: true });
+    };
+  }, []);
+  if (!pane?.host) return null;
+  return createPortal(
+    <section
+      ref={view}
+      tabIndex={-1}
+      aria-label={label}
+      className="flex min-h-0 flex-1 flex-col text-ui outline-none"
+    >
+      <Button
+        type="button"
+        variant="ghost"
+        className="mx-ds-5 mt-ds-5 mb-ds-3 self-start text-fg-secondary"
+        disabled={busy}
+        onClick={onBack}
+      >
+        <ArrowLeft />
+        Back
+      </Button>
+      {scroll ? (
+        <EdgeFade scroller={scroller} className="flex-1">
+          <div
+            ref={scroller}
+            className="chat-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-ds-5 pt-px pb-ds-5"
+          >
+            {children}
+          </div>
+        </EdgeFade>
+      ) : (
+        children
+      )}
+    </section>,
+    pane.host,
   );
 }

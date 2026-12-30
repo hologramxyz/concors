@@ -1,5 +1,5 @@
 import { Field, fieldHelp, fieldLabel, fieldStack } from "@/components/ui/form-field";
-import { useEffect, useState, type FormEvent } from "react";
+import { useContext, useEffect, useState, type FormEvent } from "react";
 import {
   CalendarClock,
   ChevronRight,
@@ -22,6 +22,8 @@ import { Details } from "@/components/ui/details";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useApiResource } from "@/data/api-resource";
+import { BotSettingsInPane } from "./bot-settings-pane";
+import { BotSettingsSubView } from "./bot-settings-panel";
 import { CopyField } from "./copy-field";
 import { Select, SelectOption } from "@/components/ui/select";
 
@@ -268,6 +270,7 @@ function AutomationForm({
 }
 
 export function BotAutomations({ team, room, active }: Chat) {
+  const pane = useContext(BotSettingsInPane);
   const list = useApiResource(
     "team-automations:" + team + ":" + room,
     () => api.teamAutomations(team, room),
@@ -317,6 +320,27 @@ export function BotAutomations({ team, room, active }: Chat) {
       New automation
     </Button>
   );
+  const leave = () => {
+    setError("");
+    setEdit(null);
+  };
+  const editing = edit === "new" ? "New automation" : "Edit automation";
+  const form = edit && (
+    <>
+      <h3 className="font-medium">{editing}</h3>
+      <AutomationForm
+        initial={edit === "new" ? null : edit}
+        busy={busy}
+        cancel={leave}
+        save={(command) => void change(command)}
+      />
+    </>
+  );
+  const problem = !!(error || list.error) && (
+    <p role="alert" className="text-ui text-destructive">
+      {error || describeAuthError(list.error)}
+    </p>
+  );
   return (
     // A column the height of the tab: the list or the empty state fills it, and the cost note
     // sits at its foot. The empty state centres itself in what is left (EmptyState fills a flex
@@ -339,21 +363,18 @@ export function BotAutomations({ team, room, active }: Chat) {
           </div>
         </>
       )}
-      {edit && (
-        <>
-          <h3 className="font-medium">{edit === "new" ? "New automation" : "Edit automation"}</h3>
-          <AutomationForm
-            initial={edit === "new" ? null : edit}
-            busy={busy}
-            cancel={() => {
-              setError("");
-              setEdit(null);
-            }}
-            save={(command) => void change(command)}
-          />
-        </>
-      )}
-      {!edit && !secret && (
+      {edit &&
+        (pane ? (
+          <BotSettingsSubView label={editing} busy={busy} onBack={leave}>
+            <div className="flex flex-col gap-4">
+              {form}
+              {problem}
+            </div>
+          </BotSettingsSubView>
+        ) : (
+          form
+        ))}
+      {(!edit || pane) && !secret && (
         <>
           {list.data && list.data.items.length > 0 && (
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -580,11 +601,7 @@ export function BotAutomations({ team, room, active }: Chat) {
           </div>
         </>
       )}
-      {!!(error || list.error) && (
-        <p role="alert" className="text-ui text-destructive">
-          {error || describeAuthError(list.error)}
-        </p>
-      )}
+      {!(edit && pane) && problem}
       {/* The cost note is pinned to the foot of the tab, under the list or the empty state. */}
       {!secret && (
         <p className="mt-auto text-center text-xs leading-relaxed text-balance text-fg-secondary">

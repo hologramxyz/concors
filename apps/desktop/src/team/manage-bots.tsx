@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
@@ -15,7 +15,7 @@ import { SidebarItem } from "@/components/ui/sidebar-item";
 import { matchBots } from "./bot-connect";
 import { BotSearch, PrivateMark } from "./bot-directory";
 import type { ChatEntry } from "./bot-roster";
-import { BotSettingsInPane } from "./bot-settings-pane";
+import { BotSettingsPaneHost } from "./bot-settings-panel";
 import { twoPane, useStacked } from "./two-pane-dialog";
 
 /**
@@ -40,6 +40,10 @@ export function ManageBots({
   const [picked, pick] = useState<string>();
   const [customizing, setCustomizing] = useState<string | null>(null);
   const list = useRef<HTMLDivElement>(null);
+  const back = useRef<(() => void) | null>(null);
+  const onSubView = useCallback((leave: (() => void) | null) => {
+    back.current = leave;
+  }, []);
   // Each kind keeps the order the Bots list shows it in.
   const matching = matchBots(entries, query).sort((a, b) => Number(a.own) - Number(b.own));
   const selected = matching.find((entry) => entry.key === picked) ?? matching[0];
@@ -48,6 +52,8 @@ export function ManageBots({
   useEffect(() => {
     list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
   }, [selected?.key]);
+  // What was open in one bot's settings is not open in another's, nor there again on return.
+  if (customizing && customizing !== selected?.key) setCustomizing(null);
   const step = (by: number) => {
     const at = matching.findIndex((entry) => entry === selected);
     const next = matching[at + by];
@@ -59,7 +65,15 @@ export function ManageBots({
   };
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent data-manage-bots="" className={twoPane.content(stacked)}>
+      <DialogContent
+        data-manage-bots=""
+        className={twoPane.content(stacked)}
+        onEscapeKeyDown={(event) => {
+          if (!back.current) return;
+          event.preventDefault();
+          back.current();
+        }}
+      >
         <div className={twoPane.body(stacked)}>
           <div
             className={cn(
@@ -123,9 +137,10 @@ export function ManageBots({
           >
             {selected && (
               // Another bot's settings start afresh, as opening them does.
-              <BotSettingsInPane key={selected.key} value>
+              <BotSettingsPaneHost key={selected.key} onSubView={onSubView}>
                 {selected.panel(onClose, () => setCustomizing(selected.key))}
-              </BotSettingsInPane>
+                {customizing === selected.key && selected.character?.(() => setCustomizing(null))}
+              </BotSettingsPaneHost>
             )}
           </div>
           {onCreate && (
@@ -138,9 +153,6 @@ export function ManageBots({
             </div>
           )}
         </div>
-        {entries
-          .find((entry) => entry.key === customizing)
-          ?.character?.(() => setCustomizing(null))}
       </DialogContent>
     </Dialog>
   );

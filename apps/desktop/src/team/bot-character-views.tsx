@@ -4,6 +4,7 @@
 import "@concors/supervisor-character/styles.css";
 import type { CharacterState } from "@concors/supervisor-character";
 import {
+  useContext,
   useEffect,
   useId,
   useLayoutEffect,
@@ -52,6 +53,8 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { InlineError, InlineErrorForm } from "@/components/ui/inline-errors";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { CHARACTER_MIN, canDrawCharacter, useReducedMotion } from "./bot-character-support";
+import { BotSettingsInPane } from "./bot-settings-pane";
+import { BotSettingsSubView } from "./bot-settings-panel";
 import { twoPane, useStacked } from "./two-pane-dialog";
 import { paletteColor, resolveBotAppearance } from "./bot-palette";
 import { ProviderMark } from "./provider-mark";
@@ -582,12 +585,16 @@ export function TeamBotCustomizeDialog({
   onSave: (appearance: Record<string, unknown>) => Promise<void>;
   onClose: () => void;
 }) {
-  const { stacked, compact } = useStacked();
+  const pane = useContext(BotSettingsInPane);
+  const { stacked: narrow, compact } = useStacked();
+  // A pane has no room for the character beside its choices, only above them.
+  const stacked = narrow || !!pane;
   const initialAppearance = useMemo(() => resolveBotAppearance(botName, stored), [botName, stored]);
   const [appearance, setAppearance] = useState<CharacterAppearance>(initialAppearance);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const board = useCharacterBoard(appearance);
+  const choices = useRef<HTMLDivElement>(null);
 
   const changed = !stored || !sameAppearance(appearance, initialAppearance);
   const ready = changed && !pending;
@@ -647,12 +654,47 @@ export function TeamBotCustomizeDialog({
     <AppearanceChoices
       appearance={appearance}
       board={board}
-      stacked={stacked}
+      stacked={narrow}
       disabled={pending}
       onChoose={choose}
     />
   );
 
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (!ready) return;
+    setPending(true);
+    setError(null);
+    void onSave(appearance as unknown as Record<string, unknown>)
+      .then(onClose)
+      .catch((cause: unknown) =>
+        setError(cause instanceof Error ? cause.message : "Could not save character"),
+      )
+      .finally(() => setPending(false));
+  };
+  if (pane)
+    return (
+      <BotSettingsSubView
+        label={"Customize " + botName}
+        busy={pending}
+        scroll={false}
+        onBack={onClose}
+      >
+        <form className="flex min-h-0 flex-1 flex-col" onSubmit={submit}>
+          <div className="mx-ds-5 flex flex-col">{boardView}</div>
+          <EdgeFade scroller={choices} className="mt-ds-4 flex-1">
+            <div
+              ref={choices}
+              className="chat-scroll flex min-h-0 flex-1 flex-col gap-ds-5 overflow-y-auto overscroll-contain px-ds-5 pb-ds-5"
+            >
+              {errorMessage}
+              {groups}
+            </div>
+          </EdgeFade>
+          <div className="flex shrink-0 justify-end px-ds-5 pt-ds-2 pb-ds-5">{submitButton}</div>
+        </form>
+      </BotSettingsSubView>
+    );
   return (
     <Dialog
       open
@@ -672,18 +714,7 @@ export function TeamBotCustomizeDialog({
               ? "flex min-h-0 flex-1 flex-col"
               : "grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_400px]",
           )}
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (!ready) return;
-            setPending(true);
-            setError(null);
-            void onSave(appearance as unknown as Record<string, unknown>)
-              .then(onClose)
-              .catch((cause: unknown) =>
-                setError(cause instanceof Error ? cause.message : "Could not save character"),
-              )
-              .finally(() => setPending(false));
-          }}
+          onSubmit={submit}
         >
           {stacked ? (
             <>
