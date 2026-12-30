@@ -62,7 +62,10 @@ export function ManageBots({
       <DialogContent data-manage-bots="" className={twoPane.content(stacked)}>
         <div className={twoPane.body(stacked)}>
           <div
-            className={cn("flex min-h-0 min-w-0 flex-col", !stacked && "px-ds-3 pt-ds-5")}
+            className={cn(
+              "flex min-w-0 flex-col",
+              stacked ? "shrink-0" : "min-h-0 px-ds-3 pt-ds-5",
+            )}
             onKeyDown={(event) => {
               if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
               event.preventDefault();
@@ -89,6 +92,7 @@ export function ManageBots({
                   <SidebarItem
                     key={entry.key}
                     type="button"
+                    className="shrink-0"
                     role="option"
                     selected={entry === selected}
                     aria-current={undefined}
@@ -125,8 +129,9 @@ export function ManageBots({
             )}
           </div>
           {onCreate && (
-            <div className={cn("flex", !stacked && "px-ds-5 pb-ds-5")}>
-              <Button variant="outline" size="md" onClick={onCreate}>
+            // Where Add a bot has Create bot, and as large.
+            <div className={cn("flex shrink-0 flex-col", !stacked && "min-w-0 px-ds-5 pb-ds-5")}>
+              <Button size="xl" onClick={onCreate}>
                 <Plus />
                 New bot
               </Button>

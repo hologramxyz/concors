@@ -9,6 +9,12 @@ const opened = async (dialog: Locator) => {
   await dialog.evaluate((el) => Promise.all(el.getAnimations().map((move) => move.finished)));
 };
 
+const boxOf = async (of: Locator) => {
+  const box = await of.boundingBox();
+  if (!box) throw new Error("Not on screen");
+  return box;
+};
+
 const studio = {
   bots: [{ name: "scout" }, { name: "triage", theirs: true }],
   privately: ["notes"],
@@ -171,11 +177,16 @@ test("New bot goes on to Add a bot, which is what opens with no bots", async ({ 
   await expect(dialog.getByTitle(/Only you can use this bot/)).toHaveCount(0);
   await opened(dialog);
   const shell = await dialog.boundingBox();
-  await dialog.getByRole("button", { name: "New bot", exact: true }).click();
+  const newBot = dialog.getByRole("button", { name: "New bot", exact: true });
+  const action = await newBot.boundingBox();
+  await newBot.click();
   await expect(dialog).toHaveCount(0);
   await opened(add);
-  // The same shell, in the same place.
+  // The same shell, in the same place, and so is its action.
   await expect.poll(() => add.boundingBox()).toEqual(shell);
+  expect(await add.getByRole("button", { name: "Create bot", exact: true }).boundingBox()).toEqual(
+    action,
+  );
   await page.keyboard.press("Escape");
   await expect(add).toHaveCount(0);
 
@@ -200,4 +211,28 @@ test("a bot on this computer is edited in place", async ({ page }) => {
   await dialog.getByRole("button", { name: "Save changes" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByPlaceholder("Message @editor")).toBeVisible();
+});
+
+test("twenty bots scroll above New bot, which stays in view", async ({ page }) => {
+  await manageBots(page, {
+    bots: Array.from({ length: 20 }, (_, at) => ({ name: "bot-" + (at + 1) })),
+  });
+  await page.goto("/");
+  await openStudio(page);
+  await manageRow(page).click();
+  const dialog = page.getByRole("dialog", { name: "Manage bots" });
+  await opened(dialog);
+  const newBot = dialog.getByRole("button", { name: "New bot", exact: true });
+  const list = dialog.getByRole("listbox", { name: "Bots" });
+  const place = await boxOf(newBot);
+  const last = dialog.getByRole("option", { name: "bot-20", exact: true });
+  await expect(last).not.toBeInViewport();
+  // The rows keep their height, however many there are.
+  expect((await boxOf(last)).height).toBe(36);
+  await list.hover();
+  await page.mouse.wheel(0, 2000);
+  await expect(last).toBeInViewport({ ratio: 1 });
+  expect(await newBot.boundingBox()).toEqual(place);
+  const box = await boxOf(list);
+  expect(box.y + box.height).toBeLessThanOrEqual(place.y);
 });
