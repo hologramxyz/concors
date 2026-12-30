@@ -1,5 +1,5 @@
 import { Field, fieldHelp, fieldLabel, fieldStack } from "@/components/ui/form-field";
-import { useContext, useEffect, useState, type FormEvent } from "react";
+import { Fragment, useContext, useEffect, useId, useState, type FormEvent } from "react";
 import {
   CalendarClock,
   ChevronRight,
@@ -65,16 +65,25 @@ function scheduleLabel(trigger: Trigger): [string, string?] {
 }
 
 function AutomationForm({
+  title,
   initial,
   busy,
+  error,
   save,
   cancel,
 }: {
+  title: string;
   initial: TeamAutomation | null;
   busy: boolean;
+  error: string;
   save: (command: TeamAutomationCommand) => void;
   cancel: () => void;
 }) {
+  // In Manage bots its rows are a settings block, and its view has the button that saves it.
+  const pane = !!useContext(BotSettingsInPane);
+  const id = useId();
+  const row = pane ? settingsInset : undefined;
+  const Rows = pane ? SettingsCard : Fragment;
   const rule = initial?.trigger;
   const [url, setUrl] = useState(initial?.callbackUrl ?? "");
   const changed = (url.trim() || null) !== (initial?.callbackUrl ?? null);
@@ -110,164 +119,202 @@ function AutomationForm({
           : {}),
     });
   };
-  return (
-    <form onSubmit={submit} className="@container grid grid-cols-1 gap-4 text-ui">
-      <Field label="Name">
-        <Input
-          name="name"
-          required
-          maxLength={80}
-          defaultValue={initial?.name}
-          placeholder="Morning briefing"
-        />
-      </Field>
-      <Field label="Prompt">
-        <Textarea
-          name="prompt"
-          required
-          maxLength={3500}
-          rows={4}
-          defaultValue={initial?.prompt}
-          placeholder="Summarize the latest notes and flag anything blocked since yesterday."
-        />
-      </Field>
-      <fieldset>
-        <legend className={cn("mb-ds-2", fieldLabel)}>Trigger</legend>
-        <div className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1">
-          {(
-            [
-              { key: "weekly", label: "Schedule", Icon: CalendarClock },
-              { key: "interval", label: "Interval", Icon: Repeat },
-              { key: "webhook", label: "Webhook", Icon: Webhook },
-            ] as const
-          ).map(({ key, label, Icon }) => (
-            <Button
-              key={key}
-              type="button"
-              variant="ghost"
-              className="px-1 aria-pressed:bg-fill-active"
-              aria-pressed={kind === key}
-              onClick={() => setKind(key)}
-            >
-              <Icon className="hidden size-4 sm:block" />
-              {label}
-            </Button>
-          ))}
-        </div>
-      </fieldset>
-      {kind === "weekly" && (
-        <>
-          <div
-            className="grid grid-cols-4 gap-1 @min-[328px]:grid-cols-7"
-            role="group"
-            aria-label="Repeat on"
-          >
-            {days.map((label, i) => (
-              <Button
-                key={label}
-                type="button"
-                size="sm"
-                className="px-0"
-                aria-pressed={selected.includes(i + 1)}
-                variant={selected.includes(i + 1) ? "default" : "outline"}
-                onClick={() =>
-                  setSelected(
-                    selected.includes(i + 1)
-                      ? selected.filter((day) => day !== i + 1)
-                      : [...selected, i + 1].sort(),
-                  )
-                }
+  const submitButton = (
+    <Button
+      type="submit"
+      form={id}
+      size={pane ? "lg" : "md"}
+      disabled={busy || (kind === "weekly" && !selected.length)}
+    >
+      {initial ? "Save changes" : "Create automation"}
+    </Button>
+  );
+  const form = (
+    <form
+      id={id}
+      onSubmit={submit}
+      className={cn("@container text-ui", !pane && "grid grid-cols-1 gap-4")}
+    >
+      <Rows>
+        <Field label="Name" className={row}>
+          <Input
+            name="name"
+            required
+            maxLength={80}
+            defaultValue={initial?.name}
+            placeholder="Morning briefing"
+          />
+        </Field>
+        <Field label="Prompt" className={row}>
+          <Textarea
+            name="prompt"
+            required
+            maxLength={3500}
+            rows={4}
+            defaultValue={initial?.prompt}
+            placeholder="Summarize the latest notes and flag anything blocked since yesterday."
+          />
+        </Field>
+        <div className={cn("grid min-w-0 grid-cols-1 gap-4", row)}>
+          <fieldset className="min-w-0">
+            <legend className={cn("mb-ds-2", fieldLabel)}>Trigger</legend>
+            <div className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1">
+              {(
+                [
+                  { key: "weekly", label: "Schedule", Icon: CalendarClock },
+                  { key: "interval", label: "Interval", Icon: Repeat },
+                  { key: "webhook", label: "Webhook", Icon: Webhook },
+                ] as const
+              ).map(({ key, label, Icon }) => (
+                <Button
+                  key={key}
+                  type="button"
+                  variant="ghost"
+                  className="px-1 aria-pressed:bg-fill-active"
+                  aria-pressed={kind === key}
+                  onClick={() => setKind(key)}
+                >
+                  <Icon className="hidden size-4 sm:block" />
+                  {label}
+                </Button>
+              ))}
+            </div>
+          </fieldset>
+          {kind === "weekly" && (
+            <>
+              <div
+                className="grid grid-cols-4 gap-1 @min-[328px]:grid-cols-7"
+                role="group"
+                aria-label="Repeat on"
               >
-                {label}
-              </Button>
-            ))}
-          </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <label className="flex items-center gap-ds-2 font-medium">
-              Run at
+                {days.map((label, i) => (
+                  <Button
+                    key={label}
+                    type="button"
+                    size="sm"
+                    className="px-0"
+                    aria-pressed={selected.includes(i + 1)}
+                    variant={selected.includes(i + 1) ? "default" : "outline"}
+                    onClick={() =>
+                      setSelected(
+                        selected.includes(i + 1)
+                          ? selected.filter((day) => day !== i + 1)
+                          : [...selected, i + 1].sort(),
+                      )
+                    }
+                  >
+                    {label}
+                  </Button>
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                <label className="flex items-center gap-ds-2 font-medium">
+                  Run at
+                  <Input
+                    type="time"
+                    className="w-auto"
+                    name="time"
+                    required
+                    defaultValue={rule?.kind === "weekly" ? rule.time : "09:00"}
+                  />
+                </label>
+                <span className="text-xs text-muted-foreground">{timezone}</span>
+              </div>
+              {!selected.length && <p role="status">Choose at least one day.</p>}
+            </>
+          )}
+          {kind === "interval" && (
+            <Field label="Repeat">
+              <Select
+                name="minutes"
+                defaultValue={String(rule?.kind === "interval" ? rule.minutes : 60)}
+              >
+                {intervals.map((minutes) => (
+                  <SelectOption key={minutes} value={String(minutes)}>
+                    {intervalLabel(minutes)}
+                  </SelectOption>
+                ))}
+              </Select>
+            </Field>
+          )}
+          {kind === "webhook" && (
+            <p className="text-muted-foreground">
+              An authenticated POST runs your saved prompt up to once every 15 minutes. Request
+              bodies are ignored.{" "}
+              {rule?.kind !== "webhook" && "You’ll get a URL and a secret token when you save."}
+            </p>
+          )}
+          {rule?.kind === "webhook" && kind !== "webhook" && (
+            <p>Saving will revoke the current webhook token.</p>
+          )}
+        </div>
+        <div className={cn("min-w-0", row)}>
+          <fieldset className={fieldStack}>
+            <legend className={cn("mb-ds-2", fieldLabel)}>Callback webhook</legend>
+            <p className={fieldHelp}>Send the bot’s reply and run status to an HTTPS endpoint.</p>
+            <Field label="Callback URL">
               <Input
-                type="time"
-                className="w-auto"
-                name="time"
-                required
-                defaultValue={rule?.kind === "weekly" ? rule.time : "09:00"}
+                name="callbackUrl"
+                type="url"
+                maxLength={2000}
+                value={url}
+                onChange={(event) => setUrl(event.target.value)}
+                placeholder="https://..."
               />
-            </label>
-            <span className="text-xs text-muted-foreground">{timezone}</span>
-          </div>
-          {!selected.length && <p role="status">Choose at least one day.</p>}
-        </>
+            </Field>
+            <Field label="Callback secret">
+              <Input
+                name="callbackSecret"
+                disabled={!url.trim()}
+                type="password"
+                autoComplete="new-password"
+                maxLength={500}
+                placeholder={keepsSecret ? "Leave blank to keep current secret" : "Optional"}
+              />
+            </Field>
+            {initial?.hasCallbackSecret && changed && (
+              <p role="status" className="text-xs text-fg-secondary">
+                {url.trim()
+                  ? "Changing the URL removes the saved secret. Enter a new secret if this endpoint requires one."
+                  : "Removing the URL also removes the saved secret."}
+              </p>
+            )}
+            {keepsSecret && (
+              <label className="flex w-fit cursor-pointer items-center gap-ds-2 text-xs text-fg-secondary">
+                <Checkbox name="clearCallbackSecret" />
+                Clear saved secret
+              </label>
+            )}
+          </fieldset>
+        </div>
+      </Rows>
+      {!pane && (
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button type="button" disabled={busy} variant="outline" onClick={cancel}>
+            Cancel
+          </Button>
+          {submitButton}
+        </div>
       )}
-      {kind === "interval" && (
-        <Field label="Repeat">
-          <Select
-            name="minutes"
-            defaultValue={String(rule?.kind === "interval" ? rule.minutes : 60)}
-          >
-            {intervals.map((minutes) => (
-              <SelectOption key={minutes} value={String(minutes)}>
-                {intervalLabel(minutes)}
-              </SelectOption>
-            ))}
-          </Select>
-        </Field>
-      )}
-      {kind === "webhook" && (
-        <p className="text-muted-foreground">
-          An authenticated POST runs your saved prompt up to once every 15 minutes. Request bodies
-          are ignored.{" "}
-          {rule?.kind !== "webhook" && "You’ll get a URL and a secret token when you save."}
-        </p>
-      )}
-      {rule?.kind === "webhook" && kind !== "webhook" && (
-        <p>Saving will revoke the current webhook token.</p>
-      )}
-      <fieldset className={fieldStack}>
-        <legend className={cn("mb-ds-2", fieldLabel)}>Callback webhook</legend>
-        <p className={fieldHelp}>Send the bot’s reply and run status to an HTTPS endpoint.</p>
-        <Field label="Callback URL">
-          <Input
-            name="callbackUrl"
-            type="url"
-            maxLength={2000}
-            value={url}
-            onChange={(event) => setUrl(event.target.value)}
-            placeholder="https://..."
-          />
-        </Field>
-        <Field label="Callback secret">
-          <Input
-            name="callbackSecret"
-            disabled={!url.trim()}
-            type="password"
-            autoComplete="new-password"
-            maxLength={500}
-            placeholder={keepsSecret ? "Leave blank to keep current secret" : "Optional"}
-          />
-        </Field>
-        {initial?.hasCallbackSecret && changed && (
-          <p role="status" className="text-xs text-fg-secondary">
-            {url.trim()
-              ? "Changing the URL removes the saved secret. Enter a new secret if this endpoint requires one."
-              : "Removing the URL also removes the saved secret."}
-          </p>
-        )}
-        {keepsSecret && (
-          <label className="flex w-fit cursor-pointer items-center gap-ds-2 text-xs text-fg-secondary">
-            <Checkbox name="clearCallbackSecret" />
-            Clear saved secret
-          </label>
-        )}
-      </fieldset>
-      <div className="flex flex-wrap justify-end gap-2">
-        <Button type="button" disabled={busy} variant="outline" onClick={cancel}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={busy || (kind === "weekly" && !selected.length)}>
-          {initial ? "Save changes" : "Create automation"}
-        </Button>
-      </div>
     </form>
+  );
+  if (!pane)
+    return (
+      <>
+        <h3 className="font-medium">{title}</h3>
+        {form}
+      </>
+    );
+  return (
+    <BotSettingsSubView
+      title={title}
+      busy={busy}
+      error={error}
+      footer={submitButton}
+      onBack={cancel}
+    >
+      {form}
+    </BotSettingsSubView>
   );
 }
 
@@ -328,18 +375,6 @@ export function BotAutomations({ team, room, active }: Chat) {
     setError("");
     setEdit(null);
   };
-  const editing = edit === "new" ? "New automation" : "Edit automation";
-  const form = edit && (
-    <>
-      <h3 className="font-medium">{editing}</h3>
-      <AutomationForm
-        initial={edit === "new" ? null : edit}
-        busy={busy}
-        cancel={leave}
-        save={(command) => void change(command)}
-      />
-    </>
-  );
   const problem = !!(error || list.error) && (
     <p role="alert" className="text-ui text-destructive">
       {error || describeAuthError(list.error)}
@@ -373,17 +408,16 @@ export function BotAutomations({ team, room, active }: Chat) {
           </div>
         </PageSection>
       )}
-      {edit &&
-        (pane ? (
-          <BotSettingsSubView label={editing} busy={busy} onBack={leave}>
-            <div className="flex flex-col gap-4">
-              {form}
-              {problem}
-            </div>
-          </BotSettingsSubView>
-        ) : (
-          form
-        ))}
+      {edit && (
+        <AutomationForm
+          title={edit === "new" ? "New automation" : "Edit automation"}
+          initial={edit === "new" ? null : edit}
+          busy={busy}
+          error={error}
+          cancel={leave}
+          save={(command) => void change(command)}
+        />
+      )}
       {(!edit || pane) && !secret && (
         <>
           {!list.data && !list.error && (

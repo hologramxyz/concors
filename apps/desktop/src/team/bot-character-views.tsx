@@ -53,6 +53,7 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { InlineError, InlineErrorForm } from "@/components/ui/inline-errors";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { CHARACTER_MIN, canDrawCharacter, useReducedMotion } from "./bot-character-support";
+import { SettingsCard } from "@/views/settings-primitives";
 import { BotSettingsInPane } from "./bot-settings-pane";
 import { BotSettingsSubView } from "./bot-settings-panel";
 import { twoPane, useStacked } from "./two-pane-dialog";
@@ -401,11 +402,14 @@ function AppearanceChoices({
   board: { bodyPending, pendingStyle, shownBody },
   stacked,
   disabled,
+  block = false,
   onChoose,
 }: {
   appearance: CharacterAppearance;
   board: Board;
   stacked: boolean;
+  /** Each row of choices is one of a settings block's. */
+  block?: boolean;
   disabled: boolean;
   onChoose: (patch: Partial<CharacterAppearance>) => void;
 }) {
@@ -415,8 +419,9 @@ function AppearanceChoices({
     () => MATERIALS.map((material) => ({ ...appearance, body: shownBody, material: material.id })),
     [appearance, shownBody],
   );
+  const Rows = block ? SettingsCard : "div";
   return (
-    <div className="flex flex-col gap-4">
+    <Rows className={block ? "shrink-0 *:px-ds-4 *:py-ds-3" : "flex flex-col gap-4"}>
       <ChoiceGroup title="Body" className={GLYPH_GRID}>
         {(group) =>
           BODIES.map((body) => (
@@ -521,7 +526,7 @@ function AppearanceChoices({
           ))
         }
       </ChoiceGroup>
-    </div>
+    </Rows>
   );
 }
 
@@ -594,6 +599,7 @@ export function TeamBotCustomizeDialog({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const board = useCharacterBoard(appearance);
+  const form = useId();
   const choices = useRef<HTMLDivElement>(null);
 
   const changed = !stored || !sameAppearance(appearance, initialAppearance);
@@ -604,6 +610,7 @@ export function TeamBotCustomizeDialog({
   const submitButton = (
     <Button
       type="submit"
+      form={form}
       size={stacked ? "lg" : "xl"}
       disabled={!ready}
       className={cn(compact && "w-full")}
@@ -656,6 +663,7 @@ export function TeamBotCustomizeDialog({
       board={board}
       stacked={narrow}
       disabled={pending}
+      block={!!pane}
       onChoose={choose}
     />
   );
@@ -675,23 +683,23 @@ export function TeamBotCustomizeDialog({
   if (pane)
     return (
       <BotSettingsSubView
-        label={"Customize " + botName}
+        title="Customize character"
         busy={pending}
         scroll={false}
+        error={error ?? undefined}
+        footer={submitButton}
         onBack={onClose}
       >
-        <form className="flex min-h-0 flex-1 flex-col" onSubmit={submit}>
+        <form id={form} className="flex min-h-0 flex-1 flex-col" onSubmit={submit}>
           <div className="mx-ds-5 flex flex-col">{boardView}</div>
           <EdgeFade scroller={choices} className="mt-ds-4 flex-1">
             <div
               ref={choices}
               className="chat-scroll flex min-h-0 flex-1 flex-col gap-ds-5 overflow-y-auto overscroll-contain px-ds-5 pb-ds-5"
             >
-              {errorMessage}
               {groups}
             </div>
           </EdgeFade>
-          <div className="flex shrink-0 justify-end px-ds-5 pt-ds-2 pb-ds-5">{submitButton}</div>
         </form>
       </BotSettingsSubView>
     );
@@ -709,6 +717,7 @@ export function TeamBotCustomizeDialog({
         showCloseButton={!pending}
       >
         <form
+          id={form}
           className={cn(
             stacked
               ? "flex min-h-0 flex-1 flex-col"

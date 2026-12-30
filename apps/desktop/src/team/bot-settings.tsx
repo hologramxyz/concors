@@ -97,9 +97,12 @@ export function BotSettings({
       {modelName}
     </div>
   );
-  const note =
-    "Replies use your credits. " +
-    (place.solo ? "Notes are private." : "Notes are shared with the team.");
+  const note = (
+    <>
+      Replies use your credits.{" "}
+      {place.solo ? "Notes are private." : "Notes are shared with the team."}
+    </>
+  );
   return (
     <Dialog
       {...(open === undefined ? {} : { open })}

@@ -115,7 +115,7 @@ test("a bot's settings are the panel's, for its owner and for a teammate", async
   await expect(button("Customize character")).toHaveCount(0);
   await button("Edit bot").click();
   await button("Customize character").click();
-  const character = view("Customize scout");
+  const character = view("Customize character");
   await expect(character).toBeFocused();
   await expect(dialog.getByRole("tab")).toHaveCount(0);
   await character.getByRole("radio", { name: "Violet" }).check({ force: true });
@@ -170,9 +170,9 @@ test("a bot's settings are the panel's, for its owner and for a teammate", async
   await dialog.getByRole("option", { name: "scouting" }).click();
   await dialog.getByRole("tab", { name: "Access" }).click();
   await button("Manage access").click();
-  await view("Who can message scouting").getByLabel("Maya").check();
+  await view("Manage access").getByLabel("Maya").check();
   await button("Save").click();
-  await expect(view("Who can message scouting")).toHaveCount(0);
+  await expect(view("Manage access")).toHaveCount(0);
   await expect(dialog.getByRole("tab", { name: "Access" })).toHaveAttribute(
     "aria-selected",
     "true",
@@ -362,7 +362,7 @@ test("a bot is read first, and edited in its own view", async ({ page }) => {
   const bot = (name: string) => dialog.getByRole("option", { name, exact: true }).click();
   const name = dialog.getByLabel("Bot name");
   const role = dialog.getByRole("textbox", { name: "Role", exact: true });
-  const job = dialog.getByLabel("Responsibilities");
+  const job = dialog.getByRole("textbox", { name: "Responsibilities" });
   const save = button("Save changes");
   await opened(dialog);
   await expect(dialog.getByRole("textbox")).toHaveCount(0);
@@ -486,4 +486,46 @@ test("every kind of bot's settings are blocks spaced as in Settings", async ({ p
   const share = await boxOf(settings.getByRole("button", { name: "Share with teammates" }));
   const close = await boxOf(dialog.getByRole("button", { name: "Close", exact: true }));
   expect(share.y).toBeGreaterThanOrEqual(close.y + close.height);
+});
+
+test("everything a bot's settings open has one layout", async ({ page }) => {
+  await manageBots(page, { bots: [{ name: "scout" }, { name: "relay", provider: "devin" }] });
+  await page.goto("/");
+  await openStudio(page);
+  await manageRow(page).click();
+  const dialog = page.getByRole("dialog", { name: "Manage bots" });
+  const button = (name: string) => dialog.getByRole("button", { name, exact: true });
+  await opened(dialog);
+  let place: object | undefined;
+  /** Its title beside Back, its rows in a block, and its button at the same bottom right corner. */
+  const check = async (title: string, confirm?: string) => {
+    const view = dialog.getByRole("region", { name: title, exact: true });
+    await expect(view.getByRole("heading", { name: title, exact: true })).toBeVisible();
+    await expect(view.locator("[data-settings-card]").first()).toBeVisible();
+    const back = await boxOf(view.getByRole("button", { name: "Back" }));
+    expect((place ??= back)).toEqual(back);
+    if (confirm) {
+      const box = await boxOf(view.getByRole("button", { name: confirm, exact: true }));
+      const pane = await boxOf(view);
+      expect(Math.round(pane.x + pane.width - box.x - box.width)).toBe(20);
+      expect(Math.round(pane.y + pane.height - box.y - box.height)).toBe(20);
+    }
+    await page.keyboard.press("Escape");
+    await expect(view).toHaveCount(0);
+  };
+  await button("Edit bot").click();
+  await button("Customize character").click();
+  await check("Customize character", "Save character");
+  await button("Change bot model").click();
+  await check("Choose a model");
+  await check("Edit bot", "Save changes");
+  await dialog.getByRole("tab", { name: "Access" }).click();
+  await button("Manage access").click();
+  await check("Manage access", "Save");
+  await dialog.getByRole("tab", { name: "Automations" }).click();
+  await button("New automation").click();
+  await check("New automation", "Create automation");
+  await dialog.getByRole("option", { name: "relay" }).click();
+  await button("Share with teammates").click();
+  await check("Share with teammates", "Save");
 });

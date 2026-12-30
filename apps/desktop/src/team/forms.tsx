@@ -324,8 +324,7 @@ export function EditBotView({
   const [changed, setChanged] = useState(false);
   return (
     <BotSettingsSubView
-      label="Edit bot"
-      titled
+      title="Edit bot"
       busy={busy}
       error={error}
       footer={
@@ -909,6 +908,7 @@ export function ShareBotDialog({
   onClose: () => void;
 }) {
   const pane = useContext(BotSettingsInPane);
+  const form = useId();
   const { user, team, data } = useTeam();
   const { busy, error, onSubmit } = useSubmit(async (form) => {
     if (!team) return;
@@ -923,38 +923,36 @@ export function ShareBotDialog({
   });
   if (!team || !data.data || bot.owner !== user) return null;
   const people = data.data.members.filter((member) => member.id !== user);
-  const title = "Who can message " + bot.name;
   const description = bot.externalProvider
     ? "Everyone in the team, or only the people you pick, can message it, each in a private chat. Their messages use your provider account."
     : "Anyone in a channel with it can mention it there. These people can also message it directly.";
-  const fields = (
-    <>
-      {bot.externalProvider && (
-        <Choice name="everyone" value="on" checked={!!bot.sharedWithTeam}>
-          <Users className="size-ds-icon-sm" />
-          Everyone in {team.name}
-        </Choice>
-      )}
-      <Picker people={people} selected={bot.sharedWith} />
-      {error && (
-        <p role="alert" className="text-ui text-status-danger">
-          {error}
-        </p>
-      )}
-    </>
-  );
-  const save = (
-    <Button type="submit" disabled={busy}>
-      Save
-    </Button>
+  const everyone = bot.externalProvider && (
+    <Choice name="everyone" value="on" checked={!!bot.sharedWithTeam}>
+      <Users className="size-ds-icon-sm" />
+      Everyone in {team.name}
+    </Choice>
   );
   if (pane)
     return (
-      <BotSettingsSubView label={title} busy={busy} onBack={onClose}>
-        <form className="grid grid-cols-1 gap-4" onSubmit={onSubmit}>
-          <p className="text-fg-secondary">{description}</p>
-          {fields}
-          <div className="flex justify-end">{save}</div>
+      <BotSettingsSubView
+        title={bot.externalProvider ? "Share with teammates" : "Manage access"}
+        busy={busy}
+        error={error}
+        footer={
+          <Button type="submit" form={form} size="lg" disabled={busy}>
+            Save
+          </Button>
+        }
+        onBack={onClose}
+      >
+        <BotSubViewHelp>{description}</BotSubViewHelp>
+        <form id={form} onSubmit={onSubmit}>
+          {(!!people.length || everyone) && (
+            <SettingsCard className="*:p-ds-2">
+              {everyone && <div>{everyone}</div>}
+              <Picker people={people} selected={bot.sharedWith} />
+            </SettingsCard>
+          )}
         </form>
       </BotSettingsSubView>
     );
@@ -963,11 +961,21 @@ export function ShareBotDialog({
       <DialogContent className="sm:max-w-md">
         <form className="grid grid-cols-1 gap-4" onSubmit={onSubmit}>
           <DialogHeader>
-            <DialogTitle className="truncate">{title}</DialogTitle>
+            <DialogTitle className="truncate">{"Who can message " + bot.name}</DialogTitle>
             <DialogDescription>{description}</DialogDescription>
           </DialogHeader>
-          {fields}
-          <DialogFooter>{save}</DialogFooter>
+          {everyone}
+          <Picker people={people} selected={bot.sharedWith} />
+          {error && (
+            <p role="alert" className="text-ui text-status-danger">
+              {error}
+            </p>
+          )}
+          <DialogFooter>
+            <Button type="submit" disabled={busy}>
+              Save
+            </Button>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>

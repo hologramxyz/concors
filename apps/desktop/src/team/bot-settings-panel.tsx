@@ -134,8 +134,7 @@ export function BotSettingsPaneHost({
 
 /** What a bot's settings open, in Manage bots: it takes the pane, under a row that goes back. */
 export function BotSettingsSubView({
-  label,
-  titled = false,
+  title,
   busy = false,
   scroll = true,
   error,
@@ -143,10 +142,8 @@ export function BotSettingsSubView({
   onBack,
   children,
 }: {
-  /** What it is, for assistive tech. */
-  label: string;
-  /** Shows its label beside Back. */
-  titled?: boolean;
+  /** Beside Back: the words of the control that opened it. */
+  title: string;
   /** It is saving, and stays until that is done. */
   busy?: boolean;
   /** Off for what has its own part that scrolls. */
@@ -185,7 +182,7 @@ export function BotSettingsSubView({
     <section
       ref={view}
       tabIndex={-1}
-      aria-label={label}
+      aria-label={title}
       className="flex min-h-0 flex-1 flex-col text-ui outline-none"
     >
       <div
@@ -205,7 +202,7 @@ export function BotSettingsSubView({
           <ArrowLeft />
           Back
         </Button>
-        {titled && <h3 className="min-w-0 truncate font-medium">{label}</h3>}
+        <h3 className="min-w-0 truncate font-medium">{title}</h3>
       </div>
       {scroll ? (
         <EdgeFade scroller={scroller} className="flex-1">
