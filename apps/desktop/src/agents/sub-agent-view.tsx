@@ -13,7 +13,7 @@ import {
   stepCount,
   subAgentLabel,
 } from "./running-sub-agents";
-import { Report, Steps } from "./sub-agent-card";
+import { Answer, CopyReport, Steps } from "./sub-agent-card";
 import { LIVE_SUB_AGENT, SubAgentViewContext, type SubAgentTarget } from "./sub-agent-context";
 import { TimelineItem } from "./timeline-item";
 import { useElapsed } from "./use-elapsed";
@@ -201,19 +201,22 @@ export function SubAgentPanel({
           {/* Its own sub-agents belong to its conversation, which this chat cannot open. */}
           <SubAgentViewContext value={null}>
             {showing === "progress" ? (
-              <div className="mx-auto max-w-3xl space-y-3">
-                <p className="text-xs text-muted-foreground tabular-nums">
-                  {[stepCount(steps), running && elapsed > 0 ? formatDuration(elapsed) : null]
-                    .filter(Boolean)
-                    .join(", ") || (running ? "Starting…" : "No steps reported.")}
-                </p>
+              <div className="group/sub-agent mx-auto max-w-3xl space-y-3">
+                <div className="flex items-center justify-between gap-ds-2">
+                  <p className="text-xs text-muted-foreground tabular-nums">
+                    {[stepCount(steps), running && elapsed > 0 ? formatDuration(elapsed) : null]
+                      .filter(Boolean)
+                      .join(", ") || (running ? "Starting…" : "No steps reported.")}
+                  </p>
+                  <CopyReport message={child?.message} />
+                </div>
                 <Steps steps={steps} />
                 {steps.length >= SUB_AGENT_STEPS && (
                   <p className="text-xs text-muted-foreground">
                     Only its latest {steps.length} steps are listed.
                   </p>
                 )}
-                <Report message={child?.message} done={!running} />
+                <Answer message={child?.message} />
               </div>
             ) : (
               <div className="mx-auto max-w-3xl space-y-5">

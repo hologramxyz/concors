@@ -153,11 +153,7 @@ export function SubAgentCard({
         {!several && children[0] && (
           // One text line tall, so both sit level with the name and the step count.
           <div className="my-ds-3 flex h-lh shrink-0 items-center text-sm">
-            {children[0].message && (
-              <span className={`flex ${ON_CARD}`}>
-                <CopyButton label="Copy sub-agent report" text={children[0].message} />
-              </span>
-            )}
+            <CopyReport message={children[0].message} />
             <OpenConversation
               item={item}
               childId={children[0].id}
@@ -193,7 +189,7 @@ export function SubAgentCard({
                   )}
                 </div>
                 <Steps flush steps={steps.filter((step) => step.childId === child.id)} />
-                <Answer message={child.message} done={!LIVE.includes(child.status)} />
+                <Answer message={child.message} />
                 <OpenConversation
                   item={item}
                   childId={child.id}
@@ -213,7 +209,7 @@ export function SubAgentCard({
                 ) : (
                   <EmptyState compact title="No steps reported" inset="flush" />
                 ))}
-              <Answer message={children[0]?.message} done={!running} />
+              <Answer message={children[0]?.message} />
             </>
           )}
         </div>
@@ -266,38 +262,29 @@ function Step({ step }: { step: AgentActivityStep }) {
   );
 }
 
-/** What the sub-agent reported back, under its steps in the card. */
-function Answer({ message, done }: { message: string | null | undefined; done: boolean }) {
+/**
+ * What the sub-agent reported back, under its steps in the card and in its own panel. The same with
+ * no label while it works: the line above already says it is running, and for how long.
+ */
+export function Answer({ message }: { message: string | null | undefined }) {
   return (
     <Reveal show={!!message}>
       {message && (
-        <div className="space-y-1">
-          {!done && <p className="text-xs text-muted-foreground">Latest update</p>}
-          <div className="text-sm">
-            <AgentMarkdown>{message}</AgentMarkdown>
-          </div>
+        <div className="text-sm">
+          <AgentMarkdown>{message}</AgentMarkdown>
         </div>
       )}
     </Reveal>
   );
 }
 
-/** What the sub-agent reported back, in its own panel. */
-export function Report({ message, done }: { message: string | null | undefined; done: boolean }) {
+/** Copies the whole report: at the top right of the card, and of its panel, on hover or focus. */
+export function CopyReport({ message }: { message: string | null | undefined }) {
+  if (!message) return null;
   return (
-    <Reveal show={!!message}>
-      {message && (
-        <div className="space-y-1">
-          <p className="flex items-center gap-1 text-xs text-muted-foreground">
-            {done ? "Result" : "Latest update"}
-            <CopyButton label="Copy sub-agent report" text={message} />
-          </p>
-          <div className="text-sm">
-            <AgentMarkdown>{message}</AgentMarkdown>
-          </div>
-        </div>
-      )}
-    </Reveal>
+    <span className={`-my-ds-2 flex ${ON_CARD}`}>
+      <CopyButton label="Copy sub-agent report" text={message} />
+    </span>
   );
 }
 
