@@ -75,7 +75,8 @@ A panel that opens beside a page or a pane (a thread, a sub-agent's details):
   bot rail, its list and its chats stay in the channel's column, above the channel's message box.
 
 Where there is no room for both, the panel covers the page or the pane and has no line. `SidePanel`
-(`components/ui/side-panel.tsx`) does this.
+(`components/ui/side-panel.tsx`) does this. A thread's reply box then ends short of the bot rail, which
+sits beside it; the rail is never over the messages.
 
 ## Screens, before and after
 

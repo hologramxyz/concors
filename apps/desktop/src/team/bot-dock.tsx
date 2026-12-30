@@ -1394,8 +1394,8 @@ function Dock(props: Props & { page: string }) {
               </div>
             </div>
           )}
-          {/* Beside the page's input; above it while a thread is open, as the input then runs to
-              the edge of the channel's column. */}
+          {/* Beside the page's input, or a thread's over it; above it while a thread is beside the
+              channel, as the input then runs to the edge of the channel's column. */}
           <div
             className="absolute right-ds-4 flex pb-ds-4 transition-[bottom] duration-(--ds-motion-duration-base) ease-ds-move motion-reduce:transition-none"
             style={{ bottom: clearance.rail }}

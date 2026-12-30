@@ -63,7 +63,9 @@ export function ThreadPanel({ header, children }: { header: ReactNode; children:
       className={
         beside
           ? "relative w-[clamp(var(--ds-layout-thread-min),var(--thread-size),min(var(--ds-layout-thread-max),var(--ds-layout-reading)))] shrink-0 bg-surface"
-          : "absolute inset-y-0 right-0 z-20 w-full border-l-0 bg-surface shadow-(--ds-shadow-floating)"
+          : // Over the channel the bot rail is in its foot, beside the reply: `--thread-foot-end` is
+            // the room for it, and the foot is as tall as it, so it is never over the messages.
+            "absolute inset-y-0 right-0 z-20 w-full border-l-0 bg-surface shadow-(--ds-shadow-floating) [--thread-foot-end:var(--bot-dock-gutter)] [--thread-foot:calc(var(--bot-rail-clearance,0px)-var(--ds-space-4))]"
       }
     >
       <div

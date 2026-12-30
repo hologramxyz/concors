@@ -38,8 +38,9 @@ export function dockWidth(dock: HTMLElement | null) {
  * Keeps the dock in the channel's column while a thread is open beside it, its right edge riding the
  * thread's as that slides or is dragged. Returns how far from the dock's foot a surface clears the
  * inputs there: `page` for the row of chats and the Bots panel, which reach across them; `rail` for
- * the rail, which has room beside the channel's input only with no thread open. `thread` is the
- * width the thread takes.
+ * the rail, which has no room beside the channel's input only while a thread is beside the channel
+ * (one over it keeps room for the rail beside its reply, as a page does). `thread` is the width the
+ * thread takes.
  */
 export function useChatClearance(dock: RefObject<HTMLElement | null>, active: boolean) {
   const [clearance, setClearance] = useState(none);
@@ -53,17 +54,13 @@ export function useChatClearance(dock: RefObject<HTMLElement | null>, active: bo
       layer.style.right = beside ? `${beside.getBoundingClientRect().width}px` : "";
       const thread = threadWidth(main);
       let page = 0;
-      let reply = 0;
       for (const input of main.querySelectorAll(inputs)) {
-        const over = input.closest(threads);
-        if (beside && over) continue;
+        if (beside && input.closest(threads)) continue;
         const box = input.getBoundingClientRect();
         if (!box.width || !box.height || box.bottom <= area.top + area.height / 2) continue;
-        const space = Math.ceil(area.bottom - box.top);
-        page = Math.max(page, space);
-        if (over) reply = Math.max(reply, space);
+        page = Math.max(page, Math.ceil(area.bottom - box.top));
       }
-      const rail = thread ? page : reply;
+      const rail = thread ? page : 0;
       setClearance((prev) =>
         prev.page === page && prev.rail === rail && prev.thread === thread
           ? prev

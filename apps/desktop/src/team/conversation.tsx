@@ -1959,7 +1959,7 @@ export function TeamConversation({
                 onClick={() => showEnd(threadEnd.current)}
               />
             </div>
-            <div className="px-ds-4 pb-ds-group">
+            <div className="flex min-h-(--thread-foot) flex-col justify-end pr-[var(--thread-foot-end,var(--ds-space-4))] pb-ds-group pl-ds-4">
               {!bot && (
                 <TypingIndicator
                   typing={thread.data?.typing}

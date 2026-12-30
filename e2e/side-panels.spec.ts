@@ -259,6 +259,25 @@ test("a thread resizes, remembers its width and leaves room for the conversation
   await page.setViewportSize({ width: 580, height: 780 });
   await expect(divider).toBeHidden();
   await expect(panel).toHaveCSS("position", "absolute");
+  // Over the channel the rail is beside the reply, 16px from it, and under the messages.
+  await expect
+    .poll(async () => {
+      const [bots, box, log] = [
+        await rail.boundingBox(),
+        await panel.locator("[data-team-composer]").boundingBox(),
+        await panel.locator(".overflow-y-auto").first().boundingBox(),
+      ];
+      return (
+        bots &&
+        box &&
+        log && {
+          gap: Math.round(bots.x - box.x - box.width),
+          foot: Math.round(bots.y + bots.height - box.y - box.height),
+          over: bots.y < log.y + log.height,
+        }
+      );
+    })
+    .toEqual({ gap: 16, foot: 0, over: false });
   await page.setViewportSize({ width: 1360, height: 850 });
   await expect.poll(widths).toEqual([1096, 548, 548]);
   await divider.dblclick();
