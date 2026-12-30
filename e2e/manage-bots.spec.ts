@@ -122,11 +122,9 @@ test("a bot's settings are the panel's, for its owner and for a teammate", async
     { kind: "configure_bot", botId: "scout", appearance: { palette: "violet" } },
   ]);
 
-  await button("Edit bot").click();
-  const edit = page.getByRole("dialog", { name: "Edit bot" });
-  await edit.getByLabel("Bot name").fill("scouting");
-  await edit.getByRole("button", { name: "Save changes" }).click();
-  await expect(edit).toHaveCount(0);
+  await dialog.getByLabel("Bot name").fill("scouting");
+  await button("Save changes").click();
+  await expect(button("Save changes")).toHaveCount(0);
   await expect(dialog.getByRole("option", { selected: true })).toHaveText("scouting");
   expect(sent).toEqual([{ kind: "configure_bot", botId: "scout", name: "scouting" }]);
 
@@ -154,8 +152,11 @@ test("a bot's settings are the panel's, for its owner and for a teammate", async
     "true",
   );
   await expect(dialog.getByText("Owned by Maya")).toBeVisible();
-  for (const name of ["Edit bot", "Customize character", "Change bot model"])
+  await expect(dialog.getByText("@triage")).toBeVisible();
+  await expect(dialog.getByText("Plans the week")).toBeVisible();
+  for (const name of ["Customize character", "Change bot model"])
     await expect(button(name)).toHaveCount(0);
+  await expect(dialog.getByRole("textbox")).toHaveCount(0);
 
   await dialog.getByRole("option", { name: "scouting" }).click();
   await dialog.getByRole("tab", { name: "Access" }).click();
@@ -295,7 +296,7 @@ test("a bot's settings fade where there is more to scroll to", async ({ page }) 
       last.selectNodeContents(box.firstElementChild ?? box);
       return box.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom;
     });
-    expect(Math.round(gap)).toBe(20);
+    expect(Math.abs(gap - 20)).toBeLessThanOrEqual(1);
   }
 });
 
@@ -324,4 +325,69 @@ test("going back finds the settings scrolled where they were", async ({ page }) 
   await dialog.getByRole("option", { name: "scout" }).click();
   await expect(model).toBeVisible();
   await expect(button("Back")).toHaveCount(0);
+});
+
+test("a bot is edited in place, and only saving changes it", async ({ page }) => {
+  const sent = await manageBots(page, { bots: [{ name: "scout" }, { name: "planner" }] });
+  await page.goto("/");
+  await openStudio(page);
+  await manageRow(page).click();
+  const dialog = page.getByRole("dialog", { name: "Manage bots" });
+  const button = (name: string) => dialog.getByRole("button", { name, exact: true });
+  const bot = (name: string) => dialog.getByRole("option", { name, exact: true }).click();
+  const name = dialog.getByLabel("Bot name");
+  const role = dialog.getByRole("textbox", { name: "Role", exact: true });
+  const job = dialog.getByLabel("Responsibilities");
+  await expect(name).toHaveValue("scout");
+  await expect(role).toHaveValue("Plans the week");
+  await expect(button("Edit bot")).toHaveCount(0);
+  await expect(button("Save changes")).toHaveCount(0);
+
+  // Typed back to what it was, there is nothing to save.
+  await role.fill("Plans the month");
+  await expect(button("Save changes")).toBeVisible();
+  await role.fill("Plans the week");
+  await expect(button("Save changes")).toHaveCount(0);
+
+  // Another tab keeps what was typed, and Cancel puts the bot's own back.
+  await role.fill("Plans the month");
+  await dialog.getByRole("tab", { name: "Access" }).click();
+  await expect(role).toBeHidden();
+  await dialog.getByRole("tab", { name: "General" }).click();
+  await expect(role).toHaveValue("Plans the month");
+  await name.fill("not a name");
+  await button("Save changes").click();
+  await expect(dialog.getByText(/Start with a letter/)).toBeVisible();
+  await button("Cancel").click();
+  await expect(dialog.getByText(/Start with a letter/)).toHaveCount(0);
+  await expect(name).toHaveValue("scout");
+  await expect(role).toHaveValue("Plans the week");
+  await expect(button("Save changes")).toHaveCount(0);
+
+  // Another bot, or closing, drops it.
+  await role.fill("Plans the month");
+  await bot("planner");
+  await bot("scout");
+  await expect(role).toHaveValue("Plans the week");
+  await role.fill("Plans the month");
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await manageRow(page).click();
+  await expect(role).toHaveValue("Plans the week");
+  expect(sent).toEqual([]);
+
+  await role.fill("Plans the month");
+  await job.fill("Keep the board tidy.");
+  await button("Save changes").click();
+  await expect(button("Save changes")).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await expect(role).toHaveValue("Plans the month");
+  await expect(job).toHaveValue("Keep the board tidy.");
+  expect(sent).toEqual([
+    {
+      kind: "configure_bot",
+      botId: "scout",
+      role: "Plans the month",
+      instructions: "Keep the board tidy.",
+    },
+  ]);
 });

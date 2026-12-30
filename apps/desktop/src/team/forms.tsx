@@ -16,6 +16,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Details } from "@/components/ui/details";
+import { Reveal } from "@/components/ui/reveal";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { InlineError, InlineErrorForm } from "@/components/ui/inline-errors";
@@ -113,54 +114,91 @@ const BOT_NAME_MAX = 31;
 /** The count shows once a name is this long. */
 const BOT_NAME_COUNT_FROM = 24;
 
-export function BotProfileFields({
-  bot,
-  personal = false,
-}: {
-  bot?: Pick<Bot, "name" | "role" | "instructions">;
-  personal?: boolean;
-}) {
+type Profile = Pick<Bot, "name" | "role" | "instructions">;
+
+export function BotNameField({ bot, help }: { bot?: Profile | undefined; help?: string }) {
   const [nameLength, setNameLength] = useState(bot?.name.length ?? 0);
   const counting = nameLength >= BOT_NAME_COUNT_FROM;
   return (
-    <>
-      <div className={fieldStack}>
-        <Field label="Bot name" error={<InlineError name="name" />}>
-          <div className="relative">
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-y-0 left-2.5 flex items-center text-muted-foreground"
-            >
-              @
-            </span>
-            <Input
-              required
-              name="name"
-              className={counting ? "pr-12 pl-7" : "pl-7"}
-              defaultValue={bot?.name}
-              maxLength={BOT_NAME_MAX}
-              onInput={(event) => setNameLength(event.currentTarget.value.length)}
-              pattern="[a-zA-Z][a-zA-Z0-9_\-]*"
-              title="Start with a letter. Use letters, numbers, underscores or hyphens."
-              autoCapitalize="none"
-              spellCheck={false}
-              placeholder="chief"
-            />
-            {counting && (
-              <span
-                aria-live="polite"
-                data-name-count=""
-                className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-xs text-fg-tertiary tabular-nums"
-              >
-                {nameLength}/{BOT_NAME_MAX}
-                <span className="sr-only"> characters</span>
-              </span>
-            )}
-          </div>
-        </Field>
-        <BotRoleDetails bot={bot} personal={personal} />
+    <Field label="Bot name" help={help} error={<InlineError name="name" />}>
+      <div className="relative">
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 left-2.5 flex items-center text-muted-foreground"
+        >
+          @
+        </span>
+        <Input
+          required
+          name="name"
+          className={counting ? "pr-12 pl-7" : "pl-7"}
+          defaultValue={bot?.name}
+          maxLength={BOT_NAME_MAX}
+          onInput={(event) => setNameLength(event.currentTarget.value.length)}
+          pattern="[a-zA-Z][a-zA-Z0-9_\-]*"
+          title="Start with a letter. Use letters, numbers, underscores or hyphens."
+          autoCapitalize="none"
+          spellCheck={false}
+          placeholder="chief"
+        />
+        {counting && (
+          <span
+            aria-live="polite"
+            data-name-count=""
+            className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-xs text-fg-tertiary tabular-nums"
+          >
+            {nameLength}/{BOT_NAME_MAX}
+            <span className="sr-only"> characters</span>
+          </span>
+        )}
       </div>
-    </>
+    </Field>
+  );
+}
+
+export function BotRoleField({ bot }: { bot?: Profile | undefined }) {
+  return (
+    <Field label="Role" optional>
+      <Input name="role" maxLength={80} defaultValue={bot?.role} placeholder="Release manager" />
+    </Field>
+  );
+}
+
+export function BotInstructionsField({
+  bot,
+  personal = false,
+}: {
+  bot?: Profile | undefined;
+  personal?: boolean;
+}) {
+  return (
+    <Field
+      label="Responsibilities"
+      help={
+        bot
+          ? !personal &&
+            "The bot uses this role and these instructions on every request. People who can use the bot can read both."
+          : "Left blank, both come from the bot’s name."
+      }
+    >
+      <Textarea
+        name="instructions"
+        className="min-w-0 resize-y"
+        maxLength={1800}
+        rows={personal ? 3 : 4}
+        defaultValue={bot?.instructions}
+        placeholder="Track release blockers, follow up on open reviews, and summarize what’s ready to ship."
+      />
+    </Field>
+  );
+}
+
+export function BotProfileFields({ bot, personal = false }: { bot?: Profile; personal?: boolean }) {
+  return (
+    <div className={fieldStack}>
+      <BotNameField bot={bot} />
+      <BotRoleDetails bot={bot} personal={personal} />
+    </div>
   );
 }
 
@@ -172,7 +210,7 @@ export function BotRoleDetails({
   bot,
   personal = false,
 }: {
-  bot?: Pick<Bot, "role" | "instructions"> | undefined;
+  bot?: Profile | undefined;
   personal?: boolean;
 }) {
   return (
@@ -185,40 +223,19 @@ export function BotRoleDetails({
         Role and responsibilities (optional)
       </summary>
       <div className={cn("mt-ds-3", fieldStack)}>
-        <Field label="Role" optional>
-          <Input
-            name="role"
-            maxLength={80}
-            defaultValue={bot?.role}
-            placeholder="Release manager"
-          />
-        </Field>
-        <Field
-          label="Responsibilities"
-          help={
-            bot
-              ? !personal &&
-                "The bot uses this role and these instructions on every request. People who can use the bot can read both."
-              : "Left blank, both come from the bot’s name."
-          }
-        >
-          <Textarea
-            name="instructions"
-            className="min-w-0 resize-y"
-            maxLength={1800}
-            rows={personal ? 3 : 4}
-            defaultValue={bot?.instructions}
-            placeholder="Track release blockers, follow up on open reviews, and summarize what’s ready to ship."
-          />
-        </Field>
+        <BotRoleField bot={bot} />
+        <BotInstructionsField bot={bot} personal={personal} />
       </div>
     </Details>
   );
 }
 
-export function EditBotDialog({ bot, onClose }: { bot: Bot; onClose: () => void }) {
+const RENAMING = "Renaming changes how you @mention the bot. Your conversations stay here.";
+
+/** Saves what changed of a bot's name, role and responsibilities, from its form. */
+function useEditBot(bot: Bot, onSaved?: () => void) {
   const { team, data } = useTeam();
-  const { busy, error, onSubmit } = useSubmit(async (form) => {
+  return useSubmit(async (form) => {
     if (!team) return;
     const { name, role, instructions } = botProfile(form);
     if (name !== bot.name || role !== bot.role || instructions !== bot.instructions) {
@@ -231,8 +248,12 @@ export function EditBotDialog({ bot, onClose }: { bot: Bot; onClose: () => void 
       });
       await data.refresh();
     }
-    onClose();
+    onSaved?.();
   });
+}
+
+export function EditBotDialog({ bot, onClose }: { bot: Bot; onClose: () => void }) {
+  const { busy, error, onSubmit } = useEditBot(bot, onClose);
   return (
     <Dialog
       open
@@ -244,9 +265,7 @@ export function EditBotDialog({ bot, onClose }: { bot: Bot; onClose: () => void 
         <InlineErrorForm className="grid grid-cols-1 gap-4" onSubmit={onSubmit}>
           <DialogHeader>
             <DialogTitle>Edit bot</DialogTitle>
-            <DialogDescription>
-              Renaming changes how you @mention the bot. Your conversations stay here.
-            </DialogDescription>
+            <DialogDescription>{RENAMING}</DialogDescription>
           </DialogHeader>
           <BotProfileFields bot={bot} />
           {error && (
@@ -265,6 +284,59 @@ export function EditBotDialog({ bot, onClose }: { bot: Bot; onClose: () => void 
         </InlineErrorForm>
       </DialogContent>
     </Dialog>
+  );
+}
+
+const PROFILE = ["name", "role", "instructions"] as const;
+
+/** Edit bot's form in place: its actions are there only while something differs from the bot. */
+export function BotProfileInPlace({ bot, children }: { bot: Bot; children: ReactNode }) {
+  const [changed, setChanged] = useState(false);
+  // Cancelling and saving both reset the form, whose fields then start again from the bot's.
+  const [round, setRound] = useState(0);
+  const { busy, error, onSubmit } = useEditBot(bot);
+  return (
+    <InlineErrorForm
+      className={fieldStack}
+      onSubmit={onSubmit}
+      onInput={(event) => {
+        const { elements } = event.currentTarget;
+        setChanged(
+          PROFILE.some((key) => {
+            const field = elements.namedItem(key);
+            return !!field && "value" in field && field.value !== bot[key];
+          }),
+        );
+      }}
+      onReset={() => {
+        setChanged(false);
+        setRound((count) => count + 1);
+      }}
+    >
+      <BotNameField key={"name-" + round} bot={bot} help={RENAMING} />
+      <BotRoleField key={"role-" + round} bot={bot} />
+      <div>
+        <BotInstructionsField key={"instructions-" + round} bot={bot} />
+        <Reveal show={changed}>
+          <div className="grid gap-ds-3 pt-ds-3">
+            {error && (
+              <p role="alert" className="text-status-danger">
+                {error}
+              </p>
+            )}
+            <div className="flex justify-end gap-ds-2">
+              <Button type="reset" variant="ghost" disabled={busy}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={busy}>
+                {busy ? "Saving…" : "Save changes"}
+              </Button>
+            </div>
+          </div>
+        </Reveal>
+      </div>
+      {children}
+    </InlineErrorForm>
   );
 }
 

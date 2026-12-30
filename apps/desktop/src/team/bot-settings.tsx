@@ -1,15 +1,17 @@
 import { EmptyState } from "@/components/ui/empty-state";
-import { useRef, useState, type ComponentProps } from "react";
+import { useContext, useRef, useState, type ComponentProps } from "react";
 import type { TeamView } from "@concors/api-client";
 import { CalendarClock, Palette, Pencil, SlidersHorizontal, Users } from "lucide-react";
 import { Tabs } from "radix-ui";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
+import { Field, fieldStack } from "@/components/ui/form-field";
 import { BotSettingsFade, BotSettingsPanel } from "./bot-settings-panel";
 import { BotAutomations } from "./automations";
 import { BotAvatar } from "./avatars";
 import { BotAccess } from "./bot-access";
-import { EditBotDialog } from "./forms";
+import { BotSettingsInPane } from "./bot-settings-pane";
+import { BotProfileInPlace, EditBotDialog } from "./forms";
 import { ModelLogo } from "./model-logo";
 import { ModelPicker } from "./model-picker";
 import { shortModelName, useTeam } from "./state";
@@ -56,6 +58,7 @@ export function BotSettings({
   onOpenChange?: (open: boolean) => void;
   trigger?: boolean;
 }) {
+  const pane = !!useContext(BotSettingsInPane);
   const { user, home, place } = useTeam();
   const owner = user === bot.owner;
   const automated = owner && !!room;
@@ -68,6 +71,25 @@ export function BotSettings({
   }
   const avatar = (
     <BotAvatar name={bot.name} appearance={bot.appearance} size={72} animate working={working} />
+  );
+  const model =
+    owner && home.data?.models.length ? (
+      <ModelPicker label="Change bot model" model={bot.model} onSelect={onModel} />
+    ) : (
+      <div className="flex min-h-[36px] items-center gap-ds-2 rounded-ds-md bg-fill-control px-ds-3">
+        <ModelLogo model={bot.model} size={16} />
+        <span className="truncate">
+          {home.data?.modelDetails?.find((model) => model.id === bot.model)?.name ??
+            shortModelName(bot.model)}
+        </span>
+      </div>
+    );
+  const job = bot.instructions ? (
+    <p className="leading-relaxed wrap-anywhere whitespace-pre-wrap text-foreground/90">
+      {bot.instructions}
+    </p>
+  ) : (
+    <EmptyState compact title="No instructions yet" inset="flush" />
   );
   return (
     <Dialog
@@ -100,7 +122,8 @@ export function BotSettings({
                 </Tabs.Trigger>
               ))}
           </Tabs.List>
-          <Panel value="general">
+          {/* As a pane it is edited in place, and what was typed is kept while another tab shows. */}
+          <Panel value="general" {...(pane && { forceMount: true })}>
             <div className="space-y-6">
               <div className="flex flex-col items-center gap-ds-2 rounded-ds-lg bg-surface-raised p-ds-5 text-center">
                 {owner ? (
@@ -124,16 +147,20 @@ export function BotSettings({
                   avatar
                 )}
                 <h3 className="max-w-full truncate text-lg font-medium">{bot.name}</h3>
-                {bot.role && <p className="wrap-anywhere text-muted-foreground">{bot.role}</p>}
+                {!pane && bot.role && (
+                  <p className="wrap-anywhere text-muted-foreground">{bot.role}</p>
+                )}
                 {owner ? (
-                  <Button
-                    size="md"
-                    variant="outline"
-                    className="mt-1"
-                    onClick={() => setEditing(true)}
-                  >
-                    <Pencil /> Edit bot
-                  </Button>
+                  !pane && (
+                    <Button
+                      size="md"
+                      variant="outline"
+                      className="mt-1"
+                      onClick={() => setEditing(true)}
+                    >
+                      <Pencil /> Edit bot
+                    </Button>
+                  )
                 ) : (
                   <p className="text-muted-foreground">
                     Owned by{" "}
@@ -141,30 +168,43 @@ export function BotSettings({
                   </p>
                 )}
               </div>
-              <section className="space-y-2">
-                <h3 className="font-medium">Model</h3>
-                {owner && home.data?.models.length ? (
-                  <ModelPicker label="Change bot model" model={bot.model} onSelect={onModel} />
+              {pane ? (
+                owner ? (
+                  <BotProfileInPlace bot={bot}>
+                    <Field group label="Model">
+                      {model}
+                    </Field>
+                  </BotProfileInPlace>
                 ) : (
-                  <div className="flex min-h-[36px] items-center gap-ds-2 rounded-ds-md bg-fill-control px-ds-3">
-                    <ModelLogo model={bot.model} size={16} />
-                    <span className="truncate">
-                      {home.data?.modelDetails?.find((model) => model.id === bot.model)?.name ??
-                        shortModelName(bot.model)}
-                    </span>
+                  <div className={fieldStack}>
+                    <Field group label="Bot name">
+                      <p>@{bot.name}</p>
+                    </Field>
+                    {bot.role && (
+                      <Field group label="Role">
+                        <p className="wrap-anywhere">{bot.role}</p>
+                      </Field>
+                    )}
+                    <Field group label="Responsibilities">
+                      {job}
+                    </Field>
+                    <Field group label="Model">
+                      {model}
+                    </Field>
                   </div>
-                )}
-              </section>
-              <section className="space-y-2">
-                <h3 className="font-medium">Job</h3>
-                {bot.instructions ? (
-                  <p className="leading-relaxed wrap-anywhere whitespace-pre-wrap text-foreground/90">
-                    {bot.instructions}
-                  </p>
-                ) : (
-                  <EmptyState compact title="No instructions yet" inset="flush" />
-                )}
-              </section>
+                )
+              ) : (
+                <>
+                  <section className="space-y-2">
+                    <h3 className="font-medium">Model</h3>
+                    {model}
+                  </section>
+                  <section className="space-y-2">
+                    <h3 className="font-medium">Job</h3>
+                    {job}
+                  </section>
+                </>
+              )}
               <p className="pt-ds-2 text-xs leading-relaxed text-fg-secondary">
                 Replies use your credits.{" "}
                 {place.solo ? "Notes are private." : "Notes are shared with the team."}

@@ -18,10 +18,10 @@ function messageFor(control: Control) {
  * A form whose required and format checks show the system's inline error instead of the browser's
  * bubble: the same checks, the same wording, at the same moment (a submit with a field that fails
  * them). As the bubble does, it reports the first field that fails, focuses it and keeps the form
- * from submitting; typing in that field clears it. The message renders where that field's
+ * from submitting; typing in that field or resetting the form clears it. The message renders where that field's
  * InlineError sits, under the field, and the field takes the danger edge.
  */
-function InlineErrorForm({ ref, onInputCapture, ...props }: React.ComponentProps<"form">) {
+function InlineErrorForm({ ref, onInputCapture, onReset, ...props }: React.ComponentProps<"form">) {
   const [error, setError] = React.useState<Reported>(null);
   const form = React.useRef<HTMLFormElement | null>(null);
   const marked = React.useRef<Control | null>(null);
@@ -79,6 +79,10 @@ function InlineErrorForm({ ref, onInputCapture, ...props }: React.ComponentProps
           onInputCapture={(event) => {
             onInputCapture?.(event);
             if (event.target === marked.current) clear();
+          }}
+          onReset={(event) => {
+            clear();
+            onReset?.(event);
           }}
         />
       </InlineErrorContext.Provider>

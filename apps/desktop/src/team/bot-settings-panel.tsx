@@ -154,8 +154,9 @@ export function BotSettingsSubView({
     const from = document.activeElement;
     view.current?.focus({ preventScroll: true });
     return () => {
-      // Back to what opened it, unless the focus has gone somewhere else (another bot).
-      if (document.activeElement === document.body && from instanceof HTMLElement)
+      // Back to what opened it. Leaving drops the focus on the dialog or the page, which are around
+      // it; anywhere else (another bot), the person put it there.
+      if (from instanceof HTMLElement && document.activeElement?.contains(from))
         from.focus({ preventScroll: true });
     };
   }, []);
