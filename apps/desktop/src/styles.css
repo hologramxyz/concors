@@ -611,6 +611,15 @@
 [data-panel] [data-panel] {
   background: transparent;
 }
+/* A code block in a sub-agent's card is inset in it, header and all: one block, as in the chat. */
+[data-sub-agent] [data-panel],
+[data-sub-agent] .chat-markdown [data-code-header] {
+  background: var(--ds-surface-sunken);
+}
+/* The card's own padding is the space under its answer. */
+[data-sub-agent] .chat-markdown > :last-child {
+  margin-bottom: 0;
+}
 /* Clip the rounded corners without creating a scroll container. Only the code scrolls
    sideways. Keep its actions below the conversation's floating header and edge fade. */
 .chat-markdown [data-code-header] {

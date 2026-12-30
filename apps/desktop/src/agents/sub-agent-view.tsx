@@ -213,7 +213,7 @@ export function SubAgentPanel({
                     Only its latest {steps.length} steps are listed.
                   </p>
                 )}
-                <Report item={item} childId={undefined} message={child?.message} done={!running} />
+                <Report message={child?.message} done={!running} />
               </div>
             ) : (
               <div className="mx-auto max-w-3xl space-y-5">
