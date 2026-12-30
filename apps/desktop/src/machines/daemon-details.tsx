@@ -19,12 +19,15 @@ export function DaemonDetails({
   reportedVersion,
   seenAt,
   error,
+  offline = false,
 }: {
   readonly connection?: DaemonConnectionInfo | undefined;
   /** The version the daemon last reported to the control plane (cloud machines only). */
   readonly reportedVersion?: string | null | undefined;
   readonly seenAt?: string | null | undefined;
   readonly error?: string | null | undefined;
+  /** Concors on the machine has stopped reporting in, so there is nothing to switch to. */
+  readonly offline?: boolean | undefined;
 }) {
   const ready = connection?.state.status === "ready" ? connection.state.daemon : null;
   const version = ready?.daemonVersion ?? reportedVersion ?? null;
@@ -75,7 +78,9 @@ export function DaemonDetails({
       </dl>
       {!connection && (
         <p className="text-muted-foreground">
-          Switch to this machine for its live connection details.
+          {offline
+            ? "Live connection details show once this machine is back online."
+            : "Switch to this machine for its live connection details."}
         </p>
       )}
       {error && (
