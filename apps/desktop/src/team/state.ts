@@ -19,7 +19,16 @@ export const manualBoardsEnabled = false;
 
 /** Where Teams is. Members, bots and credits are in Settings, not here. */
 export type TeamSection =
-  "personal" | "agent-bot" | "personal-channel" | "tasks" | "artifacts" | "room" | "channel";
+  | "personal"
+  | "bots"
+  | "agent-bot"
+  | "personal-channel"
+  | "tasks"
+  | "artifacts"
+  | "room"
+  | "channel";
+/** Pages of the person's own, in whichever workspace is open: going to one never changes it. */
+const ownPages: TeamSection[] = ["personal", "bots", "agent-bot", "personal-channel"];
 interface Place {
   solo?: boolean;
   section: TeamSection;
@@ -211,13 +220,12 @@ export function useTeamState({
     [user],
   );
   const go = (section: TeamSection, room?: string, item?: string) => {
-    if (team && !["personal", "agent-bot", "personal-channel"].includes(section)) choose(team.id);
+    if (team && !ownPages.includes(section)) choose(team.id);
     setPlace({ section, ...(room ? { room } : {}), ...(item ? { item } : {}) });
     open();
   };
   const goSolo = (section: TeamSection, room?: string, item?: string) => {
-    if (section === "personal" || section === "agent-bot" || section === "personal-channel")
-      return go(section, room, item);
+    if (ownPages.includes(section)) return go(section, room, item);
     setPlace({ section, solo: true, ...(room ? { room } : {}), ...(item ? { item } : {}) });
     open();
   };

@@ -5,6 +5,8 @@ import {
   forgetWayBack,
   holdWayBack,
   pendingFloat,
+  passWayBack,
+  rememberPage,
   rememberWayBack,
   setFloatable,
   took,
@@ -31,6 +33,18 @@ it("returns a full chat to the page it was expanded from, floating", () => {
   float("pm");
   expect(back).toHaveBeenCalledOnce();
   took("pm");
+});
+
+it("returns a full chat opened from a page to that page, with nothing floating", () => {
+  setFloatable(["pm", "scribe"]);
+  const back = vi.fn();
+  rememberPage("pm", back);
+  // The full chat switched to another bot on the way.
+  passWayBack("pm", "scribe");
+  expect(canFloat("scribe")).toBe(true);
+  float("scribe");
+  expect(back).toHaveBeenCalledOnce();
+  expect(pendingFloat()).toBeNull();
 });
 
 it("stays on the current page when the chat was opened full page some other way", () => {

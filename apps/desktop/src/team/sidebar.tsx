@@ -1,6 +1,6 @@
 import { useFleet, resourceKey, type Source } from "@/machines/fleet-context";
 import { useSyncExternalStore } from "react";
-import { Pencil, Star, Box, Hash, Lock, Plus, SquareKanban, Users } from "lucide-react";
+import { Bot, Pencil, Star, Box, Hash, Lock, Plus, SquareKanban, Users } from "lucide-react";
 import { cn } from "cn";
 import { useCreateChannel } from "./use-create-channel";
 import { useAgentBots } from "./agent-bots";
@@ -82,7 +82,13 @@ function Row({
 }
 
 /** Personal work remains available when Teams is disabled or still loading. */
-export function TeamNav({ section, active }: { section: "tasks" | "artifacts"; active: boolean }) {
+export function TeamNav({
+  section,
+  active,
+}: {
+  section: "tasks" | "artifacts" | "bots";
+  active: boolean;
+}) {
   const { activeTeam, solo, soloData, data, go, goSolo, place } = useTeam();
   const fleet = useFleet();
   const shared = !!activeTeam;
@@ -99,6 +105,15 @@ export function TeamNav({ section, active }: { section: "tasks" | "artifacts"; a
         icon={<SquareKanban className="size-ds-icon-sm" />}
         current={current}
         onClick={() => go("personal")}
+      />
+    );
+  if (section === "bots")
+    return (
+      <Row
+        label="Manage bots"
+        icon={<Bot className="size-ds-icon-sm" />}
+        current={current}
+        onClick={() => go("bots")}
       />
     );
   return (

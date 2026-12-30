@@ -9,7 +9,8 @@ import { useSyncExternalStore } from "react";
 const listeners = new Set<() => void>();
 let floatable = "";
 let pending: string | null = null;
-let back: { room: string; go: () => void } | null = null;
+// `page`: a page of its own is where the chat was opened from, so it goes back there, not to float.
+let back: { room: string; go: () => void; page?: boolean } | null = null;
 // The floating chats as they were when one of them expanded, by the dock's keys, oldest first, for
 // Collapse to put back: `chat` is the one that expanded, whose place the chat collapsing takes.
 export interface FloatingRow {
@@ -47,10 +48,17 @@ export function rememberWayBack(room: string, go: () => void, row?: FloatingRow)
   emit();
 }
 
+/** Called as a page (Manage bots) opens a full chat: Collapse leads back to that page, as it was. */
+export function rememberPage(room: string, go: () => void) {
+  back = { room, go, page: true };
+  parked = null;
+  emit();
+}
+
 /** The full chat switched to another bot's: the way back now belongs to that one. */
 export function passWayBack(from: string, to: string) {
   if (back?.room !== from || from === to) return;
-  back = { room: to, go: back.go };
+  back = { ...back, room: to };
   if (parked?.room === from) parked = { room: to, row: parked.row };
   emit();
 }
@@ -78,13 +86,13 @@ export function holdWayBack(room: string) {
   };
 }
 
-/** Back to the page this chat was expanded from, with the chat floating over it. */
+/** Back to the page this chat was opened from, with the chat floating over it if it floated there. */
 export function float(room: string) {
-  const way = back?.room === room ? back.go : undefined;
+  const way = back?.room === room ? back : undefined;
   back = null;
-  pending = room;
+  if (!way?.page) pending = room;
   emit();
-  way?.();
+  way?.go();
 }
 
 /** The row to put back as this chat floats again, once: none if it was left some other way. */

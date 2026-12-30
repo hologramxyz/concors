@@ -10,7 +10,7 @@ import { recentlyClosed } from "@/workspace/closed-workspaces";
 import { WorkspaceTree } from "@/workspace/workspace-tree";
 import { useState, type ReactNode } from "react";
 import { setWorkspaceExpanded, useCollapsedWorkspaces } from "@/workspace/collapsed-workspaces";
-import { Bot, ChevronRight, FolderOpen, GitBranch, LogIn, Plus, Settings } from "lucide-react";
+import { ChevronRight, FolderOpen, GitBranch, LogIn, Plus, Settings } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -153,15 +153,7 @@ export function AppSidebar(props: AppSidebarProps) {
               onIntent={pullRequests.preload}
             />
             <TeamNav section="artifacts" active={props.view === "teams"} />
-            {/* In place before bots have loaded: a row arriving late would move the projects, and
-                close a menu open over them. */}
-            <SidebarItem
-              icon={<Bot aria-hidden className="size-ds-icon-sm" />}
-              label="Manage bots"
-              className="text-fg-secondary"
-              disabled={!props.addBot}
-              onClick={() => props.addBot?.list()}
-            />
+            <TeamNav section="bots" active={props.view === "teams"} />
           </div>
           <TeamConversations active={props.view === "teams"} />
           <>

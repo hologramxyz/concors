@@ -8,6 +8,7 @@ import { useTeam, useTeamDraft } from "./state";
 import { shortAge } from "@/lib/format-date";
 import { useMinuteClock } from "@/workspace/sidebar-rows";
 import { BotTrio } from "./avatars";
+import { matchBots } from "./bot-connect";
 import { usePreview, type PreviewSource } from "./bot-previews";
 
 export interface BotEntry {
@@ -103,6 +104,77 @@ function Preview({ entry, draft }: { entry: BotEntry; draft: NonNullable<BotEntr
   );
 }
 
+export function BotSearch({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <Input
+      type="search"
+      size="lg"
+      aria-label="Search bots"
+      placeholder="Search bots"
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+    />
+  );
+}
+
+/** One bot of a list: the Bots panel's and the Manage bots page's. */
+export function BotRow({
+  entry,
+  scope,
+  busy,
+  onOpen,
+}: {
+  entry: BotEntry;
+  /** Which machine or team it is on, where its name alone does not say. */
+  scope: string;
+  busy: boolean;
+  onOpen: () => void;
+}) {
+  const now = useMinuteClock();
+  return (
+    <button
+      type="button"
+      disabled={busy}
+      aria-description={
+        [
+          entry.needsYou ? "Needs you" : entry.unread ? "Unread" : "",
+          entry.privateBot ? "Private bot. Only you can use it." : "",
+        ]
+          .filter(Boolean)
+          .join(". ") || undefined
+      }
+      onClick={onOpen}
+      className="flex min-h-(--ds-size-touch) w-full items-center gap-ds-3 rounded-ds-sm px-ds-2 py-ds-1 text-left text-ui outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
+    >
+      {entry.avatar}
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-medium">{entry.name}</span>
+        {entry.draft && <Preview entry={entry} draft={entry.draft} />}
+      </span>
+      {scope && <span className="max-w-[45%] truncate text-xs text-fg-secondary">{scope}</span>}
+      {entry.privateBot && (
+        <span title="Only you can use this bot. It can’t join team channels." aria-hidden="true">
+          <Lock className="size-ds-icon-xs text-fg-secondary" />
+        </span>
+      )}
+      {entry.draft && <DraftMark {...entry.draft} />}
+      {entry.lastActive > 0 && (
+        <span aria-hidden="true" className="text-xs text-fg-primary tabular-nums">
+          {shortAge(new Date(entry.lastActive).toISOString(), now)}
+        </span>
+      )}
+      {entry.starred && <Star className="size-ds-icon-xs fill-current" />}
+      {(entry.needsYou || entry.unread) && <BotDot needsYou={entry.needsYou} />}
+    </button>
+  );
+}
+
 // `total`: how many bots the person has, listed or not (a bot whose chat is open is not).
 export function BotDirectory({
   entries,
@@ -125,24 +197,15 @@ export function BotDirectory({
   /** New bot can connect Devin or Grok Bot here, so the offer may say so. */
   connects?: boolean;
 }) {
-  const now = useMinuteClock();
   const [query, search] = useState("");
-  const term = query.trim().toLowerCase();
-  const matching = entries.filter((entry) => entry.name.toLowerCase().includes(term));
+  const matching = matchBots(entries, query);
   return (
     <>
       {/* By how many bots there are, not how many are left in the list, so the panel keeps its
           shape as their chats open. */}
       {(total > 1 || query) && (
         <div className="px-ds-3 pb-ds-2">
-          <Input
-            type="search"
-            size="lg"
-            aria-label="Search bots"
-            placeholder="Search bots"
-            value={query}
-            onChange={(event) => search(event.target.value)}
-          />
+          <BotSearch value={query} onChange={search} />
         </div>
       )}
       <div
@@ -183,48 +246,13 @@ export function BotDirectory({
             />
           ))}
         {matching.map((entry) => (
-          <button
-            type="button"
+          <BotRow
             key={entry.key}
-            disabled={busy}
-            aria-description={
-              [
-                entry.needsYou ? "Needs you" : entry.unread ? "Unread" : "",
-                entry.privateBot ? "Private bot. Only you can use it." : "",
-              ]
-                .filter(Boolean)
-                .join(". ") || undefined
-            }
-            onClick={() => openChat(entry)}
-            className="flex min-h-(--ds-size-touch) w-full items-center gap-ds-3 rounded-ds-sm px-ds-2 py-ds-1 text-left text-ui outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
-          >
-            {entry.avatar}
-            <span className="min-w-0 flex-1">
-              <span className="block truncate font-medium">{entry.name}</span>
-              {entry.draft && <Preview entry={entry} draft={entry.draft} />}
-            </span>
-            {scopeOf(entry) && (
-              <span className="max-w-[45%] truncate text-xs text-fg-secondary">
-                {scopeOf(entry)}
-              </span>
-            )}
-            {entry.privateBot && (
-              <span
-                title="Only you can use this bot. It can’t join team channels."
-                aria-hidden="true"
-              >
-                <Lock className="size-ds-icon-xs text-fg-secondary" />
-              </span>
-            )}
-            {entry.draft && <DraftMark {...entry.draft} />}
-            {entry.lastActive > 0 && (
-              <span aria-hidden="true" className="text-xs text-fg-primary tabular-nums">
-                {shortAge(new Date(entry.lastActive).toISOString(), now)}
-              </span>
-            )}
-            {entry.starred && <Star className="size-ds-icon-xs fill-current" />}
-            {(entry.needsYou || entry.unread) && <BotDot needsYou={entry.needsYou} />}
-          </button>
+            entry={entry}
+            scope={scopeOf(entry)}
+            busy={busy}
+            onOpen={() => openChat(entry)}
+          />
         ))}
       </div>
     </>
