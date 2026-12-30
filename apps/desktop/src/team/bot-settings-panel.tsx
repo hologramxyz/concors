@@ -249,6 +249,15 @@ export function BotSettingsFields({ children }: { children: ReactNode }) {
   );
 }
 
+/** What using a bot costs, in a pane: under the last block of what it is about. */
+export function BotSettingsNote({ children }: { children: ReactNode }) {
+  return (
+    <p data-bot-note="" className="mt-ds-3 text-xs leading-relaxed text-fg-secondary">
+      {children}
+    </p>
+  );
+}
+
 /** A sub-view's helper line, over the block it is about. */
 export function BotSubViewHelp({ children }: { children: ReactNode }) {
   return <p className="mb-ds-3 text-xs text-fg-secondary">{children}</p>;

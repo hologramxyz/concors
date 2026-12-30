@@ -22,6 +22,8 @@ interface Fixture {
     noChat?: boolean;
     /** Without a role or responsibilities. */
     blank?: boolean;
+    /** Without automations. */
+    idle?: boolean;
   }[];
   /** The person's private bots in the team, and the ones in Personal. */
   privately?: string[];
@@ -159,19 +161,26 @@ export async function manageBots(
       return route.fulfill({
         json: {
           webhookBase: "https://example.com/",
-          items: [
-            {
-              id: "morning",
-              name: "Morning briefing",
-              prompt: "Summarize the board and flag anything blocked since yesterday.",
-              trigger: { kind: "weekly", days: [1, 2, 3, 4, 5], time: "09:00", timezone: "UTC" },
-              enabled: true,
-              nextAt: null,
-              lastAt: null,
-              lastError: null,
-              status: null,
-            },
-          ],
+          items: bots.some((bot) => bot.idle && path.includes("/chat-" + bot.name + "/"))
+            ? []
+            : [
+                {
+                  id: "morning",
+                  name: "Morning briefing",
+                  prompt: "Summarize the board and flag anything blocked since yesterday.",
+                  trigger: {
+                    kind: "weekly",
+                    days: [1, 2, 3, 4, 5],
+                    time: "09:00",
+                    timezone: "UTC",
+                  },
+                  enabled: true,
+                  nextAt: null,
+                  lastAt: null,
+                  lastError: null,
+                  status: null,
+                },
+              ],
         },
       });
     return route.fulfill({

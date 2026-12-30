@@ -25,7 +25,7 @@ import { useApiResource } from "@/data/api-resource";
 import { settingsInset } from "@/views/settings-classes";
 import { PageSection, SettingsCard } from "@/views/settings-primitives";
 import { BotSettingsInPane, useBotSettingsPrimary } from "./bot-settings-pane";
-import { BotSettingsFields, BotSettingsSubView } from "./bot-settings-panel";
+import { BotSettingsFields, BotSettingsNote, BotSettingsSubView } from "./bot-settings-panel";
 import { CopyField } from "./copy-field";
 import { Select, SelectOption } from "@/components/ui/select";
 
@@ -647,12 +647,15 @@ export function BotAutomations({ team, room, active }: Chat) {
         </>
       )}
       {!(edit && pane) && problem}
-      {/* The cost note is pinned to the foot of the tab, under the list or the empty state. */}
-      {!secret && (
-        <p className="mt-auto text-center text-xs leading-relaxed text-balance text-fg-secondary">
-          {cost}
-        </p>
-      )}
+      {/* The cost note is pinned to the foot of the panel's tab, under the list or the empty state. */}
+      {!secret &&
+        (pane ? (
+          <BotSettingsNote>{cost}</BotSettingsNote>
+        ) : (
+          <p className="mt-auto text-center text-xs leading-relaxed text-balance text-fg-secondary">
+            {cost}
+          </p>
+        ))}
     </div>
   );
 }

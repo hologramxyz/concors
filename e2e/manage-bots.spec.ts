@@ -475,6 +475,7 @@ test("every kind of bot's settings are spaced one way", async ({ page }) => {
       { name: "scout" },
       { name: "triage", theirs: true },
       { name: "relay", provider: "devin" },
+      { name: "idle", idle: true },
     ],
   });
   await page.goto("/");
@@ -506,6 +507,17 @@ test("every kind of bot's settings are spaced one way", async ({ page }) => {
       }),
     );
   };
+  /** Where the cost note is from the tab's last block. */
+  const note = () =>
+    settings.locator("[data-bot-note]:visible").evaluate((line) => {
+      const blocks = [...(line.parentElement?.querySelectorAll("[data-settings-card]") ?? [])];
+      const [box, block] = [line.getBoundingClientRect(), blocks.at(-1)?.getBoundingClientRect()];
+      return {
+        left: Math.round(box.left - (block?.left ?? 0)),
+        under: Math.round(box.top - (block?.bottom ?? 0)),
+        align: getComputedStyle(line).textAlign,
+      };
+    });
   const section = { row: 28, block: 12, help: undefined, section: undefined, past: undefined };
   const starts = async () =>
     Math.round((await boxOf(settings.locator("[data-title-row]:visible").first())).y);
@@ -514,6 +526,7 @@ test("every kind of bot's settings are spaced one way", async ({ page }) => {
     return boxes.map(({ x, width }) => [Math.round(x), Math.round(width)]);
   };
   expect(await gaps()).toEqual([{ ...section, past: 0 }]);
+  expect(await note()).toEqual({ left: 0, under: 12, align: "start" });
   const start = await starts();
   const three = await tabs();
   await dialog.getByRole("button", { name: "Edit", exact: true }).click();
@@ -527,10 +540,15 @@ test("every kind of bot's settings are spaced one way", async ({ page }) => {
   await dialog.getByRole("tab", { name: "Automations" }).click();
   expect(await gaps()).toEqual([{ ...section, past: 0 }]);
   expect(await starts()).toBe(start);
+  expect(await note()).toEqual({ left: 0, under: 12, align: "start" });
   await expect(dialog.getByRole("button", { name: "New automation" })).toHaveAttribute(
     "data-variant",
     "secondary",
   );
+  await dialog.getByRole("option", { name: "idle" }).click();
+  await dialog.getByRole("tab", { name: "Automations" }).click();
+  await expect(settings.getByText("No automations yet")).toBeVisible();
+  expect(await note()).toEqual({ left: 0, under: 12, align: "start" });
   // A bot with two tabs has them where one with three does.
   await dialog.getByRole("option", { name: "triage" }).click();
   expect(await tabs()).toEqual(three.slice(0, 2));

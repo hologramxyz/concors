@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/form-field";
 import { InlineErrorForm } from "@/components/ui/inline-errors";
 import { PageSection } from "@/views/settings-primitives";
-import { BotSettingsFields } from "./bot-settings-panel";
+import { BotSettingsFields, BotSettingsNote } from "./bot-settings-panel";
 import { BotInstructionsField, BotNameField, BotRoleField, RENAMING, type Profile } from "./forms";
 
 /** One value of a bot, under its label. Left out when it has none. */
@@ -153,7 +153,7 @@ export function BotInformation({
           </BotSettingsFields>
         )}
       </PageSection>
-      <p className="mt-ds-3 text-xs leading-relaxed text-fg-secondary">{note}</p>
+      <BotSettingsNote>{note}</BotSettingsNote>
     </div>
   );
 }
