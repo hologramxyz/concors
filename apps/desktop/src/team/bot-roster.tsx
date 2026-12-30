@@ -7,7 +7,7 @@ import type { PersonalWorkspace } from "@/personal/tasks";
 import { AgentBotPage, PersonalBotSettings } from "./agent-bot-page";
 import { useAgentBots, workspaceBots } from "./agent-bots";
 import { BotAvatar, CustomizeBotDialog } from "./avatars";
-import { canConnectBot } from "./bot-connect";
+import { canConnectBot, canUseTemplates } from "./bot-connect";
 import type { BotEntry } from "./bot-directory";
 import { agentPreview } from "./bot-previews";
 import { botRoom, ensureBotRoom } from "./bot-room";
@@ -56,6 +56,10 @@ export function useBotRoster(props: PersonalWorkspace & { machine: string }) {
     personal: canCreatePersonal,
     activeTeam: !!activeTeam,
     team: !!state.team,
+  });
+  const templates = canUseTemplates(state.home.data, {
+    personal: canCreatePersonal,
+    team: canCreateTeam,
   });
   const sources: (Source | undefined)[] = fleet?.sources ?? [undefined];
   // Keep a machine and a private/shared space in the identity. Labels are not unique.
@@ -298,5 +302,5 @@ export function useBotRoster(props: PersonalWorkspace & { machine: string }) {
   const counts = new Map<string, number>();
   for (const entry of entries) counts.set(entry.name, (counts.get(entry.name) ?? 0) + 1);
   const scopeOf = (entry: BotEntry) => (counts.get(entry.name) === 1 ? "" : entry.scope);
-  return { entries, scopeOf, canCreate, canCreatePersonal, canCreateTeam, connects };
+  return { entries, scopeOf, canCreate, canCreatePersonal, canCreateTeam, connects, templates };
 }

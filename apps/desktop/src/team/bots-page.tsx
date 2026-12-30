@@ -4,7 +4,10 @@ import { describeAuthError } from "@/auth/auth-state";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import type { PersonalWorkspace } from "@/personal/tasks";
+import { PageSection } from "@/views/settings-primitives";
+import { BotTemplates } from "./avatars";
 import { BotCard } from "./bot-card";
+import type { TemplateName } from "./bot-character-views";
 import { BotSearch } from "./bot-directory";
 import { matchBots } from "./bot-connect";
 import { rememberPage } from "./bot-float";
@@ -13,15 +16,19 @@ import { ConversationDialog } from "./forms";
 import { TeamHeader } from "./parts";
 import { useTeam } from "./state";
 
+// As many as fit, from the left; a narrow page has one, as wide as it can be.
+const cardGrid = "grid grid-cols-[repeat(auto-fill,minmax(0,280px))] gap-ds-group";
+
 /**
  * Manage bots: what each bot is, as cards, a team's before the person's own. A bot opens as its full
  * chat here, never floating, and Collapse there leads back to this page.
  */
 export function BotsPage(props: PersonalWorkspace & { machine: string }) {
   const { user, home, activeTeam, data, solo, soloData, go } = useTeam();
-  const { entries, canCreate, canCreatePersonal } = useBotRoster(props);
+  const { entries, canCreate, canCreatePersonal, templates } = useBotRoster(props);
   const [query, search] = useState("");
-  const [creating, setCreating] = useState(false);
+  // Adding a bot, from a template picked here or from the dialog's own first one.
+  const [creating, setCreating] = useState<{ template?: TemplateName } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, fail] = useState("");
   // A bot's settings or Customize character, opened from its card.
@@ -70,7 +77,7 @@ export function BotsPage(props: PersonalWorkspace & { machine: string }) {
       fail(describeAuthError(err));
     }
   };
-  const create = () => setCreating(true);
+  const create = () => setCreating({});
   // Each kind keeps the order the lists show it in.
   const matching = matchBots(entries, query).sort((a, b) => Number(a.own) - Number(b.own));
   const edited = entries.find((entry) => entry.key === editing?.key);
@@ -102,8 +109,7 @@ export function BotsPage(props: PersonalWorkspace & { machine: string }) {
           {!matching.length ? (
             <EmptyState compact title="No matching bots" inset="flush" />
           ) : (
-            // As many as fit, from the left; a narrow page has one, as wide as it can be.
-            <ul className="grid grid-cols-[repeat(auto-fill,minmax(0,280px))] gap-ds-group">
+            <ul className={cardGrid}>
               {matching.map((entry) => (
                 <BotCard
                   key={entry.key}
@@ -116,6 +122,13 @@ export function BotsPage(props: PersonalWorkspace & { machine: string }) {
                 />
               ))}
             </ul>
+          )}
+          {canCreate && templates && (
+            <PageSection title="Choose a template">
+              <div className={cardGrid}>
+                <BotTemplates onPick={(template) => setCreating({ template })} />
+              </div>
+            </PageSection>
           )}
         </div>
       ) : (
@@ -144,8 +157,9 @@ export function BotsPage(props: PersonalWorkspace & { machine: string }) {
       {creating && (
         <ConversationDialog
           mode="bot"
+          {...creating}
           {...(canCreatePersonal ? { personalBot: props } : {})}
-          onClose={() => setCreating(false)}
+          onClose={() => setCreating(null)}
         />
       )}
     </div>

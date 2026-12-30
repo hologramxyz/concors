@@ -5,7 +5,7 @@ const team = "497141d7-7756-46ad-a1f7-5af3dc35bc70";
 const model = "deepseek/deepseek-v4.1-flash";
 
 /** A team with a bot of the person's and a teammate's, and one private bot in each workspace. */
-async function withBots(page: Page) {
+async function withBots(page: Page, none = false) {
   await signedIn(page, "Morgan", undefined, { teamPilot: true });
   const bot = (id: string, more: object = {}) => ({
     id,
@@ -46,6 +46,9 @@ async function withBots(page: Page) {
       return route.fulfill({
         json: {
           personalSpaceId: "mine",
+          privateBotWorkspaces: true,
+          externalBots: true,
+          externalSharing: true,
           teams: [{ id: team, name: "Studio", owner: "e2e-user" }],
           invitations: [],
           models: [model],
@@ -78,7 +81,7 @@ async function withBots(page: Page) {
       return route.fulfill({
         json: {
           ...view,
-          bots: [bot("notes", { workspaceId: team }), bot("diary")],
+          bots: none ? [] : [bot("notes", { workspaceId: team }), bot("diary")],
           rooms: [room("notes"), room("diary")],
         },
       });
@@ -149,4 +152,44 @@ test("Personal does not say on each card that it is the person's own", async ({ 
   const card = page.getByRole("main").getByRole("listitem").filter({ hasText: "diary" });
   await expect(card).toContainText("Concors Cloud");
   await expect(card).not.toContainText("Only me");
+});
+
+test("a template opens Add a bot with it picked, and makes nothing by itself", async ({ page }) => {
+  await withBots(page);
+  // The last bot was a connected one, which New bot would open on.
+  await page.evaluate(() => localStorage.setItem("concors:bot-runner:e2e-user", "devin"));
+  const made: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.url().includes("/team/")) made.push(request.url());
+  });
+  const main = page.getByRole("main");
+  await page
+    .getByRole("navigation", { name: "Primary" })
+    .getByRole("button", { name: "Manage bots", exact: true })
+    .click();
+  const tiles = main.getByRole("region", { name: "Choose a template" }).getByRole("button");
+  await expect(tiles).toHaveText(["Engineer", "Designer", "Reviewer", "Writer", "Researcher"]);
+  await tiles.filter({ hasText: "Reviewer" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add a bot" });
+  await expect(dialog.getByRole("button", { name: "Reviewer", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  // New bot still opens on what was used last.
+  await page.getByRole("button", { name: "New bot", exact: true }).click();
+  await expect(dialog.getByRole("group", { name: "Your bot" })).toBeVisible();
+  expect(made).toEqual([]);
+});
+
+test("with no bots there are no templates under the empty state", async ({ page }) => {
+  await withBots(page, true);
+  await page
+    .getByRole("navigation", { name: "Primary" })
+    .getByRole("button", { name: "Manage bots", exact: true })
+    .click();
+  const main = page.getByRole("main");
+  await expect(main.getByText("No bots yet")).toBeVisible();
+  await expect(main.getByRole("region", { name: "Choose a template" })).toHaveCount(0);
 });

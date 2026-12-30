@@ -801,6 +801,7 @@ const LOOKS = (
   face,
 }));
 type Template = (typeof TEMPLATES)[number];
+export type TemplateName = Template["name"];
 const initialLook = (template: Template) => LOOKS[template.look] ?? DEFAULT_APPEARANCE;
 
 /** Three of the bots a person can make, the middle one in front: what an empty Bots panel shows. */
@@ -950,14 +951,17 @@ function ChoiceRow({
   icon,
   summary,
   selected,
-  disabled,
+  leads = selected === undefined,
+  disabled = false,
   onSelect,
 }: {
   name: string;
   icon: ReactNode;
   summary?: string;
   selected?: boolean;
-  disabled: boolean;
+  /** Has the arrow of a row that goes on to another page. */
+  leads?: boolean;
+  disabled?: boolean;
   onSelect: () => void;
 }) {
   return (
@@ -976,12 +980,25 @@ function ChoiceRow({
           <span className="mt-ds-1 block text-xs font-normal text-fg-secondary">{summary}</span>
         )}
       </span>
-      {selected === undefined && (
+      {leads && (
         <ChevronRight aria-hidden className="ml-auto size-ds-icon-sm shrink-0 text-fg-secondary" />
       )}
       {selected && <Check aria-hidden className="ml-auto size-ds-icon-sm shrink-0" />}
     </button>
   );
+}
+
+/** The templates New bot has, but Custom, as the same tiles: picking one is up to the caller. */
+export function BotTemplates({ onPick }: { onPick: (name: TemplateName) => void }) {
+  return TEMPLATES.filter((item) => item.name !== "Custom").map((item) => (
+    <ChoiceRow
+      key={item.name}
+      name={item.name}
+      icon={glyph(initialLook(item), 24)}
+      leads={false}
+      onSelect={() => onPick(item.name)}
+    />
+  ));
 }
 
 function SampleChat({ template }: { template: Template }) {
@@ -1049,6 +1066,7 @@ const editable =
 export function NewBotStudio({
   title,
   description,
+  template: initial = "Engineer",
   taken,
   external,
   action,
@@ -1068,6 +1086,8 @@ export function NewBotStudio({
 }: {
   title: string;
   description: ReactNode;
+  /** The template it opens on. */
+  template?: TemplateName | undefined;
   /** Names already in use, so a role picked twice gets a name of its own. */
   taken: readonly string[];
   /** The provider's name for a bot that connects to one: it has no template to pick. */
@@ -1101,7 +1121,9 @@ export function NewBotStudio({
 }) {
   const { stacked } = useStacked();
   const [step, setStep] = useState<"pick" | "settings" | "avatar" | "connect">("pick");
-  const [template, setTemplate] = useState<Template>(TEMPLATES[1]);
+  const [template, setTemplate] = useState<Template>(
+    () => TEMPLATES.find((item) => item.name === initial) ?? TEMPLATES[1],
+  );
   const [design, setDesign] = useState<{
     look: CharacterAppearance;
     overrides: Partial<CharacterAppearance>;

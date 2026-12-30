@@ -14,6 +14,17 @@ export function canConnectBot(
   return !!home?.externalBots && (place.personal ? !place.activeTeam || teamConnect : teamConnect);
 }
 
+/**
+ * Whether New bot has templates here, or only bots to connect. One of the person's own can run on
+ * their computer; a team's runs on Concors Cloud, which needs a model.
+ */
+export function canUseTemplates(
+  home: { models: readonly unknown[] } | null | undefined,
+  place: { personal: boolean; team: boolean },
+): boolean {
+  return place.personal || (place.team && !!home?.models.length);
+}
+
 // Explore uses the dock's permissions and opens the same dialog in the current workspace.
 export interface AddBotAction {
   open: () => void;
