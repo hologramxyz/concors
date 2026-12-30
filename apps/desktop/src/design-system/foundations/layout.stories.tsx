@@ -236,6 +236,11 @@ export const Layout: Story = {
       const value =
         compact && (name === "gutter" || name === "sidebar") ? L[`${name}-compact`] : token;
       const css = root.getPropertyValue(`--ds-layout-${name}`).trim();
+      // A share of the content area has no width of its own to measure.
+      if (value?.endsWith("%")) {
+        await expect(`${name} ${css}`).toBe(`${name} ${value}`);
+        continue;
+      }
       const probe = document.createElement("div");
       probe.style.width = css;
       canvasElement.append(probe);

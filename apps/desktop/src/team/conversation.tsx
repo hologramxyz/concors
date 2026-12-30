@@ -103,6 +103,7 @@ import {
 } from "./bot-bubbles";
 import { startsStretch } from "./bubble-time";
 import { float, holdWayBack, useCanFloat } from "./bot-float";
+import { useEndOnWrap } from "./end-on-wrap";
 import { showEnd } from "./show-end";
 import { ChatSizeButton } from "./chat-size-button";
 import { ownBubbleClass } from "./bubble-classes";
@@ -371,24 +372,7 @@ export function TeamConversation({
   // Which messages fade and rise in as they arrive (team/arrivals.ts).
   const arrivals = useArrivals(teamId + ":" + id, !!thread.data);
   arrivals.follow(!local?.history.hasNewer);
-  // The width the log was last seen at: a scroll at another one is it wrapping, not the person.
-  const wrapped = useRef<number | null>(null);
-  // A column that narrows wraps its messages again: it stays at its end while it does.
-  useLayoutEffect(() => {
-    const list = log.current;
-    if (!list || docked || bot) return;
-    wrapped.current = list.clientWidth;
-    const resized = new ResizeObserver(() => {
-      if (list.clientWidth === wrapped.current) return;
-      wrapped.current = list.clientWidth;
-      if (nearEnd.current) list.scrollTop = list.scrollHeight;
-    });
-    resized.observe(list);
-    return () => {
-      resized.disconnect();
-      wrapped.current = null;
-    };
-  }, [docked, bot, id]);
+  const wrapped = useEndOnWrap(log, nearEnd, docked || bot ? null : id);
   const threadEnd = useRef<HTMLDivElement>(null);
   const threadLog = useRef<HTMLDivElement>(null);
 
@@ -627,6 +611,11 @@ export function TeamConversation({
     restored,
     hasNewer,
   ]);
+  const threadWrapped = useEndOnWrap(
+    threadLog,
+    nearThreadEnd,
+    activeThreadId && messageById.has(activeThreadId) ? activeThreadId : null,
+  );
   const activeReplyCount = activeThreadId ? (repliesByThread.get(activeThreadId)?.length ?? 0) : 0;
   useEffect(() => {
     if (activeThreadId) showEnd(threadEnd.current);
@@ -1923,6 +1912,11 @@ export function TeamConversation({
                   className="isolate min-h-0 flex-1 overflow-y-auto px-ds-4 py-ds-group"
                   onScroll={(event) => {
                     const list = event.currentTarget;
+                    if (
+                      threadWrapped.current !== null &&
+                      list.clientWidth !== threadWrapped.current
+                    )
+                      return;
                     nearThreadEnd.current =
                       list.scrollHeight - list.scrollTop - list.clientHeight < 56;
                     setAwayInThread(nearThreadEnd.current ? null : activeParent.id);

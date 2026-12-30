@@ -304,8 +304,9 @@
   --ds-layout-header: 48px;
   --ds-layout-narrow: 640px;
   --ds-layout-reading: 768px;
-  --ds-layout-thread: 520px;
+  --ds-layout-thread: 40%;
   --ds-layout-thread-min: 360px;
+  --ds-layout-thread-max: 50%;
   --ds-layout-space-control: var(--ds-space-1);
   --ds-layout-space-related: var(--ds-space-2);
   --ds-layout-space-group: var(--ds-space-4);

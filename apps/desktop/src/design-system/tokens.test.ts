@@ -105,8 +105,9 @@ describe("design tokens", () => {
       header: "48px",
       narrow: "640px",
       reading: "768px",
-      thread: "520px",
+      thread: "40%",
       "thread-min": "360px",
+      "thread-max": "50%",
       "space-control": "4px",
       "space-related": "8px",
       "space-group": "16px",
@@ -116,7 +117,9 @@ describe("design tokens", () => {
       "board-gap": "16px",
     });
     expect(LAYOUT_COMPACT_BELOW).toBe(720);
-    for (const value of Object.values(resolveLayout())) expect(parseInt(value) % 4).toBe(0);
+    // A thread's shares of the content area are not sizes, so they are off the 4px scale.
+    for (const value of Object.values(resolveLayout()))
+      if (!value.endsWith("%")) expect(parseInt(value) % 4).toBe(0);
   });
 
   it("the 4px radius (xs) is for checks only", () => {

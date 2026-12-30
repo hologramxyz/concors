@@ -39,6 +39,22 @@ test("Jump to latest is centred 16 above the composer, in a channel, a bot chat 
     await expect(jumps).toHaveCount(1);
     await jumps.click();
     await expect(jumps).toHaveCount(0);
+    // The thread is a share of the window, so it wraps again with it, and stays at its last reply.
+    const replies = lists.last();
+    const before = await replies.evaluate((element) => element.scrollHeight);
+    await page.setViewportSize({ width: 1200, height: 800 });
+    await expect
+      .poll(() => replies.evaluate((element) => element.scrollHeight))
+      .toBeGreaterThan(before);
+    await expect
+      .poll(() =>
+        replies.evaluate((element) =>
+          Math.round(element.scrollHeight - element.scrollTop - element.clientHeight),
+        ),
+      )
+      .toBe(0);
+    await expect(jumps).toHaveCount(0);
     await page.getByRole("button", { name: "Close thread" }).click();
+    await page.setViewportSize({ width: 1440, height: 800 });
   }
 });
