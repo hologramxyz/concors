@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import type { TeamRoomView, TeamView } from "@concors/api-client";
 import { api } from "@/auth/api";
+import { useApiResource } from "@/data/api-resource";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { openExternal } from "@/tauri";
@@ -75,10 +76,46 @@ export function ExternalStatus({
   );
 }
 
+/** A connected bot's settings opened from outside its chat, which is where its status is read. */
+export function ExternalBotSettings({
+  teamId,
+  bot,
+  room = "",
+  close,
+}: {
+  teamId: string;
+  bot: TeamView["bots"][number];
+  room: string | undefined;
+  close: () => void;
+}) {
+  const { data, resource } = useApiResource(
+    "team-room:" + teamId + ":" + room,
+    () => api.teamRoom(teamId, room),
+    { enabled: !!room },
+  );
+  const reload = useCallback(async () => {
+    resource.invalidate();
+    await resource.load(0, true);
+  }, [resource]);
+  return (
+    <ExternalSettings
+      teamId={teamId}
+      bot={bot}
+      status={data?.external}
+      started={!!room}
+      refresh={reload}
+      open
+      onOpenChange={(open) => !open && close()}
+      trigger={false}
+    />
+  );
+}
+
 export function ExternalSettings({
   teamId,
   bot,
   status,
+  started = true,
   refresh,
   open,
   onOpenChange,
@@ -87,6 +124,8 @@ export function ExternalSettings({
   teamId: string;
   bot: TeamView["bots"][number];
   status: Status;
+  /** Off before its first chat, when it has no status to show. */
+  started?: boolean;
   refresh: () => Promise<unknown>;
   /** The chat's "Set up replies" opens these settings too, so the chat holds whether they are open. */
   open: boolean;
@@ -159,7 +198,9 @@ export function ExternalSettings({
               Share with teammates
             </Button>
           )}
-          <ExternalStatus provider={bot.externalProvider} status={status} shared={!owner} />
+          {started && (
+            <ExternalStatus provider={bot.externalProvider} status={status} shared={!owner} />
+          )}
           {owner && status && status.state !== "disconnected" && (
             <>
               {status.replyState && (

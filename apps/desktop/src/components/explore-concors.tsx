@@ -86,7 +86,7 @@ export function ExploreConcors({
               <DropdownMenuSeparator />
             </>
           )}
-          {addBot &&
+          {addBot?.open &&
             item(
               <BotAvatar name="bot" size={26} />,
               "Add a bot",

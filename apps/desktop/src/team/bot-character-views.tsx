@@ -4,7 +4,6 @@
 import "@concors/supervisor-character/styles.css";
 import type { CharacterState } from "@concors/supervisor-character";
 import {
-  useContext,
   useEffect,
   useId,
   useLayoutEffect,
@@ -38,7 +37,6 @@ import {
   type MaterialStatus,
   type RigFrame,
 } from "@concors/supervisor-character";
-import { CompactLayoutContext } from "@/components/compact-layout";
 import { Button } from "@/components/ui/button";
 import { EdgeFade } from "@/components/ui/edge-fade";
 import {
@@ -53,12 +51,8 @@ import {
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { InlineError, InlineErrorForm } from "@/components/ui/inline-errors";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import {
-  CHARACTER_MIN,
-  canDrawCharacter,
-  useMediaQuery,
-  useReducedMotion,
-} from "./bot-character-support";
+import { CHARACTER_MIN, canDrawCharacter, useReducedMotion } from "./bot-character-support";
+import { twoPane, useStacked } from "./two-pane-dialog";
 import { paletteColor, resolveBotAppearance } from "./bot-palette";
 import { ProviderMark } from "./provider-mark";
 import { providerMark } from "./external-provider";
@@ -573,14 +567,6 @@ function BoardCharacter({
   );
 }
 
-/** Whether the dialog stacks its board above the choices: a phone, or a narrow window. */
-function useStacked() {
-  // The side-by-side layout needs a 400px control column plus room for the avatar.
-  const narrow = useMediaQuery("(max-width: 719px)");
-  const compact = useContext(CompactLayoutContext);
-  return { stacked: compact || narrow, compact };
-}
-
 /**
  * Customize a Team Bot's 3D character: 12 bodies, 12 color palettes, 3 materials (Flat, Glass,
  * Fur), and 9 faces with live preview (ported from Dekid's BotDialog).
@@ -802,7 +788,6 @@ const LOOKS = (
   face,
 }));
 type Template = (typeof TEMPLATES)[number];
-export type TemplateName = Template["name"];
 const initialLook = (template: Template) => LOOKS[template.look] ?? DEFAULT_APPEARANCE;
 
 /** Three of the bots a person can make, the middle one in front: what an empty Bots panel shows. */
@@ -952,17 +937,14 @@ function ChoiceRow({
   icon,
   summary,
   selected,
-  leads = selected === undefined,
-  disabled = false,
+  disabled,
   onSelect,
 }: {
   name: string;
   icon: ReactNode;
   summary?: string;
   selected?: boolean;
-  /** Has the arrow of a row that goes on to another page. */
-  leads?: boolean;
-  disabled?: boolean;
+  disabled: boolean;
   onSelect: () => void;
 }) {
   return (
@@ -981,25 +963,12 @@ function ChoiceRow({
           <span className="mt-ds-1 block text-xs font-normal text-fg-secondary">{summary}</span>
         )}
       </span>
-      {leads && (
+      {selected === undefined && (
         <ChevronRight aria-hidden className="ml-auto size-ds-icon-sm shrink-0 text-fg-secondary" />
       )}
       {selected && <Check aria-hidden className="ml-auto size-ds-icon-sm shrink-0" />}
     </button>
   );
-}
-
-/** The templates New bot has, but Custom, as the same tiles: picking one is up to the caller. */
-export function BotTemplates({ onPick }: { onPick: (name: TemplateName) => void }) {
-  return TEMPLATES.filter((item) => item.name !== "Custom").map((item) => (
-    <ChoiceRow
-      key={item.name}
-      name={item.name}
-      icon={glyph(initialLook(item), 24)}
-      leads={false}
-      onSelect={() => onPick(item.name)}
-    />
-  ));
 }
 
 function SampleChat({ template }: { template: Template }) {
@@ -1067,7 +1036,6 @@ const editable =
 export function NewBotStudio({
   title,
   description,
-  template: initial = "Engineer",
   taken,
   external,
   action,
@@ -1087,8 +1055,6 @@ export function NewBotStudio({
 }: {
   title: string;
   description: ReactNode;
-  /** The template it opens on. */
-  template?: TemplateName | undefined;
   /** Names already in use, so a role picked twice gets a name of its own. */
   taken: readonly string[];
   /** The provider's name for a bot that connects to one: it has no template to pick. */
@@ -1122,9 +1088,7 @@ export function NewBotStudio({
 }) {
   const { stacked } = useStacked();
   const [step, setStep] = useState<"pick" | "settings" | "avatar" | "connect">("pick");
-  const [template, setTemplate] = useState<Template>(
-    () => TEMPLATES.find((item) => item.name === initial) ?? TEMPLATES[1],
-  );
+  const [template, setTemplate] = useState<Template>(TEMPLATES[1]);
   const [design, setDesign] = useState<{
     look: CharacterAppearance;
     overrides: Partial<CharacterAppearance>;
@@ -1180,10 +1144,11 @@ export function NewBotStudio({
       data-bot-board=""
       aria-live={editing ? "off" : "polite"}
       className={cn(
-        "flex min-w-0 flex-col items-center justify-center-safe rounded-ds-lg bg-surface-sunken text-center",
+        twoPane.well,
+        "items-center justify-center-safe text-center",
         stacked
           ? "shrink-0 gap-ds-1 p-ds-3"
-          : "col-start-2 row-span-2 row-start-1 min-h-0 gap-ds-2 overflow-y-auto p-ds-6",
+          : cn(twoPane.wellPlace, "gap-ds-2 overflow-y-auto p-ds-6"),
         // Starts where the other templates' centred text does, so only what is under the
         // instructions moves as they grow by a line.
         editing && !stacked && "justify-start pt-[calc(2*var(--ds-space-12))]",
@@ -1484,16 +1449,11 @@ export function NewBotStudio({
             setStep("pick");
           }
         }}
-        className={cn("gap-0 overflow-hidden p-0", stacked ? "max-w-md" : "max-w-[844px]")}
+        className={twoPane.content(stacked)}
         showCloseButton={!busy}
       >
         <InlineErrorForm
-          className={cn(
-            "min-h-0",
-            stacked
-              ? "flex flex-col gap-ds-3 p-ds-4"
-              : "grid h-[min(512px,calc(100dvh-2rem))] grid-cols-[minmax(360px,45%)_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto] gap-y-ds-4 p-ds-2",
-          )}
+          className={twoPane.body(stacked)}
           onSubmit={(event) => {
             if (!ready) {
               event.preventDefault();

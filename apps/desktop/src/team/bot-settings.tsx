@@ -35,7 +35,8 @@ export function BotSettings({
   trigger = true,
 }: {
   teamId: string;
-  room: string;
+  /** Its chat, which its automations run in: without one yet, they are not offered. */
+  room: string | undefined;
   view: TeamView;
   bot: TeamView["bots"][number];
   working: boolean;
@@ -48,6 +49,7 @@ export function BotSettings({
 }) {
   const { user, home, place } = useTeam();
   const owner = user === bot.owner;
+  const automated = owner && !!room;
   const [editing, setEditing] = useState(false);
   const [tab, setTab] = useState("general");
   const [shown, setShown] = useState(open);
@@ -77,7 +79,7 @@ export function BotSettings({
             className="flex shrink-0 border-b px-3 group-data-[mobile-drawer]/settings:px-0"
           >
             {tabs
-              .filter(({ value }) => owner || value !== "automations")
+              .filter(({ value }) => automated || value !== "automations")
               .map(({ value, label, icon: Icon }) => (
                 <Tabs.Trigger
                   value={value}
@@ -166,7 +168,7 @@ export function BotSettings({
           {/* Preserve the draft and one-time webhook token across tabs. Closing settings clears both.
               Not a content panel: its cost note sits at the foot, and the empty state centres in
               the space above it, which a panel would place it against instead. */}
-          {owner && (
+          {automated && (
             <Tabs.Content value="automations" className={panel} forceMount>
               <BotAutomations team={teamId} room={room} active={tab === "automations"} />
             </Tabs.Content>

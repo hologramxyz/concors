@@ -1,249 +1,203 @@
-import type { Page } from "@playwright/test";
-import { test, expect, signedIn } from "./signed-in.ts";
+import type { Locator } from "@playwright/test";
+import { createLocalBot } from "./support/bot-dock.ts";
+import { manageBots, manageRow, openStudio } from "./support/manage-bots.ts";
+import { expect, test } from "./signed-in.ts";
 
-const team = "497141d7-7756-46ad-a1f7-5af3dc35bc70";
-const model = "deepseek/deepseek-v4.1-flash";
+/** Its opening is over: a press or key sent within it can come before the dialog listens for one. */
+const opened = async (dialog: Locator) => {
+  await expect(dialog).toBeVisible();
+  await dialog.evaluate((el) => Promise.all(el.getAnimations().map((move) => move.finished)));
+};
 
-/** A team with a bot of the person's and a teammate's, and one private bot in each workspace. */
-async function withBots(page: Page, none = false) {
-  await signedIn(page, "Morgan", undefined, { teamPilot: true });
-  const bot = (id: string, more: object = {}) => ({
-    id,
-    name: id,
-    owner: "e2e-user",
-    model,
-    appearance: null,
-    sharedWith: [],
-    canDm: true,
-    role: `The ${id}'s job`,
-    instructions: "Help.",
-    ...more,
-  });
-  const room = (id: string, lastAt: string | null = null) => ({
-    id,
-    name: id,
-    kind: "dm",
-    visibility: "private",
-    people: ["e2e-user"],
-    bots: [id],
-    topic: "",
-    description: "",
-    lastAt,
-  });
-  const view = {
-    members: [{ id: "e2e-user", name: "Morgan" }],
-    tasks: [],
-    pulls: [],
-    artifacts: [],
-    actions: [],
-    invites: [],
-  };
-  await page.route("**/api/v1/team/**", (route) => {
-    const request = route.request();
-    if (request.method() === "OPTIONS") return route.fallback();
-    const path = new URL(request.url()).pathname;
-    if (path.endsWith("/team/"))
-      return route.fulfill({
-        json: {
-          personalSpaceId: "mine",
-          privateBotWorkspaces: true,
-          externalBots: true,
-          externalSharing: true,
-          teams: [{ id: team, name: "Studio", owner: "e2e-user" }],
-          invitations: [],
-          models: [model],
-          modelDetails: [
-            {
-              id: model,
-              provider: "deepseek",
-              name: "DeepSeek V4.1 Flash",
-              inputPerMillion: 0.3,
-              outputPerMillion: 1.2,
-              contextWindow: 128000,
-            },
-          ],
-          turnReserve: 250000,
-          micros: 0,
-          spent: 0,
-          held: 0,
-          ledger: [],
-        },
-      });
-    if (path.endsWith(`/${team}`))
-      return route.fulfill({
-        json: {
-          ...view,
-          bots: [bot("scout"), bot("triage", { owner: "other" })],
-          rooms: [room("scout", new Date().toISOString()), room("triage")],
-        },
-      });
-    if (path.endsWith("/mine"))
-      return route.fulfill({
-        json: {
-          ...view,
-          bots: none ? [] : [bot("notes", { workspaceId: team }), bot("diary")],
-          rooms: [room("notes"), room("diary")],
-        },
-      });
-    return route.fulfill({ json: { messages: [], reactions: [], turns: [], actions: [] } });
-  });
+const studio = {
+  bots: [{ name: "scout" }, { name: "triage", theirs: true }],
+  privately: ["notes"],
+  personal: ["diary"],
+};
+
+test("Manage bots opens over the page and leaves it as it was", async ({ page }) => {
+  await manageBots(page, studio);
   await page.goto("/");
-}
+  await openStudio(page);
+  const channel = page.getByRole("button", { name: "general", exact: true });
+  await channel.click();
+  const draft = page.getByPlaceholder("Message #general");
+  await draft.fill("Half a thought");
+  const dialog = page.getByRole("dialog", { name: "Manage bots" });
+  const closings = [
+    () => page.keyboard.press("Escape"),
+    () => dialog.getByRole("button", { name: "Close", exact: true }).click(),
+    () => page.mouse.click(5, 400),
+  ];
+  for (const close of closings) {
+    await manageRow(page).click();
+    await opened(dialog);
+    await expect(page.locator('[data-slot="sidebar-item"][aria-current="page"]')).toHaveText(
+      "general",
+    );
+    await close();
+    await expect(dialog).toHaveCount(0);
+    await expect(draft).toHaveValue("Half a thought");
+  }
+});
 
-test("Manage bots shows what each bot is, and its chat leads back to it", async ({ page }) => {
-  await withBots(page);
-  await page.getByRole("button", { name: "Workspace: Personal" }).click();
-  await page.getByRole("menuitem", { name: "Studio", exact: true }).click();
-  const row = page
-    .getByRole("navigation", { name: "Primary" })
-    .getByRole("button", { name: "Manage bots", exact: true });
-  await row.click();
+test("the list picks whose settings are shown, by pointer, arrows and search", async ({ page }) => {
+  await manageBots(page, studio);
+  await page.goto("/");
+  await openStudio(page);
+  await manageRow(page).click();
+  const dialog = page.getByRole("dialog", { name: "Manage bots" });
+  const rows = dialog.getByRole("option");
+  const settings = dialog.getByRole("region", { name: "Bot settings" });
+  const shows = async (name: string) => {
+    await expect(dialog.getByRole("option", { selected: true })).toHaveText(name);
+    await expect(settings.getByRole("heading", { name, exact: true })).toBeVisible();
+  };
+  // The team's bots, then the person's own, which alone has the lock.
+  await expect(rows).toHaveText(["scout", "triage", "notes"]);
+  await expect(rows.getByTitle(/Only you can use this bot/)).toHaveCount(1);
+  await expect(rows.nth(2).getByTitle(/Only you can use this bot/)).toBeVisible();
+  await shows("scout");
 
-  const main = page.getByRole("main");
-  // One grid, the team's bots before the person's own.
-  const cards = main.getByRole("listitem");
-  await expect(cards).toHaveCount(3);
-  await expect(cards.nth(2)).toContainText("notes");
-  await expect(main.getByRole("heading", { name: /^(Team|Personal)$/ })).toHaveCount(0);
+  await rows.nth(1).click();
+  await shows("triage");
+  await page.keyboard.press("ArrowDown");
+  await shows("notes");
+  await expect(rows.nth(2)).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await shows("notes");
+  await page.keyboard.press("ArrowUp");
+  await shows("triage");
 
-  const scout = cards.filter({ hasText: "scout" });
-  await expect(scout).toContainText("The scout's job");
-  await expect(scout).toContainText("DeepSeek V4.1 Flash");
-  await expect(scout).toContainText("Concors Cloud");
-  await expect(scout).not.toContainText("Only me");
-  await expect(scout.getByTitle("Unread")).toBeVisible();
-  await expect(cards.nth(2)).toContainText("Only me");
-  // What it says of itself stays on one line, the model cut first.
-  const [model, lock] = [cards.nth(2).getByText("DeepSeek"), cards.nth(2).getByText("Only me")];
-  const [modelBox, lockBox] = [await model.boundingBox(), await lock.boundingBox()];
-  expect(Math.abs((modelBox?.y ?? 0) - (lockBox?.y ?? 99))).toBeLessThan(1);
-  expect(await model.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
-  for (const whole of [lock, cards.nth(2).getByText("Concors Cloud")])
-    expect(await whole.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(false);
+  const search = dialog.getByRole("searchbox", { name: "Search bots" });
+  await search.fill("O");
+  await expect(rows).toHaveText(["scout", "notes"]);
+  await shows("scout");
+  await search.press("ArrowDown");
+  await shows("notes");
+  await expect(search).toBeFocused();
+  await search.fill("zzz");
+  await expect(dialog.getByText("No matching bots")).toBeVisible();
+  await expect(settings).toHaveCount(0);
+});
 
-  // Only the owner's cards have the pencil, which opens the bot's settings.
-  await expect(
-    cards.filter({ hasText: "triage" }).getByRole("button", { name: "Edit bot" }),
-  ).toHaveCount(0);
-  await scout.hover();
-  await scout.getByRole("button", { name: "Edit bot" }).click();
-  await expect(page.getByRole("dialog", { name: "Bot settings" })).toContainText("scout");
+test("a bot's settings are the panel's, for its owner and for a teammate", async ({ page }) => {
+  const sent = await manageBots(page, studio);
+  await page.goto("/");
+  await openStudio(page);
+  await manageRow(page).click();
+  const dialog = page.getByRole("dialog", { name: "Manage bots" });
+  const button = (name: string) => dialog.getByRole("button", { name, exact: true });
+  await expect(dialog.getByRole("tab")).toHaveText(["General", "Access", "Automations"]);
+  await expect(dialog.getByText("Replies use your credits.")).toBeAttached();
+  await button("Customize character").click();
+  await opened(page.getByRole("dialog", { name: "Customize scout" }));
   await page.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
 
-  const search = main.getByRole("searchbox", { name: "Search bots" });
-  await search.fill("NOT");
-  await expect(cards).toHaveCount(1);
-  await search.fill("");
+  await button("Edit bot").click();
+  const edit = page.getByRole("dialog", { name: "Edit bot" });
+  await edit.getByLabel("Bot name").fill("scouting");
+  await edit.getByRole("button", { name: "Save changes" }).click();
+  await expect(edit).toHaveCount(0);
+  await expect(dialog.getByRole("option", { selected: true })).toHaveText("scouting");
+  expect(sent).toEqual([{ kind: "configure_bot", botId: "scout", name: "scouting" }]);
 
-  await scout.getByRole("button", { name: "scout", exact: true }).click();
-  await expect(page.getByPlaceholder("Message @scout")).toBeVisible();
-  await expect(row).toHaveAttribute("aria-current", "page");
-  await page.getByRole("button", { name: "Collapse", exact: true }).click();
-  await expect(cards).toHaveCount(3);
-  await expect(page.getByPlaceholder("Message @scout")).toHaveCount(0);
-});
+  await button("Change bot model").click();
+  const models = page.getByRole("dialog", { name: "Choose a model" });
+  await opened(models);
+  await page.keyboard.press("Escape");
+  await dialog.getByRole("tab", { name: "Automations" }).click();
+  await expect(dialog.getByText("Morning briefing")).toBeVisible();
+  await button("New automation").click();
+  await expect(dialog.getByLabel("Prompt", { exact: true })).toBeVisible();
 
-test("Personal does not say on each card that it is the person's own", async ({ page }) => {
-  await withBots(page);
-  await page
-    .getByRole("navigation", { name: "Primary" })
-    .getByRole("button", { name: "Manage bots", exact: true })
-    .click();
-  const card = page.getByRole("main").getByRole("listitem").filter({ hasText: "diary" });
-  await expect(card).toContainText("Concors Cloud");
-  await expect(card).not.toContainText("Only me");
-});
-
-test("a template opens Add a bot with it picked, and makes nothing by itself", async ({ page }) => {
-  await withBots(page);
-  // The last bot was a connected one, which New bot would open on.
-  await page.evaluate(() => localStorage.setItem("concors:bot-runner:e2e-user", "devin"));
-  const made: string[] = [];
-  page.on("request", (request) => {
-    if (request.method() === "POST" && request.url().includes("/team/")) made.push(request.url());
-  });
-  const main = page.getByRole("main");
-  await page
-    .getByRole("navigation", { name: "Primary" })
-    .getByRole("button", { name: "Manage bots", exact: true })
-    .click();
-  const tiles = main.getByRole("region", { name: "Choose a template" }).getByRole("button");
-  await expect(tiles).toHaveText(["Engineer", "Designer", "Reviewer", "Writer", "Researcher"]);
-  await tiles.filter({ hasText: "Reviewer" }).click();
-  const dialog = page.getByRole("dialog", { name: "Add a bot" });
-  await expect(dialog.getByRole("button", { name: "Reviewer", exact: true })).toHaveAttribute(
-    "aria-pressed",
+  // Another bot starts on General, with only what a teammate may do.
+  await dialog.getByRole("option", { name: "triage" }).click();
+  await expect(dialog.getByRole("tab")).toHaveText(["General", "Access"]);
+  await expect(dialog.getByRole("tab", { name: "General" })).toHaveAttribute(
+    "aria-selected",
     "true",
   );
+  await expect(dialog.getByText("Owned by Maya")).toBeVisible();
+  for (const name of ["Edit bot", "Customize character", "Change bot model"])
+    await expect(button(name)).toHaveCount(0);
+
+  await dialog.getByRole("option", { name: "scouting" }).click();
+  await dialog.getByRole("tab", { name: "Access" }).click();
+  await button("Manage access").click();
+  await opened(page.getByRole("dialog", { name: /Who can message/ }));
   await page.keyboard.press("Escape");
+  // A channel under Access opens, which leaves Manage bots.
+  await dialog.getByRole("button", { name: "general" }).click();
   await expect(dialog).toHaveCount(0);
-  // New bot still opens on what was used last.
-  await page.getByRole("button", { name: "New bot", exact: true }).click();
-  await expect(dialog.getByRole("group", { name: "Your bot" })).toBeVisible();
-  expect(made).toEqual([]);
+  await expect(page.getByPlaceholder("Message #general")).toBeVisible();
 });
 
-test("with no bots there are no templates under the empty state", async ({ page }) => {
-  await withBots(page, true);
-  await page
-    .getByRole("navigation", { name: "Primary" })
-    .getByRole("button", { name: "Manage bots", exact: true })
-    .click();
-  const main = page.getByRole("main");
-  await expect(main.getByText("No bots yet")).toBeVisible();
-  await expect(main.getByRole("region", { name: "Choose a template" })).toHaveCount(0);
+test("Devin and Grok Bot show their own settings, and looking starts no chat", async ({ page }) => {
+  const sent = await manageBots(page, {
+    bots: [
+      { name: "product-engineer", provider: "devin" },
+      { name: "writer", provider: "grok-bot" },
+      { name: "planner", noChat: true },
+      { name: "ops", provider: "devin", theirs: true, noChat: true },
+    ],
+  });
+  await page.goto("/");
+  await openStudio(page);
+  await manageRow(page).click();
+  const dialog = page.getByRole("dialog", { name: "Manage bots" });
+  await expect(dialog.getByRole("heading", { name: "Devin automation" })).toBeVisible();
+  await expect(dialog.getByText("Replies not set up")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Disconnect" })).toBeVisible();
+  await dialog.getByRole("option", { name: "writer" }).click();
+  await expect(dialog.getByRole("heading", { name: "Grok Bot routine" })).toBeVisible();
+  // Without a chat there is nothing its automations could run in, nor a status to show.
+  await dialog.getByRole("option", { name: "planner" }).click();
+  await expect(dialog.getByRole("tab")).toHaveText(["General", "Access"]);
+  await dialog.getByRole("option", { name: "ops" }).click();
+  await expect(dialog.getByText("Shared by Maya.")).toBeVisible();
+  await expect(dialog.getByText("Connecting…")).toHaveCount(0);
+  expect(sent).toEqual([]);
 });
 
-test("a bot looks up once when its card is pointed at or focused", async ({ page }) => {
-  await withBots(page);
-  await page.getByRole("button", { name: "Workspace: Personal" }).click();
-  await page.getByRole("menuitem", { name: "Studio", exact: true }).click();
-  await page
-    .getByRole("navigation", { name: "Primary" })
-    .getByRole("button", { name: "Manage bots", exact: true })
-    .click();
-  const card = page.getByRole("main").getByRole("listitem").filter({ hasText: "scout" });
-  const face = card.locator("[data-bot-avatar]");
-  const acting = () => face.evaluate((el) => el.querySelector("svg")?.outerHTML);
-  await expect(face.locator("canvas")).toHaveCount(1);
-  // Held at rest, then the drawing changes, then it holds again with the pointer still there.
-  const holds = async () => {
-    await expect
-      .poll(async () => {
-        const before = await acting();
-        await page.waitForTimeout(300);
-        return (await acting()) === before;
-      })
-      .toBe(true);
-    return acting();
-  };
-  const point = async () => {
-    const box = await card.getByText("The scout's job").boundingBox();
-    if (!box) throw new Error("No card");
-    await page.mouse.move(box.x + 20, box.y + box.height / 2);
-  };
-  await page.mouse.move(5, 5);
-  let rest = await holds();
-  expect(rest).toBeTruthy();
-  // Its words, not its face; the card's own target lies over them.
-  await point();
-  await expect.poll(acting, { intervals: [50] }).not.toBe(rest);
-  await holds();
+test("New bot goes on to Add a bot, which is what opens with no bots", async ({ page }) => {
+  await manageBots(page, { personal: ["diary"] });
+  await page.goto("/");
+  await manageRow(page).click();
+  const dialog = page.getByRole("dialog", { name: "Manage bots" });
+  const add = page.getByRole("dialog", { name: "Add a bot" });
+  await expect(dialog.getByRole("option")).toHaveText(["diary"]);
+  await expect(dialog.getByTitle(/Only you can use this bot/)).toHaveCount(0);
+  await opened(dialog);
+  const shell = await dialog.boundingBox();
+  await dialog.getByRole("button", { name: "New bot", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await opened(add);
+  // The same shell, in the same place.
+  await expect.poll(() => add.boundingBox()).toEqual(shell);
+  await page.keyboard.press("Escape");
+  await expect(add).toHaveCount(0);
 
-  await page.mouse.move(5, 5);
-  rest = await holds();
-  await page.getByRole("searchbox", { name: "Search bots" }).focus();
-  await page.keyboard.press("Tab");
-  await expect(card.getByRole("button", { name: "scout", exact: true })).toBeFocused();
-  await expect.poll(acting, { intervals: [50] }).not.toBe(rest);
-  await holds();
+  await openStudio(page);
+  await manageRow(page).click();
+  await opened(add);
+  await expect(dialog).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
 
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.mouse.move(5, 5);
-  rest = await holds();
-  await point();
-  for (let i = 0; i < 6; i++) {
-    await page.waitForTimeout(150);
-    expect(await acting()).toBe(rest);
-  }
+test("a bot on this computer is edited in place", async ({ page }) => {
+  test.setTimeout(60_000);
+  await manageBots(page);
+  await page.goto("/");
+  await createLocalBot(page, "Writer");
+  await expect(page.getByPlaceholder("Message @writer")).toBeVisible();
+  await manageRow(page).click();
+  const dialog = page.getByRole("dialog", { name: "Manage bots" });
+  await expect(dialog.getByText("This computer")).toBeVisible();
+  await dialog.getByLabel("Bot name").fill("editor");
+  await dialog.getByRole("button", { name: "Save changes" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByPlaceholder("Message @editor")).toBeVisible();
 });

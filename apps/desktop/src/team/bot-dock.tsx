@@ -19,6 +19,7 @@ import { HIDE_NATIVE_SCROLLBAR } from "@/agents/overlay-scrollbar";
 import type { AddBotAction } from "./bot-connect";
 import { BotDirectory, NewBot, BotDot, type BotEntry } from "./bot-directory";
 import { useBotRoster, type ChatEntry } from "./bot-roster";
+import { ManageBots } from "./manage-bots";
 import { useLoadPreviews } from "./bot-previews";
 import { cn } from "cn";
 import { duration, reducedMotion } from "@/lib/motion";
@@ -135,12 +136,12 @@ const after = (time: number) => performance.now() + time;
 
 export function BotDock(props: Props) {
   const { activeTeam, user, place } = useTeam();
-  // On Teams, a conversation, Artifacts or Manage bots; anything else there is Tasks (with a dialog over it).
+  // On Teams, a conversation or Artifacts; anything else there is Tasks (with a dialog over it).
   const room = ["room", "agent-bot", "personal-channel"].includes(place.section);
   const teams = room
     ? JSON.stringify([place.section, place.room])
-    : place.section === "artifacts" || place.section === "bots"
-      ? place.section
+    : place.section === "artifacts"
+      ? "artifacts"
       : "tasks";
   const page = JSON.stringify([activeTeam?.id, props.onTeams === false ? props.page : teams]);
   // Another page's dock is another dock, with that page's chats. Conversation drafts, and the chats
@@ -153,7 +154,8 @@ function Dock(props: Props & { page: string }) {
   const state = useTeam();
   const { soloData, data, go, goSolo, place } = state;
   const roster = useBotRoster(props);
-  const { entries, scopeOf, canCreate, canCreatePersonal, canCreateTeam, connects } = roster;
+  const { entries, scopeOf, canCreate, canCreatePersonal, canCreateTeam, connects, loading } =
+    roster;
   const [open, setOpen] = useState(false);
   const [glance, setGlance] = useState(0);
   // This page's own chats, as they were when it was last on screen.
@@ -175,18 +177,32 @@ function Dock(props: Props & { page: string }) {
     null,
   );
   const [creating, setCreating] = useState(false);
+  // Manage bots: `asked` until there is a bot to show, or it is known there are none.
+  const [managing, setManaging] = useState<"asked" | "open" | null>(null);
+  if (managing === "asked" && (entries.length || !loading)) {
+    setManaging(entries.length ? "open" : null);
+    // The first bot is made here, not found in an empty list.
+    if (!entries.length && canCreate) setCreating(true);
+  }
+  const available = !!entries.length || canCreate;
   const { onAddBotChange } = props;
   useEffect(() => {
-    if (!canCreate || !onAddBotChange) return;
+    if (!available || !onAddBotChange) return;
     onAddBotChange({
       connects,
-      open: () => {
+      open: canCreate
+        ? () => {
+            setOpen(false);
+            setCreating(true);
+          }
+        : undefined,
+      manage: () => {
         setOpen(false);
-        setCreating(true);
+        setManaging("asked");
       },
     });
     return () => onAddBotChange(null);
-  }, [canCreate, connects, onAddBotChange]);
+  }, [available, canCreate, connects, onAddBotChange]);
   const dock = useRef<HTMLElement>(null);
   // The row of floating chats, and whether it goes back to its right end after the next render
   // (a chat or the panel opening). It scrolls from its right end, where it rests, so it stays
@@ -236,7 +252,6 @@ function Dock(props: Props & { page: string }) {
     entries.map((entry) => entry.preview),
     open,
   );
-  const available = !!entries.length || canCreatePersonal || canCreateTeam;
   const clearance = useChatClearance(dock, available && !compact);
   useLayoutEffect(() => {
     const panel = dock.current?.parentElement;
@@ -1189,6 +1204,21 @@ function Dock(props: Props & { page: string }) {
       }}
     >
       {creator}
+      {managing && (
+        <ManageBots
+          entries={entries}
+          scopeOf={scopeOf}
+          onCreate={
+            canCreate
+              ? () => {
+                  setManaging(null);
+                  setCreating(true);
+                }
+              : undefined
+          }
+          onClose={() => setManaging(null)}
+        />
+      )}
       {/* Its right end is a hard edge; past its left one it scrolls (a swipe, shift and the wheel,
           or focus moving into a chat), by exactly the chats, with no bounce past either end. At an
           edge where chats go on past it, they dissolve into the page, which does not show through

@@ -23,7 +23,6 @@ import { TeamProfile } from "./team-profile";
 import { Section as SettingsSection, SettingsCard } from "@/views/settings-primitives";
 import { BotAvatar, CustomizeBotDialog, PersonAvatar } from "./avatars";
 import { ChannelName } from "./channel-name";
-import type { TemplateName } from "./bot-character-views";
 import { CreateBotDialog } from "./create-bot-dialog";
 import type { BotMachine } from "./use-bot-runtime";
 import { botProfile } from "./bot-profile";
@@ -271,8 +270,6 @@ export function EditBotDialog({ bot, onClose }: { bot: Bot; onClose: () => void 
 interface ConversationProps {
   mode: "channel" | "bot" | "add";
   personalBot?: BotMachine;
-  /** The template a new bot starts from. */
-  template?: TemplateName;
   roomId?: string;
   onClose: () => void;
 }

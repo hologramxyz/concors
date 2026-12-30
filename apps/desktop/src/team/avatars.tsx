@@ -14,7 +14,6 @@ const LazyTeamBotCustomizeDialog = lazy(() =>
   characterViews().then((m) => ({ default: m.TeamBotCustomizeDialog })),
 );
 const LazyBotTrio = lazy(() => characterViews().then((m) => ({ default: m.BotTrio })));
-const LazyBotTemplates = lazy(() => characterViews().then((m) => ({ default: m.BotTemplates })));
 const LazyNewBotStudio = lazy(() => characterViews().then((m) => ({ default: m.NewBotStudio })));
 
 /** Lazy-loaded: the picture an empty Bots panel shows. Its room is held until the characters load. */
@@ -25,15 +24,6 @@ export function BotTrio() {
         <LazyBotTrio />
       </Suspense>
     </span>
-  );
-}
-
-/** Lazy-loaded: the template tiles New bot has, for a page's own grid. */
-export function BotTemplates(props: ComponentProps<typeof LazyBotTemplates>) {
-  return (
-    <Suspense fallback={null}>
-      <LazyBotTemplates {...props} />
-    </Suspense>
   );
 }
 

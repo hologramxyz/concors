@@ -475,7 +475,7 @@ test.describe("Empty bot launcher", () => {
   });
 });
 
-test("the sidebar's Manage bots is a page, and a new Custom bot takes a name and instructions", async ({
+test("with no bots Manage bots adds one, and a Custom bot takes a name and instructions", async ({
   page,
 }, testInfo) => {
   await signedIn(page);
@@ -484,11 +484,7 @@ test("the sidebar's Manage bots is a page, and a new Custom bot takes a name and
     .getByRole("navigation", { name: "Primary" })
     .getByRole("button", { name: "Manage bots", exact: true });
   await row.click();
-  await expect(row).toHaveAttribute("aria-current", "page");
-  await expect(page.getByRole("heading", { name: "Manage bots", exact: true })).toBeVisible();
-  const main = page.getByRole("main");
-  await expect(main.getByText("No bots yet", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "New bot", exact: true }).click();
+  await expect(row).not.toHaveAttribute("aria-current", "page");
   const dialog = page.locator("[data-new-bot]");
   await expect(dialog.getByRole("group", { name: "Templates" })).toBeVisible();
   await expect(dialog.getByRole("textbox")).toHaveCount(0);

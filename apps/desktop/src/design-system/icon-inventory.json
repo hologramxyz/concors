@@ -216,10 +216,9 @@
       "prop"
     ],
     "colors": [
-      "inherits",
-      "text-fg-secondary"
+      "inherits"
     ],
-    "uses": 14
+    "uses": 12
   },
   {
     "name": "Box",
@@ -1194,7 +1193,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 16
+    "uses": 15
   },
   {
     "name": "LogIn",
@@ -1528,7 +1527,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 45
+    "uses": 44
   },
   {
     "name": "Presentation",

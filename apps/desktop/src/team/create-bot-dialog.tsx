@@ -15,7 +15,6 @@ import { MachineScope } from "@/machines/fleet";
 import { useFleet } from "@/machines/fleet-context";
 import { NewBotDialog, PersonAvatar } from "./avatars";
 import { botProfile } from "./bot-profile";
-import type { TemplateName } from "./bot-character-views";
 import { AgentBotSetup, BotRuntimeChoice } from "./bot-runtime";
 import { runners, type Runner } from "./bot-runners";
 import {
@@ -42,12 +41,9 @@ function lastRunner(key: string, options: Runner[]) {
 
 export function CreateBotDialog({
   personalBot,
-  template,
   onClose,
 }: {
   personalBot?: BotMachine;
-  /** Opens with this template picked. */
-  template?: TemplateName | undefined;
   onClose: () => void;
 }) {
   const { user, team, data, home, go, activeTeam, solo, soloData, goSolo } = useTeam();
@@ -81,9 +77,7 @@ export function CreateBotDialog({
   const [runner, setRunner] = useState<Runner>(() => {
     if (!personalBot) return "cloud";
     const saved = lastRunner(preference, options);
-    // Asked for a template, it opens on the templates even where a bot was last connected.
-    const connected = saved === "devin" || saved === "grok-bot";
-    if (saved && (saved !== "cloud" || privateCloud) && !(template && connected)) return saved;
+    if (saved && (saved !== "cloud" || privateCloud)) return saved;
     // A connected computer gets first choice. Keep that choice stable while its
     // catalog loads, even if no usable agent is installed.
     return runtime.connected || !privateCloud ? "local" : "cloud";
@@ -484,7 +478,6 @@ export function CreateBotDialog({
   return (
     <NewBotDialog
       title="Add a bot"
-      template={template}
       description={
         external
           ? "Copy one prompt into your bot. You can rename it in chat."

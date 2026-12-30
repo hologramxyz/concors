@@ -123,6 +123,15 @@ export function BotSearch({
   );
 }
 
+/** Beside a bot only this person can use. */
+export function PrivateMark() {
+  return (
+    <span title="Only you can use this bot. It can’t join team channels." aria-hidden="true">
+      <Lock className="size-ds-icon-xs text-fg-secondary" />
+    </span>
+  );
+}
+
 /** One bot of the Bots panel's list. */
 function BotRow({
   entry,
@@ -158,11 +167,7 @@ function BotRow({
         {entry.draft && <Preview entry={entry} draft={entry.draft} />}
       </span>
       {scope && <span className="max-w-[45%] truncate text-xs text-fg-secondary">{scope}</span>}
-      {entry.privateBot && (
-        <span title="Only you can use this bot. It can’t join team channels." aria-hidden="true">
-          <Lock className="size-ds-icon-xs text-fg-secondary" />
-        </span>
-      )}
+      {entry.privateBot && <PrivateMark />}
       {entry.draft && <DraftMark {...entry.draft} />}
       {entry.lastActive > 0 && (
         <span aria-hidden="true" className="text-xs text-fg-primary tabular-nums">

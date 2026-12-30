@@ -1,7 +1,7 @@
 import { machineHistory, writingReply } from "./machine-history";
 import { MessageAttachments } from "@/agents/attachment-preview";
 import { useFollowUpMode } from "@/agents/follow-ups";
-import { useMemo, useState, useEffect } from "react";
+import { useMemo, useState, useEffect, type ReactNode } from "react";
 import { useFleet } from "@/machines/fleet-context";
 import { machineAccount, useMachineAccount } from "@/agents/machine-account";
 import { signsInThroughConcors, UNNAMED_SUBSCRIPTION } from "@/agents/account-name";
@@ -43,6 +43,26 @@ export function PersonalBotSettings({ agent, close }: { agent: AgentBot; close: 
         <BotSettings agent={agent} onClose={close} />
       </BotSettingsPanel>
     </Dialog>
+  );
+}
+
+/** What a bot's settings say while its machine is away or cannot be changed from here. */
+export function PersonalBotAway({ name }: { name: string }) {
+  return (
+    <BotSettingsPanel name={name} trigger={false}>
+      <MachineAway />
+    </BotSettingsPanel>
+  );
+}
+
+function MachineAway({ action }: { action?: ReactNode }) {
+  return (
+    <EmptyState
+      icon={<Bot />}
+      title="This bot’s machine isn’t connected"
+      description="Connect the machine where you created this bot."
+      action={action}
+    />
   );
 }
 
@@ -189,10 +209,7 @@ export function AgentBotPage({
     return (
       <div className="flex h-full flex-col">
         {!docked && <TeamHeader title="Personal bot" />}
-        <EmptyState
-          icon={<Bot />}
-          title="This bot’s machine isn’t connected"
-          description="Connect the machine where you created this bot."
+        <MachineAway
           action={
             <Button size="xl" onClick={() => go("personal")}>
               Back to Tasks

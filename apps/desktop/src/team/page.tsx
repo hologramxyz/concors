@@ -28,7 +28,6 @@ import { manualBoardsEnabled, TeamBindingContext, useTeam } from "./state";
 
 import type { AddBotAction } from "./bot-connect";
 import { BotDock } from "./bot-dock";
-import { BotsPage } from "./bots-page";
 import { AgentBotPage } from "./agent-bot-page";
 import { PersonalSpace } from "./provider";
 import { TasksPage } from "./board";
@@ -73,8 +72,6 @@ export function TeamPage(props: PageProps) {
       <div data-team-page className="relative h-full">
         {place.section === "personal" ? (
           <PersonalTasks {...props} />
-        ) : place.section === "bots" ? (
-          <BotsPage {...props} />
         ) : place.section === "agent-bot" ? (
           <AgentBotPage key={JSON.stringify([props.machine, place.room])} {...props} />
         ) : place.section === "personal-channel" ? (

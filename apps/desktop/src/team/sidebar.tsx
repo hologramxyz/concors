@@ -1,6 +1,6 @@
 import { useFleet, resourceKey, type Source } from "@/machines/fleet-context";
 import { useSyncExternalStore } from "react";
-import { Bot, Pencil, Star, Box, Hash, Lock, Plus, SquareKanban, Users } from "lucide-react";
+import { Pencil, Star, Box, Hash, Lock, Plus, SquareKanban, Users } from "lucide-react";
 import { cn } from "cn";
 import { useCreateChannel } from "./use-create-channel";
 import { useAgentBots } from "./agent-bots";
@@ -12,7 +12,6 @@ import { StatusMark } from "@/components/ui/status-mark";
 import { useRunningPreviews } from "@/host/use-running-previews";
 import { SidebarDot } from "@/workspace/sidebar-tabs";
 import { ChannelName } from "./channel-name";
-import { useFromPage } from "./bot-float";
 import { isUnread, placeTitle, useTeam } from "./state";
 import { RevealList } from "@/components/ui/reveal";
 
@@ -83,13 +82,7 @@ function Row({
 }
 
 /** Personal work remains available when Teams is disabled or still loading. */
-export function TeamNav({
-  section,
-  active,
-}: {
-  section: "tasks" | "artifacts" | "bots";
-  active: boolean;
-}) {
+export function TeamNav({ section, active }: { section: "tasks" | "artifacts"; active: boolean }) {
   const { activeTeam, solo, soloData, data, go, goSolo, place } = useTeam();
   const fleet = useFleet();
   const shared = !!activeTeam;
@@ -97,13 +90,8 @@ export function TeamNav({
   const previews =
     personal.length +
     (fleet?.sources.reduce((sum, source) => sum + (source.previewCount ?? 0), 0) ?? 0);
-  // A bot's full chat opened from Manage bots is still in it.
-  const fromBots = useFromPage(place.room) && section === "bots";
   const current =
-    active &&
-    (place.section === section ||
-      (section === "tasks" && place.section === "personal") ||
-      (fromBots && (place.section === "room" || place.section === "agent-bot")));
+    active && (place.section === section || (section === "tasks" && place.section === "personal"));
   if (section === "tasks")
     return (
       <Row
@@ -111,15 +99,6 @@ export function TeamNav({
         icon={<SquareKanban className="size-ds-icon-sm" />}
         current={current}
         onClick={() => go("personal")}
-      />
-    );
-  if (section === "bots")
-    return (
-      <Row
-        label="Manage bots"
-        icon={<Bot className="size-ds-icon-sm" />}
-        current={current}
-        onClick={() => go("bots")}
       />
     );
   return (
