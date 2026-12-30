@@ -37,7 +37,9 @@ export async function manageBots(
     sharedWith: [],
     canDm: true,
     role: "Plans the week",
-    instructions: "Read the board every morning. List what is blocked and who can unblock it.",
+    instructions:
+      "Read the board every morning. List what is blocked and who can unblock it. Move anything " +
+      "finished to Done, and ask before you close a task someone else opened.",
     ...more,
   });
   const dm = (name: string) => ({

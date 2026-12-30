@@ -249,3 +249,31 @@ test("twenty bots scroll above New bot, which stays in view", async ({ page }) =
   const box = await boxOf(list);
   expect(box.y + box.height).toBeLessThanOrEqual(place.y);
 });
+
+test("a bot's settings fade where there is more to scroll to", async ({ page }) => {
+  await manageBots(page, { bots: [{ name: "scout" }, { name: "relay", provider: "devin" }] });
+  await page.setViewportSize({ width: 1280, height: 480 });
+  await page.goto("/");
+  await openStudio(page);
+  await manageRow(page).click();
+  const dialog = page.getByRole("dialog", { name: "Manage bots" });
+  const settings = dialog.getByRole("region", { name: "Bot settings" });
+  await opened(dialog);
+  for (const name of ["scout", "relay"]) {
+    await dialog.getByRole("option", { name, exact: true }).click();
+    const fade = settings.locator("[data-edge-fade]:visible");
+    await expect(fade).toHaveAttribute("data-fade-start", "false");
+    await expect(fade).toHaveAttribute("data-fade-end", "true");
+    await fade.hover();
+    await page.mouse.wheel(0, 2000);
+    await expect(fade).toHaveAttribute("data-fade-start", "true");
+    await expect(fade).toHaveAttribute("data-fade-end", "false");
+    // The last line rests clear of the pane's edge.
+    const gap = await fade.evaluate((box) => {
+      const last = document.createRange();
+      last.selectNodeContents(box.firstElementChild ?? box);
+      return box.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom;
+    });
+    expect(Math.round(gap)).toBe(20);
+  }
+});

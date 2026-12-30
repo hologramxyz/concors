@@ -1,11 +1,11 @@
 import { EmptyState } from "@/components/ui/empty-state";
-import { useState } from "react";
+import { useRef, useState, type ComponentProps } from "react";
 import type { TeamView } from "@concors/api-client";
 import { CalendarClock, Palette, Pencil, SlidersHorizontal, Users } from "lucide-react";
 import { Tabs } from "radix-ui";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
-import { BotSettingsPanel } from "./bot-settings-panel";
+import { BotSettingsFade, BotSettingsPanel } from "./bot-settings-panel";
 import { BotAutomations } from "./automations";
 import { BotAvatar } from "./avatars";
 import { BotAccess } from "./bot-access";
@@ -21,6 +21,15 @@ const tabs = [
 ];
 const panel =
   "chat-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain p-5 outline-none group-data-[mobile-drawer]/settings:px-0 data-[state=inactive]:hidden";
+
+function Panel(props: ComponentProps<typeof Tabs.Content>) {
+  const scroller = useRef<HTMLDivElement>(null);
+  return (
+    <BotSettingsFade scroller={scroller}>
+      <Tabs.Content ref={scroller} className={panel} {...props} />
+    </BotSettingsFade>
+  );
+}
 
 export function BotSettings({
   teamId,
@@ -91,7 +100,7 @@ export function BotSettings({
                 </Tabs.Trigger>
               ))}
           </Tabs.List>
-          <Tabs.Content value="general" className={panel}>
+          <Panel value="general">
             <div className="space-y-6">
               <div className="flex flex-col items-center gap-ds-2 rounded-ds-lg bg-surface-raised p-ds-5 text-center">
                 {owner ? (
@@ -161,17 +170,17 @@ export function BotSettings({
                 {place.solo ? "Notes are private." : "Notes are shared with the team."}
               </p>
             </div>
-          </Tabs.Content>
-          <Tabs.Content value="access" className={panel}>
+          </Panel>
+          <Panel value="access">
             <BotAccess bot={bot} view={view} />
-          </Tabs.Content>
+          </Panel>
           {/* Preserve the draft and one-time webhook token across tabs. Closing settings clears both.
               Not a content panel: its cost note sits at the foot, and the empty state centres in
               the space above it, which a panel would place it against instead. */}
           {automated && (
-            <Tabs.Content value="automations" className={panel} forceMount>
+            <Panel value="automations" forceMount>
               <BotAutomations team={teamId} room={room} active={tab === "automations"} />
-            </Tabs.Content>
+            </Panel>
           )}
         </Tabs.Root>
         {owner && editing && <EditBotDialog bot={bot} onClose={() => setEditing(false)} />}

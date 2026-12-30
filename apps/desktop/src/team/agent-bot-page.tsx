@@ -1,7 +1,7 @@
 import { machineHistory, writingReply } from "./machine-history";
 import { MessageAttachments } from "@/agents/attachment-preview";
 import { useFollowUpMode } from "@/agents/follow-ups";
-import { useMemo, useState, useEffect, type ReactNode } from "react";
+import { useMemo, useRef, useState, useEffect, type ReactNode } from "react";
 import { useFleet } from "@/machines/fleet-context";
 import { machineAccount, useMachineAccount } from "@/agents/machine-account";
 import { signsInThroughConcors, UNNAMED_SUBSCRIPTION } from "@/agents/account-name";
@@ -10,7 +10,7 @@ import type { DaemonConnection } from "@concors/daemon-client";
 import { Bot } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
 import { AgentStartedContext } from "@/agents/context";
-import { BotSettingsPanel } from "./bot-settings-panel";
+import { BotSettingsFade, BotSettingsPanel } from "./bot-settings-panel";
 import { EditBotButton } from "./rename-bot";
 import { BotAvatar } from "./avatars";
 import type { AgentOperation, WorkspaceSnapshot } from "@concors/protocol";
@@ -126,6 +126,7 @@ function BotSettings({ agent, onClose }: { agent: AgentBot; onClose: () => void 
   const { connection } = useAgentBots();
   const { go } = useTeam();
   const [remove, setRemove] = useState(false);
+  const scroller = useRef<HTMLFormElement>(null);
   const { error, busy, onSubmit } = useSubmit(async (form) => {
     if (!connection) throw new Error("Reconnect this machine to edit this bot.");
     const { outcome } = await connection.requestAgent(
@@ -142,56 +143,59 @@ function BotSettings({ agent, onClose }: { agent: AgentBot; onClose: () => void 
     if (remove) go("personal");
   });
   return (
-    <form
-      className="flex min-h-0 flex-1 flex-col gap-ds-group overflow-y-auto px-5 pb-5 text-ui group-data-[mobile-drawer]/settings:px-0 group-data-[pane=beside]/settings:pt-ds-10 group-data-[pane=stacked]/settings:pt-ds-5"
-      onSubmit={onSubmit}
-    >
-      {remove ? (
-        <p className="font-medium">Remove @{agent.personalBot.name} from Bots?</p>
-      ) : (
-        <div className="flex flex-col items-center gap-ds-2 rounded-ds-lg bg-fill-control p-ds-6 text-center">
-          <BotAvatar
-            name={agent.personalBot.name}
-            appearance={agent.personalBot.appearance}
-            size={72}
-            animate
-            working={agent.status === "working"}
-          />
-          <h3 className="ds-page-title wrap-anywhere">{agent.personalBot.name}</h3>
-        </div>
-      )}
-      <div className="text-fg-secondary">
+    <BotSettingsFade scroller={scroller}>
+      <form
+        ref={scroller}
+        className="flex min-h-0 flex-1 flex-col gap-ds-group overflow-y-auto px-5 pb-5 text-ui group-data-[mobile-drawer]/settings:px-0 group-data-[pane=beside]/settings:pt-ds-10 group-data-[pane=stacked]/settings:pt-ds-5"
+        onSubmit={onSubmit}
+      >
         {remove ? (
-          "This bot will disappear from Bots. Its private history stays on this machine."
+          <p className="font-medium">Remove @{agent.personalBot.name} from Bots?</p>
         ) : (
-          <BotAccount agent={agent} />
+          <div className="flex flex-col items-center gap-ds-2 rounded-ds-lg bg-fill-control p-ds-6 text-center">
+            <BotAvatar
+              name={agent.personalBot.name}
+              appearance={agent.personalBot.appearance}
+              size={72}
+              animate
+              working={agent.status === "working"}
+            />
+            <h3 className="ds-page-title wrap-anywhere">{agent.personalBot.name}</h3>
+          </div>
         )}
-      </div>
-      {!remove && <BotProfileFields personal bot={agent.personalBot} />}
-      {error && (
-        <p role="alert" className="text-ui text-status-danger">
-          {error}
-        </p>
-      )}
-      <DialogFooter>
-        {!remove && (
-          <Button
-            type="button"
-            variant="ghost"
-            className="mr-auto text-status-danger"
-            onClick={() => setRemove(true)}
-          >
-            Remove bot
+        <div className="text-fg-secondary">
+          {remove ? (
+            "This bot will disappear from Bots. Its private history stays on this machine."
+          ) : (
+            <BotAccount agent={agent} />
+          )}
+        </div>
+        {!remove && <BotProfileFields personal bot={agent.personalBot} />}
+        {error && (
+          <p role="alert" className="text-ui text-status-danger">
+            {error}
+          </p>
+        )}
+        <DialogFooter>
+          {!remove && (
+            <Button
+              type="button"
+              variant="ghost"
+              className="mr-auto text-status-danger"
+              onClick={() => setRemove(true)}
+            >
+              Remove bot
+            </Button>
+          )}
+          <Button type="button" variant="outline" onClick={onClose}>
+            Cancel
           </Button>
-        )}
-        <Button type="button" variant="outline" onClick={onClose}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={busy} variant={remove ? "destructive" : "default"}>
-          {remove ? "Remove bot" : "Save changes"}
-        </Button>
-      </DialogFooter>
-    </form>
+          <Button type="submit" disabled={busy} variant={remove ? "destructive" : "default"}>
+            {remove ? "Remove bot" : "Save changes"}
+          </Button>
+        </DialogFooter>
+      </form>
+    </BotSettingsFade>
   );
 }
 

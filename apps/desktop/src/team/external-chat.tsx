@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import type { TeamRoomView, TeamView } from "@concors/api-client";
 import { api } from "@/auth/api";
 import { useApiResource } from "@/data/api-resource";
@@ -8,7 +8,7 @@ import { openExternal } from "@/tauri";
 import { ExternalReplies } from "./external-replies";
 import { ExternalControl } from "./external-control";
 import { useTeam } from "./state";
-import { BotSettingsPanel } from "./bot-settings-panel";
+import { BotSettingsFade, BotSettingsPanel } from "./bot-settings-panel";
 import type { ExternalProvider } from "./external-provider";
 import { ShareBotDialog } from "./forms";
 
@@ -134,6 +134,7 @@ export function ExternalSettings({
   trigger?: boolean;
 }) {
   const control = !!useTeam().home.data?.devinControl;
+  const scroller = useRef<HTMLDivElement>(null);
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -167,93 +168,98 @@ export function ExternalSettings({
       }}
     >
       <BotSettingsPanel name={bot.name} trigger={trigger ?? true}>
-        <div className="grid content-start gap-ds-4 overflow-y-auto p-ds-5 text-ui">
-          <h3 className="font-medium">
-            {bot.externalProvider === "devin"
-              ? status?.replyState
-                ? "Devin automation"
-                : "Devin session"
-              : "Grok Bot routine"}
-          </h3>
-          <p className="text-fg-secondary">
-            {!owner
-              ? "Shared by " +
-                lender +
-                ". This chat is private to you. Your messages use their provider account and cost no Concors credits."
-              : bot.sharedWithTeam
-                ? "Everyone in the team can message this bot, each in a private chat. It uses your provider account and costs no Concors credits."
-                : shared
-                  ? "You and " +
-                    shared +
-                    (shared === 1 ? " teammate" : " teammates") +
-                    " can message this bot, each in a private chat. It uses your provider account and costs no Concors credits."
-                  : "Only you can message this bot. It uses your provider account and costs no Concors credits."}
-          </p>
-          {canShare && (
-            <Button
-              variant="outline"
-              className="justify-self-start"
-              onClick={() => setSharing(true)}
-            >
-              Share with teammates
-            </Button>
-          )}
-          {started && (
-            <ExternalStatus provider={bot.externalProvider} status={status} shared={!owner} />
-          )}
-          {owner && status && status.state !== "disconnected" && (
-            <>
-              {status.replyState && (
-                <ExternalReplies
-                  key={bot.id}
-                  teamId={teamId}
-                  botId={bot.id}
-                  provider={bot.externalProvider}
-                  state={status.replyState}
-                  pending={!!status.replySetupPending}
-                  prompt={!!home.data?.externalReplySetup}
-                  // The bot's own address names it on the approval page; the shared one makes the
-                  // person pick, and is all an older server has.
-                  signIn={status.replySignIn ?? home.data?.externalReplySignIn}
-                  refresh={refresh}
-                />
-              )}
-              {control && bot.externalProvider === "devin" && status.control && (
-                <ExternalControl
-                  key={bot.id + "-control"}
-                  teamId={teamId}
-                  botId={bot.id}
-                  state={status.control}
-                  first={!status.replyState}
-                  refresh={refresh}
-                />
-              )}
-              <p className="text-fg-secondary">
-                Disconnecting removes saved keys and stops new replies. Work already running or
-                billed by the provider can continue.
-              </p>
-              {confirm ? (
-                <div className="flex gap-ds-2">
-                  <Button variant="destructive" disabled={busy} onClick={() => void disconnect()}>
-                    Confirm disconnect
-                  </Button>
-                  <Button variant="outline" disabled={busy} onClick={() => setConfirm(false)}>
-                    Cancel
-                  </Button>
-                </div>
-              ) : (
-                <Button variant="outline" onClick={() => setConfirm(true)}>
-                  Disconnect
-                </Button>
-              )}
-            </>
-          )}
-          {error && (
-            <p role="alert" className="text-status-danger">
-              {error}
+        <BotSettingsFade scroller={scroller}>
+          <div
+            ref={scroller}
+            className="grid content-start gap-ds-4 overflow-y-auto p-ds-5 text-ui"
+          >
+            <h3 className="font-medium">
+              {bot.externalProvider === "devin"
+                ? status?.replyState
+                  ? "Devin automation"
+                  : "Devin session"
+                : "Grok Bot routine"}
+            </h3>
+            <p className="text-fg-secondary">
+              {!owner
+                ? "Shared by " +
+                  lender +
+                  ". This chat is private to you. Your messages use their provider account and cost no Concors credits."
+                : bot.sharedWithTeam
+                  ? "Everyone in the team can message this bot, each in a private chat. It uses your provider account and costs no Concors credits."
+                  : shared
+                    ? "You and " +
+                      shared +
+                      (shared === 1 ? " teammate" : " teammates") +
+                      " can message this bot, each in a private chat. It uses your provider account and costs no Concors credits."
+                    : "Only you can message this bot. It uses your provider account and costs no Concors credits."}
             </p>
-          )}
-        </div>
+            {canShare && (
+              <Button
+                variant="outline"
+                className="justify-self-start"
+                onClick={() => setSharing(true)}
+              >
+                Share with teammates
+              </Button>
+            )}
+            {started && (
+              <ExternalStatus provider={bot.externalProvider} status={status} shared={!owner} />
+            )}
+            {owner && status && status.state !== "disconnected" && (
+              <>
+                {status.replyState && (
+                  <ExternalReplies
+                    key={bot.id}
+                    teamId={teamId}
+                    botId={bot.id}
+                    provider={bot.externalProvider}
+                    state={status.replyState}
+                    pending={!!status.replySetupPending}
+                    prompt={!!home.data?.externalReplySetup}
+                    // The bot's own address names it on the approval page; the shared one makes the
+                    // person pick, and is all an older server has.
+                    signIn={status.replySignIn ?? home.data?.externalReplySignIn}
+                    refresh={refresh}
+                  />
+                )}
+                {control && bot.externalProvider === "devin" && status.control && (
+                  <ExternalControl
+                    key={bot.id + "-control"}
+                    teamId={teamId}
+                    botId={bot.id}
+                    state={status.control}
+                    first={!status.replyState}
+                    refresh={refresh}
+                  />
+                )}
+                <p className="text-fg-secondary">
+                  Disconnecting removes saved keys and stops new replies. Work already running or
+                  billed by the provider can continue.
+                </p>
+                {confirm ? (
+                  <div className="flex gap-ds-2">
+                    <Button variant="destructive" disabled={busy} onClick={() => void disconnect()}>
+                      Confirm disconnect
+                    </Button>
+                    <Button variant="outline" disabled={busy} onClick={() => setConfirm(false)}>
+                      Cancel
+                    </Button>
+                  </div>
+                ) : (
+                  <Button variant="outline" onClick={() => setConfirm(true)}>
+                    Disconnect
+                  </Button>
+                )}
+              </>
+            )}
+            {error && (
+              <p role="alert" className="text-status-danger">
+                {error}
+              </p>
+            )}
+          </div>
+        </BotSettingsFade>
       </BotSettingsPanel>
       {sharing && <ShareBotDialog bot={bot} onClose={() => setSharing(false)} />}
     </Dialog>
