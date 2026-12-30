@@ -11,7 +11,7 @@ import { cn } from "cn";
 import { Bot } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
 import { AgentStartedContext } from "@/agents/context";
-import { BotSettingsInPane } from "./bot-settings-pane";
+import { BotSettingsInPane, useLeaveOnEscape } from "./bot-settings-pane";
 import { BotSettingsFade, BotSettingsPanel } from "./bot-settings-panel";
 import { BotHeader } from "./bot-header";
 import { BotInformation } from "./bot-information";
@@ -33,7 +33,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogFooter } from "@/components/ui/dialog";
 import type { PersonalWorkspace } from "@/personal/tasks";
 import { useAgentBots, type AgentBot } from "./agent-bots";
-import { BotNameField, BotRoleDetails, EditBotView } from "./forms";
+import { BotNameField, BotRoleDetails } from "./forms";
 import { settingsInset } from "@/views/settings-classes";
 import { SettingsCard } from "@/views/settings-primitives";
 import { botProfile } from "./bot-profile";
@@ -171,21 +171,31 @@ function RemovalWarning({ name }: { name: string }) {
 
 /** A personal bot's settings in Manage bots. */
 function PersonalBotPane({ agent, onClose }: { agent: AgentBot; onClose: () => void }) {
+  const { go } = useTeam();
   const bot = agent.personalBot;
   const { provider, machine, identity, note } = useBotAccount(agent);
   const scroller = useRef<HTMLDivElement>(null);
   const [editing, setEditing] = useState(false);
+  const save = useEditPersonalBot(agent, false, () => setEditing(false));
+  const removal = useEditPersonalBot(agent, true, () => {
+    // A removed bot has no settings to go back to.
+    onClose();
+    go("personal");
+  });
+  const busy = save.busy || removal.busy;
+  useLeaveOnEscape(editing, () => {
+    if (!busy) setEditing(false);
+  });
   return (
     <BotSettingsPanel
       name={bot.name}
-      header={
-        <BotHeader bot={bot} working={agent.status === "working"} onEdit={() => setEditing(true)} />
-      }
+      header={<BotHeader bot={bot} working={agent.status === "working"} />}
     >
       <BotSettingsFade scroller={scroller}>
         <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto p-ds-5 text-ui">
           <BotInformation
-            instructions={bot.instructions}
+            personal
+            bot={bot}
             facts={[
               {
                 label: "Provider",
@@ -200,94 +210,61 @@ function PersonalBotPane({ agent, onClose }: { agent: AgentBot; onClose: () => v
               { label: "Account", value: identity },
             ]}
             note={note}
+            edit={{ ...save, on: editing, set: setEditing, busy, saving: save.busy }}
           />
+          {/* Outside the profile's form: it is a form of its own. */}
+          {editing && <RemoveBot name={bot.name} {...removal} busy={busy} />}
         </div>
       </BotSettingsFade>
-      {editing && (
-        <EditPersonalBot agent={agent} onBack={() => setEditing(false)} onClose={onClose} />
-      )}
     </BotSettingsPanel>
   );
 }
 
-function EditPersonalBot({
-  agent,
-  onBack,
-  onClose,
-}: {
-  agent: AgentBot;
-  onBack: () => void;
-  /** Closes Manage bots: a removed bot has no settings to go back to. */
-  onClose: () => void;
-}) {
-  const { go } = useTeam();
-  const bot = agent.personalBot;
+function RemoveBot({
+  name,
+  busy,
+  error,
+  onSubmit,
+}: { name: string } & ReturnType<typeof useEditPersonalBot>) {
   const [confirm, setConfirm] = useState(false);
-  const save = useEditPersonalBot(agent, false, onBack);
-  const removal = useEditPersonalBot(agent, true, () => {
-    onClose();
-    go("personal");
-  });
-  const busy = save.busy || removal.busy;
   return (
-    <EditBotView
-      personal
-      bot={bot}
-      avatar={
-        <BotAvatar
-          name={bot.name}
-          appearance={bot.appearance}
-          size={72}
-          animate
-          working={agent.status === "working"}
-        />
-      }
-      busy={busy}
-      error={save.error}
-      onSubmit={save.onSubmit}
-      onBack={onBack}
-    >
-      <SettingsCard className="mt-ds-section">
-        <form
-          className={cn("grid justify-items-start gap-ds-3", settingsInset)}
-          onSubmit={removal.onSubmit}
-        >
-          {confirm ? (
-            <>
-              <RemovalWarning name={bot.name} />
-              {removal.error && (
-                <p role="alert" className="text-status-danger">
-                  {removal.error}
-                </p>
-              )}
-              <div className="flex gap-ds-2">
-                <Button type="submit" variant="destructive" disabled={busy}>
-                  Remove bot
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() => setConfirm(false)}
-                >
-                  Cancel
-                </Button>
-              </div>
-            </>
-          ) : (
-            <Button
-              type="button"
-              variant="outline"
-              className="text-status-danger"
-              disabled={busy}
-              onClick={() => setConfirm(true)}
-            >
-              Remove bot
-            </Button>
-          )}
-        </form>
-      </SettingsCard>
-    </EditBotView>
+    <SettingsCard className="mt-ds-section">
+      <form className={cn("grid justify-items-start gap-ds-3", settingsInset)} onSubmit={onSubmit}>
+        {confirm ? (
+          <>
+            <RemovalWarning name={name} />
+            {error && (
+              <p role="alert" className="text-status-danger">
+                {error}
+              </p>
+            )}
+            <div className="flex gap-ds-2">
+              <Button type="submit" variant="destructive" disabled={busy}>
+                Remove bot
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={() => setConfirm(false)}
+              >
+                Cancel
+              </Button>
+            </div>
+          </>
+        ) : (
+          <Button
+            type="button"
+            variant="outline"
+            className="text-status-danger"
+            disabled={busy}
+            onClick={() => setConfirm(true)}
+          >
+            Remove bot
+          </Button>
+        )}
+      </form>
+    </SettingsCard>
   );
 }
 

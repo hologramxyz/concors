@@ -18,7 +18,10 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { EdgeFade } from "@/components/ui/edge-fade";
-import { BotSettingsInPane, type BotSettingsPane } from "./bot-settings-pane";
+import { fieldStack } from "@/components/ui/form-field";
+import { settingsInset } from "@/views/settings-classes";
+import { SettingsCard } from "@/views/settings-primitives";
+import { BotSettingsInPane, useLeaveOnEscape, type BotSettingsPane } from "./bot-settings-pane";
 import { useStacked } from "./two-pane-dialog";
 
 const heading =
@@ -159,14 +162,9 @@ export function BotSettingsSubView({
   const { stacked } = useStacked();
   const view = useRef<HTMLElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
-  const onSubView = pane?.onSubView;
-  const leave = useRef(onBack);
-  useEffect(() => {
-    leave.current = () => {
-      if (!busy) onBack();
-    };
+  useLeaveOnEscape(true, () => {
+    if (!busy) onBack();
   });
-  useEffect(() => onSubView?.(() => leave.current()), [onSubView]);
   useEffect(() => {
     const from = document.activeElement;
     view.current?.focus({ preventScroll: true });
@@ -228,6 +226,15 @@ export function BotSettingsSubView({
       )}
     </section>,
     pane.host,
+  );
+}
+
+/** A block of fields, in a pane: one under the other, the same way apart in every block. */
+export function BotSettingsFields({ children }: { children: ReactNode }) {
+  return (
+    <SettingsCard className="shrink-0">
+      <div className={cn(fieldStack, settingsInset)}>{children}</div>
+    </SettingsCard>
   );
 }
 

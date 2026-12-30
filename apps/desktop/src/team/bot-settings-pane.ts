@@ -1,4 +1,4 @@
-import { createContext, useContext } from "react";
+import { createContext, useContext, useEffect, useRef } from "react";
 
 /**
  * Set where a bot's settings are a pane of the dialog around them (Manage bots), not their own
@@ -7,11 +7,21 @@ import { createContext, useContext } from "react";
 export interface BotSettingsPane {
   /** Where a sub-view goes: over the settings, or the sub-view it was opened from, which stay. */
   host: HTMLElement | null;
-  /** Says how to leave a sub-view, for the dialog's Escape, until the returned function is called. */
+  /** Says how to leave what is open, for the dialog's Escape, until the returned function is called. */
   onSubView: (leave: () => void) => () => void;
 }
 
 export const BotSettingsInPane = createContext<BotSettingsPane | null>(null);
+
+/** While `open`, the dialog's Escape calls `leave` instead of closing it: the last one opened first. */
+export function useLeaveOnEscape(open: boolean, leave: () => void) {
+  const onSubView = useContext(BotSettingsInPane)?.onSubView;
+  const latest = useRef(leave);
+  useEffect(() => {
+    latest.current = leave;
+  });
+  useEffect(() => (open ? onSubView?.(() => latest.current()) : undefined), [open, onSubView]);
+}
 
 /**
  * The variant of an action in a bot's settings that is their primary one. In Manage bots that is

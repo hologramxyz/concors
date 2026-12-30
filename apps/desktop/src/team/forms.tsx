@@ -1,14 +1,6 @@
 import { Field, fieldLabel, fieldStack } from "@/components/ui/form-field";
 import { EmptyState } from "@/components/ui/empty-state";
-import {
-  useContext,
-  useId,
-  useState,
-  useRef,
-  useEffect,
-  type FormEvent,
-  type ReactNode,
-} from "react";
+import { useContext, useId, useState, useRef, useEffect, type ReactNode } from "react";
 import { ChevronRight, Globe, Lock, Mail, Plus, UserPlus, Users } from "lucide-react";
 import type { TeamCommand, TeamView } from "@concors/api-client";
 import { cn } from "cn";
@@ -28,7 +20,6 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { InlineError, InlineErrorForm } from "@/components/ui/inline-errors";
 import { TeamProfile } from "./team-profile";
-import { settingsInset } from "@/views/settings-classes";
 import { Section as SettingsSection, SettingsCard } from "@/views/settings-primitives";
 import { BotAvatar, CustomizeBotDialog, PersonAvatar } from "./avatars";
 import { BotSettingsInPane } from "./bot-settings-pane";
@@ -36,10 +27,10 @@ import { BotSettingsSubView, BotSubViewHelp } from "./bot-settings-panel";
 import { ChannelName } from "./channel-name";
 import { CreateBotDialog } from "./create-bot-dialog";
 import type { BotMachine } from "./use-bot-runtime";
-import { botProfile } from "./bot-profile";
 import { ModelPicker } from "./model-picker";
 import { runners, type Runner } from "./bot-runners";
 import { ModelLogo } from "./model-logo";
+import { useEditBot } from "./use-edit-bot";
 import { useSubmit } from "./use-submit";
 import { shortModelName, useTeam } from "./state";
 import { Checkbox } from "@/components/ui/choice";
@@ -122,13 +113,19 @@ const BOT_NAME_MAX = 31;
 /** The count shows once a name is this long. */
 const BOT_NAME_COUNT_FROM = 24;
 
-type Profile = Pick<Bot, "name" | "role" | "instructions">;
+export type Profile = Pick<Bot, "name" | "role" | "instructions">;
 
-export function BotNameField({ bot }: { bot?: Profile | undefined }) {
+export function BotNameField({
+  bot,
+  help,
+}: {
+  bot?: Profile | undefined;
+  help?: string | undefined;
+}) {
   const [nameLength, setNameLength] = useState(bot?.name.length ?? 0);
   const counting = nameLength >= BOT_NAME_COUNT_FROM;
   return (
-    <Field label="Bot name" error={<InlineError name="name" />}>
+    <Field label="Bot name" help={help} error={<InlineError name="name" />}>
       <div className="relative">
         <span
           aria-hidden="true"
@@ -164,7 +161,7 @@ export function BotNameField({ bot }: { bot?: Profile | undefined }) {
   );
 }
 
-function BotRoleField({ bot }: { bot?: Profile | undefined }) {
+export function BotRoleField({ bot }: { bot?: Profile | undefined }) {
   return (
     <Field label="Role" optional>
       <Input name="role" maxLength={80} defaultValue={bot?.role} placeholder="Release manager" />
@@ -172,7 +169,7 @@ function BotRoleField({ bot }: { bot?: Profile | undefined }) {
   );
 }
 
-function BotInstructionsField({
+export function BotInstructionsField({
   bot,
   personal = false,
 }: {
@@ -238,27 +235,7 @@ export function BotRoleDetails({
   );
 }
 
-const RENAMING = "Renaming changes how you @mention the bot. Your conversations stay here.";
-
-/** Saves what changed of a bot's name, role and responsibilities, from its form. */
-function useEditBot(bot: Bot, onSaved: () => void) {
-  const { team, data } = useTeam();
-  return useSubmit(async (form) => {
-    if (!team) return;
-    const { name, role, instructions } = botProfile(form);
-    if (name !== bot.name || role !== bot.role || instructions !== bot.instructions) {
-      await api.teamCommand(team.id, {
-        kind: "configure_bot",
-        botId: bot.id,
-        ...(name !== bot.name ? { name } : {}),
-        ...(role !== bot.role ? { role } : {}),
-        ...(instructions !== bot.instructions ? { instructions } : {}),
-      });
-      await data.refresh();
-    }
-    onSaved();
-  });
-}
+export const RENAMING = "Renaming changes how you @mention the bot. Your conversations stay here.";
 
 export function EditBotDialog({ bot, onClose }: { bot: Bot; onClose: () => void }) {
   const { busy, error, onSubmit } = useEditBot(bot, onClose);
@@ -293,91 +270,6 @@ export function EditBotDialog({ bot, onClose }: { bot: Bot; onClose: () => void 
       </DialogContent>
     </Dialog>
   );
-}
-
-const PROFILE = ["name", "role", "instructions"] as const;
-
-/**
- * Edit bot, in Manage bots: its avatar, a block with its name, role and responsibilities, then
- * whatever else of it can change (`children`), each in a block of its own.
- */
-export function EditBotView({
-  bot,
-  avatar,
-  personal = false,
-  busy,
-  error,
-  onSubmit,
-  onBack,
-  children,
-}: {
-  bot: Profile;
-  avatar: ReactNode;
-  personal?: boolean;
-  busy: boolean;
-  error: string;
-  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
-  onBack: () => void;
-  children?: ReactNode;
-}) {
-  const form = useId();
-  const [changed, setChanged] = useState(false);
-  return (
-    <BotSettingsSubView
-      title="Edit bot"
-      busy={busy}
-      error={error}
-      footer={
-        <Button type="submit" form={form} size="lg" disabled={!changed || busy}>
-          {busy ? "Saving…" : "Save changes"}
-        </Button>
-      }
-      onBack={onBack}
-    >
-      <div className="mb-ds-5 flex justify-center">{avatar}</div>
-      {!personal && <BotSubViewHelp>{RENAMING}</BotSubViewHelp>}
-      {/* What `children` hold is outside it: a form in one of them would submit this one too. */}
-      <InlineErrorForm
-        id={form}
-        onSubmit={onSubmit}
-        onInput={(event) => {
-          const { elements } = event.currentTarget;
-          setChanged(
-            PROFILE.some((key) => {
-              const field = elements.namedItem(key);
-              return !!field && "value" in field && field.value !== bot[key];
-            }),
-          );
-        }}
-      >
-        <SettingsCard>
-          <div className={settingsInset}>
-            <BotNameField bot={bot} />
-          </div>
-          <div className={settingsInset}>
-            <BotRoleField bot={bot} />
-          </div>
-          <div className={settingsInset}>
-            <BotInstructionsField bot={bot} personal={personal} />
-          </div>
-        </SettingsCard>
-      </InlineErrorForm>
-      {children}
-    </BotSettingsSubView>
-  );
-}
-
-export function EditBotInPane({
-  bot,
-  onClose,
-  ...view
-}: {
-  bot: Bot;
-  avatar: ReactNode;
-  onClose: () => void;
-  children?: ReactNode;
-}) {
-  return <EditBotView bot={bot} {...view} {...useEditBot(bot, onClose)} onBack={onClose} />;
 }
 
 /** Start a channel, make a bot, or add people and bots to a channel. */

@@ -13,11 +13,12 @@ import { BotAvatar } from "./avatars";
 import { BotAccess } from "./bot-access";
 import { BotHeader, CustomizeAvatar } from "./bot-header";
 import { BotInformation } from "./bot-information";
-import { BotSettingsInPane } from "./bot-settings-pane";
-import { EditBotDialog, EditBotInPane } from "./forms";
+import { BotSettingsInPane, useLeaveOnEscape } from "./bot-settings-pane";
+import { EditBotDialog } from "./forms";
 import { ModelLogo } from "./model-logo";
 import { ModelPicker } from "./model-picker";
 import { shortModelName, useTeam } from "./state";
+import { useEditBot } from "./use-edit-bot";
 
 const tabs = [
   { value: "general", label: "General", icon: SlidersHorizontal },
@@ -68,6 +69,11 @@ export function BotSettings({
   const [editing, setEditing] = useState(false);
   const [tab, setTab] = useState("general");
   const [shown, setShown] = useState(open);
+  const save = useEditBot(bot, () => setEditing(false));
+  const inPlace = pane && editing && tab === "general";
+  useLeaveOnEscape(inPlace, () => {
+    if (!save.busy) setEditing(false);
+  });
   if (open !== shown) {
     setShown(open);
     if (open) setTab("general");
@@ -115,11 +121,7 @@ export function BotSettings({
         name={bot.name}
         trigger={trigger}
         header={
-          <BotHeader
-            bot={bot}
-            working={working}
-            onEdit={owner ? () => setEditing(true) : undefined}
-          />
+          <BotHeader bot={bot} working={working} onCustomize={inPlace ? onCustomize : undefined} />
         }
       >
         <Tabs.Root
@@ -144,15 +146,19 @@ export function BotSettings({
                 </Tabs.Trigger>
               ))}
           </Tabs.List>
-          <Panel value="general">
+          {/* Another tab keeps what is typed in place here. */}
+          <Panel value="general" {...(pane && editing && { forceMount: true })}>
             {pane ? (
               <BotInformation
-                instructions={bot.instructions}
+                bot={bot}
                 facts={[
-                  { label: "Model", value: modelName },
+                  { label: "Model", value: modelName, control: editsModel && model },
                   { label: "Owner", value: !owner && ownerName },
                 ]}
                 note={note}
+                edit={
+                  owner ? { ...save, on: editing, set: setEditing, saving: save.busy } : undefined
+                }
               />
             ) : (
               <div>
@@ -207,25 +213,7 @@ export function BotSettings({
             </Panel>
           )}
         </Tabs.Root>
-        {owner &&
-          editing &&
-          (pane ? (
-            <EditBotInPane
-              bot={bot}
-              avatar={<CustomizeAvatar onClick={onCustomize}>{avatar}</CustomizeAvatar>}
-              onClose={() => setEditing(false)}
-            >
-              {editsModel && (
-                <PageSection title="Model">
-                  <SettingsCard>
-                    <div className={settingsInset}>{model}</div>
-                  </SettingsCard>
-                </PageSection>
-              )}
-            </EditBotInPane>
-          ) : (
-            <EditBotDialog bot={bot} onClose={() => setEditing(false)} />
-          ))}
+        {owner && editing && !pane && <EditBotDialog bot={bot} onClose={() => setEditing(false)} />}
       </BotSettingsPanel>
     </Dialog>
   );
