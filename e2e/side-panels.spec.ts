@@ -198,18 +198,26 @@ test("a thread resizes, remembers its width and leaves room for the conversation
       };
     });
   await expect.poll(layout).toMatchObject({ left: 16, right: 16 });
-  // It runs to the window's edge, and the rail floats above its reply box, clear of Send.
+  // It runs to the window's edge, and the rail stays in the channel's column beside it: 16px from
+  // the thread and above the channel's message box, wherever the divider is.
   expect((await layout()).outside).toBeLessThanOrEqual(1);
   const rail = page.locator('[data-bot-dock] button[title="Bots"]');
-  await expect
-    .poll(async () => {
-      const [bots, reply] = [
-        await rail.boundingBox(),
-        await panel.locator("[data-team-composer]").boundingBox(),
-      ];
-      return !!bots && !!reply && bots.y + bots.height < reply.y;
-    })
-    .toBe(true);
+  const railGaps = async () => {
+    const [bots, thread, box] = [
+      await rail.boundingBox(),
+      await panel.boundingBox(),
+      await page.locator("[data-team-composer]").first().boundingBox(),
+    ];
+    return (
+      bots &&
+      thread &&
+      box && {
+        thread: Math.round(thread.x - bots.x - bots.width),
+        box: Math.round(box.y - bots.y - bots.height),
+      }
+    );
+  };
+  await expect.poll(railGaps).toEqual({ thread: 16, box: 16 });
   await divider.hover();
   const edge = await divider.boundingBox();
   if (!edge) throw new Error("Missing thread divider");
@@ -218,6 +226,7 @@ test("a thread resizes, remembers its width and leaves room for the conversation
   await page.mouse.up();
   await expect(panel).toHaveCSS("width", "600px");
   await expect.poll(layout).toMatchObject({ left: 16, right: 16 });
+  await expect.poll(railGaps).toEqual({ thread: 16, box: 16 });
   await page.getByRole("button", { name: "Close thread" }).click();
   await expect(panel).toHaveCount(0);
   await summary.press("Enter");

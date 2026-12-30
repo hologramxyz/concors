@@ -36,7 +36,7 @@ import { BotAvatarButton } from "./bot-customize";
 import { ConversationDialog } from "./forms";
 import { api } from "@/auth/api";
 import { botRoom, ensureBotRoom } from "./bot-room";
-import { useChatClearance } from "./chat-clearance";
+import { dockWidth, useChatClearance } from "./chat-clearance";
 import { ChatSizeButton } from "./chat-size-button";
 import {
   arrive,
@@ -479,20 +479,23 @@ function Dock(props: Props & { page: string }) {
     open,
   );
   const available = !!entries.length || canCreatePersonal || canCreateTeam;
+  const clearance = useChatClearance(dock, available && !compact);
   useLayoutEffect(() => {
     const panel = dock.current?.parentElement;
     if (!panel || compact || !available) return;
     const measure = () => {
-      const width = panel.clientWidth;
+      // The pane as far as an open thread.
+      const width = dockWidth(dock.current);
+      const box = panel.getBoundingClientRect();
       setPanelWidth(width);
-      setPane(panel.getBoundingClientRect());
+      setPane(new DOMRect(box.x, box.y, box.width - clearance.thread, box.height));
       setWindows((prev) => fitWindows(prev, dockLayout(width).capacity));
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(panel);
     return () => observer.disconnect();
-  }, [compact, available]);
+  }, [compact, available, clearance.thread]);
   useLayoutEffect(() => {
     const panel = dock.current?.parentElement;
     if (!panel || compact || !available) return;
@@ -551,7 +554,7 @@ function Dock(props: Props & { page: string }) {
   useLayoutEffect(() => {
     if (!request || !requested) return;
     took(request);
-    const width = dock.current?.parentElement?.clientWidth ?? 0;
+    const width = dockWidth(dock.current);
     const capacity = dockLayout(width).capacity;
     const row = takeRow(request);
     focusChat.current = requested;
@@ -582,7 +585,6 @@ function Dock(props: Props & { page: string }) {
   // Resizing a chat from its top or left edge, or the corner between: it stays in its corner by
   // the launcher and grows up and left. A pane that shrinks makes it smaller for as long as it
   // has to; the size chosen comes back with the room.
-  const clearance = useChatClearance(dock, available && !compact);
   const chatPane = pane && { width: pane.width, height: pane.height - clearance.page };
   const sizeOf = (key: string) => {
     const chosen = sized.get(key);
@@ -1240,7 +1242,7 @@ function Dock(props: Props & { page: string }) {
         entry.expand(room);
         return;
       }
-      const width = dock.current?.parentElement?.clientWidth ?? panelWidth;
+      const width = dockWidth(dock.current) || panelWidth;
       const fit = dockLayout(width);
       // The panel goes back into the rail as the chat grows out beside it. In a narrow pane the
       // panel turns into the chat in its place.
@@ -1387,6 +1389,7 @@ function Dock(props: Props & { page: string }) {
   // The dock covers the pane under its header without taking a press: the row of chats along its
   // foot, ending just left of the rail (or the panel, while it is open), and the rail or the panel
   // in the bottom-right corner, over everything. In a narrow pane the chat takes the rail's place.
+  // A thread open beside the channel is not the dock's: its pane ends where the thread starts.
   return (
     <aside
       ref={dock}
@@ -1609,10 +1612,11 @@ function Dock(props: Props & { page: string }) {
               </div>
             </div>
           )}
-          {/* A thread runs to the window's edge, so the rail floats above its reply box. */}
+          {/* Beside the page's input; above it while a thread is open, as the input then runs to
+              the edge of the channel's column. */}
           <div
             className="absolute right-ds-4 flex pb-ds-4 transition-[bottom] duration-(--ds-motion-duration-base) ease-ds-move motion-reduce:transition-none"
-            style={{ bottom: clearance.thread }}
+            style={{ bottom: clearance.rail }}
           >
             {/* Kept while it is hidden (under the panel), so its faces are drawn when it is back. */}
             {!onlyOnPage && <div className={showLauncher ? "contents" : "hidden"}>{launcher}</div>}
