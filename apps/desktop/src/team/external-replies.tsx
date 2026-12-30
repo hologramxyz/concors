@@ -1,12 +1,10 @@
 import { useEffect, useState } from "react";
-import { cn } from "cn";
 import { api } from "@/auth/api";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { copyText } from "@/lib/clipboard";
-import { settingsInset } from "@/views/settings-classes";
 import { PageSection, SettingsCard } from "@/views/settings-primitives";
-import { useBotSettingsPrimary } from "./bot-settings-pane";
+import { botSettingsStack, useBotSettingsPrimary } from "./bot-settings-pane";
 import { CopyField } from "./copy-field";
 import { replySteps, signInSteps, type ExternalProvider } from "./external-provider";
 import { StepList } from "./step-list";
@@ -119,7 +117,7 @@ export function ExternalReplies({
       }
     >
       <SettingsCard>
-        <div className={cn("grid min-w-0 gap-ds-3", settingsInset)}>
+        <div className={botSettingsStack}>
           {signIn && !byPrompt && (
             <>
               <p className="text-fg-secondary">

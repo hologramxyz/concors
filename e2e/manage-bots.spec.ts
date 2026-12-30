@@ -469,9 +469,13 @@ test("a bot is read first, and edited in the same place", async ({ page }) => {
   await expect(labels).toHaveCount(4);
 });
 
-test("every kind of bot's settings are blocks spaced as in Settings", async ({ page }) => {
+test("every kind of bot's settings are spaced one way", async ({ page }) => {
   await manageBots(page, {
-    bots: [{ name: "scout" }, { name: "relay", provider: "devin" }],
+    bots: [
+      { name: "scout" },
+      { name: "triage", theirs: true },
+      { name: "relay", provider: "devin" },
+    ],
   });
   await page.goto("/");
   await openStudio(page);
@@ -479,34 +483,63 @@ test("every kind of bot's settings are blocks spaced as in Settings", async ({ p
   const dialog = page.getByRole("dialog", { name: "Manage bots" });
   await opened(dialog);
   const settings = dialog.getByRole("region", { name: "Bot settings" });
-  /** From each title, or the helper line under it, to its block, and from a block to the next title. */
+  /** Each title row's height, then to its helper line, to its block, and from the block before. */
   const gaps = async () => {
     const sections = settings.locator("[data-page-section]:visible");
     await expect(sections.first()).toBeVisible();
     return sections.evaluateAll((all) =>
       all.map((section, at) => {
+        const row = section.querySelector("[data-title-row]");
+        const box = row?.getBoundingClientRect();
+        const help = row?.nextElementSibling?.getBoundingClientRect();
         const block = section.querySelector("[data-settings-card]")?.getBoundingClientRect();
-        const heading = section.firstElementChild?.getBoundingClientRect();
         const before = all[at - 1]?.getBoundingClientRect();
+        const action = row?.querySelector("button")?.getBoundingClientRect();
         return {
-          block: Math.round((block?.top ?? 0) - (heading?.bottom ?? 0)),
+          row: box?.height,
+          help: help && Math.round(help.top - (box?.bottom ?? 0)),
+          block: Math.round((block?.top ?? 0) - ((help ?? box)?.bottom ?? 0)),
           section: before && Math.round(section.getBoundingClientRect().top - before.bottom),
+          // Its fill stops 1px short of its box.
+          past: action && Math.round(action.right - 1 - (block?.right ?? 0)),
         };
       }),
     );
   };
-  expect(await gaps()).toEqual([{ block: 12 }]);
+  const section = { row: 28, block: 12, help: undefined, section: undefined, past: undefined };
+  const starts = async () =>
+    Math.round((await boxOf(settings.locator("[data-title-row]:visible").first())).y);
+  const tabs = async () => {
+    const boxes = await Promise.all((await settings.getByRole("tab").all()).map(boxOf));
+    return boxes.map(({ x, width }) => [Math.round(x), Math.round(width)]);
+  };
+  expect(await gaps()).toEqual([{ ...section, past: 0 }]);
+  const start = await starts();
+  const three = await tabs();
+  await dialog.getByRole("button", { name: "Edit", exact: true }).click();
+  expect(await gaps()).toEqual([{ ...section, past: expect.any(Number) }]);
   await dialog.getByRole("tab", { name: "Access" }).click();
-  expect(await gaps()).toEqual([{ block: 12 }, { block: 12, section: 32 }]);
+  expect(await gaps()).toEqual([
+    { ...section, help: 4 },
+    { ...section, section: 32, past: 0 },
+  ]);
+  expect(await starts()).toBe(start);
   await dialog.getByRole("tab", { name: "Automations" }).click();
-  expect(await gaps()).toEqual([{ block: 12 }]);
+  expect(await gaps()).toEqual([{ ...section, past: 0 }]);
+  expect(await starts()).toBe(start);
   await expect(dialog.getByRole("button", { name: "New automation" })).toHaveAttribute(
     "data-variant",
     "secondary",
   );
+  // A bot with two tabs has them where one with three does.
+  await dialog.getByRole("option", { name: "triage" }).click();
+  expect(await tabs()).toEqual(three.slice(0, 2));
   await dialog.getByRole("option", { name: "relay" }).click();
   await expect(settings.getByRole("heading", { name: "Replies via MCP" })).toBeVisible();
-  expect(await gaps()).toEqual([{ block: 12 }, { block: 12, section: 32 }]);
+  expect(await gaps()).toEqual([
+    { ...section, help: 4, past: 0 },
+    { ...section, help: 4, section: 32 },
+  ]);
   // New bot is the one primary button.
   const fill = (name: string) =>
     dialog
@@ -530,13 +563,18 @@ test("everything a bot's settings open has one layout", async ({ page }) => {
   const button = (name: string) => dialog.getByRole("button", { name, exact: true });
   await opened(dialog);
   let place: object | undefined;
-  /** Its title beside Back, its rows in a block, and its button at the same bottom right corner. */
+  const header = await boxOf(dialog.locator("header"));
+  const start = Math.round((await boxOf(dialog.locator("[data-title-row]:visible"))).y);
+  /** It starts where a tab's content does, with its title beside Back, its rows in a block, and its button at the same bottom right corner. */
   const check = async (title: string, confirm?: string) => {
     const view = dialog.getByRole("region", { name: title, exact: true });
     await expect(view.getByRole("heading", { name: title, exact: true })).toBeVisible();
     await expect(view.locator("[data-settings-card]").first()).toBeVisible();
     const back = await boxOf(view.getByRole("button", { name: "Back" }));
     expect((place ??= back)).toEqual(back);
+    expect(await boxOf(view.getByRole("button", { name: "Back" }).locator(".."))).toEqual(header);
+    const content = view.locator("[data-bot-board], :scope .chat-scroll > *").first();
+    expect(Math.round((await boxOf(content)).y)).toBe(start);
     if (confirm) {
       const box = await boxOf(view.getByRole("button", { name: confirm, exact: true }));
       const pane = await boxOf(view);

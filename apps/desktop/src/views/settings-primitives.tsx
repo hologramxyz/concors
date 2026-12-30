@@ -4,6 +4,7 @@ import { cn } from "cn";
 
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { BandTitleContext, WindowBandContext } from "@/window/band";
+import { EvenTitleRows } from "./even-title-rows";
 import { settingsInset } from "./settings-classes";
 
 /**
@@ -65,6 +66,22 @@ function SectionHeading({
   readonly action?: ReactNode;
   readonly narrow?: boolean;
 }) {
+  if (useContext(EvenTitleRows))
+    return (
+      <div className="mb-ds-3">
+        <div
+          data-title-row=""
+          className="flex h-(--ds-size-control) items-center justify-between gap-ds-3"
+        >
+          <Heading id={id} className="min-w-0 truncate text-ui font-medium">
+            {title}
+          </Heading>
+          {/* A button's fill stops at its clear 1px edge: past the block by that much, they line up. */}
+          {action && <div className="-mr-px flex shrink-0 items-center gap-ds-2">{action}</div>}
+        </div>
+        {description && <p className="mt-ds-1 text-xs text-fg-secondary">{description}</p>}
+      </div>
+    );
   const helper = description && <p className="mt-0.5 text-xs text-fg-secondary">{description}</p>;
   return (
     <div className="mb-ds-3">

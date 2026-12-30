@@ -25,7 +25,7 @@ import { useApiResource } from "@/data/api-resource";
 import { settingsInset } from "@/views/settings-classes";
 import { PageSection, SettingsCard } from "@/views/settings-primitives";
 import { BotSettingsInPane, useBotSettingsPrimary } from "./bot-settings-pane";
-import { BotSettingsSubView } from "./bot-settings-panel";
+import { BotSettingsFields, BotSettingsSubView } from "./bot-settings-panel";
 import { CopyField } from "./copy-field";
 import { Select, SelectOption } from "@/components/ui/select";
 
@@ -82,8 +82,7 @@ function AutomationForm({
   // In Manage bots its rows are a settings block, and its view has the button that saves it.
   const pane = !!useContext(BotSettingsInPane);
   const id = useId();
-  const row = pane ? settingsInset : undefined;
-  const Rows = pane ? SettingsCard : Fragment;
+  const Rows = pane ? BotSettingsFields : Fragment;
   const rule = initial?.trigger;
   const [url, setUrl] = useState(initial?.callbackUrl ?? "");
   const changed = (url.trim() || null) !== (initial?.callbackUrl ?? null);
@@ -136,7 +135,7 @@ function AutomationForm({
       className={cn("@container text-ui", !pane && "grid grid-cols-1 gap-4")}
     >
       <Rows>
-        <Field label="Name" className={row}>
+        <Field label="Name">
           <Input
             name="name"
             required
@@ -145,7 +144,7 @@ function AutomationForm({
             placeholder="Morning briefing"
           />
         </Field>
-        <Field label="Prompt" className={row}>
+        <Field label="Prompt">
           <Textarea
             name="prompt"
             required
@@ -155,7 +154,7 @@ function AutomationForm({
             placeholder="Summarize the latest notes and flag anything blocked since yesterday."
           />
         </Field>
-        <div className={cn("grid min-w-0 grid-cols-1 gap-4", row)}>
+        <div className={"grid min-w-0 grid-cols-1 gap-4"}>
           <fieldset className="min-w-0">
             <legend className={cn("mb-ds-2", fieldLabel)}>Trigger</legend>
             <div className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1">
@@ -248,7 +247,7 @@ function AutomationForm({
             <p>Saving will revoke the current webhook token.</p>
           )}
         </div>
-        <div className={cn("min-w-0", row)}>
+        <div className="min-w-0">
           <fieldset className={fieldStack}>
             <legend className={cn("mb-ds-2", fieldLabel)}>Callback webhook</legend>
             <p className={fieldHelp}>Send the bot’s reply and run status to an HTTPS endpoint.</p>
@@ -371,36 +370,47 @@ export function BotAutomations({ team, room, active }: Chat) {
       New automation
     </Button>
   );
+  const Secret = pane ? BotSettingsFields : SettingsCard;
+  const secretRow = pane ? undefined : settingsInset;
   const leave = () => {
     setError("");
     setEdit(null);
   };
   const problem = !!(error || list.error) && (
-    <p role="alert" className="text-ui text-destructive">
+    <p role="alert" className={cn("text-ui text-destructive", pane && "not-first:mt-ds-3")}>
       {error || describeAuthError(list.error)}
     </p>
   );
+  const none = (
+    <EmptyState
+      raised
+      icon={<CalendarClock />}
+      title="No automations yet"
+      description="Run a prompt on a schedule or from a webhook."
+      action={create}
+    />
+  );
   return (
-    // A column the height of the tab: the list or the empty state fills it, and the cost note
-    // sits at its foot. The empty state centres itself in what is left (EmptyState fills a flex
-    // column when no content panel places it).
-    <div className="flex min-h-full flex-col gap-4">
+    // In the chat's panel, a column the height of the tab: the list or the empty state fills it, and
+    // the cost note sits at its foot. The empty state centres itself in what is left (EmptyState
+    // fills a flex column when no content panel places it). In a pane it is a block, as the list is.
+    <div className={cn(!pane && "flex min-h-full flex-col gap-4")}>
       {secret && (
         <PageSection
           title="Connect your webhook"
           description="Copy the token now. It’s shown only once. Anyone with it can trigger this prompt and spend your credits."
         >
-          <SettingsCard>
-            <div className={settingsInset}>
+          <Secret>
+            <div className={secretRow}>
               <CopyField label="POST URL" value={(list.data?.webhookBase ?? "") + secret.id} />
             </div>
-            <div className={settingsInset}>
+            <div className={secretRow}>
               <CopyField label="Authorization header" value={"Bearer " + secret.token} />
               <p className={cn("mt-ds-2", fieldHelp)}>
                 Send a unique Idempotency-Key header per event to prevent duplicate runs on retries.
               </p>
             </div>
-          </SettingsCard>
+          </Secret>
           <div className="mt-ds-3 flex flex-wrap justify-end gap-2">
             <Button variant={primary} onClick={() => setSecret(null)}>
               Done
@@ -425,15 +435,7 @@ export function BotAutomations({ team, room, active }: Chat) {
               Loading automations…
             </p>
           )}
-          {empty && (
-            <EmptyState
-              raised
-              icon={<CalendarClock />}
-              title="No automations yet"
-              description="Run a prompt on a schedule or from a webhook."
-              action={create}
-            />
-          )}
+          {empty && (pane ? <SettingsCard>{none}</SettingsCard> : none)}
           {!!list.data?.items.length && (
             <PageSection title="Schedules and webhooks" action={create}>
               <SettingsCard>

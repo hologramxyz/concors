@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { botModelTrigger } from "@/components/bot-model-trigger";
+import { settingsInset } from "@/views/settings-classes";
 import { SettingsCard } from "@/views/settings-primitives";
 import { BotSettingsInPane } from "./bot-settings-pane";
 import { BotSettingsSubView, BotSubViewHelp } from "./bot-settings-panel";
@@ -228,8 +229,8 @@ function ModelChoices({
   const columns = (
     <div
       className={cn(
-        "flex items-center gap-1 py-2 text-xs text-muted-foreground",
-        pane ? "px-ds-4" : "px-5",
+        "flex items-center gap-1 text-xs text-muted-foreground",
+        pane ? settingsInset : "px-5 py-2",
       )}
     >
       <span className="flex-1">Model</span>

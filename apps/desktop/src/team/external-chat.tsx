@@ -12,6 +12,7 @@ import { ExternalReplies } from "./external-replies";
 import { ExternalControl } from "./external-control";
 import { useTeam } from "./state";
 import { BotHeader } from "./bot-header";
+import { botSettingsStack } from "./bot-settings-pane";
 import { BotSettingsFade, BotSettingsPanel } from "./bot-settings-panel";
 import type { ExternalProvider } from "./external-provider";
 import { ShareBotDialog } from "./forms";
@@ -249,7 +250,7 @@ export function ExternalSettings({
                   />
                 )}
                 <SettingsCard className="mt-ds-section">
-                  <div className={cn("grid justify-items-start gap-ds-3", settingsInset)}>
+                  <div className={cn("justify-items-start", botSettingsStack)}>
                     <p className="text-fg-secondary">
                       Disconnecting removes saved keys and stops new replies. Work already running
                       or billed by the provider can continue.

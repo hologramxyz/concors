@@ -1,12 +1,11 @@
 import { useState } from "react";
-import { cn } from "cn";
 import { ApiError } from "@concors/api-client";
 import { api } from "@/auth/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { canSetChatControl } from "@/tauri";
-import { settingsInset } from "@/views/settings-classes";
 import { PageSection, SettingsCard } from "@/views/settings-primitives";
+import { botSettingsStack } from "./bot-settings-pane";
 import { CopyField } from "./copy-field";
 
 const instructions =
@@ -92,7 +91,7 @@ export function ExternalControl({
       action={badge}
     >
       <SettingsCard>
-        <div className={cn("grid min-w-0 gap-ds-3", settingsInset)}>
+        <div className={botSettingsStack}>
           {issued && (
             <>
               <p className="text-fg-secondary">

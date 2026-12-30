@@ -53,9 +53,8 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { InlineError, InlineErrorForm } from "@/components/ui/inline-errors";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { CHARACTER_MIN, canDrawCharacter, useReducedMotion } from "./bot-character-support";
-import { SettingsCard } from "@/views/settings-primitives";
 import { BotSettingsInPane } from "./bot-settings-pane";
-import { BotSettingsSubView } from "./bot-settings-panel";
+import { BotSettingsFields, BotSettingsSubView, botSubViewStart } from "./bot-settings-panel";
 import { twoPane, useStacked } from "./two-pane-dialog";
 import { paletteColor, resolveBotAppearance } from "./bot-palette";
 import { ProviderMark } from "./provider-mark";
@@ -419,9 +418,9 @@ function AppearanceChoices({
     () => MATERIALS.map((material) => ({ ...appearance, body: shownBody, material: material.id })),
     [appearance, shownBody],
   );
-  const Rows = block ? SettingsCard : "div";
+  const Rows = block ? BotSettingsFields : "div";
   return (
-    <Rows className={block ? "shrink-0 *:px-ds-4 *:py-ds-3" : "flex flex-col gap-4"}>
+    <Rows {...(!block && { className: "flex flex-col gap-4" })}>
       <ChoiceGroup title="Body" className={GLYPH_GRID}>
         {(group) =>
           BODIES.map((body) => (
@@ -691,8 +690,8 @@ export function TeamBotCustomizeDialog({
         onBack={onClose}
       >
         <form id={form} className="flex min-h-0 flex-1 flex-col" onSubmit={submit}>
-          <div className="mx-ds-5 flex flex-col">{boardView}</div>
-          <EdgeFade scroller={choices} className="mt-ds-4 flex-1">
+          <div className={cn("flex flex-col px-ds-5", botSubViewStart)}>{boardView}</div>
+          <EdgeFade scroller={choices} className="mt-ds-3 flex-1">
             <div
               ref={choices}
               className="chat-scroll flex min-h-0 flex-1 flex-col gap-ds-5 overflow-y-auto overscroll-contain px-ds-5 pb-ds-5"

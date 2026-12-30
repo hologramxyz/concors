@@ -840,7 +840,7 @@ export function ShareBotDialog({
         <BotSubViewHelp>{description}</BotSubViewHelp>
         <form id={form} onSubmit={onSubmit}>
           {(!!people.length || everyone) && (
-            <SettingsCard className="*:p-ds-2">
+            <SettingsCard className="*:px-ds-2 *:py-1.5">
               {everyone && <div>{everyone}</div>}
               <Picker people={people} selected={bot.sharedWith} />
             </SettingsCard>

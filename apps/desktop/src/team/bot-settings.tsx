@@ -139,7 +139,8 @@ export function BotSettings({
                 <Tabs.Trigger
                   value={value}
                   key={value}
-                  className="-mb-px flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-1.5 border-b-2 border-transparent px-1 py-3 font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-1 focus-visible:ring-focus focus-visible:outline-none data-[state=active]:border-foreground data-[state=active]:text-foreground"
+                  // A pane's tabs are a third each, also where a bot has two.
+                  className="-mb-px flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-1.5 border-b-2 border-transparent px-1 py-3 font-medium text-muted-foreground transition-colors group-data-[pane]/settings:grow-0 group-data-[pane]/settings:basis-1/3 hover:text-foreground focus-visible:ring-1 focus-visible:ring-focus focus-visible:outline-none data-[state=active]:border-foreground data-[state=active]:text-foreground"
                 >
                   <Icon className="size-4 max-[390px]:hidden" />
                   {label}

@@ -11,7 +11,7 @@ import { cn } from "cn";
 import { Bot } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
 import { AgentStartedContext } from "@/agents/context";
-import { BotSettingsInPane, useLeaveOnEscape } from "./bot-settings-pane";
+import { BotSettingsInPane, botSettingsStack, useLeaveOnEscape } from "./bot-settings-pane";
 import { BotSettingsFade, BotSettingsPanel } from "./bot-settings-panel";
 import { BotHeader } from "./bot-header";
 import { BotInformation } from "./bot-information";
@@ -229,7 +229,7 @@ function RemoveBot({
   const [confirm, setConfirm] = useState(false);
   return (
     <SettingsCard className="mt-ds-section">
-      <form className={cn("grid justify-items-start gap-ds-3", settingsInset)} onSubmit={onSubmit}>
+      <form className={cn("justify-items-start", botSettingsStack)} onSubmit={onSubmit}>
         {confirm ? (
           <>
             <RemovalWarning name={name} />

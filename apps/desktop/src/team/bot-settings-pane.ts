@@ -1,4 +1,6 @@
 import { createContext, useContext, useEffect, useRef } from "react";
+import { cn } from "cn";
+import { settingsInset } from "@/views/settings-classes";
 
 /**
  * Set where a bot's settings are a pane of the dialog around them (Manage bots), not their own
@@ -12,6 +14,12 @@ export interface BotSettingsPane {
 }
 
 export const BotSettingsInPane = createContext<BotSettingsPane | null>(null);
+
+/** What a block of a connected bot holds, one under the other: in a pane as far apart as fields. */
+export const botSettingsStack = cn(
+  "grid min-w-0 gap-ds-3 group-data-[pane]/settings:gap-ds-4",
+  settingsInset,
+);
 
 /** While `open`, the dialog's Escape calls `leave` instead of closing it: the last one opened first. */
 export function useLeaveOnEscape(open: boolean, leave: () => void) {
