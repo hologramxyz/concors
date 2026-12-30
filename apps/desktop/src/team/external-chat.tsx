@@ -64,9 +64,12 @@ export function ExternalStatus({
   const needsReplies = !shared && status?.state === "ready" && status.replyState === "off";
   return (
     <div className={cn("flex items-center gap-ds-2 text-xs text-fg-secondary", className)}>
-      <span role="status" className="min-w-0 flex-1">
-        {provider === "devin" ? "Devin" : "Grok Bot"} ·{" "}
-        {status ? label(status, provider) : "Connecting…"}
+      <span role="status" className="flex min-w-0 flex-1 gap-ds-2">
+        {/* The space is for assistive tech and copied text: the gap is what shows. */}
+        <span className="shrink-0 text-fg-primary">
+          {provider === "devin" ? "Devin" : "Grok Bot"}{" "}
+        </span>
+        <span className="min-w-0">{status ? label(status, provider) : "Connecting…"}</span>
       </span>
       {needsReplies && onSetUpReplies && (
         <Button variant="outline" size="sm" className="shrink-0" onClick={onSetUpReplies}>

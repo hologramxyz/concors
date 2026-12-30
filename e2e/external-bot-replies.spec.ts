@@ -138,7 +138,7 @@ for (const provider of ["devin", "grok-bot"] as const) {
       const dock = await openBotChat(page, name);
       const shot = (file: string) =>
         page.screenshot({ path: testInfo.outputPath(provider + "-" + file + ".png") });
-      const status = page.getByRole("status").filter({ hasText: runner + " ·" });
+      const status = page.getByRole("status").filter({ hasText: new RegExp("^" + runner + " ") });
       const settings = page.getByRole("dialog", { name: "Bot settings" });
       const steps = settings
         .getByRole("list", { name: "Reply setup progress" })
@@ -153,7 +153,7 @@ for (const provider of ["devin", "grok-bot"] as const) {
       await dock.getByRole("button", { name: "Expand", exact: true }).click();
 
       // The chat says what is missing and offers the way to fix it.
-      await expect(status).toHaveText(runner + " · Replies not set up");
+      await expect(status).toHaveText(runner + " Replies not set up");
       await shot("chat");
       // On a phone the offer keeps its whole label beside the status.
       await page.setViewportSize({ width: 390, height: 844 });
@@ -230,13 +230,13 @@ for (const provider of ["devin", "grok-bot"] as const) {
 
       await button("Close bot settings").click();
       await expect(settings).toBeHidden();
-      await expect(status).toHaveText(runner + " · Send a test message to finish replies");
+      await expect(status).toHaveText(runner + " Send a test message to finish replies");
       await expect(button("Set up replies")).toHaveCount(0);
       const input = page.getByPlaceholder("Message @" + name);
       await input.fill("Are replies working?");
       await input.press("Enter");
       await expect(page.getByText("Replies work.")).toBeVisible();
-      await expect(status).toHaveText(runner + " · Replies connected");
+      await expect(status).toHaveText(runner + " Replies connected");
       await shot("connected");
 
       // The backup stays: the person can still make a key and add the connector by hand.

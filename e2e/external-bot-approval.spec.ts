@@ -215,9 +215,9 @@ for (const [provider, switching] of [
       await input.fill("Are replies working?");
       await input.press("Enter");
       await expect(page.getByText("Replies work.")).toBeVisible();
-      await expect(page.getByRole("status").filter({ hasText: runner + " ·" })).toHaveText(
-        runner + " · Replies connected",
-      );
+      await expect(
+        page.getByRole("status").filter({ hasText: new RegExp("^" + runner + " ") }),
+      ).toHaveText(runner + " Replies connected");
 
       // The backups are still there, one step further each.
       await button("Bot settings").click();
