@@ -15,6 +15,34 @@ import {
 export const WAKE_PROBE_MS = 2_000;
 /** A user action is required; repeating the same access request must not loop indefinitely. */
 export class ConnectionAccessError extends Error {}
+/** A fresh machine listing can resolve this pause. A refusal must wait for an explicit retry. */
+export class MachineUnavailableError extends ConnectionAccessError {}
+/** What a failed connection says while it retries by itself; any other error has stopped. */
+export const CONNECTION_RETRYING =
+  "Could not connect. Retrying automatically; your sessions stay on the machine.";
+interface Shown {
+  readonly phase: string;
+  readonly message: string | null;
+}
+/** Why the machine refused this device, or null while the connection is fine or still retrying. */
+export function connectionRefusal({ phase, message }: Shown): string | null {
+  return phase === "error" && message && message !== CONNECTION_RETRYING ? message : null;
+}
+/**
+ * The one notice the app shows about its machine. What stopped the machine comes first: it is what
+ * the screen is about. A list that failed to load says nothing over a machine that is in use: it is
+ * asked for again, and until then the notice would call a working chat broken.
+ */
+export function connectionNotice(
+  { phase, message }: Shown,
+  failed: { readonly machines: boolean; readonly organizations: boolean },
+): string | null {
+  if (phase === "error" && message) return message;
+  if (phase === "ready") return message;
+  if (failed.machines) return "Could not load machines. Retry when connected.";
+  if (failed.organizations) return "Could not load organizations. Retry when connected.";
+  return message;
+}
 export interface ConnectionSnapshot {
   phase: "idle" | "connecting" | "ready" | "reconnecting" | "paused" | "error";
   /**
@@ -22,6 +50,7 @@ export interface ConnectionSnapshot {
    * the transport, but nothing should look sendable until it proves it is alive.
    */
   verifying: boolean;
+  waitingForMachine?: boolean;
   transport: DaemonConnection | null;
   workspace: WorkspaceSnapshot | null;
   agents: readonly AgentInfo[];
@@ -195,11 +224,9 @@ export class ConnectionController {
     this.blocked = cause instanceof ConnectionAccessError;
     this.publish({
       phase: "error",
+      waitingForMachine: cause instanceof MachineUnavailableError,
       transport: null,
-      message:
-        cause instanceof ConnectionAccessError
-          ? cause.message
-          : "Could not connect. Retrying automatically; your sessions stay on the machine.",
+      message: cause instanceof ConnectionAccessError ? cause.message : CONNECTION_RETRYING,
     });
     if (cause instanceof ConnectionAccessError) return;
     const delay = authentication || fresh ? 0 : Math.min(1000 * 2 ** this.failures++, 30_000);
@@ -213,6 +240,7 @@ export class ConnectionController {
     const generation = ++this.generation;
     const current = () => !this.disposed && this.available && generation === this.generation;
     this.publish({
+      waitingForMachine: false,
       phase: this.value.workspace ? "reconnecting" : "connecting",
       transport: null,
       message: null,

@@ -5,7 +5,14 @@ import {
   type WebSocketLike,
 } from "@concors/daemon-client";
 import { HEARTBEAT_CAPABILITY, HEARTBEAT_SILENCE_MS } from "@concors/protocol";
-import { ConnectionAccessError, ConnectionController, WAKE_PROBE_MS } from "./connection.ts";
+import {
+  CONNECTION_RETRYING,
+  ConnectionAccessError,
+  ConnectionController,
+  WAKE_PROBE_MS,
+  connectionNotice,
+  connectionRefusal,
+} from "./connection.ts";
 
 const machineId = "11111111-1111-4111-8111-111111111111";
 const snapshot = {
@@ -277,5 +284,31 @@ describe("mobile connection lifecycle", () => {
     expect(controller.getSnapshot().phase).toBe("error");
     expect(sockets[0]!.readyState).toBe(3);
     controller.dispose();
+  });
+});
+
+describe("what the app says about its machine", () => {
+  const lists = { machines: true, organizations: true };
+  const loaded = { machines: false, organizations: false };
+  it("says nothing about a failed list over a machine that is in use", () => {
+    expect(connectionNotice({ phase: "ready", message: null }, lists)).toBeNull();
+  });
+  it("says a list failed to load while there is no machine to use", () => {
+    expect(connectionNotice({ phase: "connecting", message: null }, lists)).toBe(
+      "Could not load machines. Retry when connected.",
+    );
+    expect(
+      connectionNotice({ phase: "idle", message: null }, { ...loaded, organizations: true }),
+    ).toBe("Could not load organizations. Retry when connected.");
+  });
+  it("puts what stopped the machine before a failed list", () => {
+    expect(connectionNotice({ phase: "error", message: "Access revoked" }, lists)).toBe(
+      "Access revoked",
+    );
+  });
+  it("calls a connection refused only once it has stopped retrying", () => {
+    expect(connectionRefusal({ phase: "error", message: "Access revoked" })).toBe("Access revoked");
+    expect(connectionRefusal({ phase: "error", message: CONNECTION_RETRYING })).toBeNull();
+    expect(connectionRefusal({ phase: "ready", message: null })).toBeNull();
   });
 });

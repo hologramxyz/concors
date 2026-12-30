@@ -8,13 +8,17 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { AppState } from "react-native";
 import { api } from "./runtime";
-import { tokenStore, machineCredentials } from "../platform/storage";
+import { deviceStorage, tokenStore, machineCredentials } from "../platform/storage";
 import { disablePush } from "../platform/notifications";
 import { config } from "../config";
 import { useDirectProfile } from "./profile-sheet";
 import { nativeSignInPlatform } from "./sign-in-platform";
 import { SignInError, signInWithAuthSession, type SignInOutcome } from "./sign-in";
 import { useSignInProviders } from "./use-sign-in-providers";
+import { savedAccount } from "./saved-account";
+
+const lastAccount = savedAccount(config.apiUrl, deviceStorage);
+const UNVERIFIED_RECHECK_MS = 5_000;
 
 /** Any bearer works against the simulated API; it only has to exist for the session to restore. */
 const DEMO_SESSION_TOKEN = "demo-session-token";
@@ -60,6 +64,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const query = useQueryClient();
   const generation = useRef(0);
   const changingSession = useRef(false);
+  const restored = useRef(false);
+  const verified = useRef(false);
+  const recheck = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [direct, setDirect] = useState(false);
   const [initializing, setInitializing] = useState(true);
   const [state, setState] = useState<AuthState>({ me: null, loading: true, error: null });
@@ -78,8 +85,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       await tokenStore.hydrate();
       await tokenStore.flush();
-      const me = tokenStore.get() ? await api.getMe() : null;
-      if (attempt === generation.current) setState({ me, loading: false, error: null });
+      if (!tokenStore.get()) {
+        if (attempt === generation.current) setState({ me: null, loading: false, error: null });
+        return;
+      }
+      // A launch opens on the account the API confirmed last time while it is asked again, so the
+      // project and its machine connection do not wait a round trip for the same answer.
+      if (!restored.current) {
+        restored.current = true;
+        const saved = await lastAccount.read();
+        if (saved && attempt === generation.current) {
+          setState((current) =>
+            current.me ? current : { me: saved, loading: false, error: null },
+          );
+          setInitializing(false);
+        }
+      }
+      const me = await api.getMe();
+      if (attempt === generation.current) {
+        verified.current = true;
+        setState({ me, loading: false, error: null });
+      }
     } catch (error) {
       if (attempt !== generation.current) return;
       if (error instanceof ApiError && error.status === 401) {
@@ -87,12 +113,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await tokenStore.flush().catch(() => undefined);
         query.clear();
         setState({ me: null, loading: false, error: "Your session expired. Sign in again." });
-      } else
+      } else {
         setState((current) => ({
           ...current,
           loading: false,
           error: "Could not verify your session. Check your connection and retry.",
         }));
+        // A saved account shown unverified is asked about again until the API answers, so an
+        // expired session still returns to sign-in once the network is back.
+        if (!verified.current) {
+          clearTimeout(recheck.current);
+          recheck.current = setTimeout(() => void refresh(), UNVERIFIED_RECHECK_MS);
+        }
+      }
     }
   };
   useEffect(() => {
@@ -115,11 +148,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       // eslint-disable-next-line react-hooks/exhaustive-deps
       generation.current++;
+      clearTimeout(recheck.current);
       subscription.remove();
     };
     // refresh intentionally reads the current store, not a render's auth state.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  useEffect(() => {
+    // Signed out, expired or switched: the saved account follows what the API last said.
+    if (!state.loading && !config.developmentDaemon && !config.demo)
+      void lastAccount.write(state.me);
+  }, [state.me, state.loading]);
   /** Runs one way of obtaining a session token, then loads the account it belongs to. */
   const startSession = async (
     authenticate: () => Promise<SignInOutcome>,

@@ -13,7 +13,11 @@ export async function managedHost(
   let processes: MachineProcess[] | undefined;
   let losing: string | undefined;
   let lost = 0;
+  let reconnect: Promise<void> | undefined;
   let rewrite: ((message: Record<string, unknown>) => unknown) | undefined;
+  let availability: "connectable" | "offline" | "provisioning" = "connectable";
+  let name = "Second machine";
+  let twin = false;
   await page.route("**/api/v1/machines**", async (route) => {
     const request = route.request();
     const headers = {
@@ -28,12 +32,12 @@ export async function managedHost(
       id: "second-machine",
       organizationId: "e2e-org",
       createdByUserId: "e2e-user",
-      name: "Second machine",
+      name,
       region: "US-EAST-VA",
       size: "small",
       serviceName: null,
       orderId: null,
-      status: "running",
+      status: availability === "provisioning" ? "provisioning" : "running",
       ovhState: null,
       lastError: null,
       ipv4: null,
@@ -47,8 +51,10 @@ export async function managedHost(
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       deletedAt: null,
-      hostname: "second.example",
-      agentSeenAt: new Date().toISOString(),
+      hostname: availability === "provisioning" ? null : "second.example",
+      agentSeenAt: new Date(
+        availability === "offline" ? Date.now() - 120_000 : Date.now(),
+      ).toISOString(),
       agentVersion: "0.2.0",
       ...overrides,
     };
@@ -62,13 +68,14 @@ export async function managedHost(
           : {
               machines: [
                 machine,
+                ...(twin ? [{ ...machine, id: "third-machine", name: "Third machine" }] : []),
                 ...(includeUnavailable
                   ? [
                       {
                         ...machine,
                         id: "provisioning",
                         name: "Provisioning machine",
-                        status: "provisioning",
+                        status: "provisioning" as const,
                         hostname: null,
                       },
                       {
@@ -114,7 +121,9 @@ export async function managedHost(
     server.addEventListener("message", (event) => {
       const message = String(event.data);
       const parsed = JSON.parse(message) as { type?: string };
-      if (parsed.type === "workspace.snapshot" && workspaceSnapshotDelayMs)
+      if (parsed.type === "workspace.snapshot" && reconnect)
+        void reconnect.then(() => client.send(message));
+      else if (parsed.type === "workspace.snapshot" && workspaceSnapshotDelayMs)
         setTimeout(() => client.send(message), workspaceSnapshotDelayMs);
       else if (parsed.type === losing) lost++;
       else client.send(rewrite ? JSON.stringify(rewrite(parsed)) : message);
@@ -128,7 +137,8 @@ export async function managedHost(
       overrides = fields;
     },
     /** Drops every open socket to the machine, as a network change does. */
-    dropSockets: async () => {
+    dropSockets: async (resume?: Promise<void>) => {
+      reconnect = resume;
       for (const socket of sockets) await socket.close();
       sockets.clear();
     },
@@ -140,6 +150,15 @@ export async function managedHost(
     /** Changes what the machine says on its way to the app. */
     rewrite: (change: (message: Record<string, unknown>) => unknown) => {
       rewrite = change;
+    },
+    /** Lists the machine as offline (its heartbeat has stopped), still being set up, or running. */
+    /** Renames the machine, and optionally lists a second one that is online beside it. */
+    setListing: (value: { name?: string; twin?: boolean }) => {
+      name = value.name ?? name;
+      twin = value.twin ?? twin;
+    },
+    setAvailability: (value: "connectable" | "offline" | "provisioning") => {
+      availability = value;
     },
     setProcesses: (items: MachineProcess[]) => {
       processes = items;
