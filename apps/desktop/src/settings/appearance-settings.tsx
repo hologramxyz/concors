@@ -3,6 +3,7 @@ import { Monitor, Moon, Sun } from "lucide-react";
 import { SettingsChoice } from "./settings-choice";
 import { THEME_PREFERENCES, type ThemePreference } from "@/theme/use-theme";
 import { CORNER_STYLES, type CornerStyle } from "@/theme/use-corner-style";
+import { settingsInset } from "@/views/settings-classes";
 import { Row, Section, SettingsCard } from "@/views/settings-primitives";
 
 interface AppearanceSettingsProps {
@@ -51,35 +52,38 @@ export function AppearanceSettings({
       </Section>
       <ColorThemeSettings />
       <Section title="Interface">
-        <SettingsCard className="p-4">
-          <fieldset>
-            <legend className="mb-3 text-sm font-medium">Corner style</legend>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              {CORNER_STYLES.map((style) => (
-                <label
-                  key={style}
-                  className="flex cursor-pointer flex-row items-center gap-3 rounded-lg border px-3 py-3 hover:bg-muted/70 has-checked:border-primary has-checked:bg-muted has-focus-visible:ring-1 has-focus-visible:ring-ring sm:flex-col sm:py-4 sm:text-center"
-                >
-                  <input
-                    type="radio"
-                    name="corner-style"
-                    value={style}
-                    checked={style === cornerStyle}
-                    onChange={() => onSetCornerStyle(style)}
-                    className="sr-only"
-                  />
-                  {/* These samples retain each option's shape so the choices stay recognizable. */}
-                  <span
-                    aria-hidden="true"
-                    data-corner-preview={style}
-                    className="h-8 w-12 shrink-0 border border-current text-muted-foreground"
-                    style={{ borderRadius: CORNER_OPTIONS[style].radius }}
-                  />
-                  <span className="text-xs font-medium">{CORNER_OPTIONS[style].label}</span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
+        <SettingsCard>
+          {/* The padding is around the fieldset: a legend ignores its own fieldset's. */}
+          <div className={settingsInset}>
+            <fieldset>
+              <legend className="mb-3 text-ui font-medium">Corner style</legend>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                {CORNER_STYLES.map((style) => (
+                  <label
+                    key={style}
+                    className="flex cursor-pointer flex-row items-center gap-3 rounded-lg border px-3 py-3 hover:bg-muted/70 has-checked:border-primary has-checked:bg-muted has-focus-visible:ring-1 has-focus-visible:ring-ring sm:flex-col sm:py-4 sm:text-center"
+                  >
+                    <input
+                      type="radio"
+                      name="corner-style"
+                      value={style}
+                      checked={style === cornerStyle}
+                      onChange={() => onSetCornerStyle(style)}
+                      className="sr-only"
+                    />
+                    {/* These samples retain each option's shape so the choices stay recognizable. */}
+                    <span
+                      aria-hidden="true"
+                      data-corner-preview={style}
+                      className="h-8 w-12 shrink-0 border border-current text-muted-foreground"
+                      style={{ borderRadius: CORNER_OPTIONS[style].radius }}
+                    />
+                    <span className="text-xs font-medium">{CORNER_OPTIONS[style].label}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          </div>
         </SettingsCard>
       </Section>
     </>

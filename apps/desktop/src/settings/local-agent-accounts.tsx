@@ -5,6 +5,8 @@ import { AccountConnectDialog } from "@/agents/account-connect-dialog";
 import { localSignIns, useMachineAccount } from "@/agents/machine-account";
 import { ProviderIcon } from "@/agents/provider-icon";
 import { Button } from "@/components/ui/button";
+import { cn } from "cn";
+import { settingsRow } from "@/views/settings-classes";
 import { PageSection, SettingsCard } from "@/views/settings-primitives";
 
 export function LocalAgentAccounts({
@@ -50,7 +52,7 @@ function LocalSignIn({
             ? "Not signed in"
             : "Sign-in unknown";
   return (
-    <div className="flex items-center gap-ds-3 px-ds-4 py-ds-3 text-ui">
+    <div className={cn(settingsRow, "text-ui")}>
       <ProviderIcon provider={provider.id} />
       <div className="min-w-0 flex-1">
         <div className="font-medium">{provider.label}</div>

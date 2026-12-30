@@ -51,6 +51,7 @@ import { useDaemonConnection } from "@/daemon/use-daemon-connection";
 import { AccountConnectDialog } from "@/agents/account-connect-dialog";
 import { requestAccount } from "@/agents/account-requests";
 import { invalidateModelCatalogs } from "@/agents/model-catalog";
+import { settingsInset, settingsRow } from "@/views/settings-classes";
 import { PageSection, Section, SettingsCard } from "@/views/settings-primitives";
 import { currentWindow, percentLabel, resetLabel, usageTone } from "@/agents/usage-labels";
 import { cn } from "cn";
@@ -556,7 +557,7 @@ export function SubscriptionsSettings({
           </Button>
         }
       >
-        <SettingsCard className="divide-y">
+        <SettingsCard>
           {subscriptions.map((entry) => (
             <SubscriptionLibraryRow
               key={entry.id}
@@ -613,14 +614,16 @@ export function SubscriptionsSettings({
               />
             )
           )}
-          {!libraryReady && <p className="px-4 py-5 text-sm text-muted-foreground">Connecting…</p>}
+          {!libraryReady && (
+            <p className={cn(settingsInset, "text-ui text-fg-secondary")}>Connecting…</p>
+          )}
         </SettingsCard>
       </PageSection>
 
       {/* Remote rows discover existing accounts even when the server library starts empty. */}
       <div
         hidden={!compact && subscriptions.length === 0 && !pendingAssignmentCount}
-        className="mt-ds-6"
+        className="mt-ds-section"
       >
         <PageSection
           title="Machine assignments"
@@ -638,7 +641,7 @@ export function SubscriptionsSettings({
             </Button>
           }
         >
-          <div className="space-y-3">
+          <SettingsCard>
             <MachineAssignmentCard
               machineId="local"
               name="This computer"
@@ -672,11 +675,11 @@ export function SubscriptionsSettings({
             ))}
             {/* The phone's drawer has no account, so its machine list never loads: this would never clear. */}
             {signedIn && machineList.data === null && !machineList.error && (
-              <p role="status" className="text-sm text-muted-foreground">
+              <p role="status" className={cn(settingsInset, "text-ui text-fg-secondary")}>
                 Loading machines…
               </p>
             )}
-          </div>
+          </SettingsCard>
           {!!machineList.error && (
             <p role="alert" className="mt-2 text-xs text-destructive">
               Could not load machines.
@@ -1293,64 +1296,62 @@ function MachineAssignmentCard({
         : "Connecting…";
   return (
     <div role="group" aria-label={`${name} assignments`}>
-      <SettingsCard>
-        <div className="flex items-center gap-3 border-b px-4 py-3">
-          <MachineIcon local={local} icon={icon} className="size-4 text-muted-foreground" />
-          <h4 className="min-w-0 flex-1 truncate text-sm font-medium">{name}</h4>
-          <span className="text-xs text-muted-foreground">{status}</span>
-        </div>
-        <div className="divide-y">
-          {engines.map((engine) =>
-            engine === "antigravity" && !googleAccounts ? (
-              <div
-                key={engine}
-                className="grid gap-2 px-4 py-3 sm:grid-cols-[8rem_minmax(0,1fr)_auto] sm:items-center"
-              >
-                <div className="flex items-center gap-2 text-sm font-medium">
-                  <ProviderIcon provider={engine} />
-                  {subscriptionEngineLabels[engine]}
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  {machine.supported
-                    ? `${local ? "This computer" : name} keeps one Google account, its own Antigravity sign-in. Extra Google accounts need a Linux machine.`
-                    : `Update ${local ? "this computer" : name} to choose its Google account here.`}
-                </p>
+      <div className={cn(settingsRow, "border-b")}>
+        <MachineIcon local={local} icon={icon} className="size-4 text-muted-foreground" />
+        <h4 className="min-w-0 flex-1 truncate text-sm font-medium">{name}</h4>
+        <span className="text-xs text-muted-foreground">{status}</span>
+      </div>
+      <div className="divide-y">
+        {engines.map((engine) =>
+          engine === "antigravity" && !googleAccounts ? (
+            <div
+              key={engine}
+              className="grid gap-2 px-4 py-3 sm:grid-cols-[8rem_minmax(0,1fr)_auto] sm:items-center"
+            >
+              <div className="flex items-center gap-2 text-sm font-medium">
+                <ProviderIcon provider={engine} />
+                {subscriptionEngineLabels[engine]}
               </div>
-            ) : (
-              <ProviderAssignment
-                key={engine}
-                machineId={machineId}
-                machineName={name}
-                engine={engine}
-                connection={connection}
-                machine={machine}
-                cacheKey={cacheKey}
-                subscriptions={subscriptions}
-                accountLabels={accountLabels}
-                usages={usages}
-                draftId={drafts[`${machineId}:${engine}`]?.id}
-                epoch={accountEpoch}
-                onConnect={setConnecting}
-                onDraft={onDraft}
-                onLabel={onLabel}
-              />
-            ),
-          )}
-        </div>
-        {machine.error && (
-          <p role="alert" className="border-t px-4 py-2 text-xs text-destructive">
-            {machine.error}
-          </p>
+              <p className="text-xs text-muted-foreground">
+                {machine.supported
+                  ? `${local ? "This computer" : name} keeps one Google account, its own Antigravity sign-in. Extra Google accounts need a Linux machine.`
+                  : `Update ${local ? "this computer" : name} to choose its Google account here.`}
+              </p>
+            </div>
+          ) : (
+            <ProviderAssignment
+              key={engine}
+              machineId={machineId}
+              machineName={name}
+              engine={engine}
+              connection={connection}
+              machine={machine}
+              cacheKey={cacheKey}
+              subscriptions={subscriptions}
+              accountLabels={accountLabels}
+              usages={usages}
+              draftId={drafts[`${machineId}:${engine}`]?.id}
+              epoch={accountEpoch}
+              onConnect={setConnecting}
+              onDraft={onDraft}
+              onLabel={onLabel}
+            />
+          ),
         )}
-        {connectingProvider && connection && (
-          <AccountConnectDialog
-            connection={connection}
-            provider={connectingProvider}
-            onChanged={accountChanged}
-            onClose={() => setConnecting(null)}
-          />
-        )}
-      </SettingsCard>
+      </div>
+      {machine.error && (
+        <p role="alert" className="border-t px-4 py-2 text-xs text-destructive">
+          {machine.error}
+        </p>
+      )}
+      {connectingProvider && connection && (
+        <AccountConnectDialog
+          connection={connection}
+          provider={connectingProvider}
+          onChanged={accountChanged}
+          onClose={() => setConnecting(null)}
+        />
+      )}
     </div>
   );
 }
@@ -1452,12 +1453,12 @@ function ProviderAssignment({
           ? "Needs sign-in"
           : null;
   return (
-    <div className="grid gap-2 px-4 py-3 sm:grid-cols-[8rem_minmax(0,1fr)_auto] sm:items-center">
-      <div className="flex items-center gap-2 text-sm font-medium">
+    <div className="grid gap-2 px-4 py-3 sm:flex sm:items-center">
+      <div className="flex shrink-0 items-center gap-2 text-sm font-medium sm:w-32">
         <ProviderIcon provider={engine} />
         {subscriptionEngineLabels[engine]}
       </div>
-      <div className="min-w-0">
+      <div className="min-w-0 flex-1">
         <SubscriptionPicker
           label={`${machineName} ${subscriptionEngineLabels[engine]} account`}
           engine={engine}
@@ -1472,7 +1473,7 @@ function ProviderAssignment({
           <p className="mt-1 text-xs text-muted-foreground">{status}</p>
         )}
       </div>
-      <div className="sm:w-24 sm:text-right">
+      <div className="empty:hidden">
         {draftId === undefined && active && managed && account?.status === "disconnected" && (
           <Button
             variant="outline"
@@ -1786,12 +1787,12 @@ function SubscriptionLibraryRow({
     <div
       role="group"
       aria-label={`${subscriptionEngineLabels[entry.engine]} account ${name}`}
-      className="flex flex-wrap items-start gap-3 px-4 py-3"
+      className={cn(settingsRow, "flex-wrap")}
     >
       <ProviderIcon provider={entry.engine} />
       <div className="min-w-0 flex-1 basis-32">
         <div className="flex flex-wrap items-baseline gap-x-2">
-          <p className="font-medium">{name}</p>
+          <p className="text-ui font-medium">{name}</p>
           {usage?.usage?.planLabel && (
             <span className="text-xs text-muted-foreground">{usage.usage.planLabel}</span>
           )}

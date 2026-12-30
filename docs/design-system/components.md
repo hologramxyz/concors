@@ -98,7 +98,7 @@ overlap it. A panel names itself with `data-content-panel` (`body` for a dialog'
 what it shows).
 
 **Only for a page with nothing else to show.** A page with other content uses section headings with their
-action on the right (`PageSection` in `views/settings-primitives.tsx`, 24 apart), and the compact line in the
+action on the right (`PageSection` in `views/settings-primitives.tsx`, 32 apart, 12 under its heading), and the compact line in the
 empty section. MCP servers, Plugins, Subscriptions, Shortcuts,
 Machines and Resources work this way.
 

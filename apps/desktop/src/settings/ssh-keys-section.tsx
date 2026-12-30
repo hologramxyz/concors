@@ -21,6 +21,8 @@ import { Badge } from "@/components/ui/badge";
 import { sameSshKey, useDeviceSsh } from "@/machines/device-ssh";
 import { Textarea } from "@/components/ui/textarea";
 import { formatDate } from "@/lib/format-date";
+import { cn } from "cn";
+import { settingsInset, settingsRow } from "@/views/settings-classes";
 import { Mono, Section, SettingsCard } from "@/views/settings-primitives";
 
 interface SshKeysSectionProps {
@@ -72,15 +74,15 @@ export function SshKeysSection({ organization }: SshKeysSectionProps) {
       ) : (
         <SettingsCard>
           {keys === null && !error ? (
-            <p role="status" className="p-4 text-sm text-muted-foreground">
+            <p role="status" className={cn(settingsInset, "text-ui text-fg-secondary")}>
               Loading keys…
             </p>
           ) : (
             <ul className="flex flex-col divide-y">
               {(keys ?? []).map((key) => (
-                <li key={key.id} className="flex items-center justify-between gap-6 px-4 py-3.5">
+                <li key={key.id} className={cn(settingsRow, "justify-between")}>
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2 font-medium">
+                    <div className="flex items-center gap-2 text-ui font-medium">
                       <KeyRound className="size-ds-icon-xs text-fg-secondary" aria-hidden="true" />
                       <span className="truncate">{key.name}</span>
                       {device.key && sameSshKey(key.publicKey, device.key.publicKey) && (
@@ -118,7 +120,7 @@ export function SshKeysSection({ organization }: SshKeysSectionProps) {
               ))}
             </ul>
           )}
-          <div data-empty-state-actions className="flex flex-wrap items-center gap-2 border-t p-4">
+          <div data-empty-state-actions className={cn(settingsRow, "flex-wrap")}>
             {setUp}
             {add("outline")}
           </div>

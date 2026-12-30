@@ -426,8 +426,6 @@ function RoomDialog({ mode, roomId, onClose }: ConversationProps & { mode: "chan
   );
 }
 
-const box = "divide-y";
-
 function RunnerIcon({ runner }: { runner: Runner }) {
   const Icon = runners[runner].icon;
   return <Icon aria-hidden="true" className="size-ds-icon-sm" />;
@@ -492,10 +490,7 @@ function JoinInvitation({ id, name }: { id: string; name: string }) {
     go("personal");
   });
   return (
-    <form
-      className="flex min-h-(--ds-size-row-avatar) flex-wrap items-center gap-ds-3 px-ds-4 py-ds-2"
-      onSubmit={join.onSubmit}
-    >
+    <form className="flex flex-wrap items-center gap-ds-3 px-ds-4 py-ds-3" onSubmit={join.onSubmit}>
       <Users className="size-ds-icon-sm text-fg-secondary" />
       <span className="flex-1 text-ui">
         You’re invited to <b>{name}</b>
@@ -584,8 +579,8 @@ export function TeamSettings() {
         }
       >
         {info.invitations.length > 0 && (
-          <SettingsCard className="mb-3">
-            <div className={box}>
+          <SettingsCard className="mb-ds-3">
+            <div className="divide-y">
               {info.invitations.map((i) => (
                 <JoinInvitation key={i.id} id={i.id} name={i.name} />
               ))}
@@ -593,7 +588,7 @@ export function TeamSettings() {
           </SettingsCard>
         )}
         {team ? (
-          <SettingsCard className="mb-3">
+          <SettingsCard>
             <TeamProfile team={team} key={JSON.stringify([team.id, team.name, team.logo])} />
           </SettingsCard>
         ) : info.teams.length > 0 ? (
@@ -607,7 +602,7 @@ export function TeamSettings() {
             }
           />
         ) : (
-          <SettingsCard className="mb-3">{createForm}</SettingsCard>
+          <SettingsCard>{createForm}</SettingsCard>
         )}
       </SettingsSection>
       {team && view && (
@@ -616,12 +611,15 @@ export function TeamSettings() {
           description="Use your teammate’s verified Concors email. Only pilot members can join. Invitations expire in 30 days."
         >
           <SettingsCard>
-            <div className={box} ref={members} tabIndex={-1} role="group" aria-label="Team members">
+            <div
+              className="divide-y"
+              ref={members}
+              tabIndex={-1}
+              role="group"
+              aria-label="Team members"
+            >
               {view.members.map((m) => (
-                <div
-                  key={m.id}
-                  className="flex min-h-(--ds-size-row-avatar) items-center gap-ds-3 px-ds-4 py-ds-2"
-                >
+                <div key={m.id} className="flex items-center gap-ds-3 px-ds-4 py-ds-3">
                   <PersonAvatar id={m.id} name={m.name} image={m.image} size={36} />
                   <span className="flex min-w-0 flex-1 items-center gap-ds-2 text-ui">
                     <span className="truncate">{m.name}</span>
@@ -634,7 +632,7 @@ export function TeamSettings() {
                 <div
                   key={i.id}
                   data-team-invite
-                  className="flex min-h-(--ds-size-row) flex-wrap items-center gap-x-ds-3 gap-y-ds-1 px-ds-4 py-ds-1"
+                  className="flex flex-wrap items-center gap-x-ds-3 gap-y-ds-1 px-ds-4 py-ds-3"
                 >
                   <Mail className="size-ds-icon-sm shrink-0 text-fg-secondary" />
                   <span className="min-w-0 flex-1 truncate text-ui text-fg-secondary">
@@ -692,15 +690,12 @@ export function TeamSettings() {
           }
         >
           <SettingsCard>
-            <div className={box}>
+            <div className="divide-y">
               {view.bots.map((b) => (
-                <div
-                  key={b.id}
-                  className="flex min-h-(--ds-size-row-avatar) flex-wrap items-center gap-ds-3 px-ds-4 py-ds-2"
-                >
+                <div key={b.id} className="flex flex-wrap items-center gap-ds-3 px-ds-4 py-ds-3">
                   <BotAvatar name={b.name} appearance={b.appearance} size={36} />
                   <div className="min-w-0 flex-1 basis-32">
-                    <div className="truncate font-medium">{b.name}</div>
+                    <div className="truncate text-ui font-medium">{b.name}</div>
                     <div className="truncate text-xs text-fg-secondary">
                       {b.role || b.instructions}
                     </div>

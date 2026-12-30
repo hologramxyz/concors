@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/dialog";
 import { ProviderIcon } from "@/agents/provider-icon";
 import { invalidateModelCatalogs } from "@/agents/model-catalog";
+import { settingsInset, settingsRow } from "@/views/settings-classes";
 import { Section, SettingsCard } from "@/views/settings-primitives";
 import { Checkbox } from "@/components/ui/choice";
 import { Select, SelectOption } from "@/components/ui/select";
@@ -158,13 +159,12 @@ export function ProvidersSettings() {
       {supported && (
         <>
           <Input
-            className="mt-5"
             aria-label="Search providers"
             placeholder="Search providers…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
-          <SettingsCard className="mt-4 divide-y">
+          <SettingsCard className="mt-ds-3">
             {data && !shown.length && (
               <EmptyState
                 compact
@@ -174,7 +174,7 @@ export function ProvidersSettings() {
               />
             )}
             {shown.map((p) => (
-              <div key={p.id} className="flex flex-wrap items-center gap-3 p-4">
+              <div key={p.id} className={cn(settingsRow, "flex-wrap")}>
                 <ProviderIcon provider={p.id} />
                 <div className="min-w-0 flex-1 basis-32">
                   <p className="font-medium">{p.label}</p>
@@ -280,7 +280,7 @@ export function ProvidersSettings() {
               </div>
             ))}
             {!data && (
-              <p role="status" className="p-4 text-sm text-muted-foreground">
+              <p role="status" className={cn(settingsInset, "text-ui text-fg-secondary")}>
                 Checking installed providers…
               </p>
             )}

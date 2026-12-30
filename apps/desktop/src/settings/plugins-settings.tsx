@@ -8,6 +8,8 @@ import {
   type ProviderStatus,
 } from "@concors/protocol";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
+import { cn } from "cn";
+import { settingsInset, settingsRow } from "@/views/settings-classes";
 import { PageSection, Section, SettingsCard } from "@/views/settings-primitives";
 import { Puzzle } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
@@ -175,9 +177,9 @@ function ProviderPlugins({
   return (
     <PageSection title={provider.label} label={`${provider.label} plugins`}>
       <div className="space-y-ds-2">
-        <SettingsCard className="divide-y">
+        <SettingsCard>
           {!plugins && !error && (
-            <p role="status" className="p-4 text-sm text-muted-foreground">
+            <p role="status" className={cn(settingsInset, "text-ui text-fg-secondary")}>
               Loading plugins…
             </p>
           )}
@@ -186,10 +188,10 @@ function ProviderPlugins({
             <label
               key={plugin.id}
               data-plugin={plugin.id}
-              className="flex items-start gap-3 p-4 has-[:disabled]:cursor-default"
+              className={cn(settingsRow, "has-[:disabled]:cursor-default")}
             >
               <span className="min-w-0 flex-1">
-                <span className="block text-sm font-medium">{plugin.name}</span>
+                <span className="block text-ui font-medium">{plugin.name}</span>
                 <span className="mt-0.5 flex gap-2 text-xs text-muted-foreground">
                   <span className="min-w-0 truncate">{plugin.marketplace}</span>
                   {plugin.version && <span className="shrink-0">v{plugin.version}</span>}
@@ -205,7 +207,6 @@ function ProviderPlugins({
                 checked={plugin.enabled}
                 disabled={!plugin.canToggle || busy !== null}
                 onCheckedChange={(enabled) => toggle(plugin, enabled)}
-                className="mt-1"
               />
             </label>
           ))}

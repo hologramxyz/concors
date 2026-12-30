@@ -35,7 +35,7 @@ export function UsageSettings() {
       {!info && !home.error ? <p>Loading usage…</p> : null}
       {info && (
         <SettingsCard>
-          <dl className="grid grid-cols-3 gap-ds-2 p-ds-4">
+          <dl className="grid grid-cols-3 gap-ds-2 px-ds-4 pt-ds-3 pb-ds-4">
             {(
               [
                 ["Available", info.micros],
@@ -57,7 +57,7 @@ export function UsageSettings() {
               </div>
             ))}
           </dl>
-          <div className="space-y-ds-2 px-ds-4 pb-ds-4 text-ui text-fg-secondary">
+          <div className="space-y-ds-2 px-ds-4 pb-ds-3 text-ui text-fg-secondary">
             {info.micros < info.turnReserve && (
               <p className="font-medium text-fg-primary" role="status">
                 You need {money(info.turnReserve)} available per bot. Ask the pilot operator for

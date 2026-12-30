@@ -27,7 +27,7 @@ export function AboutSettings({
           <p>Your project, wherever you are.</p>
         </div>
       )}
-      <SettingsCard className="divide-y">
+      <SettingsCard>
         <Row label="Version" inline>
           <Mono>{clientVersion}</Mono>
         </Row>

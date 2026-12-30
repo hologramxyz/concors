@@ -73,6 +73,7 @@ import {
 } from "./format.ts";
 import { describeMachinesError, useMachines } from "./use-machines.ts";
 import { useDeviceSsh, type DeviceSsh } from "./device-ssh.ts";
+import { settingsInset } from "@/views/settings-classes";
 import { PageSection, SettingsCard, SettingsSectionHeader } from "@/views/settings-primitives";
 import { Notice } from "@/components/ui/notice";
 import { Collapse } from "@/components/ui/collapse";
@@ -205,69 +206,73 @@ export function MachinesView({
   };
 
   const list = (
-    <ul aria-label="Cloud machines" className="flex flex-col gap-5">
-      {machines.map((machine) => (
-        <li
-          key={machine.id}
-          id={`cloud-machine-${machine.id}`}
-          className={cn(machine.id === focusedMachineId && "rounded-lg ring-1 ring-focus")}
-        >
-          <MachineCard
-            machine={machine}
-            ssh={ssh}
-            connection={selectedMachineId === machine.id ? connection : undefined}
-            refused={selectedMachineId === machine.id ? refused : null}
-            paymentFailed={purchases && billing.data?.paymentFailedAt != null}
-            purchases={purchases}
-            {...(onOpen && canOpen(machine)
-              ? {
-                  opening: opening === machine.id,
-                  onOpen: () => {
-                    setOpening(machine.id);
-                    setActionError(null);
-                    void onOpen(machine)
-                      .catch((cause: unknown) => setActionError(describeMachinesError(cause)))
-                      .finally(() => setOpening(null));
-                  },
-                }
-              : {})}
-            onRename={(name) => state.rename(machine.id, name)}
-            onIconChange={(icon) => state.setIcon(machine.id, icon)}
-            location={
-              isExternal(machine)
-                ? "Your own server"
-                : (state.catalog?.regions.find((region) => region.id === machine.region)
-                    ?.location ?? readableRegion(machine.region))
-            }
-            onCancel={() => setCancelling(machine)}
-            onShowConnectCommand={() => showConnectCommand(machine)}
-            onUpdateDaemon={() =>
-              state.updateDaemon(machine.id).catch((cause: unknown) => {
-                throw new Error(describeMachinesError(cause));
-              })
-            }
-            removing={removing === machine.id}
-            onRemove={() => void remove(machine)}
-            onRetry={() => {
-              void remove(machine).then((removed) => {
-                if (!removed) return;
-                setDraft({ name: machine.name, region: machine.region, size: machine.size });
-                setCreating(true);
-              });
-            }}
-            resuming={resuming === machine.id}
-            onResume={() => {
-              setResuming(machine.id);
-              setActionError(null);
-              void state
-                .resume(machine.id)
-                .catch((cause: unknown) => setActionError(describeMachinesError(cause)))
-                .finally(() => setResuming(null));
-            }}
-          />
-        </li>
-      ))}
-    </ul>
+    <SettingsCard>
+      <ul aria-label="Cloud machines" className="divide-y">
+        {machines.map((machine) => (
+          <li
+            key={machine.id}
+            id={`cloud-machine-${machine.id}`}
+            className={cn(
+              machine.id === focusedMachineId && "rounded-ds-lg ring-1 ring-focus ring-inset",
+            )}
+          >
+            <MachineCard
+              machine={machine}
+              ssh={ssh}
+              connection={selectedMachineId === machine.id ? connection : undefined}
+              refused={selectedMachineId === machine.id ? refused : null}
+              paymentFailed={purchases && billing.data?.paymentFailedAt != null}
+              purchases={purchases}
+              {...(onOpen && canOpen(machine)
+                ? {
+                    opening: opening === machine.id,
+                    onOpen: () => {
+                      setOpening(machine.id);
+                      setActionError(null);
+                      void onOpen(machine)
+                        .catch((cause: unknown) => setActionError(describeMachinesError(cause)))
+                        .finally(() => setOpening(null));
+                    },
+                  }
+                : {})}
+              onRename={(name) => state.rename(machine.id, name)}
+              onIconChange={(icon) => state.setIcon(machine.id, icon)}
+              location={
+                isExternal(machine)
+                  ? "Your own server"
+                  : (state.catalog?.regions.find((region) => region.id === machine.region)
+                      ?.location ?? readableRegion(machine.region))
+              }
+              onCancel={() => setCancelling(machine)}
+              onShowConnectCommand={() => showConnectCommand(machine)}
+              onUpdateDaemon={() =>
+                state.updateDaemon(machine.id).catch((cause: unknown) => {
+                  throw new Error(describeMachinesError(cause));
+                })
+              }
+              removing={removing === machine.id}
+              onRemove={() => void remove(machine)}
+              onRetry={() => {
+                void remove(machine).then((removed) => {
+                  if (!removed) return;
+                  setDraft({ name: machine.name, region: machine.region, size: machine.size });
+                  setCreating(true);
+                });
+              }}
+              resuming={resuming === machine.id}
+              onResume={() => {
+                setResuming(machine.id);
+                setActionError(null);
+                void state
+                  .resume(machine.id)
+                  .catch((cause: unknown) => setActionError(describeMachinesError(cause)))
+                  .finally(() => setResuming(null));
+              }}
+            />
+          </li>
+        ))}
+      </ul>
+    </SettingsCard>
   );
 
   return (
@@ -288,7 +293,7 @@ export function MachinesView({
       {(listError ?? actionError) && (
         <Notice
           tone="danger"
-          className="mb-4 items-center"
+          className="mb-ds-3 items-center"
           action={
             // A failed action is over and can be dismissed. A list that did not load is still not
             // loaded, so the way past it is to ask again.
@@ -317,7 +322,7 @@ export function MachinesView({
 
       {purchases && (
         <PaymentFailedWarning
-          className="mb-5"
+          className="mb-ds-section"
           organizationId={organization?.id}
           paymentFailedAt={billing.data?.paymentFailedAt ?? null}
           atRisk={atRisk}
@@ -335,30 +340,39 @@ export function MachinesView({
               canConnect={!!organization && (!!state.catalog || !state.loading)}
               onContinue={(choice) => (choice === "rent" ? newVps() : connectServer())}
             />
-            <SettingsCard className="mt-ds-group">{localDetails}</SettingsCard>
+            <SettingsCard className="mt-ds-3">{localDetails}</SettingsCard>
           </>
         ) : (
           onSelectLocal && (
             <PageSection title="This computer">
-              <div
-                className="overflow-hidden rounded-xl border bg-card/40"
-                aria-label="Local machine"
-              >
-                <div className="flex flex-col items-start justify-between gap-4 p-5 md:flex-row md:items-center md:p-6">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <MachineIcon local className="size-6 text-muted-foreground" />
-                    <div className="min-w-0">
-                      <p className="flex flex-wrap items-center gap-2.5 text-ui">
-                        Your local files, terminals, and agents.
-                        {localSelected && <Badge variant="secondary">Current</Badge>}
-                      </p>
+              <div aria-label="Local machine">
+                <SettingsCard>
+                  <div
+                    className={cn(
+                      settingsInset,
+                      "flex flex-col items-start justify-between gap-ds-3 md:flex-row md:items-center",
+                    )}
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <MachineIcon local className="size-6 text-muted-foreground" />
+                      <div className="min-w-0">
+                        <p className="flex flex-wrap items-center gap-2.5 text-ui">
+                          Your local files, terminals, and agents.
+                          {localSelected && <Badge variant="secondary">Current</Badge>}
+                        </p>
+                      </div>
                     </div>
+                    <Button
+                      variant="outline"
+                      size="md"
+                      className="shrink-0"
+                      onClick={onSelectLocal}
+                    >
+                      {localSelected ? "Open project" : "Use this computer"}
+                    </Button>
                   </div>
-                  <Button variant="outline" size="md" className="shrink-0" onClick={onSelectLocal}>
-                    {localSelected ? "Open project" : "Use this computer"}
-                  </Button>
-                </div>
-                {localDetails}
+                  {localDetails}
+                </SettingsCard>
               </div>
             </PageSection>
           )
@@ -551,9 +565,9 @@ function MachineCard({
   // The person's own server: no region, size, price or renewal, and removing it is immediate.
   const external = isExternal(machine);
   return (
-    <div className="overflow-hidden rounded-xl border bg-card/40">
-      <div className="@container p-5 sm:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-ds-3">
+    <div>
+      <div className={cn("@container", settingsInset)}>
+        <div className="flex flex-wrap items-center justify-between gap-ds-3">
           <div className="min-w-0 basis-full @md:flex-1">
             <div className="flex flex-wrap items-center gap-2.5">
               <MachineIconPicker machine={machine} onSave={onIconChange} />
@@ -565,7 +579,7 @@ function MachineCard({
                 )}
                 aria-hidden="true"
               />
-              <h4 className="min-w-0 text-base font-semibold break-all">{machine.name}</h4>
+              <h4 className="min-w-0 text-ui font-medium break-all">{machine.name}</h4>
               {!undeployed && <RenameMachineDialog machine={machine} onRename={onRename} />}
               <Badge variant="outline" className={BADGE_TONE_CLASS[tone]}>
                 {refused ?? (undeployed ? "Not deployed" : describeStatus(machine))}
@@ -683,7 +697,7 @@ function MachineCard({
       </div>
 
       {machine.lastError && !undeployed && !(external && machine.status === "provisioning") && (
-        <p role="alert" className="selectable mx-5 mb-5 text-xs text-destructive sm:mx-6 sm:mb-6">
+        <p role="alert" className="selectable mx-ds-4 mb-ds-3 text-xs text-destructive">
           {machine.lastError}
         </p>
       )}
@@ -697,7 +711,7 @@ function MachineCard({
       )}
 
       {undeployed ? (
-        <div className="border-t p-5 sm:p-6">
+        <div className={cn(settingsInset, "border-t")}>
           <Notice role="status" tone="danger">
             <div className="min-w-0 space-y-1">
               <p className="text-sm font-medium">This machine couldn't be deployed</p>
@@ -716,7 +730,7 @@ function MachineCard({
           </Notice>
         </div>
       ) : external && machine.status === "provisioning" ? (
-        <div className="border-t p-5 sm:p-6">
+        <div className={cn(settingsInset, "border-t")}>
           <SetupPanel
             problem={machine.lastError}
             title={machine.lastError ? "The last attempt didn't work" : "Waiting for your server"}
@@ -739,7 +753,7 @@ function MachineCard({
           </SetupPanel>
         </div>
       ) : isSettingUp(machine) ? (
-        <div className="border-t p-5 sm:p-6">
+        <div className={cn(settingsInset, "border-t")}>
           <SetupPanel
             problem={setupProblem(machine)}
             title={
@@ -755,7 +769,7 @@ function MachineCard({
           />
         </div>
       ) : machine.status === "provisioning" ? (
-        <div className="border-t p-5 sm:p-6">
+        <div className={cn(settingsInset, "border-t")}>
           <Notice
             role="status"
             icon={
@@ -797,7 +811,7 @@ function MachineCard({
           )}
         </div>
       ) : (
-        <div className="grid gap-6 border-t p-5 sm:p-6 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:gap-10">
+        <div className="grid gap-6 border-t px-ds-4 py-ds-3 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:gap-10">
           <dl className="grid content-start gap-5 text-xs sm:grid-cols-2 lg:grid-cols-1">
             <div>
               <dt className="mb-1 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
@@ -868,7 +882,7 @@ function DaemonUpdateNotice({
     return (
       <Notice
         role="status"
-        className="mx-5 mb-5 sm:mx-6 sm:mb-6"
+        className="mx-ds-4 mb-ds-3"
         icon={
           <LoaderCircle
             className="animate-spin text-fg-secondary motion-reduce:animate-none"
@@ -939,7 +953,7 @@ function DaemonUpdateNotice({
       role="group"
       aria-label="Update available"
       tone="info"
-      className="mx-5 mb-5 sm:mx-6 sm:mb-6"
+      className="mx-ds-4 mb-ds-3"
       icon={<CircleArrowUp className="text-status-info-mark" aria-hidden="true" />}
       action={dialog}
     >
@@ -1001,7 +1015,7 @@ function LocalDetails({
 function AdvancedDetails({ children }: { readonly children: ReactNode }) {
   return (
     <Details className="group border-t">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-3 text-xs text-muted-foreground transition-colors select-none hover:bg-muted/70 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring/50 focus-visible:outline-none focus-visible:ring-inset sm:px-6 [&::-webkit-details-marker]:hidden">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-ds-3 px-ds-4 py-ds-3 text-xs text-muted-foreground transition-colors select-none hover:bg-muted/70 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring/50 focus-visible:outline-none focus-visible:ring-inset [&::-webkit-details-marker]:hidden">
         <span className="inline-flex items-center gap-2">
           <Settings2 className="size-ds-icon-xs" aria-hidden="true" />
           Advanced
@@ -1011,7 +1025,7 @@ function AdvancedDetails({ children }: { readonly children: ReactNode }) {
           aria-hidden="true"
         />
       </summary>
-      <div className="border-t bg-muted/50 px-5 py-4 sm:px-6">{children}</div>
+      <div className="border-t bg-muted/50 px-ds-4 py-ds-3">{children}</div>
     </Details>
   );
 }

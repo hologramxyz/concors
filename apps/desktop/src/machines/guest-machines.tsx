@@ -32,10 +32,10 @@ export function MachineChoices({
   const [choice, setChoice] = useState<CloudSetup>("rent");
   return (
     <>
-      <h3 className="mb-ds-4 text-xl font-medium">Where should your agent work?</h3>
+      <h3 className="mb-ds-3 text-ui font-medium">Where should your agent work?</h3>
       <div className="@container">
         <div className="grid gap-ds-4 @lg:grid-cols-2">
-          <SettingsCard className="flex flex-col items-start gap-ds-2 p-ds-group">
+          <SettingsCard className="flex flex-col items-start gap-ds-2 divide-y-0 p-ds-group">
             <h4 className="flex items-center gap-ds-2 text-lg font-medium">
               <Laptop aria-hidden="true" className="size-ds-icon-lg shrink-0 text-fg-secondary" />
               This computer
@@ -50,7 +50,7 @@ export function MachineChoices({
               </Button>
             )}
           </SettingsCard>
-          <SettingsCard className="flex flex-col items-start gap-ds-2 p-ds-group">
+          <SettingsCard className="flex flex-col items-start gap-ds-2 divide-y-0 p-ds-group">
             <h4 className="flex items-center gap-ds-2 text-lg font-medium">
               <CloudMoon
                 aria-hidden="true"

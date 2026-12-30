@@ -2,6 +2,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { useContext, useState } from "react";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { BINDINGS, isCompactCommand, type CommandId } from "@/shortcuts/bindings";
+import { cn } from "cn";
+import { settingsInset } from "@/views/settings-classes";
 import { Row, Section, SettingsCard } from "@/views/settings-primitives";
 import { SettingsChoice } from "./settings-choice";
 import {
@@ -181,48 +183,50 @@ export function ShortcutSettings() {
     <>
       {compact && <FollowUpSettings />}
       <Section title="Keyboard shortcuts">
-        <SettingsCard className="p-4">
-          <div className="flex flex-wrap items-center gap-3">
-            <Input
-              className="min-w-0 flex-1 basis-56"
-              aria-label="Filter shortcuts"
-              // The desktop wording is cut off at a phone's width.
-              placeholder={compact ? "Search shortcuts" : "Find a command or shortcut…"}
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-            />
-            <Button
-              variant="outline"
-              className={
-                compact && !Object.keys(preferences.overrides).length ? "hidden" : undefined
-              }
-              disabled={busy || !Object.keys(preferences.overrides).length}
-              onClick={() => {
-                setBusy(true);
-                setError(null);
-                void preferences
-                  .save({})
-                  .catch((cause: unknown) =>
-                    setError(
-                      cause instanceof Error ? cause.message : "Could not restore shortcuts.",
-                    ),
-                  )
-                  .finally(() => setBusy(false));
-              }}
-            >
-              {busy ? "Restoring…" : "Restore all defaults"}
-            </Button>
+        <SettingsCard>
+          <div className={settingsInset}>
+            <div className="flex flex-wrap items-center gap-3">
+              <Input
+                className="min-w-0 flex-1 basis-56"
+                aria-label="Filter shortcuts"
+                // The desktop wording is cut off at a phone's width.
+                placeholder={compact ? "Search shortcuts" : "Find a command or shortcut…"}
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+              />
+              <Button
+                variant="outline"
+                className={
+                  compact && !Object.keys(preferences.overrides).length ? "hidden" : undefined
+                }
+                disabled={busy || !Object.keys(preferences.overrides).length}
+                onClick={() => {
+                  setBusy(true);
+                  setError(null);
+                  void preferences
+                    .save({})
+                    .catch((cause: unknown) =>
+                      setError(
+                        cause instanceof Error ? cause.message : "Could not restore shortcuts.",
+                      ),
+                    )
+                    .finally(() => setBusy(false));
+                }}
+              >
+                {busy ? "Restoring…" : "Restore all defaults"}
+              </Button>
+            </div>
+            {!compact && (
+              <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+                Escape cancels a sequence. Closing a pane or tab leaves its sessions running.
+              </p>
+            )}
+            {error && (
+              <p role="alert" className="mt-3 text-sm text-destructive">
+                {error}
+              </p>
+            )}
           </div>
-          {!compact && (
-            <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
-              Escape cancels a sequence. Closing a pane or tab leaves its sessions running.
-            </p>
-          )}
-          {error && (
-            <p role="alert" className="mt-3 text-sm text-destructive">
-              {error}
-            </p>
-          )}
         </SettingsCard>
       </Section>
       {!compact && <FollowUpSettings />}
@@ -243,9 +247,12 @@ export function ShortcutSettings() {
               ).map((binding) => (
                 <div
                   key={binding.id}
-                  className="flex flex-col items-start justify-between gap-2 px-4 py-3.5 md:flex-row md:items-center md:gap-6"
+                  className={cn(
+                    settingsInset,
+                    "flex flex-col items-start justify-between gap-2 md:flex-row md:items-center md:gap-6",
+                  )}
                 >
-                  <dt className="font-medium">{binding.label}</dt>
+                  <dt className="text-ui font-medium">{binding.label}</dt>
                   <dd className="flex max-w-full flex-wrap items-center justify-end gap-2">
                     <ShortcutList id={binding.id} />
                     <Button

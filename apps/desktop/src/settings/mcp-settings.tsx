@@ -22,6 +22,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { ListRow } from "@/components/ui/list-row";
+import { cn } from "cn";
+import { settingsInset, settingsRow } from "@/views/settings-classes";
 import { PageSection, Section, SettingsCard } from "@/views/settings-primitives";
 import { mcpServerInput, secretKeys } from "./mcp-servers";
 import { McpLogo } from "./mcp-logo";
@@ -113,12 +115,12 @@ export function McpSettings() {
             </Button>
           }
         >
-          <SettingsCard className="divide-y">
+          <SettingsCard>
             {servers?.length === 0 && (
               <EmptyState compact inset="card" title="No MCP servers yet" />
             )}
             {servers?.map((server) => (
-              <div key={server.name} className="flex items-start gap-3 p-4">
+              <div key={server.name} className={settingsRow}>
                 <McpLogo
                   entry={server.type === "stdio" ? undefined : directoryEntryForUrl(server.url)}
                 />
@@ -164,7 +166,7 @@ export function McpSettings() {
               </div>
             ))}
             {!servers && (
-              <p role="status" className="p-4 text-sm text-muted-foreground">
+              <p role="status" className={cn(settingsInset, "text-ui text-fg-secondary")}>
                 Loading MCP servers…
               </p>
             )}
@@ -185,56 +187,58 @@ export function McpSettings() {
           title="Discover"
           description="Add a tool to this machine. In a supported chat, type /mcp to check its status and sign in if needed."
         >
-          <ul aria-label="MCP servers to add" className="grid gap-ds-2 sm:grid-cols-2">
-            {MCP_DIRECTORY.map((entry) => {
-              const added = hasDirectoryEntry(
-                servers.map((server) => ({
-                  name: server.name,
-                  ...(server.type === "stdio" ? {} : { url: server.url }),
-                })),
-                entry,
-              );
-              return (
-                <li key={entry.name} className="min-w-0 rounded-ds-lg bg-surface-raised">
-                  <ListRow
-                    leading={<McpLogo entry={entry} />}
-                    className="h-full px-ds-4 py-ds-3 hover:bg-transparent"
-                    title={entry.label}
-                    preview={
-                      <span className="block text-xs whitespace-normal">
-                        {entry.description}
-                        {!entry.signIn && " No sign-in needed"}
-                      </span>
-                    }
-                    actions={
-                      added ? (
-                        <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
-                          <Check className="size-ds-icon-xs" aria-hidden="true" /> Added
+          <SettingsCard>
+            <ul aria-label="MCP servers to add" className="divide-y">
+              {MCP_DIRECTORY.map((entry) => {
+                const added = hasDirectoryEntry(
+                  servers.map((server) => ({
+                    name: server.name,
+                    ...(server.type === "stdio" ? {} : { url: server.url }),
+                  })),
+                  entry,
+                );
+                return (
+                  <li key={entry.name} className="min-w-0">
+                    <ListRow
+                      leading={<McpLogo entry={entry} />}
+                      className={cn(settingsInset, "hover:bg-transparent")}
+                      title={entry.label}
+                      preview={
+                        <span className="block text-xs whitespace-normal">
+                          {entry.description}
+                          {!entry.signIn && " No sign-in needed"}
                         </span>
-                      ) : (
-                        <Button
-                          variant="outline"
-                          size="md"
-                          className="shrink-0"
-                          aria-label={`Add ${entry.label}`}
-                          disabled={adding !== null || servers.length >= 32}
-                          onClick={() => {
-                            setAdding(entry.name);
-                            setError(null);
-                            void save([...others(null), directoryServer(entry)])
-                              .catch((cause: Error) => setError(cause.message))
-                              .finally(() => setAdding(null));
-                          }}
-                        >
-                          {adding === entry.name ? "Adding…" : "Add"}
-                        </Button>
-                      )
-                    }
-                  />
-                </li>
-              );
-            })}
-          </ul>
+                      }
+                      actions={
+                        added ? (
+                          <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+                            <Check className="size-ds-icon-xs" aria-hidden="true" /> Added
+                          </span>
+                        ) : (
+                          <Button
+                            variant="outline"
+                            size="md"
+                            className="shrink-0"
+                            aria-label={`Add ${entry.label}`}
+                            disabled={adding !== null || servers.length >= 32}
+                            onClick={() => {
+                              setAdding(entry.name);
+                              setError(null);
+                              void save([...others(null), directoryServer(entry)])
+                                .catch((cause: Error) => setError(cause.message))
+                                .finally(() => setAdding(null));
+                            }}
+                          >
+                            {adding === entry.name ? "Adding…" : "Add"}
+                          </Button>
+                        )
+                      }
+                    />
+                  </li>
+                );
+              })}
+            </ul>
+          </SettingsCard>
         </PageSection>
       )}
       {editing && (
