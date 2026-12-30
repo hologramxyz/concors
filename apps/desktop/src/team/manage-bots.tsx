@@ -40,9 +40,13 @@ export function ManageBots({
   const [picked, pick] = useState<string>();
   const [customizing, setCustomizing] = useState<string | null>(null);
   const list = useRef<HTMLDivElement>(null);
-  const back = useRef<(() => void) | null>(null);
-  const onSubView = useCallback((leave: (() => void) | null) => {
-    back.current = leave;
+  // How to leave each sub-view that is open, the one on top last.
+  const views = useRef<(() => void)[]>([]);
+  const onSubView = useCallback((leave: () => void) => {
+    views.current.push(leave);
+    return () => {
+      views.current = views.current.filter((view) => view !== leave);
+    };
   }, []);
   // Each kind keeps the order the Bots list shows it in.
   const matching = matchBots(entries, query).sort((a, b) => Number(a.own) - Number(b.own));
@@ -69,9 +73,10 @@ export function ManageBots({
         data-manage-bots=""
         className={twoPane.content(stacked)}
         onEscapeKeyDown={(event) => {
-          if (!back.current) return;
+          const leave = views.current.at(-1);
+          if (!leave) return;
           event.preventDefault();
-          back.current();
+          leave();
         }}
       >
         <div className={twoPane.body(stacked)}>

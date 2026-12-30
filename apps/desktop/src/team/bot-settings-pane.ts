@@ -5,10 +5,10 @@ import { createContext, useContext } from "react";
  * panel. What would open a dialog over the settings takes the pane instead (BotSettingsSubView).
  */
 export interface BotSettingsPane {
-  /** Where a sub-view goes: over the settings, which stay as they were under it. */
+  /** Where a sub-view goes: over the settings, or the sub-view it was opened from, which stay. */
   host: HTMLElement | null;
-  /** Says how to leave the sub-view that is open, for the dialog's Escape. */
-  onSubView: (leave: (() => void) | null) => void;
+  /** Says how to leave a sub-view, for the dialog's Escape, until the returned function is called. */
+  onSubView: (leave: () => void) => () => void;
 }
 
 export const BotSettingsInPane = createContext<BotSettingsPane | null>(null);

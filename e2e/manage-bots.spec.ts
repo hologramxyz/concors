@@ -112,6 +112,8 @@ test("a bot's settings are the panel's, for its owner and for a teammate", async
   await expect(dialog.getByRole("tab")).toHaveText(["General", "Access", "Automations"]);
   await expect(dialog.getByText("Replies use your credits.")).toBeAttached();
   const view = (name: string | RegExp) => dialog.getByRole("region", { name });
+  await expect(button("Customize character")).toHaveCount(0);
+  await button("Edit bot").click();
   await button("Customize character").click();
   const character = view("Customize scout");
   await expect(character).toBeFocused();
@@ -124,17 +126,17 @@ test("a bot's settings are the panel's, for its owner and for a teammate", async
     { kind: "configure_bot", botId: "scout", appearance: { palette: "violet" } },
   ]);
 
-  await dialog.getByLabel("Bot name").fill("scouting");
-  await button("Save changes").click();
-  await expect(button("Save changes")).toHaveCount(0);
-  await expect(dialog.getByRole("option", { selected: true })).toHaveText("scouting");
-  expect(sent).toEqual([{ kind: "configure_bot", botId: "scout", name: "scouting" }]);
-
   await button("Change bot model").click();
   await expect(view("Choose a model").getByRole("searchbox")).toBeVisible();
-  // Escape leaves what is open in the pane, not Manage bots.
+  // Escape leaves what is open in the pane, one at a time, not Manage bots.
   await page.keyboard.press("Escape");
   await expect(view("Choose a model")).toHaveCount(0);
+  await expect(view("Edit bot")).toBeVisible();
+  await dialog.getByLabel("Bot name").fill("scouting");
+  await button("Save changes").click();
+  await expect(view("Edit bot")).toHaveCount(0);
+  await expect(dialog.getByRole("option", { selected: true })).toHaveText("scouting");
+  expect(sent).toEqual([{ kind: "configure_bot", botId: "scout", name: "scouting" }]);
   await expect(dialog.getByRole("tab", { name: "General" })).toBeVisible();
   await dialog.getByRole("tab", { name: "Automations" }).click();
   await expect(dialog.getByText("Morning briefing")).toBeVisible();
@@ -143,7 +145,10 @@ test("a bot's settings are the panel's, for its owner and for a teammate", async
   await expect(page.getByRole("dialog")).toHaveCount(1);
   await button("Back").click();
   await expect(dialog.getByText("Morning briefing")).toBeVisible();
-  await button("Edit").click();
+  await dialog
+    .getByRole("tabpanel", { name: "Automations" })
+    .getByRole("button", { name: "Edit", exact: true })
+    .click();
   await expect(dialog.getByLabel("Name", { exact: true })).toHaveValue("Morning briefing");
 
   // Another bot starts on General, with only what a teammate may do.
@@ -153,10 +158,12 @@ test("a bot's settings are the panel's, for its owner and for a teammate", async
     "aria-selected",
     "true",
   );
-  await expect(dialog.getByText("Owned by Maya")).toBeVisible();
-  await expect(dialog.getByText("@triage")).toBeVisible();
+  await expect(dialog.locator("[data-bot-fact]")).toHaveText([
+    "ModelDeepSeek V4.1 Flash",
+    "OwnerMaya",
+  ]);
   await expect(dialog.getByText("Plans the week")).toBeVisible();
-  for (const name of ["Customize character", "Change bot model"])
+  for (const name of ["Edit bot", "Customize character", "Change bot model"])
     await expect(button(name)).toHaveCount(0);
   await expect(dialog.getByRole("textbox")).toHaveCount(0);
 
@@ -193,6 +200,7 @@ test("Devin and Grok Bot show their own settings, and looking starts no chat", a
   await expect(dialog.getByRole("heading", { name: "Devin automation" })).toBeVisible();
   await expect(dialog.getByText("Replies not set up")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Disconnect" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Edit bot" })).toHaveCount(0);
   await dialog.getByRole("option", { name: "writer" }).click();
   await expect(dialog.getByRole("heading", { name: "Grok Bot routine" })).toBeVisible();
   // Without a chat there is nothing its automations could run in, nor a status to show.
@@ -235,7 +243,7 @@ test("New bot goes on to Add a bot, which is what opens with no bots", async ({ 
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
-test("a bot on this computer is edited in place", async ({ page }) => {
+test("a bot on this computer is edited, and removed, in the pane", async ({ page }) => {
   test.setTimeout(60_000);
   await manageBots(page);
   await page.goto("/");
@@ -243,11 +251,23 @@ test("a bot on this computer is edited in place", async ({ page }) => {
   await expect(page.getByPlaceholder("Message @writer")).toBeVisible();
   await manageRow(page).click();
   const dialog = page.getByRole("dialog", { name: "Manage bots" });
-  await expect(dialog.getByText("This computer")).toBeVisible();
+  await expect(dialog.locator("[data-bot-fact]").last()).toHaveText("MachineThis computer");
+  const button = (name: string) => dialog.getByRole("button", { name, exact: true });
+  await button("Edit bot").click();
   await dialog.getByLabel("Bot name").fill("editor");
-  await dialog.getByRole("button", { name: "Save changes" }).click();
+  await button("Save changes").click();
+  await expect(button("Back")).toHaveCount(0);
+  await expect(dialog.getByRole("heading", { name: "editor", exact: true })).toBeVisible();
+  await expect(page.getByPlaceholder("Message @editor")).toBeAttached();
+  // Removing asks first, and leaves with the bot.
+  await button("Edit bot").click();
+  await button("Remove bot").click();
+  await button("Cancel").click();
+  await button("Remove bot").click();
+  await expect(dialog.getByText("Remove @editor from Bots?")).toBeVisible();
+  await button("Remove bot").click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByPlaceholder("Message @editor")).toBeVisible();
+  await expect(page.getByPlaceholder("Message @editor")).toHaveCount(0);
 });
 
 test("twenty bots scroll above New bot, which stays in view", async ({ page }) => {
@@ -311,6 +331,7 @@ test("going back finds the settings scrolled where they were", async ({ page }) 
   const dialog = page.getByRole("dialog", { name: "Manage bots" });
   const button = (name: string) => dialog.getByRole("button", { name, exact: true });
   await opened(dialog);
+  await button("Edit bot").click();
   const model = button("Change bot model");
   await model.scrollIntoViewIfNeeded();
   const place = await boxOf(model);
@@ -325,12 +346,14 @@ test("going back finds the settings scrolled where they were", async ({ page }) 
   await expect(dialog.getByText("Everyone in Studio")).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(1);
   await dialog.getByRole("option", { name: "scout" }).click();
-  await expect(model).toBeVisible();
+  await expect(button("Edit bot")).toBeVisible();
   await expect(button("Back")).toHaveCount(0);
 });
 
-test("a bot is edited in place, and only saving changes it", async ({ page }) => {
-  const sent = await manageBots(page, { bots: [{ name: "scout" }, { name: "planner" }] });
+test("a bot is read first, and edited in its own view", async ({ page }) => {
+  const sent = await manageBots(page, {
+    bots: [{ name: "scout" }, { name: "planner" }, { name: "blank", blank: true }],
+  });
   await page.goto("/");
   await openStudio(page);
   await manageRow(page).click();
@@ -340,50 +363,61 @@ test("a bot is edited in place, and only saving changes it", async ({ page }) =>
   const name = dialog.getByLabel("Bot name");
   const role = dialog.getByRole("textbox", { name: "Role", exact: true });
   const job = dialog.getByLabel("Responsibilities");
-  await expect(name).toHaveValue("scout");
-  await expect(role).toHaveValue("Plans the week");
-  await expect(button("Edit bot")).toHaveCount(0);
-  await expect(button("Save changes")).toHaveCount(0);
+  const save = button("Save changes");
+  await opened(dialog);
+  await expect(dialog.getByRole("textbox")).toHaveCount(0);
+  await expect(dialog.getByRole("heading", { name: "Responsibilities" })).toBeVisible();
+  const edit = await boxOf(button("Edit bot"));
+  const close = await boxOf(button("Close"));
+  expect(edit.x + edit.width).toBeLessThanOrEqual(close.x);
 
   // Typed back to what it was, there is nothing to save.
-  await role.fill("Plans the month");
-  await expect(button("Save changes")).toBeVisible();
-  await role.fill("Plans the week");
-  await expect(button("Save changes")).toHaveCount(0);
-
-  // Another tab keeps what was typed, and Cancel puts the bot's own back.
-  await role.fill("Plans the month");
-  await dialog.getByRole("tab", { name: "Access" }).click();
-  await expect(role).toBeHidden();
-  await dialog.getByRole("tab", { name: "General" }).click();
-  await expect(role).toHaveValue("Plans the month");
-  await name.fill("not a name");
-  await button("Save changes").click();
-  await expect(dialog.getByText(/Start with a letter/)).toBeVisible();
-  await button("Cancel").click();
-  await expect(dialog.getByText(/Start with a letter/)).toHaveCount(0);
+  await button("Edit bot").click();
   await expect(name).toHaveValue("scout");
-  await expect(role).toHaveValue("Plans the week");
-  await expect(button("Save changes")).toHaveCount(0);
+  await expect(save).toBeDisabled();
+  await role.fill("Plans the month");
+  await expect(save).toBeEnabled();
+  await role.fill("Plans the week");
+  await expect(save).toBeDisabled();
 
-  // Another bot, or closing, drops it.
+  // Its character opens over it, and both ways back find what was typed.
   await role.fill("Plans the month");
-  await bot("planner");
-  await bot("scout");
-  await expect(role).toHaveValue("Plans the week");
-  await role.fill("Plans the month");
-  await dialog.getByRole("button", { name: "Close", exact: true }).click();
-  await manageRow(page).click();
-  await expect(role).toHaveValue("Plans the week");
+  await button("Customize character").click();
+  await expect(role).toBeHidden();
+  await page.keyboard.press("Escape");
+  await expect(role).toHaveValue("Plans the month");
+  await button("Customize character").click();
+  await dialog.getByRole("radio", { name: "Violet" }).check({ force: true });
+  await button("Save character").click();
+  await expect(role).toBeVisible();
+  await expect(role).toHaveValue("Plans the month");
+  await expect(save).toBeEnabled();
+  expect(sent.splice(0)).toMatchObject([{ appearance: { palette: "violet" } }]);
+  await name.fill("not a name");
+  await save.click();
+  await expect(dialog.getByText(/Start with a letter/)).toBeVisible();
+
+  // Going back, by either way, or to another bot drops it.
+  for (const leave of [
+    () => button("Back").click(),
+    () => page.keyboard.press("Escape"),
+    () => bot("planner").then(() => bot("scout")),
+  ]) {
+    await role.fill("Plans the month");
+    await leave();
+    await expect(button("Back")).toHaveCount(0);
+    await button("Edit bot").click();
+    await expect(name).toHaveValue("scout");
+    await expect(role).toHaveValue("Plans the week");
+  }
   expect(sent).toEqual([]);
 
   await role.fill("Plans the month");
   await job.fill("Keep the board tidy.");
-  await button("Save changes").click();
-  await expect(button("Save changes")).toHaveCount(0);
-  await expect(dialog).toBeVisible();
-  await expect(role).toHaveValue("Plans the month");
-  await expect(job).toHaveValue("Keep the board tidy.");
+  await save.click();
+  await expect(button("Back")).toHaveCount(0);
+  await expect(dialog.locator("header").getByText("Plans the month")).toBeVisible();
+  await expect(dialog.getByText("Keep the board tidy.")).toBeVisible();
   expect(sent).toEqual([
     {
       kind: "configure_bot",
@@ -392,6 +426,11 @@ test("a bot is edited in place, and only saving changes it", async ({ page }) =>
       instructions: "Keep the board tidy.",
     },
   ]);
+
+  // What a bot does not have takes no room.
+  await bot("blank");
+  await expect(dialog.locator("header p")).toHaveCount(0);
+  await expect(dialog.getByRole("heading", { name: "Responsibilities" })).toHaveCount(0);
 });
 
 test("every kind of bot's settings are blocks spaced as in Settings", async ({ page }) => {
@@ -420,8 +459,10 @@ test("every kind of bot's settings are blocks spaced as in Settings", async ({ p
       }),
     );
   };
-  const rows = settings.locator("[data-settings-card]:visible > *");
-  await expect(rows).toHaveCount(4);
+  expect(await gaps()).toEqual([{ block: 12 }]);
+  const blocks = settings.locator("[data-settings-card]:visible");
+  const [job, facts] = [await boxOf(blocks.first()), await boxOf(blocks.last())];
+  expect(Math.round(facts.y - job.y - job.height)).toBe(32);
   await dialog.getByRole("tab", { name: "Access" }).click();
   expect(await gaps()).toEqual([{ block: 12 }, { block: 12, section: 32 }]);
   await dialog.getByRole("tab", { name: "Automations" }).click();

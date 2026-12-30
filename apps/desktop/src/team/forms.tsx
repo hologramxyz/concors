@@ -1,6 +1,14 @@
 import { Field, fieldLabel, fieldStack } from "@/components/ui/form-field";
 import { EmptyState } from "@/components/ui/empty-state";
-import { useContext, useState, useRef, useEffect, type ReactNode } from "react";
+import {
+  useContext,
+  useId,
+  useState,
+  useRef,
+  useEffect,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { ChevronRight, Globe, Lock, Mail, Plus, UserPlus, Users } from "lucide-react";
 import type { TeamCommand, TeamView } from "@concors/api-client";
 import { cn } from "cn";
@@ -16,7 +24,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Details } from "@/components/ui/details";
-import { Reveal } from "@/components/ui/reveal";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { InlineError, InlineErrorForm } from "@/components/ui/inline-errors";
@@ -25,7 +32,7 @@ import { settingsInset } from "@/views/settings-classes";
 import { Section as SettingsSection, SettingsCard } from "@/views/settings-primitives";
 import { BotAvatar, CustomizeBotDialog, PersonAvatar } from "./avatars";
 import { BotSettingsInPane } from "./bot-settings-pane";
-import { BotSettingsSubView } from "./bot-settings-panel";
+import { BotSettingsSubView, BotSubViewHelp } from "./bot-settings-panel";
 import { ChannelName } from "./channel-name";
 import { CreateBotDialog } from "./create-bot-dialog";
 import type { BotMachine } from "./use-bot-runtime";
@@ -117,11 +124,11 @@ const BOT_NAME_COUNT_FROM = 24;
 
 type Profile = Pick<Bot, "name" | "role" | "instructions">;
 
-export function BotNameField({ bot, help }: { bot?: Profile | undefined; help?: string }) {
+export function BotNameField({ bot }: { bot?: Profile | undefined }) {
   const [nameLength, setNameLength] = useState(bot?.name.length ?? 0);
   const counting = nameLength >= BOT_NAME_COUNT_FROM;
   return (
-    <Field label="Bot name" help={help} error={<InlineError name="name" />}>
+    <Field label="Bot name" error={<InlineError name="name" />}>
       <div className="relative">
         <span
           aria-hidden="true"
@@ -157,7 +164,7 @@ export function BotNameField({ bot, help }: { bot?: Profile | undefined; help?: 
   );
 }
 
-export function BotRoleField({ bot }: { bot?: Profile | undefined }) {
+function BotRoleField({ bot }: { bot?: Profile | undefined }) {
   return (
     <Field label="Role" optional>
       <Input name="role" maxLength={80} defaultValue={bot?.role} placeholder="Release manager" />
@@ -165,7 +172,7 @@ export function BotRoleField({ bot }: { bot?: Profile | undefined }) {
   );
 }
 
-export function BotInstructionsField({
+function BotInstructionsField({
   bot,
   personal = false,
 }: {
@@ -234,7 +241,7 @@ export function BotRoleDetails({
 const RENAMING = "Renaming changes how you @mention the bot. Your conversations stay here.";
 
 /** Saves what changed of a bot's name, role and responsibilities, from its form. */
-function useEditBot(bot: Bot, onSaved?: () => void) {
+function useEditBot(bot: Bot, onSaved: () => void) {
   const { team, data } = useTeam();
   return useSubmit(async (form) => {
     if (!team) return;
@@ -249,7 +256,7 @@ function useEditBot(bot: Bot, onSaved?: () => void) {
       });
       await data.refresh();
     }
-    onSaved?.();
+    onSaved();
   });
 }
 
@@ -291,62 +298,87 @@ export function EditBotDialog({ bot, onClose }: { bot: Bot; onClose: () => void 
 const PROFILE = ["name", "role", "instructions"] as const;
 
 /**
- * Edit bot's form in place, as rows of a settings block, `children` the last of them. Its actions
- * are there only while something differs from the bot.
+ * Edit bot, in Manage bots: its avatar, a block with its name, role and responsibilities, then
+ * whatever else of it can change (`children`), each in a block of its own.
  */
-export function BotProfileInPlace({ bot, children }: { bot: Bot; children: ReactNode }) {
+export function EditBotView({
+  bot,
+  avatar,
+  personal = false,
+  busy,
+  error,
+  onSubmit,
+  onBack,
+  children,
+}: {
+  bot: Profile;
+  avatar: ReactNode;
+  personal?: boolean;
+  busy: boolean;
+  error: string;
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+  onBack: () => void;
+  children?: ReactNode;
+}) {
+  const form = useId();
   const [changed, setChanged] = useState(false);
-  // Cancelling and saving both reset the form, whose fields then start again from the bot's.
-  const [round, setRound] = useState(0);
-  const { busy, error, onSubmit } = useEditBot(bot);
   return (
-    <InlineErrorForm
-      onSubmit={onSubmit}
-      onInput={(event) => {
-        const { elements } = event.currentTarget;
-        setChanged(
-          PROFILE.some((key) => {
-            const field = elements.namedItem(key);
-            return !!field && "value" in field && field.value !== bot[key];
-          }),
-        );
-      }}
-      onReset={() => {
-        setChanged(false);
-        setRound((count) => count + 1);
-      }}
+    <BotSettingsSubView
+      label="Edit bot"
+      titled
+      busy={busy}
+      error={error}
+      footer={
+        <Button type="submit" form={form} size="lg" disabled={!changed || busy}>
+          {busy ? "Saving…" : "Save changes"}
+        </Button>
+      }
+      onBack={onBack}
     >
-      <SettingsCard>
-        <div className={settingsInset}>
-          <BotNameField key={"name-" + round} bot={bot} help={RENAMING} />
-        </div>
-        <div className={settingsInset}>
-          <BotRoleField key={"role-" + round} bot={bot} />
-        </div>
-        <div className={settingsInset}>
-          <BotInstructionsField key={"instructions-" + round} bot={bot} />
-          <Reveal show={changed}>
-            <div className="grid gap-ds-3 pt-ds-3">
-              {error && (
-                <p role="alert" className="text-status-danger">
-                  {error}
-                </p>
-              )}
-              <div className="flex justify-end gap-ds-2">
-                <Button type="reset" variant="ghost" disabled={busy}>
-                  Cancel
-                </Button>
-                <Button type="submit" disabled={busy}>
-                  {busy ? "Saving…" : "Save changes"}
-                </Button>
-              </div>
-            </div>
-          </Reveal>
-        </div>
-        <div className={settingsInset}>{children}</div>
-      </SettingsCard>
-    </InlineErrorForm>
+      <div className="mb-ds-5 flex justify-center">{avatar}</div>
+      {!personal && <BotSubViewHelp>{RENAMING}</BotSubViewHelp>}
+      {/* What `children` hold is outside it: a form in one of them would submit this one too. */}
+      <InlineErrorForm
+        id={form}
+        onSubmit={onSubmit}
+        onInput={(event) => {
+          const { elements } = event.currentTarget;
+          setChanged(
+            PROFILE.some((key) => {
+              const field = elements.namedItem(key);
+              return !!field && "value" in field && field.value !== bot[key];
+            }),
+          );
+        }}
+      >
+        <SettingsCard>
+          <div className={settingsInset}>
+            <BotNameField bot={bot} />
+          </div>
+          <div className={settingsInset}>
+            <BotRoleField bot={bot} />
+          </div>
+          <div className={settingsInset}>
+            <BotInstructionsField bot={bot} personal={personal} />
+          </div>
+        </SettingsCard>
+      </InlineErrorForm>
+      {children}
+    </BotSettingsSubView>
   );
+}
+
+export function EditBotInPane({
+  bot,
+  onClose,
+  ...view
+}: {
+  bot: Bot;
+  avatar: ReactNode;
+  onClose: () => void;
+  children?: ReactNode;
+}) {
+  return <EditBotView bot={bot} {...view} {...useEditBot(bot, onClose)} onBack={onClose} />;
 }
 
 /** Start a channel, make a bot, or add people and bots to a channel. */

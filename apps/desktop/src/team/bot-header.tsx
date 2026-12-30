@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Palette } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { BotAvatar } from "./avatars";
 
 /** How large a bot is at the top of its settings in Manage bots. */
@@ -12,28 +13,38 @@ const HEADER_AVATAR = 48;
 export function BotHeader({
   bot,
   working = false,
-  onCustomize,
+  onEdit,
 }: {
   bot: { name: string; role?: string; appearance?: Record<string, unknown> | null | undefined };
   working?: boolean;
-  onCustomize?: (() => void) | undefined;
+  /** Opens Edit bot, for whoever may edit it. */
+  onEdit?: (() => void) | undefined;
 }) {
-  const avatar = (
-    <BotAvatar
-      name={bot.name}
-      appearance={bot.appearance}
-      size={HEADER_AVATAR}
-      animate
-      working={working}
-    />
-  );
   return (
     <header className="flex shrink-0 items-center gap-ds-3 px-ds-5 pt-ds-5 pb-ds-3 group-data-[pane=beside]/settings:pr-ds-12">
-      {onCustomize ? <CustomizeAvatar onClick={onCustomize}>{avatar}</CustomizeAvatar> : avatar}
+      <BotAvatar
+        name={bot.name}
+        appearance={bot.appearance}
+        size={HEADER_AVATAR}
+        animate
+        working={working}
+      />
       <div className="min-w-0 flex-1">
         <h3 className="truncate text-lg font-medium">{bot.name}</h3>
         {bot.role && <p className="text-ui wrap-anywhere text-fg-secondary">{bot.role}</p>}
       </div>
+      {onEdit && (
+        <Button
+          type="button"
+          size="md"
+          variant="secondary"
+          className="shrink-0"
+          aria-label="Edit bot"
+          onClick={onEdit}
+        >
+          Edit
+        </Button>
+      )}
     </header>
   );
 }

@@ -14,7 +14,7 @@ import { BotAccess } from "./bot-access";
 import { BotHeader, CustomizeAvatar } from "./bot-header";
 import { BotInformation } from "./bot-information";
 import { BotSettingsInPane } from "./bot-settings-pane";
-import { EditBotDialog } from "./forms";
+import { EditBotDialog, EditBotInPane } from "./forms";
 import { ModelLogo } from "./model-logo";
 import { ModelPicker } from "./model-picker";
 import { shortModelName, useTeam } from "./state";
@@ -112,7 +112,11 @@ export function BotSettings({
         name={bot.name}
         trigger={trigger}
         header={
-          <BotHeader bot={bot} working={working} onCustomize={owner ? onCustomize : undefined} />
+          <BotHeader
+            bot={bot}
+            working={working}
+            onEdit={owner ? () => setEditing(true) : undefined}
+          />
         }
       >
         <Tabs.Root
@@ -200,7 +204,25 @@ export function BotSettings({
             </Panel>
           )}
         </Tabs.Root>
-        {owner && editing && <EditBotDialog bot={bot} onClose={() => setEditing(false)} />}
+        {owner &&
+          editing &&
+          (pane ? (
+            <EditBotInPane
+              bot={bot}
+              avatar={<CustomizeAvatar onClick={onCustomize}>{avatar}</CustomizeAvatar>}
+              onClose={() => setEditing(false)}
+            >
+              {editsModel && (
+                <PageSection title="Model">
+                  <SettingsCard>
+                    <div className={settingsInset}>{model}</div>
+                  </SettingsCard>
+                </PageSection>
+              )}
+            </EditBotInPane>
+          ) : (
+            <EditBotDialog bot={bot} onClose={() => setEditing(false)} />
+          ))}
       </BotSettingsPanel>
     </Dialog>
   );

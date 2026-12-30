@@ -9,6 +9,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { ArrowLeft, Settings } from "lucide-react";
+import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import {
   DialogContent,
@@ -120,7 +121,12 @@ export function BotSettingsPaneHost({
         <div className="flex min-h-0 flex-col group-has-[>[data-bot-sub-view]>*]/pane:invisible">
           {children}
         </div>
-        <div ref={setHost} data-bot-sub-view="" className="flex min-h-0 flex-col empty:hidden" />
+        <div
+          ref={setHost}
+          data-bot-sub-view=""
+          // One opened from another lies over it, as the first does over the settings.
+          className="grid min-h-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] *:[grid-area:1/1] *:not-last:invisible empty:hidden"
+        />
       </div>
     </BotSettingsInPane>
   );
@@ -129,30 +135,41 @@ export function BotSettingsPaneHost({
 /** What a bot's settings open, in Manage bots: it takes the pane, under a row that goes back. */
 export function BotSettingsSubView({
   label,
+  titled = false,
   busy = false,
   scroll = true,
+  error,
+  footer,
   onBack,
   children,
 }: {
-  /** What it is, for assistive tech: the pane has no title of its own. */
+  /** What it is, for assistive tech. */
   label: string;
+  /** Shows its label beside Back. */
+  titled?: boolean;
   /** It is saving, and stays until that is done. */
   busy?: boolean;
   /** Off for what has its own part that scrolls. */
   scroll?: boolean;
+  /** What went wrong, beside the button that tried it. */
+  error?: string | undefined;
+  /** The button that confirms it, kept in view at the bottom right. */
+  footer?: ReactNode;
   onBack: () => void;
   children: ReactNode;
 }) {
   const pane = useContext(BotSettingsInPane);
+  const { stacked } = useStacked();
   const view = useRef<HTMLElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const onSubView = pane?.onSubView;
+  const leave = useRef(onBack);
   useEffect(() => {
-    onSubView?.(() => {
+    leave.current = () => {
       if (!busy) onBack();
-    });
+    };
   });
-  useEffect(() => () => onSubView?.(null), [onSubView]);
+  useEffect(() => onSubView?.(() => leave.current()), [onSubView]);
   useEffect(() => {
     const from = document.activeElement;
     view.current?.focus({ preventScroll: true });
@@ -171,16 +188,25 @@ export function BotSettingsSubView({
       aria-label={label}
       className="flex min-h-0 flex-1 flex-col text-ui outline-none"
     >
-      <Button
-        type="button"
-        variant="ghost"
-        className="mx-ds-5 mt-ds-5 mb-ds-3 self-start text-fg-secondary"
-        disabled={busy}
-        onClick={onBack}
+      <div
+        className={cn(
+          "mt-ds-5 mb-ds-3 flex shrink-0 items-center gap-ds-2 pl-ds-5",
+          // Beside the bot list, the pane's top right corner is under the dialog's Close button.
+          stacked ? "pr-ds-5" : "pr-ds-12",
+        )}
       >
-        <ArrowLeft />
-        Back
-      </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          className="shrink-0 text-fg-secondary"
+          disabled={busy}
+          onClick={onBack}
+        >
+          <ArrowLeft />
+          Back
+        </Button>
+        {titled && <h3 className="min-w-0 truncate font-medium">{label}</h3>}
+      </div>
       {scroll ? (
         <EdgeFade scroller={scroller} className="flex-1">
           <div
@@ -193,7 +219,22 @@ export function BotSettingsSubView({
       ) : (
         children
       )}
+      {footer && (
+        <div className="flex shrink-0 items-center justify-end gap-ds-3 px-ds-5 pt-ds-2 pb-ds-5">
+          {error && (
+            <p role="alert" className="min-w-0 flex-1 wrap-anywhere text-status-danger">
+              {error}
+            </p>
+          )}
+          {footer}
+        </div>
+      )}
     </section>,
     pane.host,
   );
+}
+
+/** A sub-view's helper line, over the block it is about. */
+export function BotSubViewHelp({ children }: { children: ReactNode }) {
+  return <p className="mb-ds-3 text-xs text-fg-secondary">{children}</p>;
 }
