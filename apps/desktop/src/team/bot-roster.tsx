@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { api } from "@/auth/api";
 import { MachineScope } from "@/machines/fleet";
 import { useFleet, type Source } from "@/machines/fleet-context";
+import { MachineIcon } from "@/machines/machine-icon";
 import type { PersonalWorkspace } from "@/personal/tasks";
 import { AgentBotPage, PersonalBotSettings } from "./agent-bot-page";
 import { useAgentBots, workspaceBots } from "./agent-bots";
@@ -10,22 +11,31 @@ import { canConnectBot } from "./bot-connect";
 import type { BotEntry } from "./bot-directory";
 import { agentPreview } from "./bot-previews";
 import { botRoom, ensureBotRoom } from "./bot-room";
+import { runners } from "./bot-runners";
+import { AgentBotModel, BotFact } from "./bot-fact";
 import { BotSettings } from "./bot-settings";
 import { TeamConversation } from "./conversation";
+import { ModelLogo } from "./model-logo";
 import { ManagedBotRename } from "./rename-bot";
-import { isUnread, TeamContext, useTeam } from "./state";
+import { isUnread, shortModelName, TeamContext, useTeam } from "./state";
 
 // `away`: a bot on another machine, whose full chat opens over there, so there is no way back.
 // `face`: the bot's avatar at a given size, for the launcher's cluster.
 // `settings`: the bot's settings, for whoever may change them, opened from the header's pencil and
 // avatar; `character`: Customize character, opened from inside them. `rename` is an external bot's
 // pencil instead.
+// What Manage bots says of it: `job`, `model` (none where its provider picks it, or it is not known),
+// where it `runs`, and `own`, a bot only this person can use.
 export type ChatEntry = BotEntry & {
   rename?: ReactNode;
   settings?: ((close: () => void, customize: () => void) => ReactNode) | undefined;
   character?: ((close: () => void) => ReactNode) | undefined;
   away?: boolean;
   face: (size: number, glance?: number) => ReactNode;
+  job: string;
+  model?: ReactNode;
+  runs?: { label: string; icon: ReactNode } | undefined;
+  own: boolean;
 };
 
 /**
@@ -56,6 +66,11 @@ export function useBotRoster(props: PersonalWorkspace & { machine: string }) {
       const key = JSON.stringify(["agent", source?.host.machineId, bot.id]);
       const connection = source ? source.connection.transport : local.connection;
       const canEdit = source?.canEdit ?? props.canEdit;
+      const here = source
+        ? source.host.machineId === "local"
+        : local.connection?.endpoint.kind === "local";
+      const machine =
+        source?.host.label ?? (here ? "This computer" : local.connection?.endpoint.label);
       return [
         {
           key,
@@ -63,6 +78,19 @@ export function useBotRoster(props: PersonalWorkspace & { machine: string }) {
           name: bot.name,
           scope: source?.host.label ?? "",
           privateBot: !!activeTeam,
+          own: true,
+          job: bot.role || bot.instructions,
+          model: (
+            <MachineScope source={source}>
+              <AgentBotModel agent={agent} />
+            </MachineScope>
+          ),
+          runs: machine
+            ? {
+                label: machine,
+                icon: <MachineIcon local={here} icon={source?.icon} className="size-ds-icon-xs" />,
+              }
+            : undefined,
           indexed: !!source?.indexed,
           needsYou: agent.status === "needs_input" || agent.attention?.kind === "needs_input",
           starred: state.starred.includes(bot.id),
@@ -125,11 +153,25 @@ export function useBotRoster(props: PersonalWorkspace & { machine: string }) {
       .filter((b) => b.canDm)
       .map((bot) => {
         const room = botRoom(view, user, bot.id);
+        const runner = runners[bot.externalProvider ?? "cloud"];
         return {
           key: JSON.stringify([team.id, bot.id]),
           name: bot.name,
           scope: team.name,
           privateBot: privateRoom && !!activeTeam,
+          own: privateRoom,
+          job: bot.role || bot.instructions,
+          ...(bot.externalProvider
+            ? {}
+            : {
+                model: (
+                  <BotFact icon={<ModelLogo model={bot.model} size={12} />}>
+                    {state.home.data?.modelDetails?.find((model) => model.id === bot.model)?.name ??
+                      shortModelName(bot.model)}
+                  </BotFact>
+                ),
+              }),
+          runs: { label: runner.label, icon: <runner.icon className="size-ds-icon-xs shrink-0" /> },
           indexed: false,
           needsYou: false,
           starred: !!room && state.starred.includes(room.id),

@@ -10,7 +10,8 @@ const listeners = new Set<() => void>();
 let floatable = "";
 let pending: string | null = null;
 // `page`: a page of its own is where the chat was opened from, so it goes back there, not to float.
-let back: { room: string; go: () => void; page?: boolean } | null = null;
+// Without `go` it only says so: the chat opened on another machine, and Collapse cannot lead back.
+let back: { room: string; go?: (() => void) | undefined; page?: boolean } | null = null;
 // The floating chats as they were when one of them expanded, by the dock's keys, oldest first, for
 // Collapse to put back: `chat` is the one that expanded, whose place the chat collapsing takes.
 export interface FloatingRow {
@@ -49,7 +50,7 @@ export function rememberWayBack(room: string, go: () => void, row?: FloatingRow)
 }
 
 /** Called as a page (Manage bots) opens a full chat: Collapse leads back to that page, as it was. */
-export function rememberPage(room: string, go: () => void) {
+export function rememberPage(room: string, go?: () => void) {
   back = { room, go, page: true };
   parked = null;
   emit();
@@ -92,7 +93,7 @@ export function float(room: string) {
   back = null;
   if (!way?.page) pending = room;
   emit();
-  way?.go();
+  way?.go?.();
 }
 
 /** The row to put back as this chat floats again, once: none if it was left some other way. */
@@ -112,6 +113,10 @@ export function took(room: string) {
 export const pendingFloat = () => pending;
 // Only with a page to go back to: floating over its own full page would look like nothing happened.
 export const canFloat = (room: string) =>
-  back?.room === room && (JSON.parse(floatable || "[]") as string[]).includes(room);
+  back?.room === room && !!back.go && (JSON.parse(floatable || "[]") as string[]).includes(room);
 export const useFloatRequest = () => useSyncExternalStore(subscribe, pendingFloat);
+/** Whether this full chat was opened from a page (Manage bots), which its sidebar row then shows. */
+export const fromPage = (room: string | undefined) => !!room && !!back?.page && back.room === room;
+export const useFromPage = (room: string | undefined) =>
+  useSyncExternalStore(subscribe, () => fromPage(room));
 export const useCanFloat = (room: string) => useSyncExternalStore(subscribe, () => canFloat(room));

@@ -1194,7 +1194,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 15
+    "uses": 16
   },
   {
     "name": "LogIn",
@@ -1528,7 +1528,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 44
+    "uses": 45
   },
   {
     "name": "Presentation",

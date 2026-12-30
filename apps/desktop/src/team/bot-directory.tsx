@@ -123,8 +123,8 @@ export function BotSearch({
   );
 }
 
-/** One bot of a list: the Bots panel's and the Manage bots page's. */
-export function BotRow({
+/** One bot of the Bots panel's list. */
+function BotRow({
   entry,
   scope,
   busy,

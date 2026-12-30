@@ -4,26 +4,58 @@ import { describeAuthError } from "@/auth/auth-state";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import type { PersonalWorkspace } from "@/personal/tasks";
-import { BotRow, BotSearch, NewBot } from "./bot-directory";
+import { PageSection } from "@/views/settings-primitives";
+import { BotCard } from "./bot-card";
+import { BotSearch } from "./bot-directory";
 import { matchBots } from "./bot-connect";
 import { rememberPage } from "./bot-float";
-import { useLoadPreviews } from "./bot-previews";
 import { useBotRoster, type ChatEntry } from "./bot-roster";
 import { ConversationDialog } from "./forms";
 import { TeamHeader } from "./parts";
 import { useTeam } from "./state";
 
+function Cards({
+  bots,
+  busy,
+  onOpen,
+  onEdit,
+}: {
+  bots: ChatEntry[];
+  busy: boolean;
+  onOpen: (entry: ChatEntry) => void;
+  onEdit: (entry: ChatEntry) => void;
+}) {
+  return (
+    // As many as fit, from the left; a narrow page has one, as wide as it can be.
+    <ul className="grid grid-cols-[repeat(auto-fill,minmax(0,280px))] gap-ds-group">
+      {bots.map((entry) => (
+        <BotCard
+          key={entry.key}
+          entry={entry}
+          busy={busy}
+          onOpen={() => onOpen(entry)}
+          onEdit={entry.settings || entry.character ? () => onEdit(entry) : undefined}
+        />
+      ))}
+    </ul>
+  );
+}
+
 /**
- * Manage bots: the Bots panel's list as a page. A bot opens as its full chat here, never floating,
- * and Collapse there leads back to this page.
+ * Manage bots: what each bot is, as cards, a team's apart from the person's own. A bot opens as its
+ * full chat here, never floating, and Collapse there leads back to this page.
  */
 export function BotsPage(props: PersonalWorkspace & { machine: string }) {
   const { user, home, activeTeam, data, solo, soloData, go } = useTeam();
-  const { entries, scopeOf, canCreate, canCreatePersonal } = useBotRoster(props);
+  const { entries, canCreate, canCreatePersonal } = useBotRoster(props);
   const [query, search] = useState("");
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, fail] = useState("");
+  // A bot's settings or Customize character, opened from its card.
+  const [editing, setEditing] = useState<{ key: string; what: "settings" | "character" } | null>(
+    null,
+  );
   // Creating a DM may finish after the person has left the page.
   const here = useRef(false);
   useEffect(() => {
@@ -32,10 +64,6 @@ export function BotsPage(props: PersonalWorkspace & { machine: string }) {
       here.current = false;
     };
   }, []);
-  useLoadPreviews(
-    entries.map((entry) => entry.preview),
-    true,
-  );
   // No bots is only said once every list that could have one has answered.
   const waiting = (resource: { data: unknown; error: unknown }) =>
     !resource.data && resource.error == null;
@@ -49,7 +77,7 @@ export function BotsPage(props: PersonalWorkspace & { machine: string }) {
       if (!here.current) return;
       const room = entered ?? entry.draft?.room;
       // A bot on another machine opens there, so there is no way back from it.
-      if (room && !entry.away && !entry.indexed) rememberPage(room, () => go("bots"));
+      if (room) rememberPage(room, entry.away || entry.indexed ? undefined : () => go("bots"));
       entry.expand(entered);
     } catch (err) {
       if (here.current) fail(describeAuthError(err));
@@ -57,8 +85,31 @@ export function BotsPage(props: PersonalWorkspace & { machine: string }) {
       if (here.current) setBusy(false);
     }
   };
+  const editBot = async (entry: ChatEntry) => {
+    setEditing({ key: entry.key, what: "settings" });
+    if (entry.settings) return;
+    // Its settings belong to its chat, which starts as it would on opening it.
+    fail("");
+    try {
+      await entry.enter();
+    } catch (err) {
+      if (!here.current) return;
+      setEditing(null);
+      fail(describeAuthError(err));
+    }
+  };
   const create = () => setCreating(true);
   const matching = matchBots(entries, query);
+  const edited = entries.find((entry) => entry.key === editing?.key);
+  const cards = {
+    busy,
+    onOpen: (entry: ChatEntry) => void openBot(entry),
+    onEdit: (entry: ChatEntry) => void editBot(entry),
+  };
+  const groups = [
+    { title: "Team", bots: matching.filter((entry) => !entry.own) },
+    { title: "Personal", bots: matching.filter((entry) => entry.own) },
+  ].filter(({ bots }) => bots.length);
   return (
     <div className="flex h-full min-h-0 flex-col">
       <TeamHeader
@@ -66,29 +117,37 @@ export function BotsPage(props: PersonalWorkspace & { machine: string }) {
         title="Manage bots"
       >
         {/* With no bot yet, the page's middle offers the first one, so its header does not as well. */}
-        {canCreate && !!entries.length && <NewBot busy={busy} onCreate={create} />}
+        {canCreate && !!entries.length && (
+          <Button variant="outline" size="md" onClick={create}>
+            <Plus />
+            New bot
+          </Button>
+        )}
       </TeamHeader>
       {entries.length ? (
         // As wide as the Tasks page's content, clear of the floating bot dock.
         <div className="min-h-0 flex-1 overflow-auto py-ds-group pr-[var(--bot-dock-gutter,var(--ds-layout-gutter))] pl-ds-gutter">
-          {(entries.length > 1 || query) && <BotSearch value={query} onChange={search} />}
+          <div className="mb-ds-group w-[280px] max-w-full">
+            <BotSearch value={query} onChange={search} />
+          </div>
           {error && (
-            <p role="alert" className="px-ds-2 pt-ds-2 text-xs text-status-danger">
+            <p role="alert" className="mb-ds-group text-xs text-status-danger">
               {error}
             </p>
           )}
-          <div className="space-y-px pt-ds-2">
-            {matching.map((entry) => (
-              <BotRow
-                key={entry.key}
-                entry={entry}
-                scope={scopeOf(entry)}
-                busy={busy}
-                onOpen={() => void openBot(entry)}
-              />
-            ))}
-            {!matching.length && <EmptyState compact title="No matching bots" />}
-          </div>
+          {!matching.length ? (
+            <EmptyState compact title="No matching bots" inset="flush" />
+          ) : activeTeam ? (
+            <div>
+              {groups.map(({ title, bots }) => (
+                <PageSection key={title} title={title}>
+                  <Cards {...cards} bots={bots} />
+                </PageSection>
+              ))}
+            </div>
+          ) : (
+            <Cards {...cards} bots={matching} />
+          )}
         </div>
       ) : (
         !loading && (
@@ -106,6 +165,13 @@ export function BotsPage(props: PersonalWorkspace & { machine: string }) {
           />
         )
       )}
+      {editing &&
+        (editing.what === "settings"
+          ? edited?.settings?.(
+              () => setEditing(null),
+              () => setEditing({ key: editing.key, what: "character" }),
+            )
+          : edited?.character?.(() => setEditing(null)))}
       {creating && (
         <ConversationDialog
           mode="bot"

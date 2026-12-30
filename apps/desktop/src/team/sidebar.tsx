@@ -12,6 +12,7 @@ import { StatusMark } from "@/components/ui/status-mark";
 import { useRunningPreviews } from "@/host/use-running-previews";
 import { SidebarDot } from "@/workspace/sidebar-tabs";
 import { ChannelName } from "./channel-name";
+import { useFromPage } from "./bot-float";
 import { isUnread, placeTitle, useTeam } from "./state";
 import { RevealList } from "@/components/ui/reveal";
 
@@ -96,8 +97,13 @@ export function TeamNav({
   const previews =
     personal.length +
     (fleet?.sources.reduce((sum, source) => sum + (source.previewCount ?? 0), 0) ?? 0);
+  // A bot's full chat opened from Manage bots is still in it.
+  const fromBots = useFromPage(place.room) && section === "bots";
   const current =
-    active && (place.section === section || (section === "tasks" && place.section === "personal"));
+    active &&
+    (place.section === section ||
+      (section === "tasks" && place.section === "personal") ||
+      (fromBots && (place.section === "room" || place.section === "agent-bot")));
   if (section === "tasks")
     return (
       <Row

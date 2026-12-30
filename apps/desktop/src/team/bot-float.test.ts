@@ -2,6 +2,7 @@ import { expect, it, vi } from "vitest";
 import {
   canFloat,
   float,
+  fromPage,
   forgetWayBack,
   holdWayBack,
   pendingFloat,
@@ -42,9 +43,21 @@ it("returns a full chat opened from a page to that page, with nothing floating",
   // The full chat switched to another bot on the way.
   passWayBack("pm", "scribe");
   expect(canFloat("scribe")).toBe(true);
+  // While it is open, the page it was opened from is still the current one.
+  expect(fromPage("scribe")).toBe(true);
+  expect(fromPage("pm")).toBe(false);
   float("scribe");
   expect(back).toHaveBeenCalledOnce();
   expect(pendingFloat()).toBeNull();
+  expect(fromPage("scribe")).toBe(false);
+});
+
+it("knows the page a chat on another machine was opened from, with no way to collapse to it", () => {
+  setFloatable(["pm"]);
+  rememberPage("pm");
+  expect(fromPage("pm")).toBe(true);
+  expect(canFloat("pm")).toBe(false);
+  float("pm");
 });
 
 it("stays on the current page when the chat was opened full page some other way", () => {
