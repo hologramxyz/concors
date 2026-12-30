@@ -18,7 +18,6 @@ import {
 } from "lucide-react";
 import { type WorkspaceSnapshot } from "@concors/protocol";
 import { cn } from "cn";
-import botLauncher from "@/assets/bot-launcher.svg";
 import { EmptyState } from "@/components/ui/empty-state";
 import { AgentStartedContext, useAgents } from "@/agents/context";
 import { CompactLayoutContext } from "@/components/compact-layout";
@@ -106,21 +105,7 @@ function EmptyTasks({ workspace, canEdit, onStartChat }: PersonalWorkspace) {
   const ActionIcon = hasProject ? MessageSquarePlus : compact ? FolderOpen : FolderPlus;
   return (
     <EmptyState
-      graphic={
-        <span className="flex flex-col items-center">
-          <img src={botLauncher} alt="" className="size-ds-12" />
-          <span className="relative -mt-ds-3 grid gap-ds-1 rounded-ds-md bg-surface-raised px-ds-3 py-ds-2">
-            <span className="flex items-center gap-ds-2">
-              <CheckCircle2 className="size-ds-icon-sm text-fg-secondary" />
-              <span className="h-ds-1 w-ds-12 rounded-full bg-fill-active" />
-            </span>
-            <span className="flex items-center gap-ds-2">
-              <CircleDashed className="size-ds-icon-sm text-fg-tertiary" />
-              <span className="h-ds-1 w-ds-8 rounded-full bg-fill-active" />
-            </span>
-          </span>
-        </span>
-      }
+      icon={<SquareKanban />}
       title="No tasks yet"
       description="Your first message in a project chat creates a task."
       action={
