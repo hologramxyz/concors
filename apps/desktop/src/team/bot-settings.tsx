@@ -76,7 +76,7 @@ export function BotSettings({
         >
           <Tabs.List
             aria-label="Bot settings"
-            className="flex shrink-0 border-b px-3 group-data-[mobile-drawer]/settings:px-0"
+            className="flex shrink-0 border-b px-3 group-data-[mobile-drawer]/settings:px-0 group-data-[pane=beside]/settings:pt-ds-3 group-data-[pane=beside]/settings:pr-ds-12"
           >
             {tabs
               .filter(({ value }) => automated || value !== "automations")

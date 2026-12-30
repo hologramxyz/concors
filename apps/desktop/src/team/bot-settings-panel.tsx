@@ -8,6 +8,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { BotSettingsInPane } from "./bot-settings-pane";
+import { useStacked } from "./two-pane-dialog";
 
 const heading =
   "flex shrink-0 items-center gap-2 px-5 py-4 pr-14 group-data-[mobile-drawer]/settings:pl-0";
@@ -25,16 +26,16 @@ export function BotSettingsPanel({
   trigger?: boolean;
   children: ReactNode;
 }) {
+  const { stacked } = useStacked();
   if (useContext(BotSettingsInPane))
     return (
+      // No heading: the dialog has its title, and the bot is the one selected in its list. Beside
+      // that list, the pane's top right corner is under the dialog's Close button.
       <section
-        aria-label="Bot settings"
+        aria-label={"Bot settings " + name}
+        data-pane={stacked ? "stacked" : "beside"}
         className="group/settings flex min-h-0 min-w-0 flex-1 flex-col text-sm"
       >
-        <div className={heading}>
-          <h3 className="font-heading shrink-0 ds-page-title">Bot settings</h3>
-          <p className={named}>{name}</p>
-        </div>
         {children}
       </section>
     );
