@@ -1083,7 +1083,8 @@ export function TeamConversation({
         // The thread open in the panel: the soft fill of a selected row, at once.
         aria-current={m.id === activeThreadId || undefined}
         onClick={() => openThread(m.id)}
-        className="group/thread mt-ds-1 inline-flex min-h-[28px] max-w-full items-center gap-ds-2 rounded-ds-md px-ds-2 text-xs outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus aria-[current=true]:bg-fill-active"
+        // Its content starts where the message's text does; the fill reaches past it on both sides.
+        className="group/thread -mx-ds-2 mt-ds-1 inline-flex min-h-[28px] max-w-[calc(100%+2*var(--ds-space-2))] items-center gap-ds-2 rounded-ds-md px-ds-2 text-xs outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus aria-[current=true]:bg-fill-active"
       >
         {!bot && (
           <AvatarStack>
