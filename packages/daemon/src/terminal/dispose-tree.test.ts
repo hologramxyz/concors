@@ -12,6 +12,7 @@ import {
   clearConsoles,
   consoleBatches,
   consoleRetry,
+  consoleStatus,
   endLeftovers,
   TerminalRuntime,
 } from "./runtime.ts";
@@ -260,4 +261,31 @@ it("rechecks an incomplete Windows inventory only twice and stops on a confirmed
   expect(second).toEqual({ delay: 2000, next: 5000, retries: 0 });
   expect(consoleRetry("", second!.next, second!.retries)).toBeNull();
   expect(consoleRetry("busy\n", 5000, 0)).toEqual({ delay: 5000, next: 10000, retries: 0 });
+});
+
+// Exercise the same separate pipes as the real cleanup command on every platform.
+function probe(stdout: string, stderr: string, code = 0) {
+  return consoleStatus({
+    command: process.execPath,
+    args: [
+      "-e",
+      "console.log(process.argv[1]); console.error(process.argv[2]); process.exitCode = Number(process.argv[3]);",
+      stdout,
+      stderr,
+      String(code),
+    ],
+  });
+}
+
+it("keeps checking a busy console when PowerShell also writes progress to stderr", async () => {
+  const progress = "#< CLIXML\r\n<Objs>progress</Objs>";
+  const busy = await probe("busy", progress);
+  expect(consoleRetry(busy, 5000, 0)).toEqual({ delay: 5000, next: 10000, retries: 0 });
+  expect(consoleRetry(await probe("done", progress), 5000, 2)).toBeNull();
+});
+
+it("treats a failed probe or a status on stderr alone as an incomplete inventory", async () => {
+  const retry = { delay: 2000, next: 5000, retries: 1 };
+  expect(consoleRetry(await probe("done", "", 1), 5000, 2)).toEqual(retry);
+  expect(consoleRetry(await probe("", "busy"), 5000, 2)).toEqual(retry);
 });
