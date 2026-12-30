@@ -1,4 +1,4 @@
-import { layout, primitive } from "@/design-system/tokens";
+import { layout, primitive, semantic } from "@/design-system/tokens";
 
 export const quickChatLimit = 3;
 // Faces in the launcher's stack; the bots that do not fit are one "+N" circle after them.
@@ -15,22 +15,43 @@ export function clusterLimitFor(compact: boolean, row: number) {
 export const directoryWidth = 360;
 const gap = parseFloat(primitive.space[3]);
 const margin = parseFloat(primitive.space[4]);
+// The glass's rim: a circle's fixed size includes it, the rail's own height adds it.
+const rim = parseFloat(String(semantic["glass-rim-width"].light));
 /** The launcher's rail: as wide as the circle it is with one bot. */
 export const railWidth = parseFloat(primitive.size.touch);
+
+/** What each bot after the first adds to the rail, up to the count that stands for the rest. */
+function railSteps(bots: number) {
+  const step = parseFloat(primitive.size.control) - parseFloat(primitive.space[2]);
+  return Math.max(0, Math.min(bots - 1, clusterLimit)) * step;
+}
+
+/** How tall the rail is with this many bots in it: the circle, or the stack inside its glass rim. */
+export function railHeight(bots: number) {
+  return railWidth + railSteps(bots) + (bots > 1 ? 2 * rim : 0);
+}
 
 // Reserve the full stack even when a face moves into a chat. Opening a chat
 // should never move the page underneath it, including in a narrow split.
 export function railClearance(bots: number) {
-  const step = parseFloat(primitive.size.control) - parseFloat(primitive.space[2]);
-  return 2 * margin + railWidth + Math.max(0, Math.min(bots - 1, clusterLimit)) * step;
+  return 2 * margin + railWidth + railSteps(bots);
 }
 
 /**
- * How far the row of floating chats stays from the pane's right edge: the margin, then the rail
- * (or, while it is open, the Bots panel in its place), then the gap. Nothing in the row passes it.
+ * How far the row of floating chats stays from the dock's foot, less the margin its chats have
+ * under them: above the page's input, and above the rail by the gap.
+ */
+export function rowBottom(clearance: { page: number; rail: number }, rail: number) {
+  return Math.max(clearance.page, clearance.rail + rail + gap);
+}
+
+/**
+ * How far the row of floating chats stays from the pane's right edge: the margin, as the rail under
+ * it does, so their right edges line up; while the Bots panel is open in the rail's place, the row
+ * is beside it, past the gap. Nothing in the row passes it.
  */
 export function rowRight(panelOpen: boolean) {
-  return margin + (panelOpen ? directoryWidth : railWidth) + gap;
+  return margin + (panelOpen ? directoryWidth + gap : 0);
 }
 
 /** The row's width in a pane this wide: from the pane's left margin to its right edge. */
@@ -88,17 +109,17 @@ export function inGap(
 }
 
 // The parent is the workspace pane, which can resize independently of the app window. Too narrow
-// for one chat at its minimum beside the rail, the dock is as it always was there: one surface at a
+// for one chat at its minimum with the rail's width to spare, the dock is as it always was there: one surface at a
 // time, a chat in the rail's place with its way back to the list.
 export function dockLayout(pane: number) {
-  const narrow = rowWidth(pane, false) < floatMin.width;
+  const narrow = rowWidth(pane, false) - railWidth - gap < floatMin.width;
   return { narrow, capacity: narrow ? 1 : Infinity };
 }
 
 /**
  * The row of floating chats, oldest first, `widths` across with the gap between, in a row `row`
  * wide. They sit against its right end while they fit; past that the row scrolls, by exactly what
- * does not fit, and rests at its right end with the newest beside the rail. `lefts` is where each
+ * does not fit, and rests at its right end with the newest above the rail. `lefts` is where each
  * starts, from the row's left edge, at rest.
  */
 export function rowLayout(widths: number[], row: number) {

@@ -265,8 +265,8 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
   const pmWindow = dock.getByRole("region", { name: "pm", exact: true });
   // 60% of an 850-high window, so the page header and the first rows stay readable behind it.
   await expect(pmWindow).toHaveCSS("height", "510px");
-  // The panel went back into the rail, which stays in the corner, and the chat opened just left
-  // of it, bottom-aligned with it.
+  // The panel went back into the rail, which stays in the corner, and the chat opened above it,
+  // with its right edge in line with the rail's.
   await expect(all).toBeVisible();
   await expect
     .poll(() =>
@@ -279,11 +279,12 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
     Math.round(anchor.x + anchor.width),
   );
   expect(Math.round((chatBox?.x ?? 0) + (chatBox?.width ?? 0))).toBe(
-    Math.round((railBox?.x ?? 0) - 12),
+    Math.round(anchor.x + anchor.width),
   );
-  expect(Math.round((chatBox?.y ?? 0) + (chatBox?.height ?? 0))).toBe(
-    Math.round(anchor.y + anchor.height),
-  );
+  // The rail's hairline rim is a whole pixel on this 1x screen.
+  expect(
+    Math.abs((chatBox?.y ?? 0) + (chatBox?.height ?? 0) + 12 - (railBox?.y ?? 0)),
+  ).toBeLessThanOrEqual(1);
   await expect(pmWindow).toHaveCSS("width", "384px");
   const reply = dock.locator("[data-bot-bubble]").first();
   // The desktop conversation's 70% cap would squeeze long replies inside the dock.
@@ -352,7 +353,7 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
 
   await page.setViewportSize({ width: 720, height: 600 });
   // A narrow window: the three chats no longer fit, so the row scrolls, at rest with the newest at
-  // its right end beside the rail and the older ones past its left edge.
+  // its right end above the rail and the older ones past its left edge.
   await expect(third).toBeVisible();
   const row = dock.locator("[data-bot-row]");
   await expect
@@ -373,7 +374,12 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
     .poll(async () => {
       const narrowRail = await all.boundingBox();
       const thirdBox = await third.boundingBox();
-      return Math.abs((thirdBox?.x ?? 0) + (thirdBox?.width ?? 0) - ((narrowRail?.x ?? 0) - 12));
+      return Math.abs(
+        (thirdBox?.x ?? 0) +
+          (thirdBox?.width ?? 0) -
+          (narrowRail?.x ?? 0) -
+          (narrowRail?.width ?? 0),
+      );
     })
     .toBeLessThanOrEqual(1);
 

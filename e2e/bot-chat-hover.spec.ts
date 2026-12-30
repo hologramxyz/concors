@@ -686,10 +686,11 @@ test("a floating chat resizes from its top and left, stays in its corner and res
       const now = await dock.evaluate((element) =>
         (element.parentElement as HTMLElement).getBoundingClientRect().toJSON(),
       );
+      const rail = await page.getByRole("button", { name: /^Bots(: |$)/ }).boundingBox();
       return (
         rect.x >= now.left + 15.5 &&
         rect.y >= now.top + 63.5 &&
-        Math.round(now.bottom - 16 - (rect.y + rect.height)) === 0 &&
+        Math.abs((rail?.y ?? 0) - 12 - (rect.y + rect.height)) <= 1 &&
         rect.width < chosen.width &&
         rect.height < chosen.height
       );
@@ -781,7 +782,7 @@ test("widening a floating chat pushes the one before it left, never squeezing it
   expect(pushed.x + pushed.width + 12).toBeCloseTo(after.x, 0);
 });
 
-test("chats open in a row beside the rail, slide for the panel and scroll past its left edge", async ({
+test("chats open in a row above the rail, slide for the panel and scroll past its left edge", async ({
   page,
 }) => {
   test.setTimeout(120_000);
@@ -812,14 +813,16 @@ test("chats open in a row beside the rail, slide for the panel and scroll past i
     await expect(chat(name)).toBeVisible();
     await settled();
   };
-  // A, then B: B opens on the right, beside the rail, A moves left; neither is in the rail.
+  // A, then B: B opens on the right, above the rail and in line with its right edge, A moves left;
+  // neither is in the rail.
   await open("pm");
   await open("scribe");
   const [a, b] = [await box("pm"), await box("scribe")];
   const rail = await launcher.boundingBox();
   if (!rail) throw new Error("No rail");
   expect(Math.abs(a.x + a.width + 12 - b.x)).toBeLessThanOrEqual(1);
-  expect(Math.abs(b.x + b.width + 12 - rail.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(b.x + b.width - (rail.x + rail.width))).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(b.y + b.height + 12 - rail.y)).toBeLessThanOrEqual(1);
   expect(await railFaces()).not.toContain("pm");
   expect(await railFaces()).not.toContain("scribe");
   // The panel: the row slides left to its edge, so it covers neither chat.
@@ -838,7 +841,7 @@ test("chats open in a row beside the rail, slide for the panel and scroll past i
   await settled();
   expect(await box("scribe")).toEqual(b);
   // Enough to overflow: the row scrolls, by exactly the chats, at rest at its right end with the
-  // newest beside the rail and a fade on the left only.
+  // newest above the rail and a fade on the left only.
   await open("research");
   await open("notes");
   // The row scrolls from its right end, where `scrollLeft` is 0 (negative to the left of it): as
@@ -854,7 +857,7 @@ test("chats open in a row beside the rail, slide for the panel and scroll past i
   expect(Math.abs(now.left - now.max)).toBeLessThan(1);
   expect(Math.abs(now.width - (4 * 384 + 3 * 12))).toBeLessThanOrEqual(1);
   const newest = await box("notes");
-  expect(Math.abs(newest.x + newest.width + 12 - rail.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(newest.x + newest.width - (rail.x + rail.width))).toBeLessThanOrEqual(0.5);
   await expect(fade).toHaveAttribute("data-fade-start", "true");
   await expect(fade).toHaveAttribute("data-fade-end", "false");
   // Scrolled all the way left it stops at the oldest, with no bounce past it, and fades on the
@@ -1423,13 +1426,13 @@ test("a swipe that starts between two chats scrolls the row, a press there the p
   page,
 }) => {
   test.setTimeout(120_000);
-  await team(page, ["pm", "scribe", "research"]);
+  await team(page, ["pm", "scribe", "research", "notes"]);
   const { dock, chat, open, go } = dockOf(page);
   await go("Tasks");
-  for (const name of ["pm", "scribe", "research"]) await open(name);
+  for (const name of ["pm", "scribe", "research", "notes"]) await open(name);
   const row = dock.locator("[data-bot-row]");
   const at = () => row.evaluate((element) => element.scrollLeft);
-  const box = await chat("research").boundingBox();
+  const box = await chat("notes").boundingBox();
   if (!box) throw new Error("No chat");
   const gap = { x: box.x - 6, y: box.y + box.height / 2 };
   await page.mouse.move(gap.x, gap.y + 1);

@@ -85,7 +85,9 @@ import {
   inGap,
   resizeSize,
   railClearance,
+  railHeight,
   restoreRow,
+  rowBottom,
   rowFade,
   rowPast,
   rowRest,
@@ -137,14 +139,13 @@ const resizeEdges: [Edge, string][] = [
   ["nw", "top-0 left-0 size-ds-3 cursor-nwse-resize"],
 ];
 
-// A floating chat's size: the person's, if they resized it. Never wider than the row beside the
-// rail, nor taller than the pane under its header; the row does not narrow it while the panel is
+// A floating chat's size: the person's, if they resized it. Never wider than the row,
+// nor taller than the pane under its header; the row does not narrow it while the panel is
 // open (it scrolls instead), so nothing in it wraps again as it slides.
-const sizeStyle = (size: FloatSize | undefined, pane: FloatSize | null, narrow: boolean) => ({
+const sizeStyle = (size: FloatSize | undefined, pane: FloatSize | null) => ({
   ...(size && { width: size.width, height: size.height }),
   ...(pane && {
-    // In a narrow pane it has the rail's place too.
-    maxWidth: narrow ? Math.max(0, pane.width - 2 * railRight) : rowWidth(pane.width, false),
+    maxWidth: rowWidth(pane.width, false),
     maxHeight: floatMaxHeight(pane.height),
   }),
 });
@@ -582,10 +583,29 @@ function Dock(props: Props & { page: string }) {
       setShrinking((n) => n - 1);
     });
   };
+  // The bot whose full chat this page is (on Teams) is not in the launcher or the panel as well;
+  // when it is the only bot, the launcher waits until the person leaves its chat. A channel, or
+  // messages with a person, is a room too, but a page like any other: chats float over it.
+  const rooms = (place.solo ? soloData : data).data?.rooms;
+  const botPage =
+    place.section === "agent-bot" ||
+    (place.section === "room" &&
+      !!rooms?.some((r) => r.id === place.room && r.kind === "dm" && r.bots.length === 1));
+  const fullChat = props.onTeams && botPage ? place.room : undefined;
+  // Nor is a bot whose floating chat is open: the rail and the panel are the bots not on screen.
+  const stacked = entries.filter(
+    (entry) =>
+      !(fullChat && entry.draft?.room === fullChat) &&
+      (compact || !windows.open.includes(entry.key)),
+  );
+  // How far up the chats are: above the rail, or in a narrow pane, in its place. Beside the open
+  // panel they stand as low as it does, no taller than they were.
+  const chatsUp = layout.narrow ? clearance.page : rowBottom(clearance, railHeight(stacked.length));
+  const rowUp = open ? clearance.page : chatsUp;
   // Resizing a chat from its top or left edge, or the corner between: it stays in its corner by
   // the launcher and grows up and left. A pane that shrinks makes it smaller for as long as it
   // has to; the size chosen comes back with the room.
-  const chatPane = pane && { width: pane.width, height: pane.height - clearance.page };
+  const chatPane = pane && { width: pane.width, height: pane.height - chatsUp };
   const sizeOf = (key: string) => {
     const chosen = sized.get(key);
     return chosen && chatPane && !compact
@@ -612,7 +632,7 @@ function Dock(props: Props & { page: string }) {
     const element = chatRefs.current.get(key);
     if (!element) return;
     const rect = element.getBoundingClientRect();
-    // As wide as the row beside the rail (the chats before it move left, and the row scrolls), as
+    // As wide as the row (the chats before it move left, and the row scrolls), as
     // tall as the pane under its header.
     const room = {
       width: layout.narrow ? floatRoom(rect, pane).width : rowWidth(pane.width, false),
@@ -684,6 +704,16 @@ function Dock(props: Props & { page: string }) {
     before.current = placesOf(chatRefs.current);
   };
   const railWas = useRef<number | null>(null);
+  // Where the row was at the last render: how far up, and how wide a thread was beside it.
+  const rowWas = useRef<{ up: number; thread: number } | null>(null);
+  // Once the page has been seen: until then things are measured, and nothing moves.
+  const seenOnce = useRef(false);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      seenOnce.current = true;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
   // The panel leaves its shell, content fading, for the next render to settle onto the rail.
   const closePanel = (panel: HTMLElement) => {
     const layer = dock.current;
@@ -821,7 +851,7 @@ function Dock(props: Props & { page: string }) {
   // launcher, back after a surface shrank into it, fades in and takes focus back. Read from the
   // page, since chats put away stay mounted (hidden) to keep their drafts.
   useLayoutEffect(() => {
-    // Back to the row's right end, the newest chat beside the rail, before anything is measured;
+    // Back to the row's right end, the newest chat above the rail, before anything is measured;
     // or, coming back to a page, to where its row was.
     const row = rowRef.current;
     if (row) restRow(row);
@@ -865,7 +895,7 @@ function Dock(props: Props & { page: string }) {
         : undefined;
     if (source instanceof HTMLElement) morphFrom.current = null;
     const wide = !compact && !layout.narrow;
-    // The row's right edge goes with the panel: just left of it while it is open, of the rail
+    // The row's right edge goes with the panel: just left of it while it is open, over the rail
     // otherwise, moving with the panel's shape on the same timeline. The chats ride it, held at
     // the row's right end, without laying out again.
     const fade = row?.parentElement;
@@ -879,6 +909,19 @@ function Dock(props: Props & { page: string }) {
     // Only a new move stops the last one: any other render leaves it running.
     if (edge) edgeMove.current?.cancel();
     wasPanel.current = open;
+    // The rail grown or shorter under it, the row stands higher or lower: a chat's shell closing in
+    // it stays where it is, as the others slide. With a thread it goes up and down as the rail does.
+    const was = rowWas.current;
+    rowWas.current = { up: rowUp, thread: clearance.thread };
+    if (wide && fade && was && was.up !== rowUp) {
+      for (const shell of fade.querySelectorAll<HTMLElement>(":scope > [inert]"))
+        shell.style.bottom = `${parseFloat(shell.style.bottom) + was.up - rowUp}px`;
+      if (was.thread !== clearance.thread && seenOnce.current && !reducedMotion())
+        fade.animate?.(
+          { bottom: [`${was.up}px`, `${rowUp}px`] },
+          { duration: duration("base"), easing: primitive.motion.easing.move },
+        );
+    }
     // The chats already there slide to their new places, measured before the edge moves (it
     // starts back where it was, which the slide allows for), so they move from the frame the new
     // ones start in; the row's fades are read again once they have arrived.
@@ -900,7 +943,7 @@ function Dock(props: Props & { page: string }) {
     for (const element of appeared) {
       if (!layer) continue;
       if (wide && element !== panel) {
-        // Beside the rail, a new chat opens at the row's right end, up and left out of its
+        // Above the rail, a new chat opens at the row's right end, up and left out of its
         // corner, from the rail's height, as the chats before it slide left.
         unveil(element, { width: 0, height: railBox.height, radius: railBox.radius });
       } else if (wide && !reducedMotion()) {
@@ -978,12 +1021,12 @@ function Dock(props: Props & { page: string }) {
     // is just there.
     if (wide && fade && row && pane) {
       const past = pastNow(pane, row);
-      const was = pastWas.current;
+      const last = pastWas.current;
       pastWas.current = past;
-      if (was?.pane === past.pane && was.rest + was.scroll !== past.rest + past.scroll)
-        moveCover(fade, was.rest + was.scroll, past.rest + past.scroll, rowFade);
+      if (last?.pane === past.pane && last.rest + last.scroll !== past.rest + past.scroll)
+        moveCover(fade, last.rest + last.scroll, past.rest + past.scroll, rowFade);
       // A pane that changed size may leave a row scrolled to its other end cut there.
-      if (was?.pane !== past.pane) stopSoon();
+      if (last?.pane !== past.pane) stopSoon();
     } else pastWas.current = null;
     // A box or shell is for the render right after it was set, never a later one.
     if (source instanceof HTMLElement && !heir && !(wide && !reducedMotion())) dissolve(source);
@@ -1118,21 +1161,6 @@ function Dock(props: Props & { page: string }) {
   // draft and scroll intact, and the chat takes the rail's place.
   const visible = layout.narrow && open ? [] : active;
   const showRail = !layout.narrow || open || !visible.length;
-  // The bot whose full chat this page is (on Teams) is not in the launcher or the panel as well;
-  // when it is the only bot, the launcher waits until the person leaves its chat. A channel, or
-  // messages with a person, is a room too, but a page like any other: chats float over it.
-  const rooms = (place.solo ? soloData : data).data?.rooms;
-  const botPage =
-    place.section === "agent-bot" ||
-    (place.section === "room" &&
-      !!rooms?.some((r) => r.id === place.room && r.kind === "dm" && r.bots.length === 1));
-  const fullChat = props.onTeams && botPage ? place.room : undefined;
-  // Nor is a bot whose floating chat is open: the rail and the panel are the bots not on screen.
-  const stacked = entries.filter(
-    (entry) =>
-      !(fullChat && entry.draft?.room === fullChat) &&
-      (compact || !windows.open.includes(entry.key)),
-  );
   // Even on the only bot's full page, the default launcher still offers New bot.
   const onlyOnPage =
     !canCreatePersonal &&
@@ -1386,9 +1414,9 @@ function Dock(props: Props & { page: string }) {
     );
   const paneClass =
     "pointer-events-auto flex max-h-[min(720px,90dvh)] min-h-0 max-w-full flex-col overflow-hidden rounded-t-ds-lg border border-b-0 border-border-default bg-surface shadow-(--ds-shadow-floating) outline-none";
-  // The dock covers the pane under its header without taking a press: the row of chats along its
-  // foot, ending just left of the rail (or the panel, while it is open), and the rail or the panel
-  // in the bottom-right corner, over everything. In a narrow pane the chat takes the rail's place.
+  // The dock covers the pane under its header without taking a press: the row of chats over the
+  // rail, ending at its right edge (or just left of the panel, while it is open), and the rail or the
+  // panel in the bottom-right corner, over everything. In a narrow pane the chat takes the rail's place.
   // A thread open beside the channel is not the dock's: its pane ends where the thread starts.
   return (
     <aside
@@ -1421,7 +1449,7 @@ function Dock(props: Props & { page: string }) {
         // The cover stays off the room under the chats for their shadow, where nothing floats.
         style={
           {
-            bottom: clearance.page,
+            bottom: rowUp,
             right: layout.narrow ? railRight : rowRight(open),
             "--edge-cover-end": primitive.space[4],
           } as CSSProperties
@@ -1436,7 +1464,7 @@ function Dock(props: Props & { page: string }) {
             HIDE_NATIVE_SCROLLBAR,
           )}
         >
-          {/* Against the right end while they fit; oldest on the left, the newest beside the rail. */}
+          {/* Against the right end while they fit; oldest on the left, the newest above the rail. */}
           <div dir="ltr" className="flex shrink-0 items-end gap-ds-3">
             {[...active, ...minimized, ...warmed].map((current) => (
               <Activity key={current.key} mode={visible.includes(current) ? "visible" : "hidden"}>
@@ -1461,7 +1489,7 @@ function Dock(props: Props & { page: string }) {
                   // Resized, it keeps the person's size in its corner, as much of it as the pane has
                   // room for (narrower, the dock's row shrinks it, down to the minimum).
                   data-sized={sizeOf(current.key) ? "" : undefined}
-                  style={sizeStyle(sizeOf(current.key), chatPane, layout.narrow)}
+                  style={sizeStyle(sizeOf(current.key), chatPane)}
                   className={cn(
                     paneClass,
                     "relative mb-ds-4 h-[min(720px,60dvh)] w-[calc(var(--ds-layout-reading)/2)] shrink-0 rounded-b-ds-lg border-b",
