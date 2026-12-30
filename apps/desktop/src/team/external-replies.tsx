@@ -6,6 +6,7 @@ import { Notice } from "@/components/ui/notice";
 import { copyText } from "@/lib/clipboard";
 import { settingsInset } from "@/views/settings-classes";
 import { PageSection, SettingsCard } from "@/views/settings-primitives";
+import { useBotSettingsPrimary } from "./bot-settings-pane";
 import { CopyField } from "./copy-field";
 import { replySteps, signInSteps, type ExternalProvider } from "./external-provider";
 import { StepList } from "./step-list";
@@ -35,6 +36,7 @@ export function ExternalReplies({
   signIn?: string | undefined;
   refresh: () => Promise<unknown>;
 }) {
+  const main = useBotSettingsPrimary();
   // This component lives inside the settings dialog. Closing it discards the only copy of the key.
   const [issued, setIssued] = useState<{
     key: Awaited<ReturnType<typeof api.issueBotReplyKey>>;
@@ -198,7 +200,7 @@ export function ExternalReplies({
               )}
               <Button
                 disabled={!!busy}
-                variant={state === "off" && (!prompt || expired) && !signIn ? "default" : "outline"}
+                variant={state === "off" && (!prompt || expired) && !signIn ? main : "outline"}
                 onClick={() => void copyPrompt()}
               >
                 {/* A live link's prompt can be copied again above; this one starts a new link. */}
@@ -262,6 +264,7 @@ function ManualKey({
   issue: () => void;
   primary: boolean;
 }) {
+  const main = useBotSettingsPrimary();
   return (
     <>
       {issued && (
@@ -314,7 +317,7 @@ function ManualKey({
       ) : (
         <Button
           disabled={busy}
-          variant={active || !primary ? "outline" : "default"}
+          variant={active || !primary ? "outline" : main}
           onClick={() => (active ? setConfirm(true) : issue())}
         >
           {creating ? "Creating key…" : active ? "Replace reply key" : "Create reply key"}

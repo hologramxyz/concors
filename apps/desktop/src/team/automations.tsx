@@ -24,7 +24,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useApiResource } from "@/data/api-resource";
 import { settingsInset } from "@/views/settings-classes";
 import { PageSection, SettingsCard } from "@/views/settings-primitives";
-import { BotSettingsInPane } from "./bot-settings-pane";
+import { BotSettingsInPane, useBotSettingsPrimary } from "./bot-settings-pane";
 import { BotSettingsSubView } from "./bot-settings-panel";
 import { CopyField } from "./copy-field";
 import { Select, SelectOption } from "@/components/ui/select";
@@ -273,6 +273,7 @@ function AutomationForm({
 
 export function BotAutomations({ team, room, active }: Chat) {
   const pane = useContext(BotSettingsInPane);
+  const primary = useBotSettingsPrimary();
   const list = useApiResource(
     "team-automations:" + team + ":" + room,
     () => api.teamAutomations(team, room),
@@ -311,6 +312,7 @@ export function BotAutomations({ team, room, active }: Chat) {
   const create = list.data && (
     <Button
       size={list.data.items.length ? "md" : "xl"}
+      variant={primary}
       disabled={busy}
       onClick={() => {
         setEdit("new");
@@ -365,7 +367,9 @@ export function BotAutomations({ team, room, active }: Chat) {
             </div>
           </SettingsCard>
           <div className="mt-ds-3 flex flex-wrap justify-end gap-2">
-            <Button onClick={() => setSecret(null)}>Done</Button>
+            <Button variant={primary} onClick={() => setSecret(null)}>
+              Done
+            </Button>
           </div>
         </PageSection>
       )}

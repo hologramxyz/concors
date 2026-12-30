@@ -1,4 +1,4 @@
-import { createContext } from "react";
+import { createContext, useContext } from "react";
 
 /**
  * Set where a bot's settings are a pane of the dialog around them (Manage bots), not their own
@@ -12,3 +12,11 @@ export interface BotSettingsPane {
 }
 
 export const BotSettingsInPane = createContext<BotSettingsPane | null>(null);
+
+/**
+ * The variant of an action in a bot's settings that is their primary one. In Manage bots that is
+ * New bot, so there it is secondary.
+ */
+export function useBotSettingsPrimary() {
+  return useContext(BotSettingsInPane) ? "secondary" : "default";
+}

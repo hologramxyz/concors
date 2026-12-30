@@ -424,9 +424,21 @@ test("every kind of bot's settings are blocks spaced as in Settings", async ({ p
   expect(await gaps()).toEqual([{ block: 12 }, { block: 12, section: 32 }]);
   await dialog.getByRole("tab", { name: "Automations" }).click();
   expect(await gaps()).toEqual([{ block: 12 }]);
+  await expect(dialog.getByRole("button", { name: "New automation" })).toHaveAttribute(
+    "data-variant",
+    "secondary",
+  );
   await dialog.getByRole("option", { name: "relay" }).click();
   await expect(settings.getByRole("heading", { name: "Replies via MCP" })).toBeVisible();
   expect(await gaps()).toEqual([{ block: 12 }, { block: 12, section: 32 }]);
+  // New bot is the one primary button.
+  const fill = (name: string) =>
+    dialog
+      .getByRole("button", { name, exact: true })
+      .evaluate((button) => getComputedStyle(button).backgroundColor);
+  const secondary = await fill("Disconnect");
+  expect(await fill("Create reply key")).toBe(secondary);
+  expect(await fill("New bot")).not.toBe(secondary);
   // The first section's action is clear of Close.
   const share = await boxOf(settings.getByRole("button", { name: "Share with teammates" }));
   const close = await boxOf(dialog.getByRole("button", { name: "Close", exact: true }));
