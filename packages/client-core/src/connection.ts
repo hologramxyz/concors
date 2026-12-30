@@ -15,6 +15,8 @@ import {
 export const WAKE_PROBE_MS = 2_000;
 /** A user action is required; repeating the same access request must not loop indefinitely. */
 export class ConnectionAccessError extends Error {}
+/** A fresh machine listing can resolve this pause. A refusal must wait for an explicit retry. */
+export class MachineUnavailableError extends ConnectionAccessError {}
 /** What a failed connection says while it retries by itself; any other error has stopped. */
 export const CONNECTION_RETRYING =
   "Could not connect. Retrying automatically; your sessions stay on the machine.";
@@ -48,6 +50,7 @@ export interface ConnectionSnapshot {
    * the transport, but nothing should look sendable until it proves it is alive.
    */
   verifying: boolean;
+  waitingForMachine?: boolean;
   transport: DaemonConnection | null;
   workspace: WorkspaceSnapshot | null;
   agents: readonly AgentInfo[];
@@ -221,6 +224,7 @@ export class ConnectionController {
     this.blocked = cause instanceof ConnectionAccessError;
     this.publish({
       phase: "error",
+      waitingForMachine: cause instanceof MachineUnavailableError,
       transport: null,
       message: cause instanceof ConnectionAccessError ? cause.message : CONNECTION_RETRYING,
     });
@@ -236,6 +240,7 @@ export class ConnectionController {
     const generation = ++this.generation;
     const current = () => !this.disposed && this.available && generation === this.generation;
     this.publish({
+      waitingForMachine: false,
       phase: this.value.workspace ? "reconnecting" : "connecting",
       transport: null,
       message: null,

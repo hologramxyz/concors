@@ -31,8 +31,7 @@ test("a phone chat and its draft stay on screen while the machine reconnects", a
     await expect(desktop.locator("[data-pending-input]:visible")).toBeVisible();
 
     await signedIn(phone);
-    // The machine answers slowly, so the reconnect lasts long enough to be looked at.
-    const host = await managedHost(phone, false, 1_500);
+    const host = await managedHost(phone);
     await phone.goto("http://localhost:8088/?view=workspaces");
     const ui = phone.frameLocator('iframe[title="Concors project"]');
     const timeline = ui.locator('[aria-label="Chat timeline"]:visible');
@@ -62,13 +61,19 @@ test("a phone chat and its draft stay on screen while the machine reconnects", a
     // The reply box itself must come through, not one like it: a new one has no keyboard.
     await composer.focus();
     await composer.evaluate((node) => ((node as unknown as { kept: boolean }).kept = true));
-    await host.dropSockets();
-    // Said in the reply box, which stays writable: only sending waits.
-    await expect(composer).toHaveAttribute("placeholder", "Reconnecting…");
-    await expect(composer).toBeEnabled();
-    await expect(ui.getByRole("status").filter({ hasText: /^Reconnecting…$/ })).toBeVisible();
-    await expect(ui.locator('form[data-expanded] button[type="submit"]:visible')).toBeDisabled();
-    await phone.screenshot({ path: info.outputPath("reconnecting.png") });
+    // Check all controls during the same outage, regardless of how long the assertions take.
+    const resume = Promise.withResolvers<undefined>();
+    await host.dropSockets(resume.promise);
+    try {
+      // Said in the reply box, which stays writable: only sending waits.
+      await expect(composer).toHaveAttribute("placeholder", "Reconnecting…");
+      await expect(composer).toBeEnabled();
+      await expect(ui.getByRole("status").filter({ hasText: /^Reconnecting…$/ })).toBeVisible();
+      await expect(ui.locator('form[data-expanded] button[type="submit"]:visible')).toBeDisabled();
+      await phone.screenshot({ path: info.outputPath("reconnecting.png") });
+    } finally {
+      resume.resolve(undefined);
+    }
     await expect(composer).not.toHaveAttribute("placeholder", "Reconnecting…", { timeout: 30_000 });
     const seen = await ui
       .locator("body")
