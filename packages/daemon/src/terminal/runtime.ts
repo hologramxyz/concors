@@ -7,6 +7,7 @@ import serialize from "@xterm/addon-serialize";
 import type { TerminalEvent, TerminalInfo } from "@concors/protocol";
 import { TerminalOutputCoalescer } from "./output-coalescer.ts";
 import { execFile, spawn } from "node:child_process";
+import { promisify } from "node:util";
 import { setTimeout as sleep } from "node:timers/promises";
 import {
   listedTree,
@@ -45,8 +46,11 @@ const TREE_KILL_MS = 2000;
 /** PowerShell is slow to start on a busy machine; past this the look for leftovers is given up. */
 const LEFTOVERS_MS = 20_000;
 
-/** Resolves with what the command wrote, whether or not it succeeded. */
-function run(command: { command: string; args: string[] }, timeout: number): Promise<string> {
+/** taskkill can name processes on either stream even when it refuses to end them. */
+function runTaskkill(
+  command: { command: string; args: string[] },
+  timeout: number,
+): Promise<string> {
   return new Promise((resolve) => {
     execFile(
       command.command,
@@ -227,6 +231,22 @@ export function consoleBatches(clear: LeftConsole[]): LeftConsole[][] {
   return batches;
 }
 
+const exec = promisify(execFile);
+
+// PowerShell may write progress to stderr even on success. Only a completed probe's
+// stdout reports console ownership. A failure or timeout leaves it unknown.
+export async function consoleStatus({
+  command,
+  args,
+}: ReturnType<typeof windowsConsoleEndCommand>) {
+  try {
+    const { stdout } = await exec(command, args, { windowsHide: true, timeout: LEFTOVERS_MS });
+    return stdout;
+  } catch {
+    return "";
+  }
+}
+
 // A peer can disappear between enumeration and opening its handle. A fresh
 // inventory may succeed, but a permanently denied lookup must not keep polling.
 export function consoleRetry(output: string, delay: number, retries: number) {
@@ -239,7 +259,7 @@ export function consoleRetry(output: string, delay: number, retries: number) {
 // A job can outlive its shell. Wait outside the cleanup queue and recheck
 // ownership on every attempt, including after an incomplete inventory.
 async function reclaim(batch: LeftConsole[], delay = 5_000, retries = 2): Promise<void> {
-  const output = await run(windowsConsoleEndCommand(process.pid, batch), LEFTOVERS_MS);
+  const output = await consoleStatus(windowsConsoleEndCommand(process.pid, batch));
   const retry = consoleRetry(output, delay, retries);
   if (!retry) return;
   setTimeout(() => {
@@ -591,11 +611,11 @@ export class TerminalRuntime {
     const pids = live.map((tree) => tree.pid);
     const listed =
       pids.length > 0
-        ? listedTree(await run(windowsTreesListCommand(pids), TREE_KILL_MS), process.pid)
+        ? listedTree(await runTaskkill(windowsTreesListCommand(pids), TREE_KILL_MS), process.pid)
         : [];
     const kill = () =>
       pids.length > 0
-        ? run(windowsTreesKillCommand([...new Set([...pids, ...listed])]), TREE_KILL_MS)
+        ? runTaskkill(windowsTreesKillCommand([...new Set([...pids, ...listed])]), TREE_KILL_MS)
         : Promise.resolve("");
     const killing = ending ? kill() : undefined;
     for (const runtime of runtimes) runtime.#close();
