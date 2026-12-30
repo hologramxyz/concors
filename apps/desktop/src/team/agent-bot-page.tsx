@@ -14,6 +14,7 @@ import { AgentStartedContext } from "@/agents/context";
 import { BotSettingsInPane } from "./bot-settings-pane";
 import { BotSettingsFade, BotSettingsPanel } from "./bot-settings-panel";
 import { BotHeader } from "./bot-header";
+import { BotInformation } from "./bot-information";
 import { EditBotButton } from "./rename-bot";
 import { BotAvatar } from "./avatars";
 import type { AgentOperation, WorkspaceSnapshot } from "@concors/protocol";
@@ -42,13 +43,10 @@ import { useSubmit } from "./use-submit";
 
 /** A personal bot's settings opened from outside its page: the floating chat's pencil. */
 export function PersonalBotSettings({ agent, close }: { agent: AgentBot; close: () => void }) {
+  if (useContext(BotSettingsInPane)) return <PersonalBotPane agent={agent} />;
   return (
     <Dialog open onOpenChange={(open) => !open && close()}>
-      <BotSettingsPanel
-        name={agent.personalBot.name}
-        trigger={false}
-        header={<BotHeader bot={agent.personalBot} working={agent.status === "working"} />}
-      >
+      <BotSettingsPanel name={agent.personalBot.name} trigger={false}>
         <BotSettings agent={agent} onClose={close} />
       </BotSettingsPanel>
     </Dialog>
@@ -75,7 +73,8 @@ function MachineAway({ action }: { action?: ReactNode }) {
   );
 }
 
-function BotAccount({ agent }: { agent: AgentBot }) {
+/** Where a personal bot runs and as whom: its provider, its machine and the account it uses there. */
+function useBotAccount(agent: AgentBot) {
   const { connection } = useAgentBots();
   const fleet = useFleet();
   const host = fleet?.sources.find((source) => source.connection.transport === connection)?.host;
@@ -115,24 +114,67 @@ function BotAccount({ agent }: { agent: AgentBot }) {
   const machine =
     host?.label ??
     (connection?.endpoint.kind === "local" ? "This computer" : connection?.endpoint.label);
+  return {
+    provider: agent.providerLabel ?? agent.provider,
+    machine,
+    identity,
+    note:
+      (account?.status === "disconnected" ? "Sign in to the provider on this machine. " : "") +
+      "Provider charges apply. No Concors credits.",
+  };
+}
+
+function BotAccount({ agent }: { agent: AgentBot }) {
+  const { provider, machine, identity, note } = useBotAccount(agent);
   return (
     <div className="space-y-ds-1">
       <div className="flex flex-wrap items-center gap-ds-2 text-fg-primary">
         <ProviderIcon provider={agent.provider} />
-        <span>{agent.providerLabel ?? agent.provider}</span>
+        <span>{provider}</span>
         {machine && <span className="text-fg-secondary">{machine}</span>}
       </div>
       {identity && <p className="wrap-anywhere">{identity}</p>}
-      <p className="text-xs">
-        {account?.status === "disconnected" ? "Sign in to the provider on this machine. " : ""}
-        Provider charges apply. No Concors credits.
-      </p>
+      <p className="text-xs">{note}</p>
     </div>
   );
 }
 
+/** A personal bot's settings in Manage bots. */
+function PersonalBotPane({ agent }: { agent: AgentBot }) {
+  const bot = agent.personalBot;
+  const { provider, machine, identity, note } = useBotAccount(agent);
+  const scroller = useRef<HTMLDivElement>(null);
+  return (
+    <BotSettingsPanel
+      name={bot.name}
+      header={<BotHeader bot={bot} working={agent.status === "working"} />}
+    >
+      <BotSettingsFade scroller={scroller}>
+        <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto p-ds-5 text-ui">
+          <BotInformation
+            instructions={bot.instructions}
+            facts={[
+              {
+                label: "Provider",
+                value: (
+                  <>
+                    <ProviderIcon provider={agent.provider} />
+                    {provider}
+                  </>
+                ),
+              },
+              { label: "Machine", value: machine },
+              { label: "Account", value: identity },
+            ]}
+            note={note}
+          />
+        </div>
+      </BotSettingsFade>
+    </BotSettingsPanel>
+  );
+}
+
 function BotSettings({ agent, onClose }: { agent: AgentBot; onClose: () => void }) {
-  const pane = useContext(BotSettingsInPane);
   const { connection } = useAgentBots();
   const { go } = useTeam();
   const [remove, setRemove] = useState(false);
@@ -168,20 +210,16 @@ function BotSettings({ agent, onClose }: { agent: AgentBot; onClose: () => void 
           </>
         ) : (
           <>
-            {!pane && (
-              <div className="flex flex-col items-center gap-ds-2 text-center">
-                <BotAvatar
-                  name={agent.personalBot.name}
-                  appearance={agent.personalBot.appearance}
-                  size={72}
-                  animate
-                  working={agent.status === "working"}
-                />
-                <h3 className="max-w-full truncate text-lg font-medium">
-                  {agent.personalBot.name}
-                </h3>
-              </div>
-            )}
+            <div className="flex flex-col items-center gap-ds-2 text-center">
+              <BotAvatar
+                name={agent.personalBot.name}
+                appearance={agent.personalBot.appearance}
+                size={72}
+                animate
+                working={agent.status === "working"}
+              />
+              <h3 className="max-w-full truncate text-lg font-medium">{agent.personalBot.name}</h3>
+            </div>
             <SettingsCard className="shrink-0">
               <div className={cn("text-fg-secondary", settingsInset)}>
                 <BotAccount agent={agent} />
@@ -412,7 +450,7 @@ function MachineConversation({
         edit: disabled ? undefined : () => setEditing(true),
         settings: (
           <Dialog open={editing} onOpenChange={setEditing}>
-            <BotSettingsPanel name={bot.name} disabled={disabled} header={null}>
+            <BotSettingsPanel name={bot.name} disabled={disabled}>
               {editing && <BotSettings agent={agent} onClose={() => setEditing(false)} />}
             </BotSettingsPanel>
           </Dialog>

@@ -36,7 +36,7 @@ export function BotSettingsPanel({
   /** Its Settings button. Without it the settings open from elsewhere: the header's pencil. */
   trigger?: boolean;
   /** Its BotHeader, for where the settings are a pane. The panel has a heading of its own. */
-  header: ReactNode;
+  header?: ReactNode;
   children: ReactNode;
 }) {
   const { stacked } = useStacked();

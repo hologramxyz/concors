@@ -15,7 +15,14 @@ const looks = appearances.map((look) => ({ version: 1, material: "flat", ...look
 
 interface Fixture {
   /** The team's bots: the person's own, a teammate's (`theirs`) or connected ones. */
-  bots?: { name: string; theirs?: boolean; provider?: "devin" | "grok-bot"; noChat?: boolean }[];
+  bots?: {
+    name: string;
+    theirs?: boolean;
+    provider?: "devin" | "grok-bot";
+    noChat?: boolean;
+    /** Without a role or responsibilities. */
+    blank?: boolean;
+  }[];
   /** The person's private bots in the team, and the ones in Personal. */
   privately?: string[];
   personal?: string[];
@@ -75,8 +82,9 @@ export async function manageBots(
     actions: [],
     invites: [],
   };
-  const teamBots = bots.map(({ name, theirs, provider }, at) =>
+  const teamBots = bots.map(({ name, theirs, provider, blank }, at) =>
     made(name, at, {
+      ...(blank ? { role: "", instructions: "" } : {}),
       ...(theirs ? { owner: "other", sharedWith: ["e2e-user"] } : {}),
       ...(provider
         ? {

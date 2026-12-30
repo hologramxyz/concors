@@ -1,11 +1,10 @@
 import { EmptyState } from "@/components/ui/empty-state";
 import { useContext, useRef, useState, type ComponentProps } from "react";
 import type { TeamView } from "@concors/api-client";
-import { CalendarClock, Pencil, SlidersHorizontal, Users } from "lucide-react";
+import { CalendarClock, Pencil, SlidersHorizontal, TriangleAlert, Users } from "lucide-react";
 import { Tabs } from "radix-ui";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
-import { Field } from "@/components/ui/form-field";
 import { settingsInset } from "@/views/settings-classes";
 import { PageSection, SettingsCard } from "@/views/settings-primitives";
 import { BotSettingsFade, BotSettingsPanel } from "./bot-settings-panel";
@@ -13,8 +12,9 @@ import { BotAutomations } from "./automations";
 import { BotAvatar } from "./avatars";
 import { BotAccess } from "./bot-access";
 import { BotHeader, CustomizeAvatar } from "./bot-header";
+import { BotInformation } from "./bot-information";
 import { BotSettingsInPane } from "./bot-settings-pane";
-import { BotProfileInPlace, EditBotDialog } from "./forms";
+import { EditBotDialog } from "./forms";
 import { ModelLogo } from "./model-logo";
 import { ModelPicker } from "./model-picker";
 import { shortModelName, useTeam } from "./state";
@@ -76,25 +76,30 @@ export function BotSettings({
   const avatar = (
     <BotAvatar name={bot.name} appearance={bot.appearance} size={72} animate working={working} />
   );
-  const model =
-    owner && home.data?.models.length ? (
-      <ModelPicker label="Change bot model" model={bot.model} onSelect={onModel} />
-    ) : (
-      <div className="flex min-h-[36px] items-center gap-ds-2 rounded-ds-md bg-fill-control px-ds-3">
+  const editsModel = owner && !!home.data?.models.length;
+  const modelName = (
+    <>
+      {editsModel && !home.data?.models.includes(bot.model) ? (
+        <TriangleAlert aria-hidden="true" className="size-ds-icon-sm text-status-warning-mark" />
+      ) : (
         <ModelLogo model={bot.model} size={16} />
-        <span className="truncate">
-          {home.data?.modelDetails?.find((model) => model.id === bot.model)?.name ??
-            shortModelName(bot.model)}
-        </span>
-      </div>
-    );
-  const job = bot.instructions ? (
-    <p className="leading-relaxed wrap-anywhere whitespace-pre-wrap text-foreground/90">
-      {bot.instructions}
-    </p>
-  ) : (
-    <EmptyState compact title="No instructions yet" inset="flush" />
+      )}
+      <span className="truncate">
+        {home.data?.modelDetails?.find((model) => model.id === bot.model)?.name ??
+          shortModelName(bot.model)}
+      </span>
+    </>
   );
+  const model = editsModel ? (
+    <ModelPicker label="Change bot model" model={bot.model} onSelect={onModel} />
+  ) : (
+    <div className="flex min-h-[36px] items-center gap-ds-2 rounded-ds-md bg-fill-control px-ds-3">
+      {modelName}
+    </div>
+  );
+  const note =
+    "Replies use your credits. " +
+    (place.solo ? "Notes are private." : "Notes are shared with the team.");
   return (
     <Dialog
       {...(open === undefined ? {} : { open })}
@@ -132,10 +137,18 @@ export function BotSettings({
                 </Tabs.Trigger>
               ))}
           </Tabs.List>
-          {/* As a pane it is edited in place, and what was typed is kept while another tab shows. */}
-          <Panel value="general" {...(pane && { forceMount: true })}>
-            <div>
-              {!pane && (
+          <Panel value="general">
+            {pane ? (
+              <BotInformation
+                instructions={bot.instructions}
+                facts={[
+                  { label: "Model", value: modelName },
+                  { label: "Owner", value: !owner && ownerName },
+                ]}
+                note={note}
+              />
+            ) : (
+              <div>
                 <div className="mb-ds-section flex flex-col items-center gap-ds-2 rounded-ds-lg bg-surface-raised p-ds-5 text-center">
                   {owner ? (
                     <CustomizeAvatar onClick={onCustomize}>{avatar}</CustomizeAvatar>
@@ -157,50 +170,23 @@ export function BotSettings({
                     <p className="text-muted-foreground">Owned by {ownerName}</p>
                   )}
                 </div>
-              )}
-              {pane ? (
-                owner ? (
-                  <BotProfileInPlace bot={bot}>
-                    <Field group label="Model">
-                      {model}
-                    </Field>
-                  </BotProfileInPlace>
-                ) : (
+                <PageSection title="Model">{model}</PageSection>
+                <PageSection title="Job">
                   <SettingsCard>
-                    <Field group label="Bot name" className={settingsInset}>
-                      <p>@{bot.name}</p>
-                    </Field>
-                    {bot.role && (
-                      <Field group label="Role" className={settingsInset}>
-                        <p className="wrap-anywhere">{bot.role}</p>
-                      </Field>
-                    )}
-                    <Field group label="Responsibilities" className={settingsInset}>
-                      {job}
-                    </Field>
-                    <Field group label="Model" className={settingsInset}>
-                      {model}
-                    </Field>
                     <div className={settingsInset}>
-                      <p className="text-fg-secondary">Owned by {ownerName}</p>
+                      {bot.instructions ? (
+                        <p className="leading-relaxed wrap-anywhere whitespace-pre-wrap text-foreground/90">
+                          {bot.instructions}
+                        </p>
+                      ) : (
+                        <EmptyState compact title="No instructions yet" inset="flush" />
+                      )}
                     </div>
                   </SettingsCard>
-                )
-              ) : (
-                <>
-                  <PageSection title="Model">{model}</PageSection>
-                  <PageSection title="Job">
-                    <SettingsCard>
-                      <div className={settingsInset}>{job}</div>
-                    </SettingsCard>
-                  </PageSection>
-                </>
-              )}
-              <p className="mt-ds-5 text-xs leading-relaxed text-fg-secondary">
-                Replies use your credits.{" "}
-                {place.solo ? "Notes are private." : "Notes are shared with the team."}
-              </p>
-            </div>
+                </PageSection>
+                <p className="mt-ds-5 text-xs leading-relaxed text-fg-secondary">{note}</p>
+              </div>
+            )}
           </Panel>
           <Panel value="access">
             <BotAccess bot={bot} view={view} />
