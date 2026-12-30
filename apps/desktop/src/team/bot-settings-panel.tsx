@@ -28,24 +28,26 @@ export function BotSettingsPanel({
   name,
   disabled,
   trigger = true,
+  header,
   children,
 }: {
   name: string;
   disabled?: boolean;
   /** Its Settings button. Without it the settings open from elsewhere: the header's pencil. */
   trigger?: boolean;
+  /** Its BotHeader, for where the settings are a pane. The panel has a heading of its own. */
+  header: ReactNode;
   children: ReactNode;
 }) {
   const { stacked } = useStacked();
   if (useContext(BotSettingsInPane))
     return (
-      // No heading: the dialog has its title, and the bot is the one selected in its list. Beside
-      // that list, the pane's top right corner is under the dialog's Close button.
       <section
         aria-label={"Bot settings " + name}
         data-pane={stacked ? "stacked" : "beside"}
         className="group/settings flex min-h-0 min-w-0 flex-1 flex-col text-sm"
       >
+        {header}
         {children}
       </section>
     );

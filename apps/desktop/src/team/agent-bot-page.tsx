@@ -1,7 +1,7 @@
 import { machineHistory, writingReply } from "./machine-history";
 import { MessageAttachments } from "@/agents/attachment-preview";
 import { useFollowUpMode } from "@/agents/follow-ups";
-import { useMemo, useRef, useState, useEffect, type ReactNode } from "react";
+import { useContext, useMemo, useRef, useState, useEffect, type ReactNode } from "react";
 import { useFleet } from "@/machines/fleet-context";
 import { machineAccount, useMachineAccount } from "@/agents/machine-account";
 import { signsInThroughConcors, UNNAMED_SUBSCRIPTION } from "@/agents/account-name";
@@ -11,7 +11,9 @@ import { cn } from "cn";
 import { Bot } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
 import { AgentStartedContext } from "@/agents/context";
+import { BotSettingsInPane } from "./bot-settings-pane";
 import { BotSettingsFade, BotSettingsPanel } from "./bot-settings-panel";
+import { BotHeader } from "./bot-header";
 import { EditBotButton } from "./rename-bot";
 import { BotAvatar } from "./avatars";
 import type { AgentOperation, WorkspaceSnapshot } from "@concors/protocol";
@@ -42,7 +44,11 @@ import { useSubmit } from "./use-submit";
 export function PersonalBotSettings({ agent, close }: { agent: AgentBot; close: () => void }) {
   return (
     <Dialog open onOpenChange={(open) => !open && close()}>
-      <BotSettingsPanel name={agent.personalBot.name} trigger={false}>
+      <BotSettingsPanel
+        name={agent.personalBot.name}
+        trigger={false}
+        header={<BotHeader bot={agent.personalBot} working={agent.status === "working"} />}
+      >
         <BotSettings agent={agent} onClose={close} />
       </BotSettingsPanel>
     </Dialog>
@@ -50,9 +56,9 @@ export function PersonalBotSettings({ agent, close }: { agent: AgentBot; close: 
 }
 
 /** What a bot's settings say while its machine is away or cannot be changed from here. */
-export function PersonalBotAway({ name }: { name: string }) {
+export function PersonalBotAway({ bot }: { bot: AgentBot["personalBot"] }) {
   return (
-    <BotSettingsPanel name={name} trigger={false}>
+    <BotSettingsPanel name={bot.name} trigger={false} header={<BotHeader bot={bot} />}>
       <MachineAway />
     </BotSettingsPanel>
   );
@@ -126,6 +132,7 @@ function BotAccount({ agent }: { agent: AgentBot }) {
 }
 
 function BotSettings({ agent, onClose }: { agent: AgentBot; onClose: () => void }) {
+  const pane = useContext(BotSettingsInPane);
   const { connection } = useAgentBots();
   const { go } = useTeam();
   const [remove, setRemove] = useState(false);
@@ -149,7 +156,7 @@ function BotSettings({ agent, onClose }: { agent: AgentBot; onClose: () => void 
     <BotSettingsFade scroller={scroller}>
       <form
         ref={scroller}
-        className="flex min-h-0 flex-1 flex-col gap-ds-group overflow-y-auto px-5 pb-5 text-ui group-data-[mobile-drawer]/settings:px-0 group-data-[pane=beside]/settings:pt-ds-10 group-data-[pane=stacked]/settings:pt-ds-5"
+        className="flex min-h-0 flex-1 flex-col gap-ds-group overflow-y-auto px-5 pb-5 text-ui group-data-[mobile-drawer]/settings:px-0"
         onSubmit={onSubmit}
       >
         {remove ? (
@@ -161,16 +168,20 @@ function BotSettings({ agent, onClose }: { agent: AgentBot; onClose: () => void 
           </>
         ) : (
           <>
-            <div className="flex flex-col items-center gap-ds-2 text-center">
-              <BotAvatar
-                name={agent.personalBot.name}
-                appearance={agent.personalBot.appearance}
-                size={72}
-                animate
-                working={agent.status === "working"}
-              />
-              <h3 className="max-w-full truncate text-lg font-medium">{agent.personalBot.name}</h3>
-            </div>
+            {!pane && (
+              <div className="flex flex-col items-center gap-ds-2 text-center">
+                <BotAvatar
+                  name={agent.personalBot.name}
+                  appearance={agent.personalBot.appearance}
+                  size={72}
+                  animate
+                  working={agent.status === "working"}
+                />
+                <h3 className="max-w-full truncate text-lg font-medium">
+                  {agent.personalBot.name}
+                </h3>
+              </div>
+            )}
             <SettingsCard className="shrink-0">
               <div className={cn("text-fg-secondary", settingsInset)}>
                 <BotAccount agent={agent} />
@@ -401,7 +412,7 @@ function MachineConversation({
         edit: disabled ? undefined : () => setEditing(true),
         settings: (
           <Dialog open={editing} onOpenChange={setEditing}>
-            <BotSettingsPanel name={bot.name} disabled={disabled}>
+            <BotSettingsPanel name={bot.name} disabled={disabled} header={null}>
               {editing && <BotSettings agent={agent} onClose={() => setEditing(false)} />}
             </BotSettingsPanel>
           </Dialog>

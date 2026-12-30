@@ -64,19 +64,21 @@ test("the list picks whose settings are shown, by pointer, arrows and search", a
   await expect(rows.getByTitle(/Only you can use this bot/)).toHaveCount(1);
   await expect(rows.nth(2).getByTitle(/Only you can use this bot/)).toBeVisible();
   await shows("scout");
-  // One title: the tabs are level with it, clear of Close, and the name is only in the card.
+  // The bot's header is over the tabs, the same on each, and clear of Close.
   await opened(dialog);
   await expect(settings.getByText("Bot settings", { exact: true })).toHaveCount(0);
   await expect(settings.getByText("scout", { exact: true })).toHaveCount(1);
-  const middle = async (of: Locator) => {
-    const box = await boxOf(of);
-    return box.y + box.height / 2;
-  };
-  const title = await middle(dialog.getByRole("heading", { name: "Manage bots" }));
-  expect(Math.abs((await middle(settings.getByRole("tab").first())) - title)).toBeLessThan(3);
-  const tab = await boxOf(settings.getByRole("tab").last());
+  const header = settings.locator("header");
+  await expect(header.getByText("Plans the week")).toBeVisible();
+  const place = await boxOf(header);
+  for (const tab of await settings.getByRole("tab").all()) {
+    await tab.click();
+    expect(await boxOf(header)).toEqual(place);
+    expect((await boxOf(tab)).y).toBeGreaterThanOrEqual(place.y + place.height);
+  }
+  const heading = await boxOf(settings.getByRole("heading", { name: "scout", exact: true }));
   const close = await boxOf(dialog.getByRole("button", { name: "Close", exact: true }));
-  expect(tab.x + tab.width).toBeLessThanOrEqual(close.x);
+  expect(heading.x + heading.width).toBeLessThanOrEqual(close.x);
 
   await rows.nth(1).click();
   await shows("triage");

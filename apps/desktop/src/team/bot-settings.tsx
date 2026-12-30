@@ -1,8 +1,7 @@
 import { EmptyState } from "@/components/ui/empty-state";
 import { useContext, useRef, useState, type ComponentProps } from "react";
 import type { TeamView } from "@concors/api-client";
-import { CalendarClock, Palette, Pencil, SlidersHorizontal, Users } from "lucide-react";
-import { cn } from "cn";
+import { CalendarClock, Pencil, SlidersHorizontal, Users } from "lucide-react";
 import { Tabs } from "radix-ui";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -13,6 +12,7 @@ import { BotSettingsFade, BotSettingsPanel } from "./bot-settings-panel";
 import { BotAutomations } from "./automations";
 import { BotAvatar } from "./avatars";
 import { BotAccess } from "./bot-access";
+import { BotHeader, CustomizeAvatar } from "./bot-header";
 import { BotSettingsInPane } from "./bot-settings-pane";
 import { BotProfileInPlace, EditBotDialog } from "./forms";
 import { ModelLogo } from "./model-logo";
@@ -72,6 +72,7 @@ export function BotSettings({
     setShown(open);
     if (open) setTab("general");
   }
+  const ownerName = view.members.find((member) => member.id === bot.owner)?.name ?? "a teammate";
   const avatar = (
     <BotAvatar name={bot.name} appearance={bot.appearance} size={72} animate working={working} />
   );
@@ -102,7 +103,13 @@ export function BotSettings({
         onOpenChange?.(next);
       }}
     >
-      <BotSettingsPanel name={bot.name} trigger={trigger}>
+      <BotSettingsPanel
+        name={bot.name}
+        trigger={trigger}
+        header={
+          <BotHeader bot={bot} working={working} onCustomize={owner ? onCustomize : undefined} />
+        }
+      >
         <Tabs.Root
           value={tab}
           onValueChange={setTab}
@@ -110,7 +117,7 @@ export function BotSettings({
         >
           <Tabs.List
             aria-label="Bot settings"
-            className="flex shrink-0 border-b px-3 group-data-[mobile-drawer]/settings:px-0 group-data-[pane=beside]/settings:pt-ds-3 group-data-[pane=beside]/settings:pr-ds-12"
+            className="flex shrink-0 border-b px-3 group-data-[mobile-drawer]/settings:px-0"
           >
             {tabs
               .filter(({ value }) => automated || value !== "automations")
@@ -128,38 +135,16 @@ export function BotSettings({
           {/* As a pane it is edited in place, and what was typed is kept while another tab shows. */}
           <Panel value="general" {...(pane && { forceMount: true })}>
             <div>
-              <div
-                className={cn(
-                  "flex flex-col items-center gap-ds-2 text-center",
-                  pane ? "mb-ds-5" : "mb-ds-section rounded-ds-lg bg-surface-raised p-ds-5",
-                )}
-              >
-                {owner ? (
-                  // The character opens from the avatar itself, as in the empty chat's header. The badge sits
-                  // on the avatar's edge, so it is drawn at full contrast: it is the only way in.
-                  <button
-                    type="button"
-                    aria-label="Customize character"
-                    onClick={onCustomize}
-                    className="relative -m-ds-1 rounded-ds-lg p-ds-1 outline-none focus-visible:ring-1 focus-visible:ring-focus"
-                  >
-                    {avatar}
-                    <span
-                      aria-hidden="true"
-                      className="absolute right-ds-1 bottom-ds-1 flex size-ds-5 items-center justify-center rounded-full border border-border-default bg-surface-raised text-fg-primary shadow-(--ds-shadow-floating)"
-                    >
-                      <Palette className="size-ds-icon-sm" />
-                    </span>
-                  </button>
-                ) : (
-                  avatar
-                )}
-                <h3 className="max-w-full truncate text-lg font-medium">{bot.name}</h3>
-                {!pane && bot.role && (
-                  <p className="wrap-anywhere text-muted-foreground">{bot.role}</p>
-                )}
-                {owner ? (
-                  !pane && (
+              {!pane && (
+                <div className="mb-ds-section flex flex-col items-center gap-ds-2 rounded-ds-lg bg-surface-raised p-ds-5 text-center">
+                  {owner ? (
+                    <CustomizeAvatar onClick={onCustomize}>{avatar}</CustomizeAvatar>
+                  ) : (
+                    avatar
+                  )}
+                  <h3 className="max-w-full truncate text-lg font-medium">{bot.name}</h3>
+                  {bot.role && <p className="wrap-anywhere text-muted-foreground">{bot.role}</p>}
+                  {owner ? (
                     <Button
                       size="md"
                       variant="outline"
@@ -168,14 +153,11 @@ export function BotSettings({
                     >
                       <Pencil /> Edit bot
                     </Button>
-                  )
-                ) : (
-                  <p className="text-muted-foreground">
-                    Owned by{" "}
-                    {view.members.find((member) => member.id === bot.owner)?.name ?? "a teammate"}
-                  </p>
-                )}
-              </div>
+                  ) : (
+                    <p className="text-muted-foreground">Owned by {ownerName}</p>
+                  )}
+                </div>
+              )}
               {pane ? (
                 owner ? (
                   <BotProfileInPlace bot={bot}>
@@ -199,6 +181,9 @@ export function BotSettings({
                     <Field group label="Model" className={settingsInset}>
                       {model}
                     </Field>
+                    <div className={settingsInset}>
+                      <p className="text-fg-secondary">Owned by {ownerName}</p>
+                    </div>
                   </SettingsCard>
                 )
               ) : (

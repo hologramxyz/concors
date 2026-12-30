@@ -85,7 +85,7 @@ export function useBotRoster(props: PersonalWorkspace & { machine: string }) {
           lastActive: Date.parse(agent.updatedAt),
           preview: { ...agentPreview(agent), local: { connection, session: agent.id } },
           settings,
-          panel: settings ?? (() => <PersonalBotAway name={bot.name} />),
+          panel: settings ?? (() => <PersonalBotAway bot={bot} />),
           avatar: (
             <BotAvatar
               name={bot.name}

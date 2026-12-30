@@ -11,6 +11,7 @@ import { PageSection, SettingsCard } from "@/views/settings-primitives";
 import { ExternalReplies } from "./external-replies";
 import { ExternalControl } from "./external-control";
 import { useTeam } from "./state";
+import { BotHeader } from "./bot-header";
 import { BotSettingsFade, BotSettingsPanel } from "./bot-settings-panel";
 import type { ExternalProvider } from "./external-provider";
 import { ShareBotDialog } from "./forms";
@@ -176,12 +177,9 @@ export function ExternalSettings({
         setError("");
       }}
     >
-      <BotSettingsPanel name={bot.name} trigger={trigger ?? true}>
+      <BotSettingsPanel name={bot.name} trigger={trigger ?? true} header={<BotHeader bot={bot} />}>
         <BotSettingsFade scroller={scroller}>
-          <div
-            ref={scroller}
-            className="overflow-y-auto p-ds-5 text-ui group-data-[pane=beside]/settings:pt-ds-10"
-          >
+          <div ref={scroller} className="overflow-y-auto p-ds-5 text-ui">
             <PageSection
               narrow
               title={
