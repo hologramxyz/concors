@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Lock } from "lucide-react";
 import { cn } from "cn";
 import { BotDot } from "./bot-directory";
@@ -8,7 +9,8 @@ import { taskCardClass } from "./task-card-class";
 
 /**
  * A bot on the Manage bots page: what it is, not what it last said. The card opens its chat; the
- * pencil, there on hover and focus, is the one its chat's header has.
+ * pencil, there on hover and focus, is the one its chat's header has. Pointed at, or reached with the
+ * keyboard, the bot looks up once, as it does on the rail (TeamBotCharacterMark's glance).
  */
 export function BotCard({
   entry,
@@ -25,15 +27,28 @@ export function BotCard({
   /** Its settings, for whoever may change them. */
   onEdit?: (() => void) | undefined;
 }) {
+  const [glance, setGlance] = useState(0);
+  const look = () => setGlance((count) => count + 1);
   const news = entry.needsYou ? "Needs you" : entry.unread ? "Unread" : undefined;
   const edit = entry.rename ?? (onEdit && <EditBotButton onClick={onEdit} />);
   return (
     <li
       data-bot-card={entry.name}
+      onPointerEnter={(event) => {
+        if (event.pointerType === "mouse") look();
+      }}
+      onFocus={(event) => {
+        // From outside the card, not from its name to its pencil.
+        if (
+          !event.currentTarget.contains(event.relatedTarget) &&
+          event.target.matches(":focus-visible")
+        )
+          look();
+      }}
       className={cn(taskCardClass({ list: false }), "group/bot flex flex-col p-ds-4")}
     >
       {/* The face has 8 clear around it in its box, so it lines up with the text without them. */}
-      <div className="-m-ds-2 flex">{entry.face(72)}</div>
+      <div className="-m-ds-2 flex">{entry.face(72, glance)}</div>
       <h4 className="mt-ds-5 flex min-w-0 text-ui font-medium">
         {/* The whole card is its target. */}
         <button

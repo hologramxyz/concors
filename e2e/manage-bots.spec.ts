@@ -193,3 +193,57 @@ test("with no bots there are no templates under the empty state", async ({ page 
   await expect(main.getByText("No bots yet")).toBeVisible();
   await expect(main.getByRole("region", { name: "Choose a template" })).toHaveCount(0);
 });
+
+test("a bot looks up once when its card is pointed at or focused", async ({ page }) => {
+  await withBots(page);
+  await page.getByRole("button", { name: "Workspace: Personal" }).click();
+  await page.getByRole("menuitem", { name: "Studio", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Primary" })
+    .getByRole("button", { name: "Manage bots", exact: true })
+    .click();
+  const card = page.getByRole("main").getByRole("listitem").filter({ hasText: "scout" });
+  const face = card.locator("[data-bot-avatar]");
+  const acting = () => face.evaluate((el) => el.querySelector("svg")?.outerHTML);
+  await expect(face.locator("canvas")).toHaveCount(1);
+  // Held at rest, then the drawing changes, then it holds again with the pointer still there.
+  const holds = async () => {
+    await expect
+      .poll(async () => {
+        const before = await acting();
+        await page.waitForTimeout(300);
+        return (await acting()) === before;
+      })
+      .toBe(true);
+    return acting();
+  };
+  const point = async () => {
+    const box = await card.getByText("The scout's job").boundingBox();
+    if (!box) throw new Error("No card");
+    await page.mouse.move(box.x + 20, box.y + box.height / 2);
+  };
+  await page.mouse.move(5, 5);
+  let rest = await holds();
+  expect(rest).toBeTruthy();
+  // Its words, not its face; the card's own target lies over them.
+  await point();
+  await expect.poll(acting, { intervals: [50] }).not.toBe(rest);
+  await holds();
+
+  await page.mouse.move(5, 5);
+  rest = await holds();
+  await page.getByRole("searchbox", { name: "Search bots" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(card.getByRole("button", { name: "scout", exact: true })).toBeFocused();
+  await expect.poll(acting, { intervals: [50] }).not.toBe(rest);
+  await holds();
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.mouse.move(5, 5);
+  rest = await holds();
+  await point();
+  for (let i = 0; i < 6; i++) {
+    await page.waitForTimeout(150);
+    expect(await acting()).toBe(rest);
+  }
+});

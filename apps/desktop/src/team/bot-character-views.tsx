@@ -195,7 +195,8 @@ export function TeamBotCharacterMark({
       bodyMotion={moved && !reduced}
       furMotion={false}
       brushing={false}
-      cursorTracking={(animate || !!glancing) && !working && !reduced}
+      // Let go of as a glance settles, so the eyes come to rest straight ahead.
+      cursorTracking={(animate || glancing === "look") && !working && !reduced}
       paused={reduced || (!running && !finishing && !glancing)}
       onSettle={() => {
         setPlayed(true);
