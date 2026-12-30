@@ -81,7 +81,7 @@ export function UsageSettings() {
                   >
                     <ModelLogo model={row.model} size={20} />
                     <div className="min-w-0 flex-1 wrap-anywhere">
-                      <div className="font-medium">@{row.bot}</div>
+                      <div className="font-medium">{row.bot}</div>
                       <div className="mt-0.5 flex flex-wrap gap-x-ds-2 text-xs text-fg-secondary">
                         <span>
                           {new Date(row.at).toLocaleString([], {

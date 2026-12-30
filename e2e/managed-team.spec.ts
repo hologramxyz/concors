@@ -192,7 +192,7 @@ test("two teammates have separate session boards and can chat in the dock withou
     await button(page, "New channel").click();
     await expect(page.getByText("Visibility", { exact: true })).toHaveCount(0);
     await page.getByLabel("Channel name").fill("drafts");
-    await page.getByLabel("@writer", { exact: true }).check();
+    await page.getByLabel("writer", { exact: true }).check();
     await button(page, "Create channel").click();
     await expect(button(page, "drafts")).toHaveAttribute("aria-current", "page");
     await button(page, "Tasks").click();

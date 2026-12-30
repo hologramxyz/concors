@@ -635,7 +635,7 @@ export function TeamBotCustomizeDialog({
         size={72}
         fallbackSize={72}
       />
-      <div className="max-w-full truncate text-sm font-semibold">@{botName}</div>
+      <div className="max-w-full truncate text-sm font-semibold">{botName}</div>
     </div>
   ) : (
     <div
@@ -650,7 +650,7 @@ export function TeamBotCustomizeDialog({
         fallbackSize={120}
         className="flex min-h-0 w-full flex-1 items-center justify-center"
       />
-      <div className="max-w-full truncate text-base font-semibold">@{botName}</div>
+      <div className="max-w-full truncate text-base font-semibold">{botName}</div>
       {errorMessage}
       {submitButton}
     </div>
@@ -701,7 +701,7 @@ export function TeamBotCustomizeDialog({
           {stacked ? (
             <>
               <DialogHeader className="mb-4">
-                <DialogTitle>Customize @{botName}</DialogTitle>
+                <DialogTitle>Customize {botName}</DialogTitle>
               </DialogHeader>
               {boardView}
               <DialogBody className="-mx-1 mt-4 flex-1 px-1">
@@ -717,7 +717,7 @@ export function TeamBotCustomizeDialog({
               {boardView}
               <div className="flex min-h-0 min-w-0 flex-col gap-4 py-4 pr-4 pl-6">
                 <DialogHeader>
-                  <DialogTitle>Customize @{botName}</DialogTitle>
+                  <DialogTitle>Customize {botName}</DialogTitle>
                 </DialogHeader>
                 <DialogBody className="-m-1 flex-1 p-1">{groups}</DialogBody>
               </div>

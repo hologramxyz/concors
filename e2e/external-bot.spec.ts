@@ -450,7 +450,7 @@ test("a team Grok Bot is shared with picked teammates or the whole team and only
   await expect(settings.getByRole("button", { name: "Disconnect" })).toBeVisible();
   // The whole team is a standing choice, so it also covers people who join later.
   await settings.getByRole("button", { name: "Share with teammates" }).click();
-  const share = page.getByRole("dialog").filter({ hasText: "Who can message @grok" });
+  const share = page.getByRole("dialog").filter({ hasText: "Who can message grok" });
   await share.getByRole("checkbox", { name: "Everyone in Northwind" }).check();
   await share.getByRole("button", { name: "Save" }).click();
   await expect(share).toHaveCount(0);

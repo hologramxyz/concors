@@ -97,7 +97,7 @@ function Picker({
           }
         >
           <BotAvatar name={b.name} appearance={b.appearance} size={20} />
-          <span className="min-w-0 truncate">@{b.name}</span>
+          <span className="min-w-0 truncate">{b.name}</span>
         </Choice>
       ))}
     </fieldset>
@@ -812,7 +812,7 @@ export function ShareBotDialog({
       <DialogContent className="sm:max-w-md">
         <form className="grid grid-cols-1 gap-4" onSubmit={onSubmit}>
           <DialogHeader>
-            <DialogTitle className="truncate">Who can message @{bot.name}</DialogTitle>
+            <DialogTitle className="truncate">Who can message {bot.name}</DialogTitle>
             <DialogDescription>
               {bot.externalProvider
                 ? "Everyone in the team, or only the people you pick, can message it, each in a private chat. Their messages use your provider account."
