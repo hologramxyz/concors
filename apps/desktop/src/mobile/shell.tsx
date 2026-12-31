@@ -1366,6 +1366,7 @@ function MobileWorkspaceContent({
                                 onStartChat={() =>
                                   project ? createTab("chat") : setAddingProject("open")
                                 }
+                                single={strip}
                               />
                               <NativeHeaderButton
                                 icon="files"

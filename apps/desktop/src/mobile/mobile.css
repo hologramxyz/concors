@@ -2421,6 +2421,10 @@ body {
 :root[data-clock-strip] .mobile-header[data-tabs-in-row] [data-bot-dock] > button {
   top: calc(var(--mobile-clock-strip-top) + 52px);
 }
+/* Its button is in the strip, so the dock leaves no gap for itself in the row. */
+:root[data-clock-strip] .mobile-header[data-tabs-in-row] [data-bot-dock] {
+  display: contents;
+}
 /* It is placed from the tabs' row, which starts the header's padding in. */
 :root[data-clock-strip]
   .mobile-header[data-tabs-in-row]
