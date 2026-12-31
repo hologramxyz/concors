@@ -26,8 +26,8 @@ Desktop and mobile use the same conversation controller and scroll behavior:
   clears those pages. The machine retains the complete history.
 - A long run of folded tools can fit on one screen. The pane fills the available
   space automatically while it has room for another page. If a page adds no
-  height or automatic paging could remove visible messages, the end of the pane
-  offers **Load earlier messages** or **Load newer messages**.
+  height or prefetching would remove visible messages, scrolling past that edge
+  with a wheel, trackpad, touch gesture or keyboard requests the next page.
 - A visible-message anchor preserves the reading position when pages are inserted
   or evicted. Streaming follows the bottom only when the user is already there.
 - New replies do not insert a disconnected tail while the user is reading old history.

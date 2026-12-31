@@ -1,10 +1,13 @@
 # First-run setup
 
-The first time the desktop app opens on a device for someone with no workspaces, once the
-workspace has loaded, a setup window opens. It is modelled on Paseo's setup: rather than point at
-the app, it gets a new user from nothing to an agent at work, asking at each step for the one thing
-that needs to happen next. Every step reuses what the rest of the app offers for the same thing, so
-nothing in setup works differently from Settings or the menus.
+The desktop app shows the same chat prompt on first run and when returning to an empty workspace.
+Only first run shows **Skip setup**. Sending a message creates a project and starts its first chat.
+Shift+Enter adds a line.
+The **New project** menu also offers **Open folder** and **Clone repository**. Choosing a project
+from the menu carries the message into the chat as an editable draft. Canceling the picker keeps
+the draft on the welcome screen.
+
+Sign-in is optional when available. Guided setup is also available from **Explore Concors**.
 
 1. **Where should your agents run?** This computer (free, nothing to set up), a Concors cloud
    machine (recommended; a size and its price are picked here, then the usual New VPS window takes
@@ -20,28 +23,26 @@ nothing in setup works differently from Settings or the menus.
 2. **Your agents.** Claude Code, Codex, OpenCode and Antigravity on that machine, each Ready, or with **Install**
    or **Sign in** (the same sign-in as the model menu and Settings). One ready agent is enough;
    without one the button reads "Continue without an agent".
-3. **Your first workspace.** Folders where Claude Code or Codex was already used on the machine
-   (the daemon's `recent-folders`, read from the CLIs' own history), the newest ticked, plus Open a
-   folder, Clone a repository and New empty workspace.
+3. **Your first project.** Recent folders from Claude Code or Codex start unchecked. Choose folders to
+   add or press **Continue** without picking any. Opening, cloning and creating a project also work here.
 4. **Take your agents with you.** The App Store QR code for the iPhone app.
-5. **Start from a chat.** Three tabs, one per way to start, each with a short clip of the real app,
-   what it is for, and three steps that fill as the clip plays; choosing a step plays from it:
+5. **Start from a chat.** Choose how to start from three tabs.
    - **Your machine.** A request already written, templates to swap in, and the chat's own Agent and
      model picker. The new workspace's first chat starts its agent behind setup; **Start agent**
      sends the request there, ends setup and shows the chat.
-   - **Bots.** A name and responsibilities, filled in from templates. **Create bot** makes a
-     personal bot on this machine, ends setup and shows its chat.
-   - **Channels**, marked **Pilot only**. Bringing the team in: the clip adds two teammates to a
-     channel, has its bot start an agent, and a teammate gives the next job once the result is
-     posted. An account with Teams also gets the steps for adding people; the others cannot make a
-     channel, so they are not told how. Below is the same request as Your machine.
+   - **Bots.** A live preview shows the name, responsibilities and highlighted bot in the rail on
+     the right. **Create bot** makes a bot on this machine, ends setup and shows its chat.
+   - **Channels.** A single walkthrough shows how to involve teammates or use managed bots in
+     a private channel. **Create channel** opens the same form as the sidebar for the selected
+     workspace. Where channel creation is unavailable, the action is **Finish**.
 
    Tabs change only when chosen, and what was typed stays. With reduced motion, a clip plays only
    when asked.
 
 Setup can be skipped from every step, never by Escape or a click outside, since those
 are meant for the windows that open on top of it. **Set up Concors** in the account menu, or in
-Search as a command, opens it again.
+Search as a command, opens it again. **Resume setup** in Explore opens a skipped step with the
+saved machine choice. Completing setup removes this reminder.
 
 Where setup stands is kept in `localStorage` (`concors.setup.v1`), per device and never reported:
 open (with its step and the machine chosen), or done (finished or skipped). It is kept while open,

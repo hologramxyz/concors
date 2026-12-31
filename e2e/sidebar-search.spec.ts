@@ -60,8 +60,11 @@ test("Search finds duplicate workspaces, ranks tabs and focuses the exact agent 
     await dialog.getByRole("button", { name: "Projects", exact: true }).click();
     const workspaces = dialog.locator('[data-search-result="workspace"]');
     await expect(workspaces).toHaveCount(2);
-    // Same name, so only the hover tells them apart: the rows themselves show no folder.
-    await expect(workspaces.nth(0)).not.toContainText("frontend");
+    // Keyboard users can distinguish both projects without needing a tooltip.
+    await expect(input).toHaveAttribute("placeholder", "Search projects…");
+    await expect(workspaces.nth(0)).toContainText("frontend");
+    await expect(workspaces.nth(1)).toContainText("backend");
+    await page.screenshot({ path: test.info().outputPath("duplicate-projects.png") });
     await workspaces.nth(0).hover();
     await expect(page.getByRole("tooltip")).toContainText("frontend");
     await expect(page.getByRole("tooltip").locator("svg")).toHaveCount(0);
@@ -139,7 +142,9 @@ test("Search finds duplicate workspaces, ranks tabs and focuses the exact agent 
     await expect(dialog.getByRole("status")).toHaveText("No results");
     await input.fill("Shortcuts");
     await dialog.getByRole("option", { name: /Shortcuts/ }).click();
-    await expect(page.getByRole("heading", { name: "Shortcuts", exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Keyboard shortcuts", exact: true }),
+    ).toBeVisible();
     expect(errors).toEqual([]);
   } finally {
     await fixture.cleanup();

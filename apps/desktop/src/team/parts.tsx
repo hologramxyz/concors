@@ -81,6 +81,7 @@ export function TeamHeader({
   phone = "shown",
   overlay = false,
   shrinkActions = false,
+  keepTitle = false,
   children,
 }: {
   icon?: ReactNode;
@@ -94,6 +95,8 @@ export function TeamHeader({
   /** A conversation on the phone gives its header's room to the messages. */
   phone?: "shown" | "hidden";
   shrinkActions?: boolean;
+  /** A short title stays whole in a narrow window: the selector beside it gives way instead. */
+  keepTitle?: boolean;
   children?: ReactNode;
 }) {
   // The phone's own header already names the page; here only the page's controls remain.
@@ -109,7 +112,7 @@ export function TeamHeader({
         data-page-title=""
         className={cn(
           compact ? "sr-only" : "min-w-0 truncate ds-page-title text-fg-primary",
-          shrinkActions && "shrink-0",
+          (shrinkActions || keepTitle) && "shrink-0",
         )}
       >
         {title}
@@ -146,6 +149,27 @@ export function TeamHeader({
     >
       {content}
     </header>
+  );
+}
+
+export function MessageAuthor({
+  author,
+  className,
+}: {
+  author: { name: string; kind: "person" | "bot" } | null;
+  className?: string;
+}) {
+  return (
+    <>
+      <span data-message-author="" className={cn("min-w-0 truncate", className)}>
+        {author?.name ?? "Former member"}
+      </span>
+      {author?.kind === "bot" && (
+        <span className="shrink-0 rounded-ds-sm bg-fill-control px-ds-1 text-xs font-medium text-fg-secondary">
+          Bot
+        </span>
+      )}
+    </>
   );
 }
 

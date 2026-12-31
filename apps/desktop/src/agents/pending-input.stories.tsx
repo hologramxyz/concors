@@ -1105,3 +1105,75 @@ export const TypedTextClearOfFade: Story = {
     await expect(field).toHaveValue("One\nTwo\nThree\nFour\nFive");
   },
 };
+
+export const CommandApproval: Story = {
+  args: {
+    chatAgent: { provider: "codex", directory: "/projects" },
+    pending: {
+      ...base,
+      kind: "approval",
+      title: "Allow command execution?",
+      summary: "pnpm test checkout",
+      detail: JSON.stringify({ command: "pnpm test checkout", cwd: "/projects/checkout" }),
+      decisions: ["accept", "decline", "cancel"],
+      actions: [
+        { id: "once", decision: "accept", label: "Allow once" },
+        { id: "session", decision: "accept", label: "Allow for this session" },
+        { id: "decline", decision: "decline", label: "Decline" },
+        { id: "cancel", decision: "cancel", label: "Cancel turn" },
+      ],
+      questions: [],
+    },
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("heading")).toHaveTextContent("Allow Codex to run this command?");
+    await expect(canvas.getByText("pnpm test checkout")).toBeVisible();
+    await expect(canvas.getByText("/projects/checkout")).toBeVisible();
+    await expect(canvas.queryByText("Review request details")).toBeNull();
+    const buttons = canvas.getAllByRole("button");
+    await expect(buttons.map((button) => button.textContent)).toEqual([
+      "Cancel turn",
+      "Allow for this session",
+      "Decline",
+      "Allow once",
+    ]);
+    await userEvent.click(canvas.getByRole("button", { name: "Allow once" }));
+    await expect(args.onRespond).toHaveBeenCalledWith({ decision: "accept", actionId: "once" });
+  },
+};
+
+export const LongCommandApproval: Story = {
+  args: {
+    chatAgent: { provider: "codex", directory: "/projects" },
+    pending: {
+      ...base,
+      kind: "approval",
+      title: "Allow command execution?",
+      summary: "git status",
+      detail: JSON.stringify({
+        command: "git status\ngit diff\ngit branch\ngit ls-files",
+        cwd: "/projects",
+        networkApprovalContext: { host: "example.com" },
+      }),
+      decisions: ["accept", "decline", "cancel"],
+      questions: [],
+    },
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("Connects to example.com")).toBeVisible();
+    await expect(canvas.queryByText("/projects")).toBeNull();
+    await expect(canvas.queryByText("Review request details")).toBeNull();
+    const toggle = await canvas.findByRole("button", { name: "Show full command" });
+    const code = canvas.getByText(/git ls-files/);
+    await expect(code.scrollHeight).toBeGreaterThan(code.clientHeight);
+    await userEvent.click(toggle);
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect(code.clientHeight).toBe(code.scrollHeight);
+    await expect(canvas.getAllByText(/git status/)).toHaveLength(1);
+    await userEvent.click(toggle);
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(args.onRespond).not.toHaveBeenCalled();
+  },
+};

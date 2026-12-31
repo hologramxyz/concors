@@ -44,7 +44,7 @@ test("Settings lists the plugins Claude Code and Codex installed, and turns them
     await toggle.click();
     await expect(toggle).toBeChecked({ checked: !before });
     // It is the CLI's own setting: it reads back the same after leaving the page.
-    await nav.getByRole("button", { name: "MCP servers", exact: true }).click();
+    await nav.getByRole("button", { name: "Connected tools (MCP)", exact: true }).click();
     await open();
     await expect(toggle).toBeChecked({ checked: !before });
     await toggle.click();

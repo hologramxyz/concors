@@ -17,7 +17,6 @@
  * shadcn components read these through the `@theme inline` mapping below.
  */
 @theme inline {
-  /* Keep compact rem-based spacing, but give text sizes explicit, readable values. */
   /* The page frame (design-system/tokens.ts: layout): content widths as max-w-ds-narrow and
      max-w-ds-reading (the chat's reading width, shared by its messages and composer, as
      max-w-chat too); the gutter, header row, spacing roles and board sizes as spacing below. */
@@ -99,8 +98,7 @@
   --color-status-danger-bg: var(--ds-status-danger-bg);
   --color-status-info-bg: var(--ds-status-info-bg);
 
-  /* The 4px spacing scale and the radii, as p-ds-2, gap-ds-3, rounded-ds-md… Tailwind's own
-     spacing (0.25rem on a 13px root, so 3.25px a step) stays for existing screens. */
+  /* Named spacing utilities share the numeric aliases generated in tokens.css. */
   --spacing-ds-1: var(--ds-space-1);
   --spacing-ds-2: var(--ds-space-2);
   --spacing-ds-3: var(--ds-space-3);
@@ -542,22 +540,22 @@
 }
 
 .chat-markdown > * + * {
-  margin-top: 1rem;
+  margin-top: var(--ds-space-4);
 }
 .chat-markdown li + li,
 .chat-markdown li > ul,
 .chat-markdown li > ol {
-  margin-top: 0.5rem;
+  margin-top: var(--ds-space-2);
 }
 .chat-markdown li > p + p {
-  margin-top: 0.5rem;
+  margin-top: var(--ds-space-2);
 }
 .chat-markdown li::marker {
   color: var(--muted-foreground);
 }
 .chat-markdown pre {
   overflow-x: auto;
-  padding: 0.85rem;
+  padding: var(--ds-space-3);
   border-radius: var(--radius-xl);
   background: var(--muted);
   font-size: 12px;
@@ -570,13 +568,18 @@
   font-size: inherit;
 }
 .chat-markdown :not(pre) > code {
+  /* Move a short name to the next line as a unit. Long paths still fit narrow panes. */
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: baseline;
+  line-height: var(--ds-font-leading-12);
   border-radius: var(--radius-sm);
   background: var(--muted);
-  padding: 0.1rem 0.25rem;
+  padding: calc(var(--ds-space-1) / 2) var(--ds-space-1);
 }
 .chat-markdown ul,
 .chat-markdown ol {
-  padding-left: 1.4rem;
+  padding-left: var(--ds-space-5);
 }
 .chat-markdown ul {
   list-style: disc;
@@ -599,41 +602,60 @@
   font-weight: 600;
 }
 .chat-markdown > * + :is(h1, h2, h3) {
-  margin-top: 1.5rem;
+  margin-top: var(--ds-space-6);
 }
 .chat-markdown > :is(h1, h2, h3) + * {
-  margin-top: 0.5rem;
+  margin-top: var(--ds-space-2);
 }
 /* A panel's fill already shows behind what's inside it; a second would read as full strength. */
 [data-panel] [data-panel] {
   background: transparent;
 }
-/* A full block, like code: a bar alone under a rule read as a box with its sides cut off. */
+/* Clip the rounded corners without creating a scroll container. Only the code scrolls
+   sideways. Keep its actions below the conversation's floating header and edge fade. */
+.chat-markdown [data-code-header] {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--ds-surface-raised);
+}
+.ds-edge-fade[data-axis="y"][data-fade-start="true"] .chat-markdown [data-code-header] {
+  /* Sticky already includes the log's top padding (the avatar plus its 16px gap,
+     or just 16px). Only clear the rest of the fade. Cover code crossing that strip. */
+  top: calc(var(--ds-size-edge-fade-large) - var(--ds-space-4));
+}
+.chat-markdown [data-code-header]::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 100%;
+  height: var(--ds-size-edge-fade-large);
+  background: inherit;
+  pointer-events: none;
+}
 .chat-quote {
   display: flex;
   align-items: flex-start;
-  gap: 0.5rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
-  background: color-mix(in oklab, var(--muted) 50%, transparent);
-  padding: 0.75rem 0.5rem 0.75rem 0.875rem;
+  gap: var(--ds-space-2);
+  border-inline-start: var(--ds-space-1) solid var(--ds-border-hover);
+  padding-inline-start: var(--ds-space-3);
 }
 .chat-quote > blockquote {
   flex: 1;
   min-width: 0;
 }
 .chat-markdown blockquote > * + * {
-  margin-top: 1rem;
+  margin-top: var(--ds-space-4);
 }
 .chat-markdown blockquote blockquote {
   border-left: 2px solid var(--border);
-  padding-left: 0.8rem;
+  padding-left: var(--ds-space-3);
   color: var(--muted-foreground);
 }
 .chat-table {
   overflow-x: auto;
 }
 .chat-markdown table {
+  width: 100%;
   border-collapse: collapse;
 }
 .chat-markdown th,
@@ -641,9 +663,12 @@
   /* One of the four lines the design system keeps. Rows alone carry it: the columns are set
      apart by space, so a small table no longer reads as a grid of boxes. */
   border-bottom: 1px solid var(--ds-border-default);
-  padding: 0.5rem 1.5rem 0.5rem 0;
+  padding: var(--ds-space-2) var(--ds-space-6) var(--ds-space-2) 0;
   text-align: left;
-  white-space: nowrap;
+  white-space: normal;
+  vertical-align: top;
+  /* Size columns by words, even in a bot bubble that otherwise wraps anywhere. */
+  overflow-wrap: break-word;
 }
 .chat-markdown :is(th, td):last-child {
   padding-right: 0;
@@ -670,11 +695,11 @@
 .chat-markdown a.chat-pull-request {
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: var(--ds-space-1);
   max-width: 100%;
   border-radius: var(--ds-radius-pill);
   background: var(--ds-fill-control);
-  padding: 0 0.5rem;
+  padding: 0 var(--ds-space-2);
   color: var(--ds-text-primary);
   font-size: 12px;
   line-height: 1.375rem;
@@ -775,23 +800,24 @@
 }
 /* With the sidebar gone, the content keeps the same gap from the window's left edge as its right. */
 .sidebar-shell[data-collapsed="true"] ~ .content-column {
-  margin-left: 0.5rem;
+  margin-left: var(--ds-space-2);
 }
 /* Where the open sidebar's top row starts its controls: after the traffic lights, or at its own
    padding in full screen. The collapsed sidebar's toggle is pinned at the same place. */
 .title-bar-start {
-  padding-left: 0.5rem;
+  padding-left: var(--ds-space-2);
 }
 :root[data-traffic-lights] .title-bar-start {
   padding-left: var(--traffic-lights-width);
 }
-/* The band leaves room for the toggle and search (2rem each, 0.125rem apart), less the column's own
-   0.5rem margin, which together keep a 0.5rem gap before the tabs. */
+/* Reserve both 28px controls and their half-step gap. The column has its own outer margin. */
 :root[data-window-inset] .sidebar-shell[data-collapsed="true"] ~ .content-column .window-band {
-  padding-left: calc(0.5rem + 4.125rem);
+  padding-left: calc(var(--ds-space-2) + 2 * var(--ds-size-control) + var(--ds-space-1) / 2);
 }
 :root[data-traffic-lights] .sidebar-shell[data-collapsed="true"] ~ .content-column .window-band {
-  padding-left: calc(var(--traffic-lights-width) + 4.125rem);
+  padding-left: calc(
+    var(--traffic-lights-width) + 2 * var(--ds-size-control) + var(--ds-space-1) / 2
+  );
 }
 .sidebar-rail-control {
   width: 32px;
@@ -813,9 +839,9 @@
   transition-duration: var(--ds-motion-duration-slow-out);
 }
 /* In a rounded macOS window the content's corners sit concentric with the window's: its radius
-   less the 0.5rem gap between them. Full screen has square window corners, so it keeps the theme's. */
+   less the 8px gap between them. Full screen has square window corners, so it keeps the theme's. */
 :root[data-traffic-lights]:not([data-corner-style="square"]) .workspace-surface {
-  border-radius: calc(var(--window-corner-radius) - 0.5rem);
+  border-radius: calc(var(--window-corner-radius) - var(--ds-space-2));
 }
 @media (prefers-reduced-motion: reduce) {
   .sidebar-shell,
@@ -1067,6 +1093,16 @@ html[data-pane-resizing="row"] * {
 .agent-composer-toolbar .agent-control-value > span:not(.agent-control-mark) {
   min-width: 0;
 }
+/* Scroll a long tray in whole rows, keeping the editor clear in narrow panes. */
+.agent-composer-form [data-composer-attachments] {
+  --attachment-row: calc(var(--ds-space-12) + var(--ds-space-2));
+  max-height: 25dvh;
+  max-height: max(var(--attachment-row), round(down, min(25dvh, 30cqh), var(--attachment-row)));
+  scroll-snap-type: y proximity;
+}
+.agent-composer-form [data-composer-attachment] {
+  scroll-snap-align: start;
+}
 @container agent-composer (max-width: 585px) {
   .agent-composer-toolbar .agent-control-value:not(.agent-control-primary) {
     width: 28px;
@@ -1137,6 +1173,19 @@ html[data-pane-resizing="row"] * {
     0px
   );
 }
+/* ThreadPanel measures this whole section. Reserve the bot strip outside both panes,
+   including while the thread slides shut, so it never takes space from a reply. */
+.dock-aware-thread:has(> [data-team-thread-panel]) {
+  margin-right: var(--bot-dock-gutter, 0px);
+}
+.dock-aware-thread:has(> [data-team-thread-panel])::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 100%;
+  width: var(--bot-dock-gutter, 0px);
+  background: var(--ds-canvas);
+  pointer-events: none;
+}
 /* Queued messages continue the block that says what the turn is doing, as one dock. */
 .dock-aware-composer:has([data-composer-queue]) [data-chat-dock-space] {
   padding-bottom: 0;
@@ -1150,12 +1199,18 @@ html[data-pane-resizing="row"] * {
   border-top-left-radius: 0;
   border-top-right-radius: 0;
 }
-/* Narrow project panes need the whole row for dictation and send controls.
-   Keep the launcher below them, including when there is more than one face. */
-@container agent-conversation (max-width: 360px) {
-  .agent-conversation .dock-aware-composer {
-    margin-right: auto;
-  }
+/* Only the trailing pane of each split can contain the bottom-right launcher.
+   A Changes or sub-agent panel also puts the main conversation clear of it. */
+:has(+ .pane-resize-handle) .agent-conversation,
+.agent-conversation:has(~ :is(.changes-panel, .sub-agent-panel)) {
+  --bot-rail-clearance: initial;
+}
+/* Keep project replies and prompts centred on the message column. Below reading
+   width plus two launcher gutters (768 + 2 × 76), give the launcher room below. */
+.agent-conversation .dock-aware-composer {
+  margin-right: auto;
+}
+@container agent-conversation (width < 920px) {
   .agent-conversation .agent-composer-dock {
     padding-bottom: var(--bot-rail-clearance, var(--ds-space-3));
   }
@@ -1354,10 +1409,10 @@ html[data-pane-resizing="row"] * {
   color: var(--muted-foreground);
 }
 .agent-thinking .chat-markdown > * + * {
-  margin-top: 0.5rem;
+  margin-top: var(--ds-space-2);
 }
 .agent-thinking .chat-markdown li + li {
-  margin-top: 0.25rem;
+  margin-top: var(--ds-space-1);
 }
 .agent-thinking .chat-markdown strong {
   font-weight: 500;
@@ -1951,6 +2006,21 @@ html[data-pane-resizing] .chat-timeline-shell > .ds-edge-fade > .chat-scroll {
   width: 0;
   height: 0;
 }
+/* Project tree roles are shared across the machine, project and chat components.
+   Keep the depth in the indentation so names remain readable at every level. */
+@utility ds-sidebar-heading {
+  @apply text-xs font-semibold;
+}
+@utility ds-sidebar-name {
+  @apply text-ui font-medium;
+}
+@utility ds-sidebar-chat {
+  @apply text-ui font-normal;
+}
+@utility ds-sidebar-meta {
+  @apply text-xs font-normal;
+}
+
 /* Group the open project's chats without adding space between folded folders.
    A guide appears only while pointing at the project heading. */
 #app-sidebar [data-project-chat-list] {
@@ -2032,8 +2102,8 @@ html[data-pane-resizing] .chat-timeline-shell > .ds-edge-fade > .chat-scroll {
    give it room to scroll. */
 @keyframes tab-width {
   from {
-    margin-inline-start: calc(-1 * var(--tab-width) - 0.25rem);
-    clip-path: inset(0 0 0 calc(var(--tab-width) + 0.25rem));
+    margin-inline-start: calc(-1 * var(--tab-width) - var(--ds-space-1));
+    clip-path: inset(0 0 0 calc(var(--tab-width) + var(--ds-space-1)));
   }
   to {
     margin-inline-start: 0;

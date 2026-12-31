@@ -157,7 +157,9 @@ test("mobile connects without cloud login and shares real daemon chat, panes and
     await expect.poll(() => agents()[0]?.status).not.toBe("working");
     await input.fill("approve command");
     await ui.getByRole("button", { name: "Send message", exact: true }).click();
-    await expect(ui.getByRole("region", { name: "Allow command execution?" })).toBeVisible();
+    await expect(
+      ui.getByRole("region", { name: "Allow Codex to run this command?" }),
+    ).toBeVisible();
     await ui.getByRole("button", { name: "Allow once", exact: true }).click();
     await expect.poll(() => agents()[0]?.status).toBe("done");
     await input.fill("primitive-form");

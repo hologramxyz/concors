@@ -27,7 +27,7 @@ export function BotTrio() {
   );
 }
 
-/** Lazy-loaded: choose a character and a template, then configure access. */
+/** Lazy-loaded: create a bot from a template or connect an existing bot. */
 export function NewBotDialog(props: ComponentProps<typeof LazyNewBotStudio>) {
   return (
     <Suspense fallback={null}>

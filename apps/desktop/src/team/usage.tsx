@@ -2,7 +2,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { useEffect } from "react";
 import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Section, SettingsCard } from "@/views/settings-primitives";
+import { BillingDisclosure } from "@/settings/billing-disclosure";
+import { PageSection, SettingsCard } from "@/views/settings-primitives";
 import { ModelLogo } from "./model-logo";
 import { useTeam } from "./state";
 import { money } from "./credits";
@@ -15,61 +16,64 @@ export function UsageSettings() {
     void resource.load(0);
   }, [resource]);
   return (
-    <>
-      <Section
-        title="Bot credits"
-        actions={
-          <Button
-            variant="outline"
-            size="md"
-            disabled={home.pending}
-            onClick={() => void home.refresh()}
-          >
-            <RefreshCw className="size-ds-icon-xs" />
-            Refresh
-          </Button>
-        }
-      >
-        {home.error ? <p role="alert">Couldn’t refresh usage. Try again.</p> : null}
-        {!info && !home.error ? <p>Loading usage…</p> : null}
-        {info && (
-          <SettingsCard>
-            <dl className="grid grid-cols-2 gap-ds-4 px-ds-4 py-ds-4 sm:grid-cols-3">
-              {(
-                [
-                  ["Available", info.micros],
-                  ["Spent to date", info.spent],
-                  ["On hold", info.held],
-                ] as const
-              ).map(([label, amount]) => (
-                <div key={label} className="min-w-0">
-                  <dt className="text-xs text-fg-secondary">{label}</dt>
-                  <dd className="mt-ds-1 text-lg font-medium tabular-nums">{money(amount)}</dd>
-                </div>
-              ))}
-            </dl>
-            <div className="space-y-ds-2 px-ds-4 pb-ds-4 text-ui text-fg-secondary">
-              {info.micros < info.turnReserve && (
-                <p className="font-medium text-fg-primary" role="status">
-                  You need {money(info.turnReserve)} available per bot. Ask the pilot operator for
-                  credits.
-                </p>
-              )}
-              <p>
-                Each turn, including a follow-up, holds {money(info.turnReserve)}. You pay model and
-                web search costs plus 10%, up to that amount. Unused credit returns to your balance.
-              </p>
-            </div>
-          </SettingsCard>
-        )}
-      </Section>
+    <PageSection
+      title="Bot credits"
+      action={
+        <Button
+          variant="ghost"
+          size="md"
+          aria-label="Refresh bot credits"
+          disabled={home.pending}
+          onClick={() => void home.refresh()}
+        >
+          <RefreshCw className="size-ds-icon-xs" />
+          Refresh
+        </Button>
+      }
+    >
+      {home.error ? <p role="alert">Couldn’t refresh usage. Try again.</p> : null}
+      {!info && !home.error ? <p>Loading usage…</p> : null}
       {info && (
-        <Section title="Recent activity" description="Your last 20 bot turns, newest first.">
-          <SettingsCard>
+        <SettingsCard>
+          <dl className="grid grid-cols-3 gap-ds-2 p-ds-4">
+            {(
+              [
+                ["Available", info.micros],
+                ["Spent to date", info.spent],
+                ["On hold", info.held],
+              ] as const
+            ).map(([label, amount]) => (
+              <div key={label} className="min-w-0">
+                <dt className="text-xs text-fg-secondary">{label}</dt>
+                <dd
+                  className={
+                    label === "Available"
+                      ? "mt-ds-1 text-xl font-medium tabular-nums sm:text-2xl"
+                      : "mt-ds-1 text-lg font-medium tabular-nums"
+                  }
+                >
+                  {money(amount)}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <div className="space-y-ds-2 px-ds-4 pb-ds-4 text-ui text-fg-secondary">
+            {info.micros < info.turnReserve && (
+              <p className="font-medium text-fg-primary" role="status">
+                You need {money(info.turnReserve)} available per bot. Ask the pilot operator for
+                credits.
+              </p>
+            )}
+            <p>
+              Each turn, including a follow-up, holds {money(info.turnReserve)}. You pay model and
+              web search costs plus 10%, up to that amount. Unused credit returns to your balance.
+            </p>
+          </div>
+          <BillingDisclosure title="Recent activity">
             {!info.ledger.length ? (
               <EmptyState compact title="No bot activity yet" inset="card" />
             ) : (
-              <ul>
+              <ul aria-label="Recent activity">
                 {info.ledger.map((row, i) => (
                   <li
                     key={i}
@@ -101,9 +105,9 @@ export function UsageSettings() {
                 ))}
               </ul>
             )}
-          </SettingsCard>
-        </Section>
+          </BillingDisclosure>
+        </SettingsCard>
       )}
-    </>
+    </PageSection>
   );
 }

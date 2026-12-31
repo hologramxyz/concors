@@ -12,7 +12,7 @@ type Fit = "labels" | "icons" | "none";
 
 // 4px between chips and inside them keeps the desktop row narrow, so a split pane shows its words for
 // longer before it falls back to the marks.
-const LOOK = "gap-[4px] text-fg-secondary";
+const LOOK = "gap-ds-1 text-fg-secondary";
 
 /**
  * The start screen's other ways to begin, beside the prompt box: everything the new-tab menu lists
@@ -87,7 +87,7 @@ export function StartOptions({
           compact
             ? "flex flex-wrap justify-center gap-2"
             : // `invisible` also takes the buttons out of the Tab order and the accessibility tree.
-              `flex h-fit w-max shrink-0 gap-[4px] ${fit === "none" ? "invisible" : ""}`
+              `flex h-fit w-max shrink-0 gap-ds-1 ${fit === "none" ? "invisible" : ""}`
         }
       >
         {shown.map((option) => (

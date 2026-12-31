@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import type { DaemonConnection } from "@concors/daemon-client";
 
-export function useNewWorkspace(
-  connection: DaemonConnection | null,
-  onCreated?: (projectId: string) => void,
-) {
-  const active = useRef<{ connection: DaemonConnection; id: string } | null>(null);
+type OnCreated = (projectId: string) => void;
+export function useNewWorkspace(connection: DaemonConnection | null, onCreated?: OnCreated) {
+  const active = useRef<{
+    connection: DaemonConnection;
+    id: string;
+    done: OnCreated | undefined;
+  } | null>(null);
   const [busy, setBusy] = useState<DaemonConnection | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -13,13 +15,14 @@ export function useNewWorkspace(
       if (active.current?.connection !== connection) return;
       const setup = setups.find((item) => item.id === active.current?.id);
       if (!setup || setup.status === "working") return;
+      const { done } = active.current;
       active.current = null;
       setBusy(null);
       if (setup.status !== "done") setError(setup.progress);
-      else onCreated?.(setup.projectId ?? setup.id);
+      else done?.(setup.projectId ?? setup.id);
     });
-  }, [connection, onCreated]);
-  const start = () => {
+  }, [connection]);
+  const start = (done = onCreated) => {
     if (
       !connection?.workspace ||
       connection.state.status !== "ready" ||
@@ -31,7 +34,7 @@ export function useNewWorkspace(
       return;
     }
     const id = crypto.randomUUID();
-    active.current = { connection, id };
+    active.current = { connection, id, done };
     setBusy(connection);
     setError(null);
     void connection
@@ -50,7 +53,8 @@ export function useNewWorkspace(
       });
   };
   return {
-    start,
+    start: () => start(),
+    startWith: start,
     busy: !!busy && busy === connection,
     error,
     dismiss: () => setError(null),

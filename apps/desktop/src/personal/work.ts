@@ -5,14 +5,21 @@ import {
   type SupervisorBrief,
   type WorkspaceSnapshot,
 } from "@concors/protocol";
-import { chatDot } from "@/agents/agent-status";
 import { hasConversation } from "@/agents/provider-switch";
 import { briefLine } from "./brief";
 import { taskAction, webhookTitle } from "./task-action";
-import { contextualDrafts } from "./task-follow-ups";
 
-export const stages = ["Needs you", "Working", "Ready for review", "Done"] as const;
-export type Stage = (typeof stages)[number];
+export const taskGroups = ["Needs you", "In progress", "Completed"] as const;
+export type TaskGroup = (typeof taskGroups)[number];
+
+// Only live requests enter the decision queue. Proposed actions have their own send flow.
+export const groupForStage = {
+  "Needs you": "Needs you",
+  "Ready for review": "Needs you",
+  Working: "In progress",
+  Done: "Completed",
+} as const satisfies Record<string, TaskGroup>;
+export type Stage = keyof typeof groupForStage;
 
 export interface PersonalTask {
   agent: AgentInfo;
@@ -21,8 +28,17 @@ export interface PersonalTask {
   stage: Stage;
 }
 
-/** A task is a view of a chat. Session activity and read receipts determine its state. */
-export function stageFor(agent: AgentInfo): Stage | null {
+export function unreadResult(agent: AgentInfo) {
+  return (
+    agent.status === "done" &&
+    !!agent.turnId &&
+    agent.attention?.kind === "done" &&
+    !agent.attention.seen
+  );
+}
+
+/** A task is a view of a chat. Only a current proposal can make a finished turn actionable. */
+export function stageFor(agent: AgentInfo, brief?: SupervisorBrief): Stage | null {
   if (
     agent.pending.length ||
     agent.status === "needs_input" ||
@@ -32,12 +48,21 @@ export function stageFor(agent: AgentInfo): Stage | null {
   )
     return "Needs you";
   if (agent.status === "working" || agent.backgroundAgents || agent.queue?.length) return "Working";
-  if (agent.status === "done") return chatDot(agent) === "done" ? "Ready for review" : "Done";
+  if (agent.status === "done") {
+    // An unread receipt says nothing about whether the user has a decision to make.
+    return unreadResult(agent) && currentBrief(agent, brief)?.nextSteps?.length
+      ? "Ready for review"
+      : "Done";
+  }
   if (!hasConversation(agent)) return null;
   return agent.status === "starting" ? "Working" : "Done";
 }
 
-export function personalTasks(agents: readonly AgentInfo[], workspace: WorkspaceSnapshot | null) {
+export function personalTasks(
+  agents: readonly AgentInfo[],
+  workspace: WorkspaceSnapshot | null,
+  briefs?: ReadonlyMap<string, SupervisorBrief>,
+) {
   if (!workspace) return [];
   const projects = new Map(
     [...workspace.projects, ...(workspace.closedProjects ?? [])].map((p) => [p.id, p.name]),
@@ -45,7 +70,7 @@ export function personalTasks(agents: readonly AgentInfo[], workspace: Workspace
   return agents
     .flatMap<PersonalTask>((agent) => {
       const project = projects.get(agent.projectId);
-      const stage = stageFor(agent);
+      const stage = stageFor(agent, briefs?.get(agent.id));
       if (agent.supervisor || !project || !stage) return [];
       const title = agent.paneName || agent.tabName || agent.name;
       return [{ agent, stage, project, title: webhookTitle(title) ?? title }];
@@ -156,12 +181,12 @@ export function taskCardSummary(
   }
 
   if (current?.task) return current.task.oneLiner;
-  const steps = current?.nextSteps;
+  const steps = stage === "Ready for review" ? current?.nextSteps : undefined;
   const recommended = steps?.find(({ id }) => id === current?.recommendedStepId);
   if (recommended && canEdit) return recommended.label;
-  if (steps?.length && canEdit) {
-    if (steps.length === 1) return `Consider “${steps[0]?.label}”`;
-    return `Choose from ${steps.length} next steps, including “${steps[0]?.label}”`;
+  if (steps?.[0] && canEdit) {
+    if (steps.length === 1) return steps[0].label;
+    return `Choose from ${steps.length} next steps, including “${steps[0].label}”`;
   }
 
   // Older turns have no proposed actions. Show what came back, never replay the original ask.
@@ -171,9 +196,5 @@ export function taskCardSummary(
     result && result !== title && result !== current?.prompt && !webhookTitle(result) ? result : "";
   const files = current?.files;
   const changed = files ? `${files} file${files === 1 ? "" : "s"}` : "";
-  if (stage === "Done") return outcome || (changed ? `${changed} changed` : "");
-  if (changed) return `Review changes to ${changed}`;
-  const suggestion = current && canEdit ? contextualDrafts(current)[0] : undefined;
-  if (suggestion) return suggestion.label;
-  return outcome ? `Review the reply — ${outcome}` : "Review the latest reply";
+  return outcome || (changed ? `${changed} changed` : "");
 }

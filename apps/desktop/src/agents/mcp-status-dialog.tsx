@@ -191,8 +191,8 @@ export function McpStatusDialog({
           <DialogTitle>MCP servers</DialogTitle>
           <DialogDescription>
             The MCP servers {agent.providerLabel ?? agentProviderName(agent.provider)} has loaded in
-            this conversation. To add or change servers for every agent on this machine, go to
-            Settings → MCP servers.
+            this conversation. To add or change servers for every agent on this machine, go to the
+            MCP section in Settings.
           </DialogDescription>
         </DialogHeader>
         {error ? (

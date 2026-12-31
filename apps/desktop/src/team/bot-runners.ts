@@ -9,7 +9,7 @@ export const runners = {
   },
   local: {
     icon: Laptop,
-    label: "Your computer",
+    label: "This computer",
     description: "Uses your agent subscription or API key.",
   },
   "grok-bot": {

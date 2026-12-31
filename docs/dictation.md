@@ -1,6 +1,6 @@
 # Dictation in agent chat
 
-On desktop, click the microphone or press **Ctrl+D** in the focused Agent pane to replace the composer with a recording view. The shortcut uses physical Control on Mac too, is customizable in Settings → Shortcuts, and leaves terminal Ctrl+D alone. A volume meter beside the microphone and a waveform spanning the input show the actual microphone signal; the timer shows recording duration. The controls use the app's existing compact button sizes and theme colors.
+On desktop, click the microphone or press **Ctrl+D** in the focused Agent pane to replace the composer with a recording view. The shortcut uses physical Control on Mac too, is customizable in Settings → Keyboard shortcuts, and leaves terminal Ctrl+D alone. A volume meter beside the microphone and a waveform spanning the input show the actual microphone signal; the timer shows recording duration. The controls use the app's existing compact button sizes and theme colors.
 
 In Teams, focus the message box in a bot DM, channel, direct message or thread to use the same shortcut and microphone. **Edit** keeps the words in that conversation’s draft. **Cancel** restores the original draft. Messages over the 4,000-character limit stay in the composer for editing.
 

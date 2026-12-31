@@ -295,9 +295,9 @@ export function SidebarTabRow({
       data-background-terminal={row.kind === "terminal" ? row.terminal.id : undefined}
       onClick={onOpen}
       className={cn(
-        "flex h-(--ds-sidebar-row-height) min-w-0 flex-1 items-center gap-ds-2 rounded-(--ds-sidebar-row-radius) text-left text-ui outline-none focus-visible:ring-1 focus-visible:ring-ring",
-        // The desktop disclosure sits under the project icon. Keep the title aligned with other chats.
-        split && !phone ? "pl-ds-3" : "pl-ds-2",
+        "flex h-(--ds-sidebar-row-height) min-w-0 flex-1 items-center gap-ds-2 rounded-(--ds-sidebar-row-radius) text-left ds-sidebar-chat outline-none focus-visible:ring-1 focus-visible:ring-ring",
+        // A split row shares the icon-to-title gap with its disclosure button.
+        phone ? "pl-ds-2" : split && "pl-ds-1",
       )}
     >
       {split ? (
@@ -338,7 +338,7 @@ export function SidebarTabRow({
           open or on a touch screen. An agent at work says so on its logo, where a time would only say
           "now". */}
       {state !== "working" && (!selected || phone) && (
-        <span className="shrink-0 text-xs text-muted-foreground tabular-nums group-hover/row:hidden group-has-[[aria-haspopup]:focus-visible]/row:hidden group-has-[[aria-haspopup][aria-expanded=true]]/row:hidden [@media(hover:none)]:hidden">
+        <span className="shrink-0 ds-sidebar-meta text-muted-foreground tabular-nums group-hover/row:hidden group-has-[[aria-haspopup]:focus-visible]/row:hidden group-has-[[aria-haspopup][aria-expanded=true]]/row:hidden [@media(hover:none)]:hidden">
           {shortAge(row.time, now)}
         </span>
       )}
@@ -354,7 +354,8 @@ export function SidebarTabRow({
         selected
           ? "ds-row-selected"
           : "hover:bg-sidebar-row-hover has-[[aria-haspopup][aria-expanded=true]]:bg-sidebar-row-hover",
-        phone ? "mobile-sidebar-tab pr-ds-1" : "pr-ds-2",
+        // Keep the status and title in the same columns as the project icon and name.
+        phone ? "mobile-sidebar-tab pr-ds-1" : "px-ds-2",
       )}
     >
       {split && renaming === null && (
@@ -386,7 +387,12 @@ export function SidebarTabRow({
         </button>
       )}
       {renaming !== null ? (
-        <div className="flex h-(--ds-sidebar-row-height) min-w-0 flex-1 items-center gap-ds-2 px-ds-2">
+        <div
+          className={cn(
+            "flex h-(--ds-sidebar-row-height) min-w-0 flex-1 items-center gap-ds-2 pr-ds-2",
+            phone && "pl-ds-2",
+          )}
+        >
           <span aria-hidden="true" className="w-[20px] shrink-0" />
           <input
             ref={renameInput}
@@ -568,7 +574,6 @@ export function SidebarTabRow({
   return (
     <li
       ref={item}
-      className={phone ? undefined : "ml-ds-2"}
       data-sidebar-row={row.key}
       // Where a dragged pane or chat row can join this tab.
       data-drop-tab={row.kind === "tab" ? row.tabId : undefined}
@@ -607,7 +612,7 @@ export function SidebarTabRow({
                   ]
                     .filter(Boolean)
                     .join("\n")}
-                  className="flex h-(--ds-sidebar-row-height) w-full min-w-0 items-center gap-ds-2 rounded-(--ds-sidebar-row-radius) px-ds-2 text-left text-ui outline-none hover:bg-sidebar-row-hover focus-visible:ring-1 focus-visible:ring-ring aria-[current]:bg-fill-hover aria-[current]:font-medium"
+                  className="flex h-(--ds-sidebar-row-height) w-full min-w-0 items-center gap-ds-2 rounded-(--ds-sidebar-row-radius) px-ds-2 text-left ds-sidebar-chat outline-none hover:bg-sidebar-row-hover focus-visible:ring-1 focus-visible:ring-ring aria-[current]:bg-fill-hover aria-[current]:font-medium"
                   onClick={open}
                 >
                   {terminal && !status ? (
@@ -649,13 +654,15 @@ export function UnavailableChats({ chats, now }: { chats: readonly AgentInfo[]; 
           <li
             key={chat.id}
             data-agent-id={chat.id}
-            className="flex h-(--ds-sidebar-row-height) items-center gap-ds-2 px-ds-2 text-ui text-muted-foreground"
+            className="flex h-(--ds-sidebar-row-height) items-center gap-ds-2 px-ds-2 ds-sidebar-chat text-muted-foreground"
           >
             <span aria-hidden="true" className="w-[20px] shrink-0" />
             <span className="min-w-0 flex-1 truncate">
               {chat.paneName ?? chat.tabName ?? chat.name}
             </span>
-            <span className="shrink-0 text-xs tabular-nums">{shortAge(chat.updatedAt, now)}</span>
+            <span className="shrink-0 ds-sidebar-meta tabular-nums">
+              {shortAge(chat.updatedAt, now)}
+            </span>
             <span aria-hidden="true" className="mobile-row-spacer size-6 shrink-0" />
           </li>
         ))}

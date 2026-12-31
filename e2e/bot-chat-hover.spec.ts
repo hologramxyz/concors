@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { mkdir } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
 import { expect, signedIn, test } from "./signed-in";
 import { chooseProvider } from "./support/agents";
 import { seedProject } from "./support/projects";
@@ -1404,7 +1404,9 @@ test("the page never moves for floating chats or the Bots list", async ({ page }
 
   // Tasks survive closing a project and follow its directory when reopened.
   const project = test.info().outputPath("project");
-  await mkdir(project, { recursive: true });
+  // The test output directory lives inside the checkout. Keep the asynchronous
+  // Changes count independent of the developer's working tree during measurement.
+  execFileSync("git", ["init", "--quiet", project]);
   await seedProject(page, "Website", project);
   await page.getByRole("button", { name: "New tab options", exact: true }).click();
   await page.getByRole("menuitem", { name: "New chat", exact: true }).click();

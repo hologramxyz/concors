@@ -14,7 +14,7 @@ export function botLauncher(page: Page) {
 }
 
 function newBotDialog(page: Page) {
-  return page.getByRole("dialog", { name: "New bot", exact: true });
+  return page.locator("[data-new-bot]");
 }
 
 /**
@@ -58,22 +58,21 @@ export async function botSettings(page: Page) {
 /** Template, or a bot that runs on its own service: the choice at the top of New bot. */
 export async function botType(page: Page, type: "Template" | "Devin" | "Grok Bot") {
   const dialog = newBotDialog(page);
+  const back = dialog.getByRole("button", { name: "Back", exact: true });
+  if (await back.isVisible()) await back.click();
   await dialog
     .getByRole("radiogroup", { name: "Bot type" })
-    .getByRole("radio", { name: type === "Template" ? "Create a new bot" : "Connect your bot" })
+    .getByRole("radio", { name: type === "Template" ? "Create on Concors" : "Connect your bots" })
     .click();
   if (type !== "Template") {
     await dialog
       .getByRole("group", { name: "Your bot" })
       .getByRole("button", { name: type, exact: true })
       .click();
-    // Pressing "Connect your bot" again keeps the bot picked, and its row says it is the one.
-    await dialog.getByRole("radio", { name: "Connect your bot" }).click();
     await expect(
-      dialog
-        .getByRole("group", { name: "Your bot" })
-        .getByRole("button", { name: type, exact: true }),
-    ).toHaveAttribute("aria-pressed", "true");
+      dialog.getByRole("heading", { name: "Connect " + type, exact: true }),
+    ).toBeVisible();
+    await expect(dialog.getByLabel("Bot settings", { exact: true })).toHaveCount(0);
   }
 }
 
@@ -90,19 +89,20 @@ type Template = "Engineer" | "Designer" | "Researcher" | "Writer" | "Reviewer" |
 
 export async function chooseTemplate(page: Page, template: Template) {
   const dialog = newBotDialog(page);
-  await dialog.getByRole("button", { name: "Use this avatar" }).click();
   await dialog.getByRole("button", { name: template, exact: true }).click();
+  await expect(dialog.getByRole("button", { name: "Create bot", exact: true })).toBeEnabled();
 }
 
 export async function createLocalBot(page: Page, template: Template) {
   const dialog = await newBot(page);
   await botSettings(page);
   const runtime = dialog.getByRole("combobox", { name: "Runs on", exact: true });
-  if (!(await runtime.textContent())?.includes("Your computer")) {
-    await botChoice(page, "Runs on", "Your computer");
+  if (!(await runtime.textContent())?.includes("This computer")) {
+    await botChoice(page, "Runs on", "This computer");
   }
   await dialog.getByRole("combobox", { name: "Agent", exact: true }).click();
   await page.getByRole("menuitemradio", { name: "Codex", exact: true }).click();
+  await dialog.getByRole("button", { name: "Done", exact: true }).click();
   await chooseTemplate(page, template);
   await dialog.getByRole("button", { name: "Create bot" }).click();
 }

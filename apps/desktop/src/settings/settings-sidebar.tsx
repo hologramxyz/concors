@@ -1,11 +1,20 @@
-import { ArrowLeft } from "lucide-react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Input } from "@/components/ui/input";
+import { ArrowLeft, Search } from "lucide-react";
 import { cn } from "cn";
 import { NAV_ROW } from "@/components/ui/nav-row";
 import { useWindowChrome } from "@/window/context";
 import { SidebarList } from "@/components/ui/sidebar-card";
 import { SidebarNotice } from "@/notifications/provider";
 
-import { SETTINGS_NAV_GROUPS, type SettingsPage } from "./navigation";
+import {
+  SETTINGS_NAV_GROUPS,
+  matchesSetting,
+  settingsNavItemFor,
+  type SettingsNavItem,
+  type SettingsPage,
+} from "./navigation";
 
 interface SettingsSidebarProps {
   readonly page: SettingsPage;
@@ -17,6 +26,42 @@ interface SettingsSidebarProps {
 
 export function SettingsSidebar({ page, onBack, onNavigate, hidden }: SettingsSidebarProps) {
   const windowChrome = useWindowChrome();
+  const [search, setSearch] = useState("");
+  const query = search.trim().toLowerCase();
+  const selected = useRef<HTMLButtonElement>(null);
+  // A search result can move below the fold when the unfiltered list returns.
+  useLayoutEffect(() => {
+    if (!query) selected.current?.scrollIntoView({ block: "nearest" });
+  }, [page, query]);
+  const visible = (item: SettingsNavItem) => !hidden?.has(item.page) && matchesSetting(item, query);
+  const groups = SETTINGS_NAV_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter(visible),
+  })).filter((group) => group.items.length);
+  const about = settingsNavItemFor("about");
+  const first = groups[0]?.items[0] ?? (visible(about) ? about : undefined);
+  const navigate = (target: SettingsPage) => {
+    onNavigate(target);
+    setSearch("");
+  };
+  const row = ({ page: target, icon: Icon, label }: SettingsNavItem) => (
+    <button
+      type="button"
+      ref={target === page ? selected : undefined}
+      aria-current={target === page ? "page" : undefined}
+      onClick={() => navigate(target)}
+      className={cn(
+        NAV_ROW,
+        "w-full text-left",
+        target === page
+          ? "ds-row-selected font-medium"
+          : "hover:bg-sidebar-row-hover hover:text-sidebar-accent-foreground",
+      )}
+    >
+      <Icon aria-hidden="true" />
+      <span className="truncate">{label}</span>
+    </button>
+  );
   return (
     <div className="sidebar-shell">
       <nav
@@ -38,50 +83,46 @@ export function SettingsSidebar({ page, onBack, onNavigate, hidden }: SettingsSi
           </button>
         </div>
 
-        <div className="px-4 pt-4 pb-3">
-          <h1 className="text-sm font-semibold text-sidebar-accent-foreground">Settings</h1>
+        <h1 className="sr-only">Settings</h1>
+        <div className="relative mx-ds-3 my-ds-2">
+          <Search
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1/2 left-ds-2 size-ds-icon-sm -translate-y-1/2 text-fg-secondary"
+          />
+          <Input
+            type="search"
+            size="lg"
+            className="pl-ds-8"
+            aria-label="Search settings"
+            placeholder="Search settings"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing) return;
+              if (event.key === "Escape" && search) {
+                event.stopPropagation();
+                setSearch("");
+              }
+              if (event.key === "Enter" && query && first) navigate(first.page);
+            }}
+          />
         </div>
-
-        <SidebarList className="space-y-5 pt-2" cards={<SidebarNotice />}>
-          {SETTINGS_NAV_GROUPS.map((group) => ({
-            ...group,
-            items: group.items.filter((item) => !hidden?.has(item.page)),
-          })).map((group) => (
-            <section key={group.label} aria-labelledby={`settings-group-${group.label}`}>
-              <h2
-                id={`settings-group-${group.label}`}
-                className="mb-1 px-2 text-xs font-medium tracking-wide text-muted-foreground"
-              >
+        <SidebarList className="space-y-ds-4 pt-ds-2" cards={<SidebarNotice />}>
+          {!first && <EmptyState compact role="status" title="No matching settings" />}
+          {groups.map((group) => (
+            <section key={group.label} aria-label={group.label}>
+              <h2 className="mb-ds-1 px-ds-2 text-xs font-medium text-fg-secondary">
                 {group.label}
               </h2>
-              <ul className="space-y-0.5">
-                {group.items.map((item) => {
-                  const Icon = item.icon;
-                  const active = item.page === page;
-                  return (
-                    <li key={item.page}>
-                      <button
-                        type="button"
-                        aria-current={active ? "page" : undefined}
-                        onClick={() => onNavigate(item.page)}
-                        className={cn(
-                          NAV_ROW,
-                          "w-full text-left",
-                          active
-                            ? "ds-row-selected font-medium"
-                            : "hover:bg-sidebar-row-hover hover:text-sidebar-accent-foreground",
-                        )}
-                      >
-                        <Icon className="size-4 shrink-0" aria-hidden="true" />
-                        <span className="truncate">{item.label}</span>
-                      </button>
-                    </li>
-                  );
-                })}
+              <ul>
+                {group.items.map((item) => (
+                  <li key={item.page}>{row(item)}</li>
+                ))}
               </ul>
             </section>
           ))}
         </SidebarList>
+        {visible(about) && <div className="shrink-0 p-ds-2">{row(about)}</div>}
       </nav>
     </div>
   );

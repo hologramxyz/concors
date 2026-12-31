@@ -26,8 +26,13 @@ test("Jump to latest is centred 16 above the composer, in a channel, a bot chat 
     const lists = page.locator(
       "[data-team-conversation] .ds-edge-fade > .overflow-y-auto:first-child",
     );
-    for (const list of await lists.all())
-      await list.evaluate((element) => (element.scrollTop -= 400));
+    // Opening a thread resizes the main conversation. Scroll only after the
+    // panel is in place, so wrapping the messages cannot undo the gesture.
+    await expect(lists).toHaveCount(2);
+    for (const list of await lists.all()) {
+      await list.hover();
+      await page.mouse.wheel(0, -400);
+    }
     await expect(jumps).toHaveCount(2);
     for (const [index, composer] of (await page.locator("[data-team-composer]").all()).entries()) {
       const [button, box] = [await jumps.nth(index).boundingBox(), await composer.boundingBox()];

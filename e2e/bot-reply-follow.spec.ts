@@ -14,6 +14,8 @@ test("a bot chat follows a reply being written out and shows its prompt once", a
   await device.send("Emulation.setCPUThrottlingRate", { rate: 4 });
   const prompt = page.getByPlaceholder("Message @engineer");
   const log = page.getByRole("log", { name: "Conversation" });
+  // The new bot's chat is still opening, and what is watched below is this log.
+  await expect(log).toBeVisible();
   const left = () =>
     log.evaluate((element) => element.scrollHeight - element.scrollTop - element.clientHeight);
   for (const [turn, text] of ["whole-live-long", "whole-live-quick", "whole-live-long"].entries()) {

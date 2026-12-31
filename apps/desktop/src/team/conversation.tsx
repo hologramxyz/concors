@@ -1,3 +1,4 @@
+import { ThreadPanel } from "./thread-panel";
 import { ThreadJobs } from "./thread-jobs";
 import { BotGreeting } from "./bot-greeting";
 import { BotStartersCard } from "./bot-starters-card";
@@ -67,9 +68,13 @@ import { BotAvatarButton } from "./bot-customize";
 import { TeamComposer } from "./composer";
 
 import { ConversationDialog } from "./forms";
+import type { useConversation } from "@/agents/conversation";
+import { useOlderResults, useRoomPaging } from "./room-paging";
 import { displacedPage, type HistoryPage } from "./history";
 import { needsConfirmation, runOnce, runsHere } from "./actions";
-import { AuthorAvatar, MentionText, TeamHeader } from "./parts";
+import { AuthorAvatar, MentionText, MessageAuthor, TeamHeader } from "./parts";
+import { ChannelName } from "./channel-name";
+import { channelLabel } from "./channel-label";
 import {
   authorOf,
   TeamBindingContext,
@@ -82,12 +87,7 @@ import {
   type ChannelNotif,
 } from "./state";
 import { EdgeFade } from "@/components/ui/edge-fade";
-import {
-  SidePanel,
-  SidePanelClose,
-  SidePanelPresence,
-  SidePanelTitle,
-} from "@/components/ui/side-panel";
+import { SidePanelClose, SidePanelPresence, SidePanelTitle } from "@/components/ui/side-panel";
 import { OwnMessage } from "@/components/ui/own-message";
 import { duration } from "@/lib/motion";
 import { useArrivals } from "./arrivals";
@@ -109,7 +109,7 @@ import { float, holdWayBack, useCanFloat } from "./bot-float";
 import { showEnd } from "./show-end";
 import { ChatSizeButton } from "./chat-size-button";
 import { ownBubbleClass } from "./bubble-classes";
-import { atEnd, followEnd, gliding, goesBack, observeFoot } from "./glide-end";
+import { atEnd, followEnd, gliding, observeFoot } from "./glide-end";
 import { useBotColor } from "./bot-color";
 import { useSharing } from "./sharing";
 import { channelChoices } from "./share-choices";
@@ -117,7 +117,6 @@ import { ShareCard } from "./share-controls";
 import type { ShareChoice } from "./share-types";
 import { SharedChatPanel } from "./shared-chat-panel";
 import { ChannelDiscovery } from "./channel-discovery";
-import { ShareDestination } from "./share-destination";
 
 /** Two messages in a row from the same author, the same day, within five minutes: one group. */
 function sameGroup(previous: TeamMessage | undefined, m: TeamMessage | undefined) {
@@ -234,9 +233,7 @@ export interface MachineChat {
     /** The id the message sent as `id` is stored under. */
     stored: (id: string) => string;
   };
-  earlier: (() => Promise<void>) | undefined;
-  newer: (() => Promise<void>) | undefined;
-  loading: boolean;
+  history: ReturnType<typeof useConversation>;
 }
 
 export function TeamConversation({
@@ -341,23 +338,6 @@ export function TeamConversation({
   const nearEnd = useRef(true);
   /** Where the log was scrolled to when it last said so. */
   const scrolledTo = useRef(0);
-  // The reader going back up the log while a reply is being written stops it following from that
-  // moment, before the log has scrolled: it is brought to its end on every frame of the reply, so
-  // its scrolling alone would keep them at the end however far they turned the wheel. A log with
-  // nothing above has nowhere to go, and would not scroll to say where they are.
-  const touched = useRef(0);
-  const readBack = (event: {
-    type: string;
-    currentTarget: HTMLElement;
-    touches?: ArrayLike<{ clientY: number }>;
-  }) => {
-    const log = event.currentTarget;
-    const at = event.touches?.[0]?.clientY;
-    const drag = at === undefined || event.type === "touchstart" ? 0 : at - touched.current;
-    if (at !== undefined) touched.current = at;
-    if (goesBack(event, drag) && log.scrollTop > 0 && log.querySelector("[data-growing]"))
-      nearEnd.current = false;
-  };
   const nearThreadEnd = useRef(true);
   const end = useRef<HTMLDivElement>(null);
   const log = useRef<HTMLDivElement>(null);
@@ -393,7 +373,7 @@ export function TeamConversation({
   );
   // Which messages fade and rise in as they arrive (team/arrivals.ts).
   const arrivals = useArrivals(teamId + ":" + id, !!thread.data);
-  arrivals.follow(!local?.newer);
+  arrivals.follow(!local?.history.hasNewer);
   // The width the log was last seen at: a scroll at another one is it wrapping, not the person.
   const wrapped = useRef<number | null>(null);
   // A column that narrows wraps its messages again: it stays at its end while it does.
@@ -421,6 +401,7 @@ export function TeamConversation({
     setSelected(undefined);
     setEditing(null);
     setArchive(null);
+    setHistoryError("");
     setSearchOpen(false);
     setSearchQuery("");
     setChannelSettings(null);
@@ -463,24 +444,56 @@ export function TeamConversation({
   }
   const older = archive?.older;
   const [loadingHistory, setLoadingHistory] = useState(false);
+  const [historyError, setHistoryError] = useState("");
+  const machineHistory = local?.history;
   const before = older?.length ? older.at(-1)?.page.before : thread.data?.before;
   const loadEarlier = async () => {
-    if (local) return local.earlier?.();
     if (!before || loadingHistory || !thread.data) return;
     if (!archive) setArchive({ live: thread.data, older: [] });
     setLoadingHistory(true);
-    setError("");
+    setHistoryError("");
     try {
       const page = await api.teamRoom(teamId, id, before);
       setArchive(
         (current) => current && { ...current, older: [...current.older, { cursor: before, page }] },
       );
     } catch (e) {
-      setError(describeAuthError(e));
+      setHistoryError(describeAuthError(e));
     } finally {
       setLoadingHistory(false);
     }
   };
+  const hasEarlier = !!before || !!machineHistory?.hasEarlier;
+  const hasNewer = !!machineHistory?.hasNewer;
+  const paging = useRoomPaging({
+    log,
+    nearEnd,
+    scrolledTo,
+    machine: machineHistory,
+    earlier: hasEarlier ? loadEarlier : undefined,
+    loading: loadingHistory || !!machineHistory?.loading,
+    failed: !!historyError || !!machineHistory?.error,
+    cursor: machineHistory?.items[0]?.id ?? before ?? undefined,
+    room: id,
+    active: tab === "Messages",
+  });
+  const restored = paging.restored;
+  useLayoutEffect(() => {
+    machineHistory?.history.setFollowing(nearEnd.current && !hasNewer);
+  }, [machineHistory, hasNewer, away]);
+  const moreResults = before && !historyError && !loadingHistory ? loadEarlier : undefined;
+  const searchPaging = useOlderResults(moreResults);
+  const resultsFooter =
+    before &&
+    (historyError ? (
+      <Button size="sm" variant="ghost" onClick={() => void loadEarlier()}>
+        Retry loading messages
+      </Button>
+    ) : (
+      <p role="status" className="py-ds-2 text-center text-xs text-fg-secondary">
+        {loadingHistory ? "Loading earlier messages…" : "Scroll down to check older messages"}
+      </p>
+    ));
   const history = useMemo(() => {
     const pages = older?.map((entry) => entry.page) ?? [];
     if (thread.data) pages.unshift(thread.data);
@@ -605,11 +618,22 @@ export function TeamConversation({
     if (!onMachine && !away) markSeen(id, lastAt);
   }, [id, lastAt, markSeen, away, onMachine]);
   useEffect(() => {
+    if (restored.current || hasNewer) return;
     if (sending || nearEnd.current || latestAuthor === user) {
       if (bubbleChat && log.current) followEnd(log.current);
       else showEnd(end.current);
     } else setNewBelow(true);
-  }, [latestTopId, latestAuthor, user, mainWorking.length, sending, local?.revision, bubbleChat]);
+  }, [
+    latestTopId,
+    latestAuthor,
+    user,
+    mainWorking.length,
+    sending,
+    local?.revision,
+    bubbleChat,
+    restored,
+    hasNewer,
+  ]);
   const activeReplyCount = activeThreadId ? (repliesByThread.get(activeThreadId)?.length ?? 0) : 0;
   useEffect(() => {
     if (activeThreadId) showEnd(threadEnd.current);
@@ -983,7 +1007,7 @@ export function TeamConversation({
               personalTurn.live ? "success" : personalTurn.shown.state,
             )}
           >
-            {(written) => <BotAnswer>{written}</BotAnswer>}
+            {(written) => <BotAnswer streaming>{written}</BotAnswer>}
           </BubbleLive>
         )}
         {turns.length === 0 &&
@@ -1137,7 +1161,7 @@ export function TeamConversation({
         <WrittenBubble data-team-text="" text={m.text} fromStart={arriving} id={m.id}>
           {(written) => (
             <>
-              <BotAnswer>{written}</BotAnswer>
+              <BotAnswer streaming={written.length < m.text.length}>{written}</BotAnswer>
               {edited}
             </>
           )}
@@ -1230,7 +1254,7 @@ export function TeamConversation({
                 {m.followUpNeedsCredits && (
                   <p className="mt-ds-1 text-xs text-fg-secondary">
                     Only you can see this. The bot couldn’t follow up because you have insufficient
-                    credits. Check Settings → Usage.
+                    credits. Check Settings → {compact ? "Usage" : "Billing & usage"}.
                   </p>
                 )}
                 <ReactionBar
@@ -1296,18 +1320,7 @@ export function TeamConversation({
         <div className="min-w-0 flex-1">
           {!grouped && (
             <header className="flex min-w-0 items-baseline gap-ds-2 text-ui leading-[20px]">
-              <span data-message-author="" className="truncate font-bold">
-                {author
-                  ? author.kind === "bot"
-                    ? "@" + author.name
-                    : author.name
-                  : "Former member"}
-              </span>
-              {author?.kind === "bot" && (
-                <span className="rounded-ds-sm bg-fill-control px-ds-1 text-xs font-medium text-fg-secondary">
-                  Bot
-                </span>
-              )}
+              <MessageAuthor author={author} className="font-bold" />
               <time dateTime={m.createdAt} className="shrink-0 text-xs text-fg-secondary">
                 {shortTime(m.createdAt)}
               </time>
@@ -1343,7 +1356,7 @@ export function TeamConversation({
           {m.followUpNeedsCredits && (
             <p className="mt-ds-1 text-xs text-fg-secondary">
               Only you can see this. The bot couldn’t follow up because you have insufficient
-              credits. Check Settings → Usage.
+              credits. Check Settings → {compact ? "Usage" : "Billing & usage"}.
             </p>
           )}
           <ReactionBar
@@ -1524,7 +1537,10 @@ export function TeamConversation({
   );
 
   return (
-    <section data-team-conversation="" className="relative isolate flex h-full min-h-0">
+    <section
+      data-team-conversation=""
+      className={cn("relative isolate flex h-full min-h-0", !docked && "dock-aware-thread")}
+    >
       <ChannelDiscovery
         className={cn(
           "flex min-w-0 flex-1 flex-col",
@@ -1538,13 +1554,8 @@ export function TeamConversation({
         change={setTab}
         header={!docked && header}
         jump={jumpToMessage}
-        earlier={
-          before && (
-            <Button disabled={loadingHistory} variant="ghost" onClick={() => void loadEarlier()}>
-              Load earlier messages
-            </Button>
-          )
-        }
+        loadEarlier={moreResults}
+        earlier={resultsFooter}
       >
         {searchOpen && (
           <div
@@ -1567,7 +1578,9 @@ export function TeamConversation({
                     }
                   }}
                   placeholder={
-                    room.kind === "channel" ? `Search in #${name}…` : `Search in ${name}…`
+                    room.kind === "channel"
+                      ? `Search in ${channelLabel(room)}…`
+                      : `Search in ${name}…`
                   }
                   className="h-8 text-ui"
                 />
@@ -1590,7 +1603,11 @@ export function TeamConversation({
                 </Button>
               </div>
               {normalizedQuery && (
-                <div className="mt-ds-2 max-h-52 overflow-y-auto rounded-ds-lg bg-surface-raised p-ds-1">
+                <div
+                  tabIndex={0}
+                  {...searchPaging}
+                  className="mt-ds-2 max-h-52 overflow-y-auto rounded-ds-lg bg-surface-raised p-ds-1"
+                >
                   {searchMatches.length > 0 ? (
                     searchMatches.map((m) => {
                       const author = authorOf(view, m);
@@ -1604,13 +1621,7 @@ export function TeamConversation({
                           <AuthorAvatar author={author} size={20} />
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-ds-2 text-xs">
-                              <span className="min-w-0 truncate font-medium">
-                                {author
-                                  ? author.kind === "bot"
-                                    ? "@" + author.name
-                                    : author.name
-                                  : "Former member"}
-                              </span>
+                              <MessageAuthor author={author} className="font-medium" />
                               {m.threadId && (
                                 <span className="rounded-ds-sm bg-fill-control px-ds-1 text-xs text-fg-secondary">
                                   in thread
@@ -1628,16 +1639,7 @@ export function TeamConversation({
                   ) : (
                     <EmptyState compact title="No matching messages" />
                   )}
-                  {before && (
-                    <Button
-                      size="md"
-                      variant="ghost"
-                      onClick={() => void loadEarlier()}
-                      disabled={loadingHistory}
-                    >
-                      Search earlier messages
-                    </Button>
-                  )}
+                  {resultsFooter}
                 </div>
               )}
             </div>
@@ -1699,36 +1701,28 @@ export function TeamConversation({
                   !docked &&
                   "scroll-pt-[calc(var(--agent-header-height)+var(--ds-space-8))] pt-(--agent-header-height)",
               )}
-              onWheel={readBack}
-              onTouchStart={readBack}
-              onTouchMove={readBack}
-              onKeyDown={readBack}
+              tabIndex={0}
+              {...paging.input}
               onScroll={(e) => {
                 const log = e.currentTarget;
+                if (log.scrollTop === scrolledTo.current) return;
                 const up = log.scrollTop < scrolledTo.current;
                 scrolledTo.current = log.scrollTop;
                 if (wrapped.current !== null && log.clientWidth !== wrapped.current) return;
                 // The glide's own steps: it is on its way to the end.
                 if (gliding(log)) return;
-                nearEnd.current = atEnd(
-                  log.scrollHeight - log.scrollTop - log.clientHeight,
-                  up,
-                  nearEnd.current,
-                );
+                paging.scroll(log, up ? "earlier" : "newer");
+                nearEnd.current =
+                  !hasNewer &&
+                  atEnd(log.scrollHeight - log.scrollTop - log.clientHeight, up, nearEnd.current);
                 setAway(!nearEnd.current);
                 if (nearEnd.current) setNewBelow(false);
               }}
             >
-              {(before || local?.earlier) && (
-                <div className="flex justify-center py-2">
-                  <Button
-                    size="md"
-                    variant="ghost"
-                    disabled={loadingHistory || !!local?.loading}
-                    onClick={() => void loadEarlier()}
-                  >
-                    {loadingHistory || local?.loading ? "Loading…" : "Load earlier messages"}
-                  </Button>
+              {hasEarlier && (
+                <div role="status" className="h-ds-5 text-center text-xs text-fg-secondary">
+                  {(loadingHistory || machineHistory?.loading === "earlier") &&
+                    "Loading earlier messages…"}
                 </div>
               )}
               <div
@@ -1749,25 +1743,30 @@ export function TeamConversation({
                     <div className="h-3 w-1/2 rounded-full bg-muted" />
                   </div>
                 )}
-                {bot &&
-                  thread.data &&
-                  !before &&
-                  !local?.earlier &&
-                  allMessages[0]?.botId !== bot.id && (
-                    <BotGreeting
-                      key={bot.id}
-                      bot={bot}
-                      status={remote.data?.external}
-                      {...(lender ? { lender } : {})}
-                      empty={!allMessages.length && !sending && !thread.error}
-                    />
-                  )}
+                {bot && thread.data && !hasEarlier && allMessages[0]?.botId !== bot.id && (
+                  <BotGreeting
+                    key={bot.id}
+                    bot={bot}
+                    status={remote.data?.external}
+                    {...(lender ? { lender } : {})}
+                    empty={!allMessages.length && !sending && !thread.error}
+                  />
+                )}
                 {!topMessages.length && !bot && (
                   <EmptyState
-                    icon={room.kind === "channel" ? <Hash /> : <MessageSquare />}
+                    icon={
+                      room.kind !== "channel" ? (
+                        <MessageSquare />
+                      ) : room.visibility === "private" ? (
+                        <Lock />
+                      ) : (
+                        <Hash />
+                      )
+                    }
                     title={
                       room.kind === "channel"
-                        ? "This is the start of #" + name
+                        ? "This is the start of " +
+                          (room.visibility === "private" ? name : channelLabel(room))
                         : "Your chat with " + name + " starts here"
                     }
                     description={
@@ -1814,16 +1813,9 @@ export function TeamConversation({
                     </Fragment>
                   );
                 })}
-                {local?.newer ? (
-                  <div className="flex justify-center py-ds-2">
-                    <Button
-                      size="md"
-                      variant="ghost"
-                      disabled={local.loading}
-                      onClick={() => void local.newer?.()}
-                    >
-                      Load newer messages
-                    </Button>
+                {hasNewer ? (
+                  <div role="status" className="h-ds-5 text-center text-xs text-fg-secondary">
+                    {machineHistory?.loading === "newer" && "Loading newer messages…"}
                   </div>
                 ) : (
                   renderWorking(false)
@@ -1846,11 +1838,17 @@ export function TeamConversation({
             </div>
           </EdgeFade>
           <JumpToLatest
-            show={away}
+            show={away || hasNewer}
             room={bot ? undefined : TYPING_LINE}
             label={newBelow ? "New messages" : "Jump to latest"}
             fresh={newBelow}
-            onClick={() => showEnd(end.current)}
+            onClick={() => {
+              nearEnd.current = true;
+              setAway(false);
+              setNewBelow(false);
+              if (hasNewer) void machineHistory?.load("latest");
+              else showEnd(end.current);
+            }}
           />
         </div>
         <div className="w-full px-ds-gutter pb-ds-group">
@@ -1860,6 +1858,14 @@ export function TeamConversation({
               !docked && !activeParent && !activeShare && "dock-aware-composer",
             )}
           >
+            {(historyError || machineHistory?.error) && (
+              <div className="flex items-center justify-center gap-ds-2 text-xs">
+                {historyError && <span role="alert">{historyError}</span>}
+                <Button size="sm" variant="ghost" onClick={paging.retry}>
+                  Retry loading messages
+                </Button>
+              </div>
+            )}
             {!!(error || thread.error) && (
               <p role="alert" className="mb-ds-2 text-xs text-status-danger">
                 {error || describeAuthError(thread.error)}
@@ -1925,7 +1931,7 @@ export function TeamConversation({
                 bot
                   ? "Message @" + bot.name
                   : room.kind === "channel"
-                    ? "Message #" + name
+                    ? "Message " + channelLabel(room)
                     : "Message " + name
               }
             />
@@ -1941,44 +1947,20 @@ export function TeamConversation({
             host={view.members.find((m) => m.id === activeShare.hostId)?.name ?? "Former member"}
           />
         ) : activeParent ? (
-          <SidePanel
-            label="Thread"
-            data-team-thread-panel=""
-            className="w-full max-w-md shrink-0 bg-surface max-lg:absolute max-lg:inset-y-0 max-lg:right-0 max-lg:z-20 max-lg:shadow-(--ds-shadow-floating) max-sm:max-w-none max-sm:border-l-0 lg:w-[400px]"
+          <ThreadPanel
             header={
               <>
                 <SidePanelTitle
                   icon={<MessageSquare />}
-                  detail={room.kind === "channel" ? "#" + name : name}
+                  detail={room.kind === "channel" ? <ChannelName channel={room} /> : name}
                 >
                   Thread
                 </SidePanelTitle>
-                {sharing?.start && !activeParent.deletedAt && (
-                  <ShareDestination
-                    key={activeParent.id}
-                    sharing={sharing}
-                    source={{
-                      kind: "thread",
-                      roomId: id,
-                      threadId: activeParent.id,
-                      channel: name,
-                      context: [activeParent, ...activeReplies]
-                        .filter((m) => !m.deletedAt && m.text)
-                        .map((m) => (authorOf(view, m)?.name ?? "Former member") + ": " + m.text)
-                        .join("\n"),
-                    }}
-                  />
-                )}
                 <SidePanelClose label="Close thread" onClick={() => setActiveThreadId(null)} />
               </>
             }
           >
-            <div
-              className={cn(
-                "relative flex min-h-0 flex-1 flex-col",
-                !docked && "mr-[max(0px,calc(var(--bot-dock-gutter,0px)-var(--ds-space-4)))]",
-              )}
-            >
+            <div className="relative flex min-h-0 flex-1 flex-col">
               <EdgeFade scroller={threadLog} size="large" className="flex-1 bg-surface">
                 <div
                   ref={threadLog}
@@ -2004,9 +1986,11 @@ export function TeamConversation({
                       />
                     )}
                   <div className="my-3 flex items-center gap-3">
-                    <span className="text-xs font-medium text-fg-secondary">
-                      {activeReplies.length} {activeReplies.length === 1 ? "reply" : "replies"}
-                    </span>
+                    {activeReplies.length > 0 && (
+                      <span className="text-xs font-medium text-fg-secondary">
+                        {activeReplies.length} {activeReplies.length === 1 ? "reply" : "replies"}
+                      </span>
+                    )}
                     <span className="h-px flex-1 bg-border/70" />
                   </div>
                   {activeReplies.map((r, i) =>
@@ -2025,12 +2009,7 @@ export function TeamConversation({
                 onClick={() => showEnd(threadEnd.current)}
               />
             </div>
-            <div
-              className={cn(
-                "px-ds-4 pb-ds-group",
-                !docked && "pr-[var(--bot-dock-gutter,var(--ds-space-4))]",
-              )}
-            >
+            <div className="px-ds-4 pb-ds-group">
               {!bot && (
                 <TypingIndicator
                   typing={thread.data?.typing}
@@ -2057,7 +2036,7 @@ export function TeamConversation({
                 placeholder="Reply…"
               />
             </div>
-          </SidePanel>
+          </ThreadPanel>
         ) : null}
       </SidePanelPresence>
 

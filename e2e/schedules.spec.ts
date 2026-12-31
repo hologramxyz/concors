@@ -33,7 +33,10 @@ test("schedules create, run, reopen their agent, pause, edit and delete", async 
     await page.goto("/");
     await openSettingsPage(page, "Schedules");
     await expect(page.getByRole("heading", { name: "No schedules yet" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "New schedule", exact: true })).toBeDisabled();
+    await page.getByRole("button", { name: "Open folder", exact: true }).click();
+    const picker = page.getByRole("dialog", { name: "Open folder" });
+    await expect(picker).toBeVisible();
+    await picker.getByRole("button", { name: "Cancel" }).click();
     await expect(
       page.getByRole("heading", { level: 2, name: "Schedules", exact: true }),
     ).toBeVisible();

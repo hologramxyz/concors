@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Check, Copy, RefreshCw } from "lucide-react";
 import { useColorThemes } from "@/theme/color-theme-context";
 import { Button } from "@/components/ui/button";
+import { cn } from "cn";
 import { Section, SettingsCard } from "@/views/settings-primitives";
 
 export function ColorThemeSettings() {
@@ -33,7 +34,7 @@ export function ColorThemeSettings() {
             return (
               <label
                 key={theme.id}
-                className="group relative min-w-0 cursor-pointer rounded-lg border p-2 transition-colors hover:bg-muted/70 has-checked:border-primary has-checked:bg-muted has-focus-visible:ring-1 has-focus-visible:ring-ring"
+                className="group relative min-w-0 cursor-pointer rounded-lg border p-2 transition-colors hover:bg-muted/70 has-focus-visible:ring-1 has-focus-visible:ring-ring"
               >
                 <input
                   className="sr-only"
@@ -45,8 +46,12 @@ export function ColorThemeSettings() {
                 />
                 <span
                   aria-hidden="true"
-                  className="flex h-20 overflow-hidden rounded-md border"
-                  style={{ background: c.background, borderColor: c.border }}
+                  // The selected one's edge is on its sample, so its name stays outside like the rest.
+                  className={cn(
+                    "flex h-20 overflow-hidden rounded-md border",
+                    active && "border-fg-primary",
+                  )}
+                  style={{ background: c.background, borderColor: active ? undefined : c.border }}
                 >
                   <span
                     className="flex w-1/4 shrink-0 flex-col gap-2 p-2"

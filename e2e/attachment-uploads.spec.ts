@@ -161,3 +161,93 @@ test("a machine without uploads keeps the old limits and says it needs an update
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test("the composer identifies files, plays audio and falls back for unreadable video", async ({
+  page,
+}) => {
+  const directory = await mkdtemp(join(tmpdir(), "concors-media-"));
+  try {
+    await page.setViewportSize({ width: 900, height: 800 });
+    const composer = await openChat(page, "Media", directory);
+    // One second of silent 8-bit mono PCM, independent of platform video codecs.
+    const wave = Buffer.alloc(8044, 128);
+    wave.write("RIFF", 0);
+    wave.writeUInt32LE(wave.length - 8, 4);
+    wave.write("WAVEfmt ", 8);
+    wave.writeUInt32LE(16, 16);
+    wave.writeUInt16LE(1, 20);
+    wave.writeUInt16LE(1, 22);
+    wave.writeUInt32LE(8000, 24);
+    wave.writeUInt32LE(8000, 28);
+    wave.writeUInt16LE(1, 32);
+    wave.writeUInt16LE(8, 34);
+    wave.write("data", 36);
+    wave.writeUInt32LE(wave.length - 44, 40);
+    const name = "release-notes-from-the-last-three-months.pdf";
+    await page.getByLabel("Upload files").setInputFiles([
+      { name: "demo.wav", mimeType: "audio/wav", buffer: wave },
+      { name: "broken.mp4", mimeType: "video/mp4", buffer: Buffer.from("not a video") },
+      { name, mimeType: "application/pdf", buffer: Buffer.from("sample") },
+    ]);
+    const tray = page.locator("[data-composer-attachments]");
+    await expect(tray.locator('[data-upload="uploaded"]')).toHaveCount(3);
+    await expect(tray.getByText(".pdf", { exact: true })).toBeVisible();
+    await expect(tray.locator("video")).toHaveCount(0);
+    await expect(tray.getByRole("button", { name: "Preview broken.mp4" })).toHaveCount(0);
+    const audio = tray.getByRole("button", { name: "Preview demo.wav" });
+    await expect(audio).toContainText("0:01");
+    await audio.click();
+    const player = page.getByRole("dialog").locator("audio");
+    await expect.poll(() => player.evaluate((el) => el.duration)).toBe(1);
+    await page.keyboard.press("Escape");
+    await page.setViewportSize({ width: 490, height: 800 });
+    await expect.poll(() => tray.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    for (const file of [name, "broken.mp4"])
+      await tray.getByRole("button", { name: "Remove " + file }).click();
+    await composer.fill("Play this");
+    await composer.press("Enter");
+    await page.getByRole("log").getByRole("button", { name: "demo.wav", exact: true }).click();
+    await expect.poll(() => player.evaluate((el) => el.duration)).toBe(1);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("a failed attachment can be retried without losing the draft", async ({ page }) => {
+  const directory = await mkdtemp(join(tmpdir(), "concors-attachment-retry-"));
+  let fail = true;
+  await page.routeWebSocket(DAEMON, (socket) => {
+    const server = socket.connectToServer();
+    server.onMessage((raw) => {
+      const message = JSON.parse(String(raw));
+      if (fail && message.type === "upload.progress") {
+        fail = false;
+        socket.send(
+          JSON.stringify({
+            type: "upload.error",
+            uploadId: message.uploadId,
+            message: "Disk full",
+          }),
+        );
+      } else socket.send(raw);
+    });
+  });
+  try {
+    const composer = await openChat(page, "Retry", directory);
+    await composer.fill("Read my notes");
+    await page.getByLabel("Upload files").setInputFiles({
+      name: "notes.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("sample"),
+    });
+    const tile = page.locator("[data-composer-attachment]");
+    await expect(tile).toHaveAttribute("data-upload", "failed");
+    await expect(tile).toContainText("Upload failed");
+    await tile.getByRole("button", { name: "Retry uploading notes.txt" }).click();
+    await expect(tile).toHaveAttribute("data-upload", "uploaded");
+    await expect(tile).not.toContainText("Upload failed");
+    await expect(composer).toHaveValue("Read my notes");
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});

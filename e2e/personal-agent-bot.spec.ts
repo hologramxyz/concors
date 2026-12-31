@@ -1,3 +1,4 @@
+import { managedHost } from "./support/managed-host";
 import type { Page } from "@playwright/test";
 import { tmpdir } from "node:os";
 import {
@@ -78,30 +79,32 @@ test("a personal bot runs independently of coding projects while team bots stay 
   await expect(dialog.getByRole("textbox")).toHaveCount(0);
   await expect(dialog.getByRole("button", { name: "Model" })).toHaveCount(0);
   const summary = dialog.getByLabel("Bot settings", { exact: true });
+  await expect(summary).not.toContainText("teammate");
+  await expect(summary).toContainText("This computer");
   await expect(summary).toContainText("Only me");
-  await expect(summary).toContainText("Your computer");
-  await expect(summary).toContainText("Uses your subscription or API key");
-  // The runner's lines are the long ones: on a narrow window they wrap, and who can use the bot
-  // is never cut to "On…".
+  // The summary stays inside the footer on narrow windows.
   const size = page.viewportSize();
   await page.setViewportSize({ width: 320, height: 700 });
-  const access = summary.getByText("Only me", { exact: true });
-  expect(await access.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  expect(await summary.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   if (size) await page.setViewportSize(size);
   await page.screenshot({ path: testInfo.outputPath("new-bot.png"), animations: "disabled" });
   await botSettings(page);
+  await expect(dialog.getByRole("combobox", { name: "Access", exact: true })).toContainText(
+    "Only me",
+  );
   const runtime = dialog.getByRole("combobox", { name: "Runs on", exact: true });
   const agent = dialog.getByRole("combobox", { name: "Agent", exact: true });
-  await expect(runtime).toContainText("Your computer");
+  await expect(runtime).toContainText("This computer");
   await botChoice(page, "Runs on", "Concors Cloud");
   await expect(runtime).toContainText("Concors Cloud");
   await expect(agent).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath("managed-bot.png") });
-  await botChoice(page, "Runs on", "Your computer");
+  await botChoice(page, "Runs on", "This computer");
   await expect(agent).toContainText(/Codex|Claude|OpenCode/);
   await expect(dialog.getByRole("combobox", { name: "Project", exact: true })).toHaveCount(0);
   await agent.click();
   await page.getByRole("menuitemradio", { name: "Codex", exact: true }).click();
+  await dialog.getByRole("button", { name: "Done", exact: true }).click();
   await chooseTemplate(page, "Writer");
   await page.screenshot({ path: testInfo.outputPath("personal-bot.png") });
   await button("Create bot").click();
@@ -160,6 +163,9 @@ test("a personal bot runs independently of coding projects while team bots stay 
   await expect(page.locator("[data-bot-greeting]")).toHaveCount(1);
   await expect(page.getByText("Hello from Codex", { exact: true })).toBeVisible();
   await button("Bot settings").click();
+  await expect(page.getByRole("dialog", { name: "Bot settings" })).toContainText(
+    "No Concors credits",
+  );
   await expect(page.getByRole("textbox", { name: "Responsibilities", exact: true })).toHaveValue(
     "Draft and edit docs, release notes and announcements in plain, concise language.",
   );
@@ -190,7 +196,8 @@ test("a personal bot runs independently of coding projects while team bots stay 
   await button("Send message").click();
   await expect(page.getByRole("log")).toContainText("Hello from Codex");
   await button("Tasks").click();
-  const done = page.getByRole("region", { name: "Done", exact: true });
+  const done = page.getByRole("region", { name: "Completed", exact: true });
+  await done.getByRole("button", { name: /^Completed/ }).click();
   await expect(done).toContainText("Website");
   const dock = await openBotList(page);
   await expect(
@@ -207,21 +214,22 @@ test("a personal bot runs independently of coding projects while team bots stay 
   await expect(page.getByRole("button", { name: "Bots", exact: true })).toBeVisible();
   await newBot(page);
   // The last runtime is remembered. Access always starts private.
-  await expect(summary).toContainText("Your computer");
-  await expect(summary).toContainText("Only me");
+  await expect(summary).toContainText("This computer");
+  await expect(summary).not.toContainText("teammate");
   await botSettings(page);
+  await expect(dialog.getByRole("combobox", { name: "Access" })).toContainText("Only me");
   await botChoice(page, "Access", "Share with teammates");
-  await expect(runtime).toContainText("Your computer");
+  await expect(runtime).toContainText("This computer");
   await button("Use Concors Cloud").click();
   await expect(runtime).toContainText("Concors Cloud");
   await expect(agent).toHaveCount(0);
   const teammate = dialog.getByLabel("Maya", { exact: true });
   await teammate.check();
-  await expect(summary).toContainText("1 teammate");
-  await botChoice(page, "Runs on", "Your computer");
+  await expect(teammate).toBeChecked();
+  await botChoice(page, "Runs on", "This computer");
   await expect(teammate).toBeChecked();
   await button("Switch to private").click();
-  await expect(summary).toContainText("Only me");
+  await expect(dialog.getByRole("combobox", { name: "Access" })).toContainText("Only me");
   await expect(teammate).toHaveCount(0);
   await page.keyboard.press("Escape");
   await button("Workspace: Studio").click();
@@ -449,4 +457,23 @@ test("retrying a queued bot command with a different shortcut reuses its receipt
   await button("Remove bot").click();
   await button("Remove bot").click();
   await expectBotAbsent(page, "researcher");
+});
+
+test("a new bot names the machine it runs on", async ({ page }) => {
+  await signedIn(page);
+  await managedHost(page);
+  await page.goto("/");
+  await seedProject(page, "Website", tmpdir());
+  const dialog = await newBot(page);
+  await botSettings(page);
+  const runtime = dialog.getByRole("combobox", { name: "Runs on", exact: true });
+  await expect(runtime).toContainText("This computer");
+  await expect(dialog).toContainText("Switching between this computer and Concors Cloud");
+  await dialog.getByRole("combobox", { name: "Machine", exact: true }).click();
+  await page.getByRole("option", { name: "Second machine", exact: true }).click();
+  await expect(runtime).toContainText("Second machine");
+  await expect(dialog).toContainText("Switching between Second machine and Concors Cloud");
+  await expect(runtime).not.toContainText("This computer");
+  await dialog.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(dialog.getByLabel("Bot settings", { exact: true })).toContainText("Second machine");
 });

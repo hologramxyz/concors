@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { devinSessions, type TeamView } from "@concors/api-client";
 import { devinBlockedLine, devinDoneInView, devinSummary, devinTasks } from "./devin-tasks";
+import { allValues, filterDevin, sectionsFor, taskChoices } from "./task-view";
 
 const session = {
   id: "devin-a",
@@ -52,4 +53,40 @@ it("says which key Devin refused, and nothing when none was", () => {
 
 it("reads a server that does not report refused keys", () => {
   expect(devinSessions.parse({ sessions: [] })).toEqual({ blocked: [], sessions: [] });
+});
+
+const filters = {
+  Project: allValues,
+  Repository: allValues,
+  Machine: allValues,
+  Agent: allValues,
+  Status: allValues,
+};
+
+it("keeps Devin-only sections visible without putting finished reports in Needs you", () => {
+  const sessions = devinTasks(
+    [session, { ...session, id: "result", stage: "Ready for review" }],
+    [],
+  );
+  const choices = taskChoices([], true);
+  const groups = sectionsFor([], choices, filters, { group: "Status", empty: false }, sessions);
+  expect(groups.map((g) => [g.title, g.sessions[0]?.id])).toEqual([
+    ["In progress", session.id],
+    ["Completed", "result"],
+  ]);
+  for (const group of ["None", "Agent", "Project", "Machine"] as const) {
+    const sections = sectionsFor([], choices, filters, { group, empty: false }, sessions);
+    expect(sections.flatMap((s) => s.sessions)).toEqual(sessions);
+  }
+});
+
+it("filters Devin by agent and status and excludes it from machine-specific scopes", () => {
+  const sessions = devinTasks([session], []);
+  const order = { order: "Updated", reverse: false } as const;
+  expect(
+    filterDevin(sessions, { ...filters, Agent: "Devin", Status: "In progress" }, order),
+  ).toEqual(sessions);
+  for (const field of ["Project", "Repository", "Machine", "Status", "Agent"]) {
+    expect(filterDevin(sessions, { ...filters, [field]: "other" }, order)).toEqual([]);
+  }
 });

@@ -113,14 +113,25 @@ test("the dock preserves a draft across minimize and never attaches a coding tra
   await page.goto("/?view=teams");
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   // One bot: the launcher is its face, and opens the Bots panel like any other.
-  await page.getByRole("button", { name: /^Bots(: |$)/ }).click();
+  const launcher = page.getByRole("button", { name: /^Bots(: |$)/ });
+  await expect(launcher.locator('[data-bot-character="editor"]')).toBeVisible();
+  await launcher.screenshot({
+    path: info.outputPath("launcher-avatar.png"),
+    animations: "disabled",
+  });
+  await launcher.click();
   const dock = page.getByRole("complementary", { name: "Bot chats" });
   await dock.getByRole("button", { name: "editor", exact: true }).click();
   await expect(dock.getByRole("region", { name: "editor", exact: true })).toBeVisible();
   await expect(dock.getByRole("searchbox", { name: "Search bots" })).toHaveCount(0);
-  // Its chat open, no bot is left to show, so the launcher is the plain one, for the panel and
-  // New bot.
-  await expect(page.getByRole("button", { name: "Bots", exact: true })).toBeVisible();
+  // The only bot is open. Its avatar gives way to the default mark without adding a bot.
+  await expect(launcher).toHaveAccessibleName("Bots");
+  await expect(launcher.locator("[data-bot-character]")).toHaveCount(0);
+  await expect(launcher.locator("[data-bot-launcher-mark]")).toBeVisible();
+  await launcher.screenshot({
+    path: info.outputPath("launcher-empty.png"),
+    animations: "disabled",
+  });
   await expect(dock).not.toContainText("channel-only");
   const input = dock.getByPlaceholder("Message @editor");
   await input.fill("Continue this");

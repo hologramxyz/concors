@@ -75,8 +75,12 @@ test("a question keeps the turn's status above it", async ({ page }) => {
     await composer.fill("approve command");
     await composer.press("Enter");
 
-    const asked = page.getByRole("region", { name: "Allow command execution?" });
+    const asked = page.getByRole("region", { name: "Allow Codex to run this command?" });
     await expect(asked).toBeVisible();
+    await expect(asked).toContainText("echo test");
+    await expect(asked.getByTitle(directory)).toHaveCount(0);
+    await expect(asked.getByText("This computer")).toHaveCount(0);
+    await expect(asked.getByRole("button")).toHaveText(["Cancel turn", "Decline", "Allow once"]);
     const dock = page.locator("[data-chat-dock]");
     await expect(dock).toHaveCount(1);
     await expect(dock.locator("[data-live-line]")).toHaveText("Waiting for your approval");

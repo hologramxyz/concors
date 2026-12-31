@@ -39,7 +39,6 @@ export function OverviewReview({
   onMove,
   onClose,
   onOpen,
-  draftActions,
   waited,
   step,
   canEdit,
@@ -54,7 +53,6 @@ export function OverviewReview({
   onMove: (direction: number) => void;
   onClose: () => void;
   onOpen: () => void;
-  draftActions: ReactNode;
   waited: string;
   step: ReviewState;
   canEdit: boolean;
@@ -302,14 +300,11 @@ export function OverviewReview({
             {failed && canEdit ? (
               <TryAgain agent={agent} canEdit={canEdit} />
             ) : (
-              <>
-                {paused && (
-                  <Button aria-expanded={shown} onClick={() => setShownFor(shown ? null : itemKey)}>
-                    {shown ? "Hide queue" : "Review queue"}
-                  </Button>
-                )}
-                {draftActions}
-              </>
+              paused && (
+                <Button aria-expanded={shown} onClick={() => setShownFor(shown ? null : itemKey)}>
+                  {shown ? "Hide queue" : "Review queue"}
+                </Button>
+              )
             )}
           </ReviewActions>
         )}

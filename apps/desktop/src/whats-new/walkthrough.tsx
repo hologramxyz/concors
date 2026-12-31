@@ -42,7 +42,7 @@ export function Walkthrough({
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent
-        className="max-w-[560px] gap-5 p-6 sm:gap-[20px] sm:p-[24px]"
+        className="max-w-[560px] gap-ds-5 p-ds-6"
         closeLabel="Close What’s new"
         onOpenAutoFocus={(event) => {
           // The dialog itself, not a button: opening it is not a reason to draw a focus ring.

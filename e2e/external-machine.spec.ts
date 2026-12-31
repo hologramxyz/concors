@@ -106,8 +106,10 @@ test("connecting your own server hands out its setup command and follows the set
   const state = await machinesApi(page);
   await openMachines(page);
 
-  await page.getByRole("button", { name: "New machine", exact: true }).first().click();
-  await page.getByRole("menuitem", { name: /^Connect your own server/ }).click();
+  await page.getByRole("button", { name: "See options", exact: true }).click();
+  const options = page.getByRole("dialog", { name: "Cloud machines" });
+  await options.getByRole("radio", { name: /Connect your own server/ }).check();
+  await options.getByRole("button", { name: "Continue" }).click();
   const dialog = page.getByRole("dialog", { name: "Connect your own server" });
   // Requirements are there for whoever wants them, folded away.
   const servers = dialog.getByText("Which servers work?", { exact: true });

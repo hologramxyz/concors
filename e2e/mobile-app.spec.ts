@@ -14,11 +14,29 @@ test("the sidebar offers the iOS app with a QR code and opens the App Store outs
   await page.goto("/");
   await seedProject(page, "Concors", process.cwd());
   const card = page.getByRole("region", { name: "Concors for iOS" });
-  await expect(card).toBeVisible();
-  const trigger = card.getByRole("button", { name: "Get the iOS app" });
-  await page.screenshot({ path: test.info().outputPath("sidebar.png") });
+  await expect(card).toHaveCount(0);
+  const trigger = page.getByRole("button", { name: "Explore Concors" });
+  await expect(trigger).toHaveText("Explore Concors");
+  const account = page.getByRole("button", { name: "Account: E2E User" });
+  await expect(account).toBeVisible();
+  const exploreRow = await trigger.boundingBox();
+  const accountRow = await account.boundingBox();
+  if (!exploreRow || !accountRow) throw new Error("Missing sidebar footer");
+  expect(exploreRow.y + exploreRow.height).toBeLessThanOrEqual(accountRow.y);
+  expect(exploreRow.x).toBe(accountRow.x);
+  expect(exploreRow.width).toBe(accountRow.width);
+  await page.screenshot({
+    path: test.info().outputPath("footer.png"),
+    clip: {
+      x: 0,
+      y: exploreRow.y - 8,
+      width: exploreRow.width + 2 * exploreRow.x,
+      height: accountRow.y + accountRow.height - exploreRow.y + 16,
+    },
+  });
   await trigger.focus();
   await page.keyboard.press("Enter");
+  await page.getByRole("menuitem", { name: "Concors for iPhone" }).click();
   const dialog = page.getByRole("dialog", { name: "Your agents, on your phone." });
   await expect(dialog.getByRole("img", { name: /QR code/ })).toBeVisible();
   await expect(dialog).toContainText("Add a machine in the desktop app");
@@ -36,15 +54,11 @@ test("the sidebar offers the iOS app with a QR code and opens the App Store outs
   await expect(trigger).toBeFocused();
 });
 
-test("dismissal persists, leaves keyboard focus on the footer, and the account menu keeps the QR code", async ({
-  page,
-}) => {
+test("the account menu still opens the QR code and restores keyboard focus", async ({ page }) => {
   await signedIn(page);
   await page.goto("/");
   const card = page.getByRole("region", { name: "Concors for iOS" });
-  await card.getByRole("button", { name: "Dismiss iOS app announcement" }).click();
   const account = page.getByRole("button", { name: "Account: E2E User" });
-  await expect(account).toBeFocused();
   await page.reload();
   await expect(account).toBeVisible();
   await expect(card).toHaveCount(0);
@@ -64,9 +78,9 @@ test("guests can find the iOS app without signing in, even in a short window", a
   await page.setViewportSize({ width: 1000, height: 600 });
   await page.goto("/");
   const card = page.getByRole("region", { name: "Concors for iOS" });
-  await expect(card).toBeInViewport();
-  await card.getByRole("button", { name: "Dismiss iOS app announcement" }).click();
-  await page.getByRole("button", { name: "Using this computer without an account" }).click();
-  await page.getByRole("menuitem", { name: "Get the iOS app" }).click();
+  await expect(card).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Explore Concors" })).toBeInViewport();
+  await page.getByRole("button", { name: "Explore Concors" }).click();
+  await page.getByRole("menuitem", { name: "Concors for iPhone" }).click();
   await expect(page.getByRole("dialog", { name: "Your agents, on your phone." })).toBeVisible();
 });

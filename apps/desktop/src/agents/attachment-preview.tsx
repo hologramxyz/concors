@@ -1,4 +1,6 @@
 import { lazy, Suspense, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { SentMedia } from "./attachment-media";
+import { mediaType } from "./use-media-source";
 import { useSave } from "./use-save";
 import type { FileToSave } from "@/tauri";
 import {
@@ -296,6 +298,7 @@ export function AttachmentPreview({
   const openTab = useContext(PageTabContext);
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState<AgentAttachment | null>(null);
+  const media = value && mediaType(value);
   const [text, setText] = useState<string | null>(null);
   const [pdf, setPdf] = useState<Uint8Array | null>(null);
   const [zoom, setZoom] = useState(1);
@@ -442,9 +445,9 @@ export function AttachmentPreview({
       </DialogTrigger>
       {htmlPreview && save.button}
       <DialogContent
-        size="wide"
+        size={media ? (media.startsWith("video/") ? "media" : "default") : "wide"}
         closeLabel="Close attachment"
-        className="max-w-5xl overflow-hidden"
+        className={media ? "overflow-hidden" : "max-w-5xl overflow-hidden"}
         headerActions={htmlPreview ? undefined : save.button}
       >
         <DialogHeader className={save.button && !htmlPreview ? "pr-20" : undefined}>
@@ -460,6 +463,8 @@ export function AttachmentPreview({
             <p role="alert">{error}</p>
           ) : !value ? (
             <p role="status">Loading attachment…</p>
+          ) : media ? (
+            <SentMedia file={value} type={media} />
           ) : pdf ? (
             <div className="flex min-h-0 flex-col gap-2">
               <div

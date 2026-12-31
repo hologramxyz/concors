@@ -75,13 +75,10 @@ async function mockApi(page: Page) {
   return state;
 }
 
-const GUEST_MENU = "Using this computer without an account";
-
 test("the sign-in screen remains scrollable in short windows", async ({ page }) => {
   await mockApi(page);
   await page.goto("/");
-  await page.getByRole("button", { name: GUEST_MENU }).click();
-  await page.getByRole("menuitem", { name: "Sign in", exact: true }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await page.setViewportSize({ width: 640, height: 320 });
   await expect(page.getByRole("heading", { name: "Sign in to Concors" })).toBeVisible();
   const main = page.getByRole("main");
@@ -112,17 +109,17 @@ test("a saved session opens its account, and without one the app runs as a guest
   const sidebar = page.getByRole("navigation", { name: "Primary" });
   const signInHeading = page.getByRole("heading", { name: "Sign in to Concors" });
 
-  const guestMenu = sidebar.getByRole("button", { name: GUEST_MENU });
+  const signInButton = sidebar.getByRole("button", { name: "Sign in", exact: true });
 
   // Nobody signed in: straight into the app, on this computer.
   await page.goto("/");
-  await expect(guestMenu).toBeVisible();
+  await expect(signInButton).toBeVisible();
   await expect(signInHeading).toHaveCount(0);
 
   // A stale saved token is rejected and dropped, which leaves a guest.
   await page.evaluate((key) => localStorage.setItem(key, "stale-token"), TOKEN_KEY);
   await page.reload();
-  await expect(guestMenu).toBeVisible();
+  await expect(signInButton).toBeVisible();
   expect(await page.evaluate((key) => localStorage.getItem(key), TOKEN_KEY)).toBeNull();
   expect(api.bearer.at(-1)).toBe("Bearer stale-token");
 
@@ -155,7 +152,9 @@ test("a saved session opens its account, and without one the app runs as a guest
   );
 
   await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Account" })).toBeVisible();
+  await expect(
+    page.locator("header").getByRole("heading", { name: "Concors account" }),
+  ).toBeVisible();
   await expect(page.getByText(ORG.name, { exact: true })).toBeVisible();
 
   // The session survives a reload: straight into the app, no sign-in screen.
@@ -166,10 +165,10 @@ test("a saved session opens its account, and without one the app runs as a guest
   // Sign out from the account menu → a guest again, token gone and revoked.
   await sidebar.getByRole("button", { name: `Account: ${USER.name}` }).click();
   await page.getByRole("menuitem", { name: "Sign out" }).click();
-  await expect(guestMenu).toBeVisible();
+  await expect(signInButton).toBeVisible();
   await expect(sidebar.getByRole("button", { name: `Account: ${USER.name}` })).toHaveCount(0);
   expect(await page.evaluate((key) => localStorage.getItem(key), TOKEN_KEY)).toBeNull();
   await expect.poll(() => api.sessions.has(SESSION_TOKEN)).toBe(false);
   await page.reload();
-  await expect(guestMenu).toBeVisible();
+  await expect(signInButton).toBeVisible();
 });

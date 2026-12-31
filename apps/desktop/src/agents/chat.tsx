@@ -49,7 +49,7 @@ import {
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { cardFor, lookUpCards, useCardLookups } from "./mcp-app-views";
 import { PlanProgress } from "./plan-progress";
-import { MachineReachableContext, useAgents } from "./context";
+import { MachineReachableContext, useAgents, WelcomePromptContext } from "./context";
 import { useConversation } from "./conversation";
 import { ProviderSwitchNotice } from "./provider-switch-notice";
 import { useConversationScroll } from "./conversation-scroll";
@@ -108,6 +108,7 @@ export function ChatPane({
   start?: ReactNode;
 }) {
   const connection = useContext(TerminalConnectionContext);
+  const welcome = useContext(WelcomePromptContext);
   const compact = useContext(CompactLayoutContext);
   const [error, setError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
@@ -249,7 +250,7 @@ export function ChatPane({
     );
     return resumeError ? (
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <p role="alert" className="shrink-0 px-[24px] pt-3 text-xs text-destructive">
+        <p role="alert" className="shrink-0 px-ds-6 pt-3 text-xs text-destructive">
           {resumeError}
         </p>
         {chat}
@@ -273,7 +274,7 @@ export function ChatPane({
         />
       )}
       <div
-        className={`shrink-0 px-[24px] pt-2 pb-3 ${compact ? "" : "agent-composer-dock sticky bottom-0 bg-background"}`}
+        className={`shrink-0 px-ds-6 pt-2 pb-3 ${compact ? "" : "agent-composer-dock sticky bottom-0 bg-background"}`}
       >
         <div className="mx-auto max-w-chat space-y-3">
           {error && (
@@ -299,6 +300,7 @@ export function ChatPane({
             <textarea
               data-agent-composer
               aria-label="Preparing agent"
+              value={welcome?.paneId === node.id ? welcome.message : ""}
               placeholder={start || compact ? START_PLACEHOLDER : "Reply…"}
               disabled
               rows={1}
@@ -379,11 +381,11 @@ function StartHeading({
     return () => resized.disconnect();
   }, [leaving]);
   return (
-    // 48px to the prompt box, less the 0.5rem its footer already pads above it.
+    // 48px to the prompt box, less the 8px its footer already pads above it.
     <div
       ref={heading}
       inert={leaving}
-      className={`${leaving ? "pointer-events-none absolute inset-x-0 z-10" : ""} start-heading flex shrink-0 flex-col items-center gap-3 px-[24px] pt-2 pb-[calc(48px-0.5rem)] text-center text-muted-foreground`}
+      className={`${leaving ? "pointer-events-none absolute inset-x-0 z-10" : ""} start-heading flex shrink-0 flex-col items-center gap-3 px-ds-6 pt-2 pb-ds-10 text-center text-muted-foreground`}
     >
       <span className="start-heading-icon flex">
         {provider ? (
@@ -591,7 +593,7 @@ function StartSpace({
   return (
     <div
       ref={space}
-      className={`start-space min-h-0 basis-0 overflow-hidden px-[24px] ${open ? "grow-[1.5]" : "grow-0"} ${room ? "" : "hidden"}`}
+      className={`start-space min-h-0 basis-0 overflow-hidden px-ds-6 ${open ? "grow-[1.5]" : "grow-0"} ${room ? "" : "hidden"}`}
     >
       <div className="mx-auto h-full max-w-chat">{children}</div>
     </div>
@@ -676,7 +678,7 @@ export function Chat({
     };
   }, [asked]);
   const root = useRef<HTMLDivElement>(null);
-  const { scroll, onScroll, atBottom, latest, jumpToMessage, manualPaging } = useConversationScroll(
+  const { scroll, onScroll, atBottom, latest, jumpToMessage, historyInput } = useConversationScroll(
     conversation,
     visible,
   );
@@ -844,6 +846,7 @@ export function Chat({
     <div key={pending.id} className="pb-2">
       <PendingInput
         paged
+        chatAgent={agent}
         pending={pending}
         item={conversation.items.find((item) => item.id === approvalItemId(pending))}
         disabled={!connected || busy}
@@ -1168,10 +1171,12 @@ export function Chat({
                     aria-live="off"
                     // Its own layer, so what is raised inside it (a bot's avatar over the toolbars, BubbleRow)
                     // stays under the fades.
-                    className={`chat-scroll selectable relative isolate min-h-0 min-w-0 flex-1 overflow-y-auto ${compact ? "px-3" : "px-[24px]"} pt-4 pb-6 [overflow-anchor:none] ${HIDE_NATIVE_SCROLLBAR}`}
+                    className={`chat-scroll selectable relative isolate min-h-0 min-w-0 flex-1 overflow-y-auto ${compact ? "px-3" : "px-ds-6"} pt-4 pb-6 [overflow-anchor:none] ${HIDE_NATIVE_SCROLLBAR}`}
                     data-agent-log={agentHeader ? "" : undefined}
                     // Room for what floats there; a jump to a message stops below it too.
                     style={agentHeader ? UNDER_AGENT_HEADER : undefined}
+                    tabIndex={0}
+                    {...historyInput}
                     onScroll={onScroll}
                   >
                     <ChatBotContext value={bot ?? null}>
@@ -1197,20 +1202,11 @@ export function Chat({
                               className="h-5 text-center text-xs text-muted-foreground"
                               role="status"
                             >
-                              {manualPaging && conversation.hasEarlier ? (
-                                <button
-                                  className="hover:underline"
-                                  onClick={() => void conversation.load("earlier")}
-                                >
-                                  Load earlier messages
-                                </button>
-                              ) : conversation.loading === "earlier" ? (
-                                "Loading earlier messages…"
-                              ) : slowLoad ? (
-                                "Loading messages…"
-                              ) : (
-                                ""
-                              )}
+                              {conversation.loading === "earlier"
+                                ? "Loading earlier messages…"
+                                : slowLoad
+                                  ? "Loading messages…"
+                                  : ""}
                             </div>
                           )}
                           {conversation.error && conversation.error.direction !== "newer" && (
@@ -1228,18 +1224,7 @@ export function Chat({
                               className="h-5 text-center text-xs text-muted-foreground"
                               role="status"
                             >
-                              {manualPaging && conversation.hasNewer ? (
-                                <button
-                                  className="hover:underline"
-                                  onClick={() => void conversation.load("newer")}
-                                >
-                                  Load newer messages
-                                </button>
-                              ) : conversation.loading === "newer" ? (
-                                "Loading newer messages…"
-                              ) : (
-                                ""
-                              )}
+                              {conversation.loading === "newer" ? "Loading newer messages…" : ""}
                             </div>
                           )}
                           {conversation.error?.direction === "newer" && (
@@ -1305,14 +1290,14 @@ export function Chat({
                    * not even room for those, the conversation itself scrolls behind the composer. An
                    * approval may take the timeline's room down to its least, so it shows whole.
                    */}
-                  <div className="chat-prompts flex max-h-[max(calc(55cqh-8.5rem),3rem)] min-h-12 shrink overflow-y-auto px-[24px] not-has-[>div>:not(:empty)]:hidden has-data-moving:min-h-0 has-[[data-pending-input]]:max-h-[max(calc(100cqh-11.5rem),3rem)]">
+                  <div className="chat-prompts flex max-h-[max(calc(55cqh-8.5rem),3rem)] min-h-12 shrink overflow-y-auto px-ds-6 not-has-[>div>:not(:empty)]:hidden has-data-moving:min-h-0 has-[[data-pending-input]]:max-h-[max(calc(100cqh-11.5rem),3rem)]">
                     <div className="dock-aware-composer mx-auto h-fit w-full max-w-chat min-w-0">
                       {prompts}
                     </div>
                   </div>
                   <div
                     data-chat-footer
-                    className="agent-composer-dock sticky bottom-0 z-10 shrink-0 bg-background px-[24px] pb-3"
+                    className="agent-composer-dock sticky bottom-0 z-10 shrink-0 bg-background px-ds-6 pb-3"
                   >
                     <div className="dock-aware-composer mx-auto max-w-chat">
                       {!needsYou && statusDock}

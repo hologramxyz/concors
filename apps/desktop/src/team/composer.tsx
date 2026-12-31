@@ -16,7 +16,6 @@ import {
   List,
   ListOrdered,
   Quote,
-  SendHorizontal,
   Smile,
   SquareCode,
   Strikethrough,
@@ -31,6 +30,7 @@ import { useCommand } from "@/shortcuts/context";
 import { useShortcutLabels } from "@/shortcuts/preferences-context";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { Button } from "@/components/ui/button";
+import { ChannelName } from "./channel-name";
 import { EmojiPicker } from "./emoji-picker";
 import { useTyping } from "./typing";
 import { useTeam } from "./state";
@@ -80,8 +80,7 @@ function prefixLine(
 /**
  * Composer for team conversations:
  * - In channels, threads, and human DMs (`mode="slack"`): Slack-style composer with a toggleable
- *   `Aa` formatting bar, emoji picker, `@` autocomplete for both teammates and agents, and a clean
- *   paper-plane send button (no workspace dropdown clutter).
+ *   `Aa` formatting bar, emoji picker and `@` autocomplete for both teammates and agents.
  * - In 1-on-1 agent DMs (`mode="agent"`): minimal Grok-style composer with just the model picker
  *   and send button.
  */
@@ -332,6 +331,17 @@ export function TeamComposer({
     ));
   // A docked bot gets one line for the message and actions, with the model above it.
   const inline = docked && mode === "agent";
+  const sendButton = (
+    <Button
+      type="submit"
+      size="icon"
+      aria-label={compact ? "Send reply" : "Send message"}
+      disabled={!canSend}
+    >
+      <ArrowUp className="size-ds-icon-md" />
+    </Button>
+  );
+  const privateChannel = !threadId && room.kind === "channel" && room.visibility === "private";
   const form = (
     <form
       data-team-composer=""
@@ -465,6 +475,18 @@ export function TeamComposer({
           remove={() => attachment.choose(undefined)}
         />
       )}
+      {privateChannel && !draft && !attachment?.selected && (
+        <div className="pointer-events-none relative h-0" aria-hidden="true">
+          <span
+            className={cn(
+              "absolute inset-x-0 top-0 truncate text-ui leading-5 text-fg-tertiary",
+              mobile && "px-ds-4 pt-ds-3 text-lg",
+            )}
+          >
+            Message <ChannelName channel={room} />
+          </span>
+        </div>
+      )}
       <textarea
         data-agent-composer=""
         ref={input}
@@ -472,7 +494,10 @@ export function TeamComposer({
         rows={1}
         maxLength={4000}
         value={draft}
-        placeholder={attachment?.selected ? "Add an optional note…" : placeholder}
+        aria-description={privateChannel ? placeholder : undefined}
+        placeholder={
+          attachment?.selected ? "Add an optional note…" : privateChannel ? undefined : placeholder
+        }
         onBlur={() => typing?.stop()}
         onChange={(e) => {
           typing?.edit(e.target.value);
@@ -542,14 +567,7 @@ export function TeamComposer({
               <Square className="fill-current" />
             </Button>
           )}
-          <Button
-            type="submit"
-            size="icon"
-            aria-label={compact ? "Send reply" : "Send message"}
-            disabled={!canSend}
-          >
-            <ArrowUp className="size-ds-icon-md" />
-          </Button>
+          {sendButton}
         </div>
       ) : (
         <div
@@ -603,19 +621,7 @@ export function TeamComposer({
           <span className="flex-1" />
           {usage}
           {microphone}
-          <button
-            type="submit"
-            aria-label={compact ? "Send reply" : "Send message"}
-            disabled={!canSend}
-            className={cn(
-              "inline-flex size-[28px] items-center justify-center rounded-ds-pill transition-colors duration-(--ds-motion-duration-fast) outline-none focus-visible:ring-1 focus-visible:ring-focus",
-              canSend
-                ? "bg-action text-on-action hover:bg-action-hover active:bg-action-pressed"
-                : "bg-surface-disabled text-fg-disabled",
-            )}
-          >
-            <SendHorizontal className="size-ds-icon-md" />
-          </button>
+          {sendButton}
         </div>
       )}
     </form>

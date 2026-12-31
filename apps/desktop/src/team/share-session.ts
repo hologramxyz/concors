@@ -39,8 +39,7 @@ export function forkDraft(turns: readonly ChatTurn[]): string {
   return body ? heading + body + end : "";
 }
 
-/** The caller resolves the chosen machine alias to this live connection. Both paths start
- * a new private session. Sharing and sending are separate, explicit actions. */
+/** A fork opens a private session with an unsent draft on the chosen machine. */
 export async function createShareSession(
   connection: DaemonConnection,
   destination: Destination,

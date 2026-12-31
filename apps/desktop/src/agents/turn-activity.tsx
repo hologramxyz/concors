@@ -5,7 +5,7 @@ import { AVATAR_COLUMN } from "@/team/bubble-classes";
 import { sameSpot, type BubbleSpot } from "./bubble-groups";
 import { Collapse } from "@/components/ui/collapse";
 import {
-  activityFailureLabel,
+  activityOutcome,
   isActivityStep,
   onlyFailedCommands,
   stepSummary,
@@ -63,7 +63,7 @@ function TurnActivityGroup({
   renderRow: (row: TimelineEntry) => ReactNode;
 }) {
   const [open, toggle] = useDisclosure(history, item.id);
-  const failure = activityFailureLabel(rows);
+  const { failure, recovery } = activityOutcome(rows);
   const sections: { id: string; folded: boolean; rows: TimelineEntry[] }[] = [];
   for (const row of rows) {
     const folded = isActivityStep(row);
@@ -94,7 +94,10 @@ function TurnActivityGroup({
       >
         {/* Nothing done yet, so nothing to open: the header waits for the first call. A stopped
             turn whose only calls were edits has no sentence, and still opens to them. */}
-        {(label || failure || (interrupted && sections.some((section) => section.folded))) && (
+        {(label ||
+          failure ||
+          recovery ||
+          (interrupted && sections.some((section) => section.folded))) && (
           <button
             type="button"
             aria-expanded={open}
@@ -105,7 +108,9 @@ function TurnActivityGroup({
             {/* The spaces keep the words apart in the button's name; the gap does it on screen. */}
             {label && interrupted && " "}
             {interrupted && <span>Interrupted</span>}
-            {(label || interrupted) && failure && " "}
+            {(label || interrupted) && recovery && " "}
+            {recovery && <span>{recovery}</span>}
+            {(label || interrupted || recovery) && failure && " "}
             {failure && <span className="text-status-danger">{failure}</span>}
             <ChevronRight
               className={`size-ds-icon-xs shrink-0 transition-transform duration-(--ds-motion-duration-quick) ease-ds-move motion-reduce:transition-none ${open ? "rotate-90" : ""}`}

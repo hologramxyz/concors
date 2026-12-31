@@ -136,12 +136,10 @@ for (const provider of ["devin", "grok-bot"] as const) {
       await expect(dialog.getByLabel("Webhook key")).toHaveCount(0);
       await expect(dialog.getByLabel("Devin API key")).toHaveCount(0);
       // Pasted fields are kept while the dialog is open: through "Copy a prompt" and back, the
-      // other bot and back, and "Create a new bot" and back. The other bot never shows them.
+      // other bot and back, and "Create on Concors" and back. The other bot never shows them.
       const connect = dialog.getByRole("button", { name: "Connect bot", exact: true });
       const webhook = dialog.getByLabel(devin ? "Automation webhook" : "Routine webhook");
       const other = dialog.getByLabel(devin ? "Routine webhook" : "Automation webhook");
-      const type = dialog.getByRole("radiogroup", { name: "Bot type" });
-      const bots = dialog.getByRole("group", { name: "Your bot" });
       const kept = async () => {
         await expect(webhook).toHaveValue("https://hooks.example/run/1");
         await expect(dialog.getByLabel("Webhook key")).toHaveValue("test-fixture");
@@ -160,15 +158,14 @@ for (const provider of ["devin", "grok-bot"] as const) {
       await byPrompt.click();
       await paste.click();
       await kept();
-      await bots.getByRole("button", { name: devin ? "Grok Bot" : "Devin", exact: true }).click();
+      await botType(page, devin ? "Grok Bot" : "Devin");
       await expect(other).toHaveValue("");
       await expect(dialog.getByLabel("Webhook key")).toHaveValue("");
       await expect(connect).toBeDisabled({ timeout: 1000 });
-      await bots.getByRole("button", { name: devin ? "Devin" : "Grok Bot", exact: true }).click();
+      await botType(page, devin ? "Devin" : "Grok Bot");
       await kept();
-      await type.getByRole("radio", { name: "Create a new bot" }).click();
-      await type.getByRole("radio", { name: "Connect your bot" }).click();
-      await bots.getByRole("button", { name: devin ? "Devin" : "Grok Bot", exact: true }).click();
+      await botType(page, "Template");
+      await botType(page, devin ? "Devin" : "Grok Bot");
       await kept();
       // Closing New bot forgets them.
       await dialog.getByRole("button", { name: "Close" }).click();
