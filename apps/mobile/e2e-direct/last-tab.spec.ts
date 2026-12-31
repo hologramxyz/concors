@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { test, expect } from "./fixtures";
+import { test, expect, WITH_STRIP } from "./fixtures";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,6 +8,8 @@ import type { WorkspaceOperation } from "@concors/protocol";
 import { mobileDesktopSocket } from "../../../e2e/support/mobile-direct-ports.cjs";
 
 test("a launch reopens the last tab, and each project keeps its own last tab", async ({ page }) => {
+  // The strip is what this is about, and a phone has none: its tabs are the sidebar's.
+  await page.setViewportSize(WITH_STRIP);
   test.setTimeout(180_000);
   const directory = await mkdtemp(join(tmpdir(), "concors-mobile-last-tab-"));
   const desktop = new DaemonConnection({
