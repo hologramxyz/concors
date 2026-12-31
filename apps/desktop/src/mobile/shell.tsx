@@ -406,7 +406,8 @@ function MobileWorkspaceContent({
     document.documentElement.toggleAttribute("data-unfolded-phone", unfolded);
     return () => document.documentElement.removeAttribute("data-unfolded-phone");
   }, [unfolded]);
-  const headerTabs = useHeaderTabs(unfolded, docked && !files.sidebar.open ? dockedWidth : 0);
+  const besideSidebar = docked && !files.sidebar.open ? dockedWidth : 0;
+  const headerTabs = useHeaderTabs(unfolded, besideSidebar, host?.safeArea?.top ?? 0);
   const paneEntries = project ? projectPanes(project) : [];
   const [row, setRow] = useState<PaneRow & { projectId?: string | undefined }>({ shown: [] });
   // The sides are kept with the phone's preferences, a project at a time, so they come back after
@@ -1399,6 +1400,7 @@ function MobileWorkspaceContent({
                                       onPlace={placeTab}
                                       onNewTab={open}
                                       newTabAlone={headerTabs.inSidebar}
+                                      titled={headerTabs.inSidebar && !besideSidebar}
                                     />
                                   );
                                 }}

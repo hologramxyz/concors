@@ -64,6 +64,7 @@ import {
   isExternal,
   isRelayed,
   isSettingUp,
+  isUnreachable,
   setupProblem,
   sizeName,
   statusTone,
@@ -833,6 +834,7 @@ function MachineCard({
               reportedVersion={machine.agentVersion}
               seenAt={machine.agentSeenAt}
               error={machine.agentError}
+              offline={isUnreachable(machine)}
             />
             <div>
               <p className="mb-3 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
@@ -1248,7 +1250,7 @@ function CancelMachineDialog({
           <DialogDescription>
             {external
               ? "Concors stops its services on the server and removes its access. The server itself, your files and your own SSH keys stay as they are."
-              : `The machine keeps running until ${until}, then it is deleted and nothing is charged again. You can change your mind until then. The current month is not refunded.`}
+              : `${isUnreachable(machine) ? "The machine is kept" : "The machine keeps running"} until ${until}, then it is deleted and nothing is charged again. You can change your mind until then. The current month is not refunded.`}
           </DialogDescription>
         </DialogHeader>
         {error && (
