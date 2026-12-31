@@ -87,6 +87,7 @@ import {
   railClearance,
   restoreRow,
   rowFade,
+  rowLift,
   rowPast,
   rowRest,
   rowRight,
@@ -520,11 +521,21 @@ function Dock(props: Props & { page: string }) {
   const gutterPanel = useRef<HTMLElement | null>(null);
   // Where a closing surface shrinks to: the launcher as it last was, hidden while the surface is open.
   const launcherBox = useRef<Box>({ width: 44, height: 44, radius: 22 });
+  const [railHeight, setRailHeight] = useState(parseFloat(primitive.size.touch));
+  // Measured after every render, like the width below; the height is set only when it changed.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useLayoutEffect(() => {
     const panel = dock.current?.parentElement;
     const width = launcherRef.current?.offsetWidth;
     if (!panel || compact || !width) return;
     launcherBox.current = boxOf(launcherRef.current as HTMLButtonElement);
+    // The chats sit over the rail, however many faces tall it is now.
+    const height = launcherRef.current?.offsetHeight;
+    if (height && height !== railHeight) {
+      // They slide to it from where they are.
+      if (!before.current) before.current = placesOf(chatRefs.current);
+      setRailHeight(height);
+    }
     gutterPanel.current = panel;
     if (panel.style.getPropertyValue("--bot-launcher-width") !== width + "px")
       panel.style.setProperty("--bot-launcher-width", width + "px");
@@ -582,8 +593,11 @@ function Dock(props: Props & { page: string }) {
   // Resizing a chat from its top or left edge, or the corner between: it stays in its corner by
   // the launcher and grows up and left. A pane that shrinks makes it smaller for as long as it
   // has to; the size chosen comes back with the room.
+  // The chats are anchored to the launcher as the Bots panel is: over it, on its right edge, and
+  // over the page's input where that is taller. A narrow pane's chat is in the rail's place.
   const clearance = useChatClearance(dock, available && !compact && windows.open.length > 0);
-  const chatPane = pane && { width: pane.width, height: pane.height - clearance };
+  const lift = layout.narrow ? clearance : rowLift(railHeight, open, clearance);
+  const chatPane = pane && { width: pane.width, height: pane.height - lift };
   const sizeOf = (key: string) => {
     const chosen = sized.get(key);
     return chosen && chatPane && !compact
@@ -1377,9 +1391,9 @@ function Dock(props: Props & { page: string }) {
     );
   const paneClass =
     "pointer-events-auto flex max-h-[min(720px,90dvh)] min-h-0 max-w-full flex-col overflow-hidden rounded-t-ds-lg border border-b-0 border-border-default bg-surface shadow-(--ds-shadow-floating) outline-none";
-  // The dock covers the pane under its header without taking a press: the row of chats along its
-  // foot, ending just left of the rail (or the panel, while it is open), and the rail or the panel
-  // in the bottom-right corner, over everything. In a narrow pane the chat takes the rail's place.
+  // The dock covers the pane under its header without taking a press: the rail or the panel in the
+  // bottom-right corner, over everything, and the row of chats over the rail, ending on its right
+  // edge (or along the foot, just left of the panel, while it is open). In a narrow pane the chat takes the rail's place.
   return (
     <aside
       ref={dock}
@@ -1411,7 +1425,7 @@ function Dock(props: Props & { page: string }) {
         // The cover stays off the room under the chats for their shadow, where nothing floats.
         style={
           {
-            bottom: clearance,
+            bottom: lift,
             right: layout.narrow ? railRight : rowRight(open),
             "--edge-cover-end": primitive.space[4],
           } as CSSProperties

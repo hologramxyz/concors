@@ -26,11 +26,21 @@ export function railClearance(bots: number) {
 }
 
 /**
- * How far the row of floating chats stays from the pane's right edge: the margin, then the rail
- * (or, while it is open, the Bots panel in its place), then the gap. Nothing in the row passes it.
+ * How far the row of floating chats stays from the pane's right edge. The chats are anchored to the
+ * launcher like the Bots panel: over it, their right edge on its own. While the panel is open in
+ * the launcher's place the row ends just left of it instead. Nothing in the row passes it.
  */
 export function rowRight(panelOpen: boolean) {
-  return margin + (panelOpen ? directoryWidth : railWidth) + gap;
+  return panelOpen ? margin + directoryWidth + gap : margin;
+}
+
+/**
+ * How far the row is lifted from the pane's foot: over the launcher, `rail` tall, by the gap, and
+ * never less than `clearance`, what the page's input needs kept clear. Beside the open panel (the
+ * launcher is away) only the input lifts it.
+ */
+export function rowLift(rail: number, panelOpen: boolean, clearance = 0) {
+  return panelOpen ? clearance : Math.max(clearance, rail + gap);
 }
 
 /** The row's width in a pane this wide: from the pane's left margin to its right edge. */
@@ -88,7 +98,7 @@ export function inGap(
 }
 
 // The parent is the workspace pane, which can resize independently of the app window. Too narrow
-// for one chat at its minimum beside the rail, the dock is as it always was there: one surface at a
+// for one chat at its minimum over the rail, the dock is as it always was there: one surface at a
 // time, a chat in the rail's place with its way back to the list.
 export function dockLayout(pane: number) {
   const narrow = rowWidth(pane, false) < floatMin.width;
@@ -98,7 +108,7 @@ export function dockLayout(pane: number) {
 /**
  * The row of floating chats, oldest first, `widths` across with the gap between, in a row `row`
  * wide. They sit against its right end while they fit; past that the row scrolls, by exactly what
- * does not fit, and rests at its right end with the newest beside the rail. `lefts` is where each
+ * does not fit, and rests at its right end with the newest over the rail. `lefts` is where each
  * starts, from the row's left edge, at rest.
  */
 export function rowLayout(widths: number[], row: number) {

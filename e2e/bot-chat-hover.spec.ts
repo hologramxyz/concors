@@ -689,7 +689,8 @@ test("a floating chat resizes from its top and left, stays in its corner and res
       return (
         rect.x >= now.left + 15.5 &&
         rect.y >= now.top + 63.5 &&
-        Math.round(now.bottom - 16 - (rect.y + rect.height)) === 0 &&
+        // Over the 44 rail, 16 from the foot, by the 12 gap.
+        Math.round(now.bottom - 72 - (rect.y + rect.height)) === 0 &&
         rect.width < chosen.width &&
         rect.height < chosen.height
       );
@@ -755,7 +756,7 @@ test("widening a floating chat pushes the one before it left, never squeezing it
     if (!value) throw new Error("No chat");
     return value;
   };
-  // The newer chat is on the right, beside the rail.
+  // The newer chat is on the right, over the rail.
   const [before, newest] = [await box(pm), await box(scribe)];
   expect(before.x + before.width + 12).toBeCloseTo(newest.x, 0);
   const grip = await scribe.locator('[data-resize="w"]').boundingBox();
@@ -781,7 +782,7 @@ test("widening a floating chat pushes the one before it left, never squeezing it
   expect(pushed.x + pushed.width + 12).toBeCloseTo(after.x, 0);
 });
 
-test("chats open in a row beside the rail, slide for the panel and scroll past its left edge", async ({
+test("chats open in a row over the rail, slide for the panel and scroll past its left edge", async ({
   page,
 }) => {
   test.setTimeout(120_000);
@@ -812,14 +813,16 @@ test("chats open in a row beside the rail, slide for the panel and scroll past i
     await expect(chat(name)).toBeVisible();
     await settled();
   };
-  // A, then B: B opens on the right, beside the rail, A moves left; neither is in the rail.
+  // A, then B: B opens on the right, over the rail on its right edge, A moves left; neither is
+  // in the rail.
   await open("pm");
   await open("scribe");
   const [a, b] = [await box("pm"), await box("scribe")];
   const rail = await launcher.boundingBox();
   if (!rail) throw new Error("No rail");
   expect(Math.abs(a.x + a.width + 12 - b.x)).toBeLessThanOrEqual(1);
-  expect(Math.abs(b.x + b.width + 12 - rail.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(b.x + b.width - (rail.x + rail.width))).toBeLessThanOrEqual(1);
+  expect(Math.abs(b.y + b.height + 12 - rail.y)).toBeLessThanOrEqual(1);
   expect(await railFaces()).not.toContain("pm");
   expect(await railFaces()).not.toContain("scribe");
   // The panel: the row slides left to its edge, so it covers neither chat.
@@ -854,12 +857,12 @@ test("chats open in a row beside the rail, slide for the panel and scroll past i
   expect(Math.abs(now.left - now.max)).toBeLessThan(1);
   expect(Math.abs(now.width - (4 * 384 + 3 * 12))).toBeLessThanOrEqual(1);
   const newest = await box("notes");
-  expect(Math.abs(newest.x + newest.width + 12 - rail.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(newest.x + newest.width - (rail.x + rail.width))).toBeLessThanOrEqual(1);
   await expect(fade).toHaveAttribute("data-fade-start", "true");
   await expect(fade).toHaveAttribute("data-fade-end", "false");
   // Scrolled all the way left it stops at the oldest, with no bounce past it, and fades on the
   // right only.
-  await page.mouse.move(newest.x + 100, newest.y + 200);
+  await page.mouse.move(newest.x + 44, newest.y + 200);
   for (let step = 0; step < 6; step++) {
     await page.mouse.wheel(-600, 0);
     await page.waitForTimeout(100);
@@ -891,7 +894,7 @@ test("chats open in a row beside the rail, slide for the panel and scroll past i
   await page.keyboard.press("Escape");
   await settled();
   // Closing A, scrolled into view, puts it back in the rail, and the rest close up the gap.
-  await page.mouse.move(newest.x + 120, newest.y + 220);
+  await page.mouse.move(newest.x + 64, newest.y + 220);
   for (let step = 0; step < 6; step++) {
     await page.mouse.wheel(-600, 0);
     await page.waitForTimeout(100);
@@ -944,7 +947,9 @@ test("chats open in a row beside the rail, slide for the panel and scroll past i
   });
   now = await scroll();
   expect(Math.abs(now.left - now.max)).toBeLessThan(1);
-  expect(Math.abs(ops.x + ops.width + 12 - (plain?.x ?? 0))).toBeLessThanOrEqual(1);
+  expect(Math.abs(ops.x + ops.width - ((plain?.x ?? 0) + (plain?.width ?? 0)))).toBeLessThanOrEqual(
+    1,
+  );
   expect(await box("ops")).toEqual(ops);
 });
 
@@ -1439,11 +1444,11 @@ test("a swipe that starts between two chats scrolls the row, a press there the p
     gap,
   );
   expect(behind).toBe(false);
-  await page.mouse.wheel(-60, 0);
-  await expect.poll(at).toBe(-60);
+  await page.mouse.wheel(-50, 0);
+  await expect.poll(at).toBe(-50);
   // The same swipe goes on, wherever the chats have got to under the pointer.
-  await page.mouse.wheel(-60, 0);
-  await expect.poll(at).toBe(-120);
+  await page.mouse.wheel(-50, 0);
+  await expect.poll(at).toBe(-100);
   await page.waitForTimeout(400);
   // Up and down there is the page's.
   await page.mouse.move(gap.x + 120, gap.y);
