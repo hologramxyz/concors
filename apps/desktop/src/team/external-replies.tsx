@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "@/auth/api";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
-import { copyText } from "@/lib/clipboard";
+import { writeClipboardText } from "@/tauri";
 import { CopyField } from "./copy-field";
 import { replySteps, signInSteps, type ExternalProvider } from "./external-provider";
 import { StepList } from "./step-list";
@@ -72,7 +72,7 @@ export function ExternalReplies({
     setError("");
     try {
       const { prompt: text } = await api.createBotReplySetup(teamId, botId);
-      const copied = await copyText(text).then(
+      const copied = await writeClipboardText(text).then(
         () => true,
         () => false,
       );

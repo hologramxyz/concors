@@ -85,6 +85,30 @@ export interface SetupLink {
   detail: string | null;
 }
 
+// Closing the dialog used to forget the link, so opening it again made another and retired the
+// one already pasted into the bot. A link still waiting on its bot is kept for the account and
+// place it was made in. Only in memory: it is a credential, and quitting the app drops it.
+const kept = new Map<string, { link: SetupLink; until: number }>();
+const linkLife = 24 * 60 * 60 * 1000;
+
+/** The link made earlier in `scope`, while its bot can still use it. */
+export function keptSetupLink(scope: string, now = Date.now()): SetupLink | null {
+  const entry = kept.get(scope);
+  if (entry && entry.until > now) return entry.link;
+  kept.delete(scope);
+  return null;
+}
+
+/** Keeps a link that is still waiting on its bot, and drops one that is used, dead or replaced. */
+export function keepSetupLink(scope: string, link: SetupLink | null, now = Date.now()) {
+  if (!link || (link.state !== "waiting" && link.state !== "joined")) kept.delete(scope);
+  else {
+    const before = kept.get(scope);
+    // The same link keeps the expiry of the day it was made, however often its state is read.
+    kept.set(scope, { link, until: before?.link.id === link.id ? before.until : now + linkLife });
+  }
+}
+
 // A step is named for what has happened only once it has: until then it says what is awaited.
 const steps = [
   { done: "Prompt copied", working: "Prompt copied", pending: "Prompt copied" },

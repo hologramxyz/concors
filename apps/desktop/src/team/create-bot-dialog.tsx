@@ -21,12 +21,14 @@ import { runners, type Runner } from "./bot-runners";
 import {
   connectionMode,
   externalConfig,
+  keepSetupLink,
+  keptSetupLink,
   markAppearance,
   type ConnectMode,
   type SetupLink,
 } from "./external-provider";
 import { ExternalSetup } from "./external-setup";
-import { copyText } from "@/lib/clipboard";
+import { writeClipboardText } from "@/tauri";
 import { useTeam } from "./state";
 import { useBotRuntime, type BotMachine } from "./use-bot-runtime";
 import { workspaceBots } from "./agent-bots";
@@ -123,7 +125,10 @@ export function CreateBotDialog({
   // What was typed for each provider stays while the dialog is open, so looking at another choice
   // costs nothing, and one provider's key never shows under the other.
   const [drafts, setDrafts] = useState<Record<string, Record<string, string>>>({});
-  const [made, setLink] = useState<SetupLink | null>(null);
+  // A link made before the dialog was closed is still the one the bot has: show it again.
+  const linkScope = (user ?? "local") + ":" + (activeTeam?.id ?? "personal");
+  const [made, setLink] = useState<SetupLink | null>(() => keptSetupLink(linkScope));
+  useEffect(() => keepSetupLink(linkScope, made), [linkScope, made]);
   // A prompt written for one provider is no use to the other.
   const link = made?.provider === external ? made : null;
   const prompting = !!external && selfConnect && connectMode === "prompt";
@@ -228,8 +233,10 @@ export function CreateBotDialog({
         appearance: look,
         ...(shared ? (everyone ? { people: [], everyone: true } : { people }) : {}),
       });
+      // The desktop's own clipboard, not the page's: the web view refuses a copy that comes after
+      // the request for the link, once the click is no longer what asked for it.
       // The prompt stays on screen to copy by hand if the clipboard is refused.
-      const copied = await copyText(made.prompt).then(
+      const copied = await writeClipboardText(made.prompt).then(
         () => true,
         () => false,
       );

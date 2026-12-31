@@ -1,6 +1,14 @@
 import { teamCommandSchema } from "@concors/api-client";
 import { expect, it } from "vitest";
-import { externalConfig, introduction, replySteps, setupSteps } from "./external-provider";
+import {
+  externalConfig,
+  introduction,
+  keepSetupLink,
+  keptSetupLink,
+  replySteps,
+  setupSteps,
+  type SetupLink,
+} from "./external-provider";
 
 function devinForm(organization: string) {
   const form = new FormData();
@@ -70,4 +78,38 @@ it("counts replies as ready only once a test reply arrives", () => {
     "Send a test message in this chat",
   ]);
   expect(replySteps("verified").map((step) => step.status)).toEqual(["done", "done", "done"]);
+});
+
+it("keeps a link while its bot can still use it, for the place it was made in", () => {
+  const link: SetupLink = {
+    id: "one",
+    provider: "grok-bot",
+    space: "space",
+    inTeam: false,
+    name: "grok",
+    prompt: "Connect yourself",
+    copied: true,
+    state: "waiting",
+    detail: null,
+  };
+  const day = 24 * 60 * 60 * 1000;
+  keepSetupLink("morgan:personal", link, 0);
+  expect(keptSetupLink("morgan:personal", 1)).toBe(link);
+  // Another account, or another team, never sees it.
+  expect(keptSetupLink("riley:personal", 1)).toBeNull();
+  expect(keptSetupLink("morgan:team", 1)).toBeNull();
+  // Reading its state again does not give it another day.
+  const joined = { ...link, state: "joined" as const };
+  keepSetupLink("morgan:personal", joined, day - 1);
+  expect(keptSetupLink("morgan:personal", day - 1)).toBe(joined);
+  expect(keptSetupLink("morgan:personal", day)).toBeNull();
+  // A link that is used, dead or handed to a pasted webhook is not offered again.
+  for (const state of ["connected", "expired", "manual"] as const) {
+    keepSetupLink("morgan:personal", link, 0);
+    keepSetupLink("morgan:personal", { ...link, state }, 1);
+    expect(keptSetupLink("morgan:personal", 1)).toBeNull();
+  }
+  keepSetupLink("morgan:personal", link, 0);
+  keepSetupLink("morgan:personal", null, 1);
+  expect(keptSetupLink("morgan:personal", 1)).toBeNull();
 });

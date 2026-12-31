@@ -211,6 +211,19 @@ for (const provider of ["devin", "grok-bot"] as const) {
         prompt,
       );
       expect(started).toHaveLength(1);
+      // Closing the dialog keeps the link the bot may already hold: opening it again shows the
+      // same prompt and asks the server for no other.
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+      await newBot(page);
+      await botType(page, devin ? "Devin" : "Grok Bot");
+      await expect(box).toContainText(prompt.split("\n")[0] ?? "");
+      await page.evaluate(() => ((window as unknown as { copied: string }).copied = ""));
+      await copy.click();
+      expect(await page.evaluate(() => (window as unknown as { copied: string }).copied)).toBe(
+        prompt,
+      );
+      expect(started).toHaveLength(1);
       // A new link is a quieter action than copying this one again, and is in view without a scroll.
       await expect(
         dialog.getByRole("button", { name: "Get a new prompt", exact: true }),
