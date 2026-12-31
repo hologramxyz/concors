@@ -54,3 +54,6 @@ export {
   readClipboardText,
   writeClipboardText,
 } from "./clipboard";
+
+/** Chat access for a connected bot is switched in the desktop app, which runs its requests. */
+export const canSetChatControl = true;

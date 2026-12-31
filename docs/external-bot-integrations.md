@@ -28,9 +28,31 @@ Each webhook includes the submitted `message` and a unique `request_id`. A recei
 4. Send “Reply with hello” in the private DM. Approve the tool at the provider if prompted. Look for the answer and **Replies connected**. If you only see a pending reply, check filters, run history, tool access and approvals at the provider. Each request expires after 24 hours.
 5. **Replace reply key** invalidates the existing connector and outstanding requests immediately. Update the Authorization header at the provider before sending again.
 
+## Let Devin work your chats
+
+A Devin bot you connect can work your chats in every project, with nothing to pick. In Bot
+settings, **Chat access** shows On with one **Turn off** switch. Its `concors_control` tool can list
+your projects, list and read their chats, queue a message in one, and start a new chat. A chat Devin
+starts is a normal chat in that project with the bot as its owner.
+
+- A bot with a reply connector uses that connector, so there is nothing to add. A bot connected
+  with an API key has no connector, so Chat access is On and waiting for a key: **Create key**, then add the MCP URL and
+  Authorization header to that Devin bot as a remote MCP server. **New key** replaces a lost one.
+- Bots connected before chat access existed start Off. Their owner turns it on.
+- Requests run through your own Concors app, so nothing runs on a machine while the app is closed
+  there. Devin never holds a machine credential.
+- The server checks every request against the switch. Supervisor and personal bot chats are never
+  listed or reachable.
+- Devin cannot answer approvals, change settings, edit the layout, interrupt or delete chats.
+- An agent Devin starts or messages works with that project's normal access: it can read and change
+  the project's files and run commands the chat is allowed to run. Turn chat access off if you would
+  not let Devin instruct an agent in any of your projects. What a chat replies goes back to Devin.
+- Turn off or Disconnect stops access at once and drops requests on their way. So does replacing
+  the key.
+
 ## Privacy and recovery
 
-- Only submitted text and delivery metadata go out. The connector cannot read conversations, choose a different destination, or access machines or project files. Review the provider’s own access before sharing sensitive work.
+- Only submitted text and delivery metadata go out. The reply connector cannot choose a different destination or hold a machine credential. For a Devin bot with chat access on, the same key can also read, message and start chats in your projects through your open app. Review the provider’s own access before sharing sensitive work.
 - The server encrypts provider credentials. **Bot settings → Disconnect** removes the credentials, revokes the reply key and stops syncing. The conversation remains available. Stop any active work and revoke credentials at the provider separately.
 - If delivery is uncertain, check for a run at the provider first. Concors blocks automatic resubmission to avoid duplicate charges. To change provider credentials, disconnect and create a new bot.
 

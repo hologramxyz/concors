@@ -15,6 +15,7 @@ export function ExternalReplies({
   botId,
   provider,
   state,
+  chatAccess = false,
   pending = false,
   prompt: canPrompt = false,
   signIn,
@@ -24,6 +25,8 @@ export function ExternalReplies({
   botId: string;
   provider: ExternalProvider;
   state: "off" | "configured" | "verified";
+  /** A Devin bot whose chat access is not off: its connector carries that too, however it was added. */
+  chatAccess?: boolean;
   /** A copied prompt's link is still unopened. Once the bot opens it, the prompt is spent. */
   pending?: boolean;
   /** The server can hand the bot its connector from a copied prompt, so no key is pasted. */
@@ -110,7 +113,12 @@ export function ExternalReplies({
       <h4 className="font-medium">Replies via MCP</h4>
       <p className="text-fg-secondary">
         {state === "verified" ? "A reply has arrived in this chat. " : null}
-        This connector can answer each new message once within 24 hours. It can’t read your chats.
+        This connector can answer each new message once within 24 hours.
+        {devin
+          ? chatAccess
+            ? " With chat access on, it also lets Devin read, message and start chats in all your projects."
+            : null
+          : " It can’t read your chats."}
       </p>
       {signIn && !byPrompt && (
         <>

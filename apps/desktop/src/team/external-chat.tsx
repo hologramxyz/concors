@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { openExternal } from "@/tauri";
 import { ExternalReplies } from "./external-replies";
+import { ExternalControl } from "./external-control";
 import { BotSettingsPanel } from "./bot-settings-panel";
 import type { ExternalProvider } from "./external-provider";
 import { ShareBotDialog } from "./forms";
@@ -98,6 +99,7 @@ export function ExternalSettings({
   const [error, setError] = useState("");
   const [sharing, setSharing] = useState(false);
   const { user, activeTeam, data, home } = useTeam();
+  const control = !!home.data?.devinControl;
   if (!bot.externalProvider) return null;
   const owner = bot.owner === user;
   // Sharing needs teammates, so Personal has none to offer.
@@ -172,6 +174,19 @@ export function ExternalSettings({
                   // The bot's own address names it on the approval page; the shared one makes the
                   // person pick, and is all an older server has.
                   signIn={status.replySignIn ?? home.data?.externalReplySignIn}
+                  chatAccess={
+                    control && bot.externalProvider === "devin" && status.control !== "off"
+                  }
+                  refresh={refresh}
+                />
+              )}
+              {control && bot.externalProvider === "devin" && status.control && (
+                <ExternalControl
+                  key={bot.id + "-control"}
+                  teamId={teamId}
+                  botId={bot.id}
+                  state={status.control}
+                  replies={!!status.replyState}
                   refresh={refresh}
                 />
               )}

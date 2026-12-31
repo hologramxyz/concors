@@ -52,7 +52,11 @@ export function introduction(
   const whose = lender ? lender + "’s" : "your";
   if (provider === "devin" && !status?.replyState)
     return (
-      "Start a private Devin session. Only the text you send here goes to Devin. " +
+      "Start a private Devin session. " +
+      // A teammate reading this has no chat access to hear about: it is the owner's alone.
+      (status?.control === "on" && !lender
+        ? "Chat access is on, so Devin can also read and work the chats in your projects. "
+        : "Only the text you send here goes to Devin. ") +
       (lender ? whose : "Your") +
       " Devin organization pays for this session."
     );
