@@ -2,12 +2,9 @@ import type { ReactNode } from "react";
 import { Palette } from "lucide-react";
 import { BotAvatar } from "./avatars";
 
-/** How large a bot is at the top of its settings in Manage bots. */
-const HEADER_AVATAR = 48;
-
 /**
- * Whose settings a pane shows, the same over every tab and for every kind of bot. Beside the bot
- * list the pane's top right corner is under the dialog's Close button, so the row ends before it.
+ * Whose settings a pane shows, the same over every tab and for every kind of bot. It is centred, as
+ * at the top of the chat's Bot settings, so the name is well under the dialog's Close button.
  */
 export function BotHeader({
   bot,
@@ -16,29 +13,21 @@ export function BotHeader({
 }: {
   bot: { name: string; appearance?: Record<string, unknown> | null | undefined };
   working?: boolean;
-  /** Opens its character from the avatar, while the bot is being edited. */
+  /** Opens its character from the avatar, for whoever may change it. */
   onCustomize?: (() => void) | undefined;
 }) {
   const avatar = (
-    <BotAvatar
-      name={bot.name}
-      appearance={bot.appearance}
-      size={HEADER_AVATAR}
-      animate
-      working={working}
-    />
+    <BotAvatar name={bot.name} appearance={bot.appearance} size={72} animate working={working} />
   );
   return (
-    <header className="flex shrink-0 items-center gap-ds-3 px-ds-5 pt-ds-5 pb-ds-3 group-data-[pane=beside]/settings:pr-ds-12">
+    <header className="flex shrink-0 flex-col items-center gap-ds-2 p-ds-5 text-center">
       {onCustomize ? (
-        <CustomizeAvatar onClick={onCustomize}>
-          {/* A line of text would be taller than the avatar, and push the tabs down. */}
-          <span className="flex">{avatar}</span>
-        </CustomizeAvatar>
+        <CustomizeAvatar onClick={onCustomize}>{avatar}</CustomizeAvatar>
       ) : (
-        avatar
+        // On a line of text, as in the button, so the tabs stay put from bot to bot.
+        <div>{avatar}</div>
       )}
-      <h3 className="min-w-0 truncate text-lg font-medium">{bot.name}</h3>
+      <h3 className="max-w-full truncate text-lg font-medium">{bot.name}</h3>
     </header>
   );
 }

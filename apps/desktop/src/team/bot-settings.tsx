@@ -70,8 +70,7 @@ export function BotSettings({
   const [tab, setTab] = useState("general");
   const [shown, setShown] = useState(open);
   const save = useEditBot(bot, () => setEditing(false));
-  const inPlace = pane && editing && tab === "general";
-  useLeaveOnEscape(inPlace, () => {
+  useLeaveOnEscape(pane && editing && tab === "general", () => {
     if (!save.busy) setEditing(false);
   });
   if (open !== shown) {
@@ -121,7 +120,7 @@ export function BotSettings({
         name={bot.name}
         trigger={trigger}
         header={
-          <BotHeader bot={bot} working={working} onCustomize={inPlace ? onCustomize : undefined} />
+          <BotHeader bot={bot} working={working} onCustomize={owner ? onCustomize : undefined} />
         }
       >
         <Tabs.Root
