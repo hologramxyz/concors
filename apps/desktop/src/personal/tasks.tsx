@@ -18,7 +18,6 @@ import {
 } from "lucide-react";
 import { type WorkspaceSnapshot } from "@concors/protocol";
 import { cn } from "cn";
-import botLauncher from "@/assets/bot-launcher.svg";
 import { EmptyState } from "@/components/ui/empty-state";
 import { AgentStartedContext, useAgents } from "@/agents/context";
 import { CompactLayoutContext } from "@/components/compact-layout";
@@ -98,12 +97,6 @@ export function StartChat({ workspace, canEdit, onStartChat }: PersonalWorkspace
   );
 }
 
-const empty = {
-  "Needs you": "All caught up",
-  "In progress": "No active chats",
-  Closed: "No finished chats",
-};
-
 function EmptyTasks({ workspace, canEdit, onStartChat }: PersonalWorkspace) {
   const compact = useContext(CompactLayoutContext);
   if (!workspace) return <StartChat workspace={null} canEdit={canEdit} onStartChat={onStartChat} />;
@@ -112,21 +105,7 @@ function EmptyTasks({ workspace, canEdit, onStartChat }: PersonalWorkspace) {
   const ActionIcon = hasProject ? MessageSquarePlus : compact ? FolderOpen : FolderPlus;
   return (
     <EmptyState
-      graphic={
-        <span className="flex flex-col items-center">
-          <img src={botLauncher} alt="" className="size-ds-12" />
-          <span className="relative -mt-ds-3 grid gap-ds-1 rounded-ds-md bg-surface-raised px-ds-3 py-ds-2">
-            <span className="flex items-center gap-ds-2">
-              <CheckCircle2 className="size-ds-icon-sm text-fg-secondary" />
-              <span className="h-ds-1 w-ds-12 rounded-full bg-fill-active" />
-            </span>
-            <span className="flex items-center gap-ds-2">
-              <CircleDashed className="size-ds-icon-sm text-fg-tertiary" />
-              <span className="h-ds-1 w-ds-8 rounded-full bg-fill-active" />
-            </span>
-          </span>
-        </span>
-      }
+      icon={<SquareKanban />}
       title="No tasks yet"
       description="Your first message in a project chat creates a task."
       action={
@@ -474,9 +453,6 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
                         : "min-h-0 space-y-ds-2 overflow-y-auto px-px pb-ds-3"
                     }
                   >
-                    {!tasks.length && !sessions.length && (
-                      <EmptyState compact title={status ? empty[status] : "No tasks"} />
-                    )}
                     {visible.map((task) => (
                       <MachineScope source={task.source} key={task.key}>
                         <TaskCard

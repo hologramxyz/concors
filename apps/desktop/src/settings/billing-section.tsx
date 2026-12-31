@@ -23,6 +23,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/format-date";
+import { cn } from "cn";
+import { settingsInset, settingsRow } from "@/views/settings-classes";
 import { PageSection, Row, SettingsCard } from "@/views/settings-primitives";
 import { describeInvoiceStatus } from "./invoice-status";
 
@@ -74,21 +76,21 @@ export function BillingSection({ organization }: BillingSectionProps) {
         </p>
       )}
       {status === null && !billing.error ? (
-        <p role="status" className="py-2 text-sm text-muted-foreground">
+        <p role="status" className="text-ui text-fg-secondary not-first:mt-ds-section">
           Loading billing…
         </p>
       ) : status?.configured === false ? (
-        <p className="py-2 text-sm text-muted-foreground">
+        <p className="text-ui text-fg-secondary not-first:mt-ds-section">
           This Concors server runs without billing; machines are not charged.
         </p>
       ) : status?.waived ? (
-        <p className="py-2 text-sm text-muted-foreground">
+        <p className="text-ui text-fg-secondary not-first:mt-ds-section">
           Machines in this organization are not charged.
         </p>
       ) : status ? (
         <>
           <PaymentFailedWarning
-            className="mb-4"
+            className="not-first:mt-ds-section"
             organizationId={organizationId}
             paymentFailedAt={status.paymentFailedAt}
             atRisk={null}
@@ -111,7 +113,7 @@ export function BillingSection({ organization }: BillingSectionProps) {
           >
             <SettingsCard>
               {!!machines.error && (
-                <p className="px-ds-4 py-ds-3 text-ui text-fg-secondary" role="alert">
+                <p className={cn(settingsInset, "text-ui text-fg-secondary")} role="alert">
                   Couldn’t refresh machines. Try again.
                 </p>
               )}
@@ -150,7 +152,7 @@ export function BillingSection({ organization }: BillingSectionProps) {
                 </BillingDisclosure>
               ) : !rentals?.length && !machines.error ? (
                 machines.pending ? (
-                  <p className="px-ds-4 py-ds-3 text-ui text-fg-secondary" role="status">
+                  <p className={cn(settingsInset, "text-ui text-fg-secondary")} role="status">
                     Loading machines…
                   </p>
                 ) : (
@@ -161,7 +163,7 @@ export function BillingSection({ organization }: BillingSectionProps) {
           </PageSection>
           <PageSection title="Payment method">
             <SettingsCard>
-              <div className="px-ds-4 pt-ds-4 text-ui">
+              <div className={cn(settingsInset, "pb-0 text-ui")}>
                 <span className="flex flex-wrap items-center gap-ds-2">
                   {status.card ? (
                     <>
@@ -182,7 +184,7 @@ export function BillingSection({ organization }: BillingSectionProps) {
                   )}
                 </span>
               </div>
-              <div className="p-4">
+              <div className={settingsInset}>
                 <div className="flex flex-wrap items-center gap-2">
                   <Button
                     variant={status.hasPaymentMethod ? "outline" : "default"}
@@ -226,15 +228,12 @@ export function BillingSection({ organization }: BillingSectionProps) {
           {invoices && invoices.length > 0 && (
             <PageSection title="Invoices">
               <SettingsCard>
-                <ul className="flex flex-col">
+                <ul className="divide-y">
                   {invoices.map((invoice) => {
                     const invoiceUrl = invoice.hostedInvoiceUrl;
                     const status = describeInvoiceStatus(invoice.status);
                     return (
-                      <li
-                        key={invoice.id}
-                        className="flex items-center justify-between gap-4 px-4 py-3 text-sm"
-                      >
+                      <li key={invoice.id} className={cn(settingsRow, "justify-between text-ui")}>
                         <span className="min-w-0 truncate">
                           {formatDate(invoice.createdAt)}
                           <span className="ml-2 text-xs text-muted-foreground">

@@ -205,8 +205,8 @@ describe("chat markdown presentation", () => {
     );
     expect(html).toContain(">TypeScript<");
     expect(html).toContain(">Diff<");
-    expect(html).toContain("<span>--- a.ts");
-    expect(html).toContain("<span>+++ b.ts");
+    expect(html).toContain('<span class="block">--- a.ts');
+    expect(html).toContain('<span class="block">+++ b.ts');
     expect(html).toContain('bg-status-danger-bg text-fg-primary">-old');
     expect(html).toContain('bg-status-success-bg text-fg-primary">+new');
   });
@@ -219,7 +219,8 @@ describe("chat markdown presentation", () => {
     expect(live("See [the guide](https://example.com/pa)")).toContain(
       'href="https://example.com/pa"',
     );
-    expect(live("See ![image](attachment:in")).toContain("See image</p>");
+    // An image is held back until it is whole: its label is not part of the sentence.
+    expect(live("See ![image](attachment:in")).toContain("See</p>");
     expect(live("```md\n[the guide](https://exam")).toContain("[the guide](https://exam");
     expect(renderReply("See [the guide](unfinished")).toContain("[the guide](unfinished");
   });

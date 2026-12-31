@@ -17,6 +17,7 @@ function ProviderPicker() {
       <p className={fieldHelp}>Preview only. Connection fields are disabled.</p>
       <BotRuntimeChoice
         runner={runner}
+        machine="This computer"
         options={["cloud", "local", "devin", "grok-bot"]}
         onChange={setRunner}
       />
@@ -27,7 +28,7 @@ function ProviderPicker() {
       ) : (
         <p className={fieldHelp}>
           {runner === "local"
-            ? "Choose an agent installed on your computer."
+            ? "Choose an agent installed on this computer."
             : "Uses Concors credits."}
         </p>
       )}

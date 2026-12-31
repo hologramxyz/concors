@@ -409,6 +409,7 @@ export function hold(shell: HTMLElement) {
     width: now.width,
     height: now.height,
     borderRadius: now.borderRadius,
+    bottom: now.bottom,
     opacity: now.opacity,
   };
   // Its content as faded as it had got.
@@ -423,9 +424,10 @@ export function hold(shell: HTMLElement) {
 /**
  * The panel's shell (`leave`) closing onto the rail, which is already back under it at its new
  * size (`to`, measured now): its shape goes to the rail's on the row's timeline, its content going
- * down with it, and all of it fades into the rail, so no frame shows an empty box.
+ * down with it, and all of it fades into the rail, so no frame shows an empty box. `drop` is how
+ * much lower the rail stands.
  */
-export function settle(shell: HTMLElement, to: Box) {
+export function settle(shell: HTMLElement, to: Box, drop = 0) {
   if (!shell.animate) return shell.remove();
   if (reducedMotion()) {
     shell.animate(
@@ -437,7 +439,15 @@ export function settle(shell: HTMLElement, to: Box) {
   const now = getComputedStyle(shell);
   const time = rowTime();
   shell.animate(
-    [{ width: now.width, height: now.height, borderRadius: now.borderRadius }, shapeOf(to)],
+    [
+      {
+        width: now.width,
+        height: now.height,
+        borderRadius: now.borderRadius,
+        bottom: now.bottom,
+      },
+      { ...shapeOf(to), bottom: `${parseFloat(now.bottom) - drop}px` },
+    ],
     { duration: time, easing: easing.move, fill: "both" },
   ).onfinish = () => shell.remove();
   // Its content goes down with it, to the rail's size, from the corner they share.
@@ -477,9 +487,9 @@ function opened(element: HTMLElement): (Box & { animations: Animation[] }) | und
  * a new chat at the row's end), already laid out with everything in it, which fades in as it
  * opens: never an empty frame, and nothing in it lays out again on the way. Its corners go from
  * the box's to its own. `content` and `surface` are how opaque each was already, for one caught
- * closing.
+ * closing. `drop` is how much lower the box stands than the surface, which rises from there.
  */
-export function unveil(element: HTMLElement, from: Box, content = 0, surface = 1) {
+export function unveil(element: HTMLElement, from: Box, content = 0, surface = 1, drop = 0) {
   if (!element.animate) return;
   takeOver(element)?.remove();
   for (const animation of unveiling.get(element) ?? []) animation.cancel();
@@ -519,6 +529,13 @@ export function unveil(element: HTMLElement, from: Box, content = 0, surface = 1
     // Its content is all there from the start, as small as the shape is, growing with it.
     ...scaleContent(element, from, time, false),
   ];
+  if (drop)
+    animations.push(
+      element.animate(
+        { translate: [`0px ${drop}px`, "0px 0px"] },
+        { duration: time, easing: easing.move },
+      ),
+    );
   if (surface < 1)
     animations.push(
       element.animate({ opacity: [surface, 1] }, { duration: time, easing: easing.out }),

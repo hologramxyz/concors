@@ -16,6 +16,7 @@ import {
 import { JumpToLatest } from "@/components/ui/jump-to-latest";
 import { EmptyState } from "@/components/ui/empty-state";
 import { EditMessage, MessageActions, type MessageAction } from "./message-actions";
+import { firstUnread, readOnArrival } from "./new-line";
 import type { TeamRoomView, TeamMessage, TeamView } from "@concors/api-client";
 import type { WorkspaceSnapshot } from "@concors/protocol";
 import {
@@ -102,6 +103,7 @@ import {
 } from "./bot-bubbles";
 import { startsStretch } from "./bubble-time";
 import { float, holdWayBack, useCanFloat } from "./bot-float";
+import { useEndOnWrap } from "./end-on-wrap";
 import { showEnd } from "./show-end";
 import { ChatSizeButton } from "./chat-size-button";
 import { ownBubbleClass } from "./bubble-classes";
@@ -326,7 +328,7 @@ export function TeamConversation({
     if (activeThreadId && !compact) threadComposer.current?.focus({ preventScroll: true });
   }, [activeThreadId, compact]);
   const searchInput = useRef<HTMLInputElement>(null);
-  const [wasSeen] = useState(() => seen[id]);
+  const [read, setRead] = useState(() => seen[id]);
   const [away, setAway] = useState(false);
   const [newBelow, setNewBelow] = useState(false);
   // The thread that is scrolled up from its end.
@@ -370,24 +372,7 @@ export function TeamConversation({
   // Which messages fade and rise in as they arrive (team/arrivals.ts).
   const arrivals = useArrivals(teamId + ":" + id, !!thread.data);
   arrivals.follow(!local?.history.hasNewer);
-  // The width the log was last seen at: a scroll at another one is it wrapping, not the person.
-  const wrapped = useRef<number | null>(null);
-  // A column that narrows wraps its messages again: it stays at its end while it does.
-  useLayoutEffect(() => {
-    const list = log.current;
-    if (!list || docked || bot) return;
-    wrapped.current = list.clientWidth;
-    const resized = new ResizeObserver(() => {
-      if (list.clientWidth === wrapped.current) return;
-      wrapped.current = list.clientWidth;
-      if (nearEnd.current) list.scrollTop = list.scrollHeight;
-    });
-    resized.observe(list);
-    return () => {
-      resized.disconnect();
-      wrapped.current = null;
-    };
-  }, [docked, bot, id]);
+  const wrapped = useEndOnWrap(log, nearEnd, docked || bot ? null : id);
   const threadEnd = useRef<HTMLDivElement>(null);
   const threadLog = useRef<HTMLDivElement>(null);
 
@@ -591,11 +576,20 @@ export function TeamConversation({
       : null;
 
   const latestTopId = topMessages.at(-1)?.id;
-  const firstNew =
-    !bot && wasSeen
-      ? topMessages.find((m) => Date.parse(m.createdAt) > Date.parse(wasSeen) && m.userId !== user)
-          ?.id
-      : null;
+  const firstNew = bot ? undefined : firstUnread(topMessages, read, user)?.id;
+  // The newest message there was before the last change: at first the room's own, since the messages
+  // may still be those kept from the last visit. What comes after it arrived while this was open.
+  const newest = useRef(room?.lastAt ?? null);
+  const loaded = useRef(false);
+  const latestTopAt = topMessages.at(-1)?.createdAt;
+  useLayoutEffect(() => {
+    if (bot || !thread.data) return;
+    if (loaded.current && nearEnd.current && document.visibilityState === "visible")
+      setRead(readOnArrival(topMessages, read, user, newest.current));
+    loaded.current = true;
+    if (latestTopAt && !(Date.parse(newest.current ?? "") >= Date.parse(latestTopAt)))
+      newest.current = latestTopAt;
+  }, [bot, thread.data, topMessages, latestTopAt, read, user]);
   const latestAuthor = topMessages.at(-1)?.userId;
   useEffect(() => {
     if (!onMachine && !away) markSeen(id, lastAt);
@@ -617,6 +611,11 @@ export function TeamConversation({
     restored,
     hasNewer,
   ]);
+  const threadWrapped = useEndOnWrap(
+    threadLog,
+    nearThreadEnd,
+    activeThreadId && messageById.has(activeThreadId) ? activeThreadId : null,
+  );
   const activeReplyCount = activeThreadId ? (repliesByThread.get(activeThreadId)?.length ?? 0) : 0;
   useEffect(() => {
     if (activeThreadId) showEnd(threadEnd.current);
@@ -1084,7 +1083,8 @@ export function TeamConversation({
         // The thread open in the panel: the soft fill of a selected row, at once.
         aria-current={m.id === activeThreadId || undefined}
         onClick={() => openThread(m.id)}
-        className="group/thread mt-ds-1 inline-flex min-h-[28px] max-w-full items-center gap-ds-2 rounded-ds-md px-ds-2 text-xs outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus aria-[current=true]:bg-fill-active"
+        // Its content starts where the message's text does; the fill reaches past it on both sides.
+        className="group/thread -mx-ds-2 mt-ds-1 inline-flex min-h-[28px] max-w-[calc(100%+2*var(--ds-space-2))] items-center gap-ds-2 rounded-ds-md px-ds-2 text-xs outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus aria-[current=true]:bg-fill-active"
       >
         {!bot && (
           <AvatarStack>
@@ -1498,10 +1498,7 @@ export function TeamConversation({
   );
 
   return (
-    <section
-      data-team-conversation=""
-      className={cn("relative isolate flex h-full min-h-0", !docked && "dock-aware-thread")}
-    >
+    <section data-team-conversation="" className="relative isolate flex h-full min-h-0">
       <ChannelDiscovery
         className={cn(
           "flex min-w-0 flex-1 flex-col",
@@ -1693,10 +1690,10 @@ export function TeamConversation({
                   "mx-auto w-full max-w-ds-reading",
                   bot && !docked ? "pb-ds-group" : "py-ds-group",
                   // Nothing said yet: its empty state is in the middle.
-                  !bot && !topMessages.length && "flex min-h-full flex-col",
+                  !bot && thread.data && !topMessages.length && "flex min-h-full flex-col",
                 )}
               >
-                {bot && !thread.data && !thread.error && !sending && (
+                {!thread.data && !thread.error && !sending && (
                   <div role="status" className="space-y-6 py-3 motion-safe:animate-pulse">
                     <span className="sr-only">Loading conversation</span>
                     <div className="ml-auto h-10 w-2/5 rounded-full bg-muted" />
@@ -1713,7 +1710,7 @@ export function TeamConversation({
                     empty={!allMessages.length && !sending && !thread.error}
                   />
                 )}
-                {!topMessages.length && !bot && (
+                {!bot && thread.data && !topMessages.length && (
                   <EmptyState
                     icon={
                       room.kind !== "channel" ? (
@@ -1916,6 +1913,11 @@ export function TeamConversation({
                   className="isolate min-h-0 flex-1 overflow-y-auto px-ds-4 py-ds-group"
                   onScroll={(event) => {
                     const list = event.currentTarget;
+                    if (
+                      threadWrapped.current !== null &&
+                      list.clientWidth !== threadWrapped.current
+                    )
+                      return;
                     nearThreadEnd.current =
                       list.scrollHeight - list.scrollTop - list.clientHeight < 56;
                     setAwayInThread(nearThreadEnd.current ? null : activeParent.id);
@@ -1934,9 +1936,11 @@ export function TeamConversation({
                       />
                     )}
                   <div className="my-3 flex items-center gap-3">
-                    <span className="text-xs font-medium text-fg-secondary">
-                      {activeReplies.length} {activeReplies.length === 1 ? "reply" : "replies"}
-                    </span>
+                    {activeReplies.length > 0 && (
+                      <span className="text-xs font-medium text-fg-secondary">
+                        {activeReplies.length} {activeReplies.length === 1 ? "reply" : "replies"}
+                      </span>
+                    )}
                     <span className="h-px flex-1 bg-border/70" />
                   </div>
                   {activeReplies.map((r, i) =>
@@ -1955,7 +1959,7 @@ export function TeamConversation({
                 onClick={() => showEnd(threadEnd.current)}
               />
             </div>
-            <div className="px-ds-4 pb-ds-group">
+            <div className="flex min-h-(--thread-foot) flex-col justify-end pr-[var(--thread-foot-end,var(--ds-space-4))] pb-ds-group pl-ds-4">
               {!bot && (
                 <TypingIndicator
                   typing={thread.data?.typing}

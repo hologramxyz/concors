@@ -28,6 +28,9 @@ import { createdTriggerId, triggerTargetLabel } from "./helpers";
 import { TriggerForm } from "./trigger-form";
 import { SecretDialog } from "./secret-dialog";
 import { Details } from "@/components/ui/details";
+import { cn } from "cn";
+import { settingsInset } from "@/views/settings-classes";
+import { SettingsCard } from "@/views/settings-primitives";
 
 export function WebhooksPage({
   workspace,
@@ -170,152 +173,157 @@ export function WebhooksPage({
           action={create}
         />
       ) : (
-        <div className="mt-6 space-y-3 first:mt-0">
-          {triggers.map((trigger) => (
-            <article
-              key={trigger.id}
-              className="overflow-hidden rounded-ds-lg bg-surface-raised text-ui"
-            >
-              <div className="space-y-3 p-ds-group">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="font-medium break-words">{trigger.name}</h3>
-                      <Badge variant="secondary">{trigger.enabled ? "Enabled" : "Disabled"}</Badge>
+        <div className="not-first:mt-ds-3">
+          <SettingsCard>
+            {triggers.map((trigger) => (
+              <article key={trigger.id} className="text-ui">
+                <div className={cn("space-y-3", settingsInset)}>
+                  <div className="flex flex-wrap items-center justify-between gap-ds-3">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="font-medium break-words">{trigger.name}</h3>
+                        <Badge variant="secondary">
+                          {trigger.enabled ? "Enabled" : "Disabled"}
+                        </Badge>
+                      </div>
+                      <p className="mt-1 flex flex-wrap gap-x-ds-2 text-fg-secondary">
+                        <span>{triggerTargetLabel(trigger, agents)}</span>
+                        <span>{trigger.mode === "same" ? "Same chat" : "New chat each time"}</span>
+                      </p>
                     </div>
-                    <p className="mt-1 flex flex-wrap gap-x-ds-2 text-fg-secondary">
-                      <span>{triggerTargetLabel(trigger, agents)}</span>
-                      <span>{trigger.mode === "same" ? "Same chat" : "New chat each time"}</span>
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap gap-1">
-                    <Button
-                      variant="ghost"
-                      size="md"
-                      disabled={pending || !available}
-                      aria-label={`${trigger.enabled ? "Disable" : "Enable"} ${trigger.name}`}
-                      onClick={() =>
-                        run({
-                          kind: "update",
-                          id: trigger.id,
-                          expectedRevision: trigger.revision,
-                          trigger: { ...trigger, enabled: !trigger.enabled },
-                        })
-                      }
-                    >
-                      {trigger.enabled ? "Disable" : "Enable"}
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      disabled={pending || !available}
-                      aria-label={`Edit ${trigger.name}`}
-                      onClick={() => setEditing(trigger)}
-                    >
-                      <Pencil />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      disabled={pending || !available}
-                      aria-label={`Rotate secret for ${trigger.name}`}
-                      onClick={() => setConfirming({ trigger, kind: "rotate" })}
-                    >
-                      <KeyRound />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      disabled={pending || !available}
-                      aria-label={`Delete ${trigger.name}`}
-                      onClick={() => setConfirming({ trigger, kind: "delete" })}
-                    >
-                      <Trash2 />
-                    </Button>
-                  </div>
-                </div>
-                {trigger.prompt && (
-                  <p className="line-clamp-2 break-words whitespace-pre-wrap text-foreground/80">
-                    {trigger.prompt}
-                  </p>
-                )}
-                {trigger.secretPending ? (
-                  // Made by an agent, which never sees the secret: no one has it yet, so taking it
-                  // stops nothing that already works.
-                  <div className="flex flex-wrap items-center gap-ds-2 rounded-ds-md bg-fill-control p-ds-3">
-                    <p className="min-w-0 flex-1 text-muted-foreground">
-                      An agent made this webhook. Get its secret to connect a service to it; it is
-                      shown once.
-                    </p>
-                    <Button
-                      size="md"
-                      disabled={pending || !available}
-                      aria-label={`Get secret for ${trigger.name}`}
-                      onClick={() =>
-                        run({ kind: "rotate", id: trigger.id, expectedRevision: trigger.revision })
-                      }
-                    >
-                      <KeyRound />
-                      Get secret
-                    </Button>
-                  </div>
-                ) : (
-                  <p className="font-mono text-xs text-muted-foreground">
-                    Secret ending in ••••{trigger.secretHint}
-                  </p>
-                )}
-              </div>
-              <Details>
-                <summary className="flex min-h-[36px] cursor-pointer items-center gap-ds-2 px-ds-4 text-fg-secondary transition-colors duration-(--ds-motion-duration-fast) outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus focus-visible:ring-inset sm:px-ds-5">
-                  <span>Recent events</span>
-                  <span>{trigger.events.length}</span>
-                </summary>
-                {!trigger.events.length ? (
-                  <EmptyState compact title="No events yet" inset="card" />
-                ) : (
-                  <ol className="space-y-px px-ds-2 pb-ds-3 sm:px-ds-3">
-                    {trigger.events.map((event) => (
-                      <li
-                        key={event.id}
-                        className="flex min-h-[36px] flex-wrap items-center justify-between gap-ds-2 rounded-ds-md px-ds-2 py-ds-1"
+                    <div className="flex flex-wrap gap-1">
+                      <Button
+                        variant="ghost"
+                        size="md"
+                        disabled={pending || !available}
+                        aria-label={`${trigger.enabled ? "Disable" : "Enable"} ${trigger.name}`}
+                        onClick={() =>
+                          run({
+                            kind: "update",
+                            id: trigger.id,
+                            expectedRevision: trigger.revision,
+                            trigger: { ...trigger, enabled: !trigger.enabled },
+                          })
+                        }
                       >
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <time dateTime={event.receivedAt} className="text-muted-foreground">
-                              {dateLabel(event.receivedAt)}
-                            </time>
-                            <span className="break-words">{event.source}</span>
-                            <Badge
-                              variant={event.status === "failed" ? "destructive" : "secondary"}
-                            >
-                              {event.status}
-                            </Badge>
+                        {trigger.enabled ? "Disable" : "Enable"}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        disabled={pending || !available}
+                        aria-label={`Edit ${trigger.name}`}
+                        onClick={() => setEditing(trigger)}
+                      >
+                        <Pencil />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        disabled={pending || !available}
+                        aria-label={`Rotate secret for ${trigger.name}`}
+                        onClick={() => setConfirming({ trigger, kind: "rotate" })}
+                      >
+                        <KeyRound />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        disabled={pending || !available}
+                        aria-label={`Delete ${trigger.name}`}
+                        onClick={() => setConfirming({ trigger, kind: "delete" })}
+                      >
+                        <Trash2 />
+                      </Button>
+                    </div>
+                  </div>
+                  {trigger.prompt && (
+                    <p className="line-clamp-2 break-words whitespace-pre-wrap text-foreground/80">
+                      {trigger.prompt}
+                    </p>
+                  )}
+                  {trigger.secretPending ? (
+                    // Made by an agent, which never sees the secret: no one has it yet, so taking it
+                    // stops nothing that already works.
+                    <div className="flex flex-wrap items-center gap-ds-2 rounded-ds-md bg-fill-control p-ds-3">
+                      <p className="min-w-0 flex-1 text-muted-foreground">
+                        An agent made this webhook. Get its secret to connect a service to it; it is
+                        shown once.
+                      </p>
+                      <Button
+                        size="md"
+                        disabled={pending || !available}
+                        aria-label={`Get secret for ${trigger.name}`}
+                        onClick={() =>
+                          run({
+                            kind: "rotate",
+                            id: trigger.id,
+                            expectedRevision: trigger.revision,
+                          })
+                        }
+                      >
+                        <KeyRound />
+                        Get secret
+                      </Button>
+                    </div>
+                  ) : (
+                    <p className="font-mono text-xs text-muted-foreground">
+                      Secret ending in ••••{trigger.secretHint}
+                    </p>
+                  )}
+                </div>
+                <Details>
+                  <summary className="flex min-h-[36px] cursor-pointer items-center gap-ds-2 px-ds-4 text-fg-secondary transition-colors duration-(--ds-motion-duration-fast) outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus focus-visible:ring-inset">
+                    <span>Recent events</span>
+                    <span>{trigger.events.length}</span>
+                  </summary>
+                  {!trigger.events.length ? (
+                    <EmptyState compact title="No events yet" inset="card" />
+                  ) : (
+                    <ol className="space-y-px px-ds-2 pb-ds-3">
+                      {trigger.events.map((event) => (
+                        <li
+                          key={event.id}
+                          className="flex min-h-[36px] flex-wrap items-center justify-between gap-ds-2 rounded-ds-md px-ds-2 py-ds-1"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <time dateTime={event.receivedAt} className="text-muted-foreground">
+                                {dateLabel(event.receivedAt)}
+                              </time>
+                              <span className="break-words">{event.source}</span>
+                              <Badge
+                                variant={event.status === "failed" ? "destructive" : "secondary"}
+                              >
+                                {event.status}
+                              </Badge>
+                            </div>
+                            {event.message && (
+                              <p className="mt-1 text-xs break-words text-muted-foreground">
+                                {event.message}
+                              </p>
+                            )}
                           </div>
-                          {event.message && (
-                            <p className="mt-1 text-xs break-words text-muted-foreground">
-                              {event.message}
-                            </p>
+                          {event.sessionId && (
+                            <Button
+                              size="md"
+                              variant="ghost"
+                              onClick={() => {
+                                if (event.sessionId) onOpenAgent(event.sessionId);
+                              }}
+                            >
+                              Open chat
+                              <ArrowUpRight />
+                            </Button>
                           )}
-                        </div>
-                        {event.sessionId && (
-                          <Button
-                            size="md"
-                            variant="ghost"
-                            onClick={() => {
-                              if (event.sessionId) onOpenAgent(event.sessionId);
-                            }}
-                          >
-                            Open chat
-                            <ArrowUpRight />
-                          </Button>
-                        )}
-                      </li>
-                    ))}
-                  </ol>
-                )}
-              </Details>
-            </article>
-          ))}
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                </Details>
+              </article>
+            ))}
+          </SettingsCard>
         </div>
       )}
       {form}

@@ -19,6 +19,7 @@ import {
 import { accessHint, errorMessage, type NotificationAccess } from "./access";
 import { isTauri } from "@/tauri";
 import { playAgentSound, unlockAudio } from "./sound";
+import { settingsInset } from "@/views/settings-classes";
 import { Row, Section, SettingsCard } from "@/views/settings-primitives";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/choice";
@@ -67,11 +68,11 @@ export function NotificationSettings({
   const hint = accessHint(access, isTauri());
   return (
     <Section title="Agent notifications">
-      <SettingsCard className="divide-y">
-        <div className="p-4">
+      <SettingsCard>
+        <div className={settingsInset}>
           <label className="mobile-tap-target flex items-center justify-between gap-6">
             <span>
-              <span className="text-sm font-medium">Sound</span>
+              <span className="text-ui font-medium">Sound</span>
             </span>
             <Switch
               aria-label="Agent sounds"
@@ -118,7 +119,7 @@ export function NotificationSettings({
                     })
                   }
                 />
-                <span className="w-9 text-right text-xs tabular-nums">
+                <span className="w-9 text-right text-xs whitespace-nowrap tabular-nums">
                   {Math.round(preferences.volume * 100)}%
                 </span>
               </label>
@@ -126,10 +127,10 @@ export function NotificationSettings({
           </>
         )}
         {!native && (
-          <div className="p-4">
+          <div className={settingsInset}>
             <label className="flex items-center justify-between gap-6">
               <span>
-                <span className="text-sm font-medium">Desktop notifications</span>
+                <span className="text-ui font-medium">Desktop notifications</span>
                 <span className="mt-0.5 block text-xs text-muted-foreground">
                   Agents in a terminal pane play a sound only.
                 </span>

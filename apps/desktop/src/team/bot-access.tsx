@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { TeamView } from "@concors/api-client";
+import { cn } from "cn";
 import { ChevronRight, Hash, Lock, Plus, Users } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
 import { api } from "@/auth/api";
@@ -12,6 +13,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { settingsRow } from "@/views/settings-classes";
+import { PageSection, SettingsCard } from "@/views/settings-primitives";
 import { PersonAvatar } from "./avatars";
 import { ShareBotDialog } from "./forms";
 import { useTeam } from "./state";
@@ -43,11 +46,18 @@ export function BotAccess({ bot, view }: { bot: TeamView["bots"][number]; view: 
   }
 
   return (
-    <div className="space-y-6">
-      <section className="space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-medium">Channel access</h3>
-          {owner && available.length > 0 && (
+    <div>
+      <PageSection
+        narrow
+        title="Channel access"
+        description={
+          place.solo
+            ? "Only you can mention this bot in your personal channels."
+            : `Anyone in these channels can mention @${bot.name}. Replies use the sender’s credits.`
+        }
+        action={
+          owner &&
+          available.length > 0 && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button size="md" variant="outline" disabled={adding}>
@@ -63,73 +73,67 @@ export function BotAccess({ bot, view }: { bot: TeamView["bots"][number]; view: 
                 ))}
               </DropdownMenuContent>
             </DropdownMenu>
-          )}
-        </div>
-        <p className="leading-relaxed text-fg-secondary">
-          {place.solo ? (
-            "Only you can mention this bot in your personal channels."
-          ) : (
-            <>Anyone in these channels can mention @{bot.name}. Replies use the sender’s credits.</>
-          )}
-        </p>
-        {joined.length > 0 ? (
-          <div className="space-y-px">
-            {joined.map((channel) => (
-              <button
-                key={channel.id}
-                type="button"
-                onClick={() => go("room", channel.id)}
-                className="flex min-h-(--ds-size-row) w-full items-center gap-ds-2 rounded-ds-md px-ds-3 text-left transition-colors duration-(--ds-motion-duration-fast) outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
-              >
-                {channel.visibility === "private" ? (
-                  <Lock
-                    aria-label="Private"
-                    className="size-ds-icon-sm shrink-0 text-fg-secondary"
-                  />
-                ) : (
-                  <Hash className="size-ds-icon-sm shrink-0 text-fg-secondary" />
-                )}
-                <span className="min-w-0 flex-1 truncate">{channel.name}</span>
-                <ChevronRight className="size-ds-icon-sm text-fg-secondary" />
-              </button>
-            ))}
-          </div>
-        ) : (
-          <EmptyState compact title="No channels yet" />
-        )}
+          )
+        }
+      >
+        <SettingsCard>
+          {joined.map((channel) => (
+            <button
+              key={channel.id}
+              type="button"
+              onClick={() => go("room", channel.id)}
+              className={cn(
+                settingsRow,
+                "w-full text-left transition-colors duration-(--ds-motion-duration-fast) outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus focus-visible:ring-inset",
+              )}
+            >
+              {channel.visibility === "private" ? (
+                <Lock aria-label="Private" className="size-ds-icon-sm shrink-0 text-fg-secondary" />
+              ) : (
+                <Hash className="size-ds-icon-sm shrink-0 text-fg-secondary" />
+              )}
+              <span className="min-w-0 flex-1 truncate">{channel.name}</span>
+              <ChevronRight className="size-ds-icon-sm text-fg-secondary" />
+            </button>
+          ))}
+          {!joined.length && <EmptyState compact inset="card" title="No channels yet" />}
+        </SettingsCard>
         {error && (
-          <p role="alert" className="text-status-danger">
+          <p role="alert" className="mt-ds-3 text-status-danger">
             {error}
           </p>
         )}
-      </section>
+      </PageSection>
       {!place.solo && (
-        <section className="space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-medium">Private chat access</h3>
-            {owner && (
+        <PageSection
+          title="Private chat access"
+          action={
+            owner && (
               <Button size="md" variant="outline" onClick={() => setSharing(true)}>
                 <Users /> Manage access
               </Button>
-            )}
-          </div>
-          <ul className="space-y-px">
-            {[...people].map((id) => {
-              const member = view.members.find((person) => person.id === id);
-              const name = member?.name ?? "Teammate";
-              return (
-                <li key={id} className="flex min-h-(--ds-size-row) items-center gap-ds-2 px-ds-3">
-                  <PersonAvatar id={id} name={name} image={member?.image} size={22} />
-                  <span className="flex min-w-0 flex-1 items-center gap-ds-2">
-                    <span className="truncate">{name}</span>
-                    {id === user && <Badge variant="secondary">You</Badge>}
-                  </span>
-                  {id === bot.owner && <Badge variant="secondary">Owner</Badge>}
-                </li>
-              );
-            })}
-          </ul>
-        </section>
+            )
+          }
+        >
+          <SettingsCard>
+            <ul className="divide-y">
+              {[...people].map((id) => {
+                const member = view.members.find((person) => person.id === id);
+                const name = member?.name ?? "Teammate";
+                return (
+                  <li key={id} className={settingsRow}>
+                    <PersonAvatar id={id} name={name} image={member?.image} size={22} />
+                    <span className="flex min-w-0 flex-1 items-center gap-ds-2">
+                      <span className="truncate">{name}</span>
+                      {id === user && <Badge variant="secondary">You</Badge>}
+                    </span>
+                    {id === bot.owner && <Badge variant="secondary">Owner</Badge>}
+                  </li>
+                );
+              })}
+            </ul>
+          </SettingsCard>
+        </PageSection>
       )}
       {sharing && <ShareBotDialog bot={bot} onClose={() => setSharing(false)} />}
     </div>

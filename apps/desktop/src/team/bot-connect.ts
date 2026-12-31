@@ -16,8 +16,15 @@ export function canConnectBot(
 
 // Explore uses the dock's permissions and opens the same dialog in the current workspace.
 export interface AddBotAction {
-  open: () => void;
-  /** Opens the list of bots, which also offers New bot. */
-  list: () => void;
+  /** Add a bot, where the person can make one. */
+  open?: (() => void) | undefined;
+  /** Manage bots; with no bot yet, Add a bot. */
+  manage: () => void;
   connects: boolean;
+}
+
+/** The bots whose name has what was typed in Search bots. */
+export function matchBots<T extends { name: string }>(entries: T[], query: string) {
+  const term = query.trim().toLowerCase();
+  return entries.filter((entry) => entry.name.toLowerCase().includes(term));
 }

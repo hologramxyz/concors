@@ -1,3 +1,4 @@
+import { managedHost } from "./support/managed-host";
 import type { Page } from "@playwright/test";
 import { tmpdir } from "node:os";
 import {
@@ -93,12 +94,12 @@ test("a personal bot runs independently of coding projects while team bots stay 
   );
   const runtime = dialog.getByRole("combobox", { name: "Runs on", exact: true });
   const agent = dialog.getByRole("combobox", { name: "Agent", exact: true });
-  await expect(runtime).toContainText("Your computer");
+  await expect(runtime).toContainText("This computer");
   await botChoice(page, "Runs on", "Concors Cloud");
   await expect(runtime).toContainText("Concors Cloud");
   await expect(agent).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath("managed-bot.png") });
-  await botChoice(page, "Runs on", "Your computer");
+  await botChoice(page, "Runs on", "This computer");
   await expect(agent).toContainText(/Codex|Claude|OpenCode/);
   await expect(dialog.getByRole("combobox", { name: "Project", exact: true })).toHaveCount(0);
   await agent.click();
@@ -218,14 +219,14 @@ test("a personal bot runs independently of coding projects while team bots stay 
   await botSettings(page);
   await expect(dialog.getByRole("combobox", { name: "Access" })).toContainText("Only me");
   await botChoice(page, "Access", "Share with teammates");
-  await expect(runtime).toContainText("Your computer");
+  await expect(runtime).toContainText("This computer");
   await button("Use Concors Cloud").click();
   await expect(runtime).toContainText("Concors Cloud");
   await expect(agent).toHaveCount(0);
   const teammate = dialog.getByLabel("Maya", { exact: true });
   await teammate.check();
   await expect(teammate).toBeChecked();
-  await botChoice(page, "Runs on", "Your computer");
+  await botChoice(page, "Runs on", "This computer");
   await expect(teammate).toBeChecked();
   await button("Switch to private").click();
   await expect(dialog.getByRole("combobox", { name: "Access" })).toContainText("Only me");
@@ -456,4 +457,25 @@ test("retrying a queued bot command with a different shortcut reuses its receipt
   await button("Remove bot").click();
   await button("Remove bot").click();
   await expectBotAbsent(page, "researcher");
+});
+
+test("a new bot names the machine it runs on", async ({ page }) => {
+  await signedIn(page);
+  await managedHost(page);
+  await page.goto("/");
+  await seedProject(page, "Website", tmpdir());
+  const dialog = await newBot(page);
+  await botSettings(page);
+  const runtime = dialog.getByRole("combobox", { name: "Runs on", exact: true });
+  await expect(runtime).toContainText("This computer");
+  await expect(dialog).toContainText("Switching between this computer and Concors Cloud");
+  await dialog.getByRole("combobox", { name: "Machine", exact: true }).click();
+  await page.getByRole("option", { name: "Second machine", exact: true }).click();
+  await expect(runtime).toContainText("Second machine");
+  await expect(dialog).toContainText("Switching between Second machine and Concors Cloud");
+  await expect(dialog).toContainText("while Second machine is online");
+  await expect(dialog).not.toContainText("this machine");
+  await expect(runtime).not.toContainText("This computer");
+  await dialog.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(dialog.getByLabel("Bot settings", { exact: true })).toContainText("Second machine");
 });

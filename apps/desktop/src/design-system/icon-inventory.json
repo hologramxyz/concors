@@ -71,7 +71,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 10
+    "uses": 11
   },
   {
     "name": "ArrowRight",
@@ -305,10 +305,9 @@
       "14"
     ],
     "colors": [
-      "text-fg-secondary",
       "text-status-success-mark"
     ],
-    "uses": 2
+    "uses": 1
   },
   {
     "name": "ChevronDown",
@@ -434,10 +433,9 @@
     ],
     "colors": [
       "inherits",
-      "text-fg-secondary",
-      "text-fg-tertiary"
+      "text-fg-secondary"
     ],
-    "uses": 3
+    "uses": 2
   },
   {
     "name": "CircleDot",
@@ -1529,7 +1527,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 43
+    "uses": 44
   },
   {
     "name": "Presentation",
@@ -1815,7 +1813,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 5
+    "uses": 6
   },
   {
     "name": "SquareTerminal",
@@ -1907,7 +1905,7 @@
       "text-status-danger-mark",
       "text-status-warning-mark"
     ],
-    "uses": 5
+    "uses": 6
   },
   {
     "name": "Undo2",
@@ -1963,7 +1961,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 14
+    "uses": 15
   },
   {
     "name": "UsersRound",

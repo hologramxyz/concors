@@ -24,6 +24,12 @@ import { quietSubAgentStep, toolDisplayName } from "./tool-label";
 
 const LIVE = LIVE_SUB_AGENT;
 
+// Copy shows as a message's does: on hover or focus, and always where there is no hover.
+const SHOWN =
+  "opacity-0 transition-opacity motion-reduce:transition-none [@media(hover:none)]:opacity-100";
+const ON_CARD = `${SHOWN} group-focus-within/sub-agent:opacity-100 group-hover/sub-agent:opacity-100`;
+const ON_AGENT = `${SHOWN} group-focus-within/agent:opacity-100 group-hover/agent:opacity-100`;
+
 /**
  * A sub-agent a turn started: one quiet row, as a tool call is, naming its kind and task. While
  * it works, the step it is on shows underneath; opening the row lists the steps it took and what
@@ -78,7 +84,7 @@ export function SubAgentCard({
       aria-busy={running}
       aria-label="Sub-agent activity"
       data-panel
-      className="overflow-hidden rounded-ds-md bg-surface-raised"
+      className="group/sub-agent overflow-clip rounded-ds-md bg-surface-raised"
     >
       <div className="flex items-start">
         <button
@@ -145,21 +151,30 @@ export function SubAgentCard({
           </span>
         </button>
         {!several && children[0] && (
-          <OpenConversation
-            item={item}
-            childId={children[0].id}
-            className="m-1 flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
-          >
-            <PanelRightOpen className="size-ds-icon-sm" />
-          </OpenConversation>
+          // One text line tall, so both sit level with the name and the step count.
+          <div className="my-ds-3 flex h-lh shrink-0 items-center text-sm">
+            <CopyReport message={children[0].message} />
+            <OpenConversation
+              item={item}
+              childId={children[0].id}
+              className="mx-1 flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <PanelRightOpen className="size-ds-icon-sm" />
+            </OpenConversation>
+          </div>
         )}
       </div>
       <Reveal show={open}>
-        <div className="space-y-ds-3 px-ds-3 pb-ds-3">
+        {/* On the left edge of the name above: past the card's padding, the badge and its gap. */}
+        <div className="space-y-ds-3 pr-ds-3 pb-ds-3 pl-[calc(var(--ds-space-3)+var(--spacing)*5+var(--ds-space-2))]">
           {several ? (
             shown.map(({ child, index }) => (
-              <section key={child.id} aria-label={`Sub-agent ${index + 1}`} className="space-y-1.5">
-                <p className="flex items-center gap-2 text-xs text-muted-foreground">
+              <section
+                key={child.id}
+                aria-label={`Sub-agent ${index + 1}`}
+                className="group/agent space-y-1.5"
+              >
+                <div className="flex min-h-7 items-center gap-2 text-xs text-muted-foreground">
                   {LIVE.includes(child.status) ? (
                     <BrailleSpinner />
                   ) : (
@@ -167,32 +182,34 @@ export function SubAgentCard({
                   )}
                   Agent {index + 1}
                   <span className="ml-auto">{child.status}</span>
-                </p>
-                <Steps steps={steps.filter((step) => step.childId === child.id)} />
-                <Report
+                  {child.message && (
+                    <span className={`flex ${ON_AGENT}`}>
+                      <CopyButton label="Copy sub-agent report" text={child.message} />
+                    </span>
+                  )}
+                </div>
+                <Steps flush steps={steps.filter((step) => step.childId === child.id)} />
+                <Answer message={child.message} />
+                <OpenConversation
                   item={item}
                   childId={child.id}
                   index={index}
-                  message={child.message}
-                  done={!LIVE.includes(child.status)}
-                />
+                  className="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                >
+                  Open agent details
+                </OpenConversation>
               </section>
             ))
           ) : (
             <>
-              <Steps steps={steps} />
+              <Steps flush steps={steps} />
               {!steps.length &&
                 (running ? (
                   <p className="text-xs text-muted-foreground">Starting…</p>
                 ) : (
                   <EmptyState compact title="No steps reported" inset="flush" />
                 ))}
-              <Report
-                item={item}
-                childId={children[0]?.id}
-                message={children[0]?.message}
-                done={!running}
-              />
+              <Answer message={children[0]?.message} />
             </>
           )}
         </div>
@@ -201,10 +218,17 @@ export function SubAgentCard({
   );
 }
 
-export function Steps({ steps }: { steps: readonly AgentActivityStep[] }) {
+export function Steps({
+  steps,
+  flush = false,
+}: {
+  steps: readonly AgentActivityStep[];
+  /** In the card, on the same left edge as its name and answer, with no line beside them. */
+  flush?: boolean;
+}) {
   if (!steps.length) return null;
   return (
-    <ol aria-label="Steps" className="space-y-1 border-l pl-3">
+    <ol aria-label="Steps" className={flush ? "space-y-1" : "space-y-1 border-l pl-3"}>
       <RevealItems>
         {steps.map((step) => (
           <Step key={step.id} step={step} />
@@ -238,48 +262,29 @@ function Step({ step }: { step: AgentActivityStep }) {
   );
 }
 
-/** What the sub-agent reported back, and a way to its details where the CLI keeps a conversation. */
-export function Report({
-  item,
-  childId,
-  index,
-  message,
-  done,
-}: {
-  item: AgentItem;
-  childId: string | undefined;
-  index?: number;
-  message: string | null | undefined;
-  done: boolean;
-}) {
-  if (!message && !childId) return null;
+/**
+ * What the sub-agent reported back, under its steps in the card and in its own panel. The same with
+ * no label while it works: the line above already says it is running, and for how long.
+ */
+export function Answer({ message }: { message: string | null | undefined }) {
   return (
-    <div className="space-y-1">
-      <Reveal show={!!message}>
-        {message && (
-          <>
-            <p className="flex items-center gap-1 text-xs text-muted-foreground">
-              {done ? "Result" : "Latest update"}
-              <CopyButton label="Copy sub-agent report" text={message} />
-            </p>
-            <div className="text-sm">
-              <AgentMarkdown>{message}</AgentMarkdown>
-            </div>
-          </>
-        )}
-      </Reveal>
-      {/* A single sub-agent opens from its row's own button. */}
-      {childId && index !== undefined && (
-        <OpenConversation
-          item={item}
-          childId={childId}
-          index={index}
-          className="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-        >
-          Open agent details
-        </OpenConversation>
+    <Reveal show={!!message}>
+      {message && (
+        <div className="text-sm">
+          <AgentMarkdown>{message}</AgentMarkdown>
+        </div>
       )}
-    </div>
+    </Reveal>
+  );
+}
+
+/** Copies the whole report: at the top right of the card, and of its panel, on hover or focus. */
+export function CopyReport({ message }: { message: string | null | undefined }) {
+  if (!message) return null;
+  return (
+    <span className={`-my-ds-2 flex ${ON_CARD}`}>
+      <CopyButton label="Copy sub-agent report" text={message} />
+    </span>
   );
 }
 

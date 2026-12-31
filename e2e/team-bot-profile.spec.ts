@@ -36,7 +36,7 @@ test("an owner can rename a bot without losing its character or the current draf
   await page.reload();
   await button("Account: Pilot member").click();
   await page.getByRole("menuitem", { name: "Team settings" }).click();
-  await button("Edit @dispatch").click();
+  await button("Edit dispatch").click();
   await page.setViewportSize({ width: 390, height: 680 });
   await expect(role).toHaveValue("Release manager");
   await expect(duties).toHaveValue("Check releases.\nReport blockers.");
@@ -44,7 +44,7 @@ test("an owner can rename a bot without losing its character or the current draf
   await role.clear();
   await button("Save changes").click();
   await expect(dialog).toHaveCount(0);
-  await button("Edit @dispatch").click();
+  await button("Edit dispatch").click();
   await expect(role).toHaveValue("");
   await expect(duties).toHaveValue("Check releases.\nReport blockers.");
 });
@@ -59,6 +59,6 @@ test("a teammate can read a shared bot's responsibilities but cannot edit them",
   await button("Close bot settings").click();
   await button("Account: Pilot member").click();
   await page.getByRole("menuitem", { name: "Team settings" }).click();
-  await expect(page.getByRole("region", { name: "Bots", exact: true })).toContainText("@chief");
-  await expect(button("Edit @chief")).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Bots", exact: true })).toContainText("chief");
+  await expect(button("Edit chief")).toHaveCount(0);
 });

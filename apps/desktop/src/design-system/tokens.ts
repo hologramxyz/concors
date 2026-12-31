@@ -230,6 +230,8 @@ export const primitive = {
  * - narrow: Settings pages, Schedules and Webhooks. reading: every conversation and its composer, and row lists
  *   (Pull requests, Artifacts). Full-width screens (the Tasks board and list) take the gutters only.
  *   Content is centred in the area left of any side panel.
+ * - thread: a thread beside its channel, as a share of the content area. thread-min is also the least
+ *   the channel keeps; thread-max keeps the channel at least as wide as its thread.
  * - Spacing roles on the 4px scale: control (inside a control), related (between related items),
  *   group (between groups, and a card's padding), section (between sections), empty (above a
  *   page-level empty state).
@@ -244,8 +246,9 @@ export const layout = {
   header: "48px",
   narrow: "640px",
   reading: "768px",
-  thread: "520px",
+  thread: "40%",
   "thread-min": "360px",
+  "thread-max": "50%",
   "space-control": "{space.1}",
   "space-related": "{space.2}",
   "space-group": "{space.4}",

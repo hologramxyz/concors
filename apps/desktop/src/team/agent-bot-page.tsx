@@ -1,16 +1,20 @@
 import { machineHistory, writingReply } from "./machine-history";
 import { MessageAttachments } from "@/agents/attachment-preview";
 import { useFollowUpMode } from "@/agents/follow-ups";
-import { useMemo, useState, useEffect } from "react";
+import { useContext, useMemo, useRef, useState, useEffect, type ReactNode } from "react";
 import { useFleet } from "@/machines/fleet-context";
 import { machineAccount, useMachineAccount } from "@/agents/machine-account";
 import { signsInThroughConcors, UNNAMED_SUBSCRIPTION } from "@/agents/account-name";
 import type { ProviderStatus } from "@concors/protocol";
 import type { DaemonConnection } from "@concors/daemon-client";
+import { cn } from "cn";
 import { Bot } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
 import { AgentStartedContext } from "@/agents/context";
-import { BotSettingsPanel } from "./bot-settings-panel";
+import { BotSettingsInPane, botSettingsStack, useLeaveOnEscape } from "./bot-settings-pane";
+import { BotSettingsFade, BotSettingsPanel, BotSettingsRow } from "./bot-settings-panel";
+import { BotHeader } from "./bot-header";
+import { BotInformation } from "./bot-information";
 import { EditBotButton } from "./rename-bot";
 import { BotAvatar } from "./avatars";
 import type { AgentOperation, WorkspaceSnapshot } from "@concors/protocol";
@@ -29,7 +33,9 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogFooter } from "@/components/ui/dialog";
 import type { PersonalWorkspace } from "@/personal/tasks";
 import { useAgentBots, type AgentBot } from "./agent-bots";
-import { BotProfileFields } from "./forms";
+import { BotNameField, BotRoleDetails } from "./forms";
+import { settingsInset } from "@/views/settings-classes";
+import { SettingsCard } from "@/views/settings-primitives";
 import { botProfile } from "./bot-profile";
 import { TeamHeader } from "./parts";
 import { useTeam } from "./state";
@@ -37,6 +43,7 @@ import { useSubmit } from "./use-submit";
 
 /** A personal bot's settings opened from outside its page: the floating chat's pencil. */
 export function PersonalBotSettings({ agent, close }: { agent: AgentBot; close: () => void }) {
+  if (useContext(BotSettingsInPane)) return <PersonalBotPane agent={agent} onClose={close} />;
   return (
     <Dialog open onOpenChange={(open) => !open && close()}>
       <BotSettingsPanel name={agent.personalBot.name} trigger={false}>
@@ -46,7 +53,28 @@ export function PersonalBotSettings({ agent, close }: { agent: AgentBot; close: 
   );
 }
 
-function BotAccount({ agent }: { agent: AgentBot }) {
+/** What a bot's settings say while its machine is away or cannot be changed from here. */
+export function PersonalBotAway({ bot }: { bot: AgentBot["personalBot"] }) {
+  return (
+    <BotSettingsPanel name={bot.name} trigger={false} header={<BotHeader bot={bot} />}>
+      <MachineAway />
+    </BotSettingsPanel>
+  );
+}
+
+function MachineAway({ action }: { action?: ReactNode }) {
+  return (
+    <EmptyState
+      icon={<Bot />}
+      title="This bot’s machine isn’t connected"
+      description="Connect the machine where you created this bot."
+      action={action}
+    />
+  );
+}
+
+/** Where a personal bot runs and as whom: its provider, its machine and the account it uses there. */
+function useBotAccount(agent: AgentBot) {
   const { connection } = useAgentBots();
   const fleet = useFleet();
   const host = fleet?.sources.find((source) => source.connection.transport === connection)?.host;
@@ -86,27 +114,35 @@ function BotAccount({ agent }: { agent: AgentBot }) {
   const machine =
     host?.label ??
     (connection?.endpoint.kind === "local" ? "This computer" : connection?.endpoint.label);
+  return {
+    provider: agent.providerLabel ?? agent.provider,
+    machine,
+    identity,
+    note:
+      (account?.status === "disconnected" ? "Sign in to the provider on this machine. " : "") +
+      "Provider charges apply. No Concors credits.",
+  };
+}
+
+function BotAccount({ agent }: { agent: AgentBot }) {
+  const { provider, machine, identity, note } = useBotAccount(agent);
   return (
     <div className="space-y-ds-1">
       <div className="flex flex-wrap items-center gap-ds-2 text-fg-primary">
         <ProviderIcon provider={agent.provider} />
-        <span>{agent.providerLabel ?? agent.provider}</span>
+        <span>{provider}</span>
         {machine && <span className="text-fg-secondary">{machine}</span>}
       </div>
       {identity && <p className="wrap-anywhere">{identity}</p>}
-      <p className="text-xs">
-        {account?.status === "disconnected" ? "Sign in to the provider on this machine. " : ""}
-        Provider charges apply. No Concors credits.
-      </p>
+      <p className="text-xs">{note}</p>
     </div>
   );
 }
 
-function BotSettings({ agent, onClose }: { agent: AgentBot; onClose: () => void }) {
+/** Saves a personal bot's profile from its form, or removes it from Bots. */
+function useEditPersonalBot(agent: AgentBot, remove: boolean, onDone: () => void) {
   const { connection } = useAgentBots();
-  const { go } = useTeam();
-  const [remove, setRemove] = useState(false);
-  const { error, busy, onSubmit } = useSubmit(async (form) => {
+  return useSubmit(async (form) => {
     if (!connection) throw new Error("Reconnect this machine to edit this bot.");
     const { outcome } = await connection.requestAgent(
       {
@@ -118,60 +154,184 @@ function BotSettings({ agent, onClose }: { agent: AgentBot; onClose: () => void 
       crypto.randomUUID(),
     );
     if (outcome.status === "error") throw new Error(outcome.message);
+    onDone();
+  });
+}
+
+function RemovalWarning({ name }: { name: string }) {
+  return (
+    <>
+      <p className="font-medium">Remove @{name} from Bots?</p>
+      <p className="text-fg-secondary">
+        This bot will disappear from Bots. Its private history stays on this machine.
+      </p>
+    </>
+  );
+}
+
+/** A personal bot's settings in Manage bots. */
+function PersonalBotPane({ agent, onClose }: { agent: AgentBot; onClose: () => void }) {
+  const { go } = useTeam();
+  const bot = agent.personalBot;
+  const { provider, machine, identity, note } = useBotAccount(agent);
+  const scroller = useRef<HTMLDivElement>(null);
+  const [editing, setEditing] = useState(false);
+  const save = useEditPersonalBot(agent, false, () => setEditing(false));
+  const removal = useEditPersonalBot(agent, true, () => {
+    // A removed bot has no settings to go back to.
     onClose();
-    if (remove) go("personal");
+    go("personal");
+  });
+  const busy = save.busy || removal.busy;
+  useLeaveOnEscape(editing, () => {
+    if (!busy) setEditing(false);
   });
   return (
-    <form
-      className="flex min-h-0 flex-1 flex-col gap-ds-group overflow-y-auto px-5 pb-5 text-ui group-data-[mobile-drawer]/settings:px-0"
-      onSubmit={onSubmit}
+    <BotSettingsPanel
+      name={bot.name}
+      header={<BotHeader bot={bot} working={agent.status === "working"} />}
     >
-      {remove ? (
-        <p className="font-medium">Remove @{agent.personalBot.name} from Bots?</p>
-      ) : (
-        <div className="flex flex-col items-center gap-ds-2 rounded-ds-lg bg-fill-control p-ds-6 text-center">
-          <BotAvatar
-            name={agent.personalBot.name}
-            appearance={agent.personalBot.appearance}
-            size={72}
-            animate
-            working={agent.status === "working"}
+      <BotSettingsFade scroller={scroller}>
+        <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto p-ds-5 text-ui">
+          <BotInformation
+            personal
+            bot={bot}
+            runsOn={
+              <>
+                <BotSettingsRow label="Provider">
+                  <ProviderIcon provider={agent.provider} />
+                  {provider}
+                </BotSettingsRow>
+                {machine && <BotSettingsRow label="Machine">{machine}</BotSettingsRow>}
+                {identity && <BotSettingsRow label="Account">{identity}</BotSettingsRow>}
+              </>
+            }
+            note={note}
+            edit={{ ...save, on: editing, set: setEditing, busy, saving: save.busy }}
           />
-          <h3 className="ds-page-title wrap-anywhere">@{agent.personalBot.name}</h3>
+          {/* Outside the profile's form: it is a form of its own. */}
+          {editing && <RemoveBot name={bot.name} {...removal} busy={busy} />}
         </div>
-      )}
-      <div className="text-fg-secondary">
-        {remove ? (
-          "This bot will disappear from Bots. Its private history stays on this machine."
+      </BotSettingsFade>
+    </BotSettingsPanel>
+  );
+}
+
+function RemoveBot({
+  name,
+  busy,
+  error,
+  onSubmit,
+}: { name: string } & ReturnType<typeof useEditPersonalBot>) {
+  const [confirm, setConfirm] = useState(false);
+  return (
+    <SettingsCard className="mt-ds-section">
+      <form className={cn("justify-items-start", botSettingsStack)} onSubmit={onSubmit}>
+        {confirm ? (
+          <>
+            <RemovalWarning name={name} />
+            {error && (
+              <p role="alert" className="text-status-danger">
+                {error}
+              </p>
+            )}
+            <div className="flex gap-ds-2">
+              <Button type="submit" variant="destructive" disabled={busy}>
+                Remove bot
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={() => setConfirm(false)}
+              >
+                Cancel
+              </Button>
+            </div>
+          </>
         ) : (
-          <BotAccount agent={agent} />
-        )}
-      </div>
-      {!remove && <BotProfileFields personal bot={agent.personalBot} />}
-      {error && (
-        <p role="alert" className="text-ui text-status-danger">
-          {error}
-        </p>
-      )}
-      <DialogFooter>
-        {!remove && (
           <Button
             type="button"
-            variant="ghost"
-            className="mr-auto text-status-danger"
-            onClick={() => setRemove(true)}
+            variant="outline"
+            className="text-status-danger"
+            disabled={busy}
+            onClick={() => setConfirm(true)}
           >
             Remove bot
           </Button>
         )}
-        <Button type="button" variant="outline" onClick={onClose}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={busy} variant={remove ? "destructive" : "default"}>
-          {remove ? "Remove bot" : "Save changes"}
-        </Button>
-      </DialogFooter>
-    </form>
+      </form>
+    </SettingsCard>
+  );
+}
+
+function BotSettings({ agent, onClose }: { agent: AgentBot; onClose: () => void }) {
+  const { go } = useTeam();
+  const [remove, setRemove] = useState(false);
+  const scroller = useRef<HTMLFormElement>(null);
+  const { error, busy, onSubmit } = useEditPersonalBot(agent, remove, () => {
+    onClose();
+    if (remove) go("personal");
+  });
+  return (
+    <BotSettingsFade scroller={scroller}>
+      <form
+        ref={scroller}
+        className="flex min-h-0 flex-1 flex-col gap-ds-group overflow-y-auto px-5 pb-5 text-ui group-data-[mobile-drawer]/settings:px-0"
+        onSubmit={onSubmit}
+      >
+        {remove ? (
+          <RemovalWarning name={agent.personalBot.name} />
+        ) : (
+          <>
+            <div className="flex flex-col items-center gap-ds-2 text-center">
+              <BotAvatar
+                name={agent.personalBot.name}
+                appearance={agent.personalBot.appearance}
+                size={72}
+                animate
+                working={agent.status === "working"}
+              />
+              <h3 className="max-w-full truncate text-lg font-medium">{agent.personalBot.name}</h3>
+            </div>
+            <SettingsCard className="shrink-0">
+              <div className={cn("text-fg-secondary", settingsInset)}>
+                <BotAccount agent={agent} />
+              </div>
+              <div className={settingsInset}>
+                <BotNameField bot={agent.personalBot} />
+              </div>
+              <div className={settingsInset}>
+                <BotRoleDetails personal bot={agent.personalBot} />
+              </div>
+            </SettingsCard>
+          </>
+        )}
+        {error && (
+          <p role="alert" className="text-ui text-status-danger">
+            {error}
+          </p>
+        )}
+        <DialogFooter>
+          {!remove && (
+            <Button
+              type="button"
+              variant="ghost"
+              className="mr-auto text-status-danger"
+              onClick={() => setRemove(true)}
+            >
+              Remove bot
+            </Button>
+          )}
+          <Button type="button" variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={busy} variant={remove ? "destructive" : "default"}>
+            {remove ? "Remove bot" : "Save changes"}
+          </Button>
+        </DialogFooter>
+      </form>
+    </BotSettingsFade>
   );
 }
 
@@ -189,10 +349,7 @@ export function AgentBotPage({
     return (
       <div className="flex h-full flex-col">
         {!docked && <TeamHeader title="Personal bot" />}
-        <EmptyState
-          icon={<Bot />}
-          title="This bot’s machine isn’t connected"
-          description="Connect the machine where you created this bot."
+        <MachineAway
           action={
             <Button size="xl" onClick={() => go("personal")}>
               Back to Tasks

@@ -160,7 +160,7 @@ export function AppSidebar(props: AppSidebarProps) {
               label="Manage bots"
               className="text-fg-secondary"
               disabled={!props.addBot}
-              onClick={() => props.addBot?.list()}
+              onClick={() => props.addBot?.manage()}
             />
           </div>
           <TeamConversations active={props.view === "teams"} />

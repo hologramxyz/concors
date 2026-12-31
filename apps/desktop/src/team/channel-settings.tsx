@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -47,7 +48,7 @@ export function ChannelSettingsDialog({
   onAddMembers: () => void;
   onClose: () => void;
 }) {
-  const { user, data, team, place } = useTeam();
+  const { user, data, home, team, place } = useTeam();
   const canChangeVisibility = !place.solo && !!user && team?.owner === user;
   const [initial, setInitial] = useState(room);
   const [tab, setTab] = useState<"about" | "members">(initialTab);
@@ -147,143 +148,141 @@ export function ChannelSettingsDialog({
         </DialogHeader>
 
         {tab === "about" ? (
-          <form
-            onSubmit={(e) => void save(e)}
-            className="grid max-h-[70dvh] grid-cols-1 gap-ds-4 overflow-x-hidden overflow-y-auto p-6"
-          >
-            <Field label="Channel name">
-              <Input
-                required
-                name="name"
-                maxLength={80}
-                value={name}
-                onChange={(e) => {
-                  setName(e.target.value);
-                  setSaved(false);
-                }}
-              />
-            </Field>
-            <Field label="Topic">
-              <Input
-                name="topic"
-                maxLength={250}
-                placeholder="What are people working on right now?"
-                value={topic}
-                onChange={(e) => {
-                  setTopic(e.target.value);
-                  setSaved(false);
-                }}
-              />
-            </Field>
-            <Field label="Description">
-              <Textarea
-                name="description"
-                className="min-w-0 resize-y"
-                rows={2}
-                maxLength={1000}
-                placeholder="What is this channel for?"
-                value={description}
-                onChange={(e) => {
-                  setDescription(e.target.value);
-                  setSaved(false);
-                }}
-              />
-            </Field>
+          <form onSubmit={(e) => void save(e)} className="flex min-h-0 flex-col">
+            <DialogBody className="grid grid-cols-1 gap-ds-4 p-6">
+              <Field label="Channel name">
+                <Input
+                  required
+                  name="name"
+                  maxLength={80}
+                  value={name}
+                  onChange={(e) => {
+                    setName(e.target.value);
+                    setSaved(false);
+                  }}
+                />
+              </Field>
+              <Field label="Topic">
+                <Input
+                  name="topic"
+                  maxLength={250}
+                  placeholder="What are people working on right now?"
+                  value={topic}
+                  onChange={(e) => {
+                    setTopic(e.target.value);
+                    setSaved(false);
+                  }}
+                />
+              </Field>
+              <Field label="Description">
+                <Textarea
+                  name="description"
+                  className="min-w-0 resize-y"
+                  rows={2}
+                  maxLength={1000}
+                  placeholder="What is this channel for?"
+                  value={description}
+                  onChange={(e) => {
+                    setDescription(e.target.value);
+                    setSaved(false);
+                  }}
+                />
+              </Field>
 
-            {!place.solo && (
-              <fieldset disabled={!canChangeVisibility} className="min-w-0">
-                <legend className={cn("mb-ds-2", fieldLabel)}>Visibility</legend>
-                <div className="grid grid-cols-2 gap-2">
-                  {(
-                    [
-                      {
-                        id: "public",
-                        label: "Public",
-                        hint: "Anyone on the team can view",
-                        Icon: Globe,
-                      },
-                      {
-                        id: "private",
-                        label: "Private",
-                        hint: "Only invited members",
-                        Icon: Lock,
-                      },
-                    ] as const
-                  ).map(({ id, label, hint, Icon }) => (
+              {!place.solo && (
+                <fieldset disabled={!canChangeVisibility} className="min-w-0">
+                  <legend className={cn("mb-ds-2", fieldLabel)}>Visibility</legend>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(
+                      [
+                        {
+                          id: "public",
+                          label: "Public",
+                          hint: "Anyone on the team can view",
+                          Icon: Globe,
+                        },
+                        {
+                          id: "private",
+                          label: "Private",
+                          hint: "Only invited members",
+                          Icon: Lock,
+                        },
+                      ] as const
+                    ).map(({ id, label, hint, Icon }) => (
+                      <button
+                        key={id}
+                        type="button"
+                        aria-pressed={visibility === id}
+                        onClick={() => {
+                          setVisibility(id);
+                          setSaved(false);
+                        }}
+                        className={cn(
+                          "flex flex-col items-start gap-0.5 rounded-lg border px-3 py-2 text-left transition-colors",
+                          visibility === id
+                            ? "border-foreground/50 bg-muted/60"
+                            : "border-border hover:bg-muted/30",
+                        )}
+                      >
+                        <span className="flex items-center gap-1.5 text-ui font-medium">
+                          <Icon className="size-3.5" />
+                          {label}
+                        </span>
+                        <span className="text-xs text-muted-foreground">{hint}</span>
+                      </button>
+                    ))}
+                  </div>
+                  {!canChangeVisibility && (
+                    <p className={cn("mt-ds-1", fieldHelp)}>
+                      Only the team owner can change visibility.
+                    </p>
+                  )}
+                </fieldset>
+              )}
+
+              <fieldset className="min-w-0">
+                <legend className={cn("mb-ds-2", fieldLabel)}>
+                  Unread indicators on this device
+                </legend>
+                <div className="space-y-px">
+                  {NOTIF_OPTIONS.map((opt) => (
                     <button
-                      key={id}
+                      key={opt.id}
                       type="button"
-                      aria-pressed={visibility === id}
-                      onClick={() => {
-                        setVisibility(id);
-                        setSaved(false);
-                      }}
+                      aria-pressed={notif === opt.id}
+                      onClick={() => onNotif(opt.id)}
                       className={cn(
-                        "flex flex-col items-start gap-0.5 rounded-lg border px-3 py-2 text-left transition-colors",
-                        visibility === id
-                          ? "border-foreground/50 bg-muted/60"
-                          : "border-border hover:bg-muted/30",
+                        "flex w-full items-center gap-ds-3 rounded-ds-sm px-ds-3 py-ds-2 text-left transition-colors duration-(--ds-motion-duration-fast) outline-none focus-visible:ring-1 focus-visible:ring-focus",
+                        notif === opt.id ? "bg-fill-active" : "hover:bg-fill-hover",
                       )}
                     >
-                      <span className="flex items-center gap-1.5 text-ui font-medium">
-                        <Icon className="size-3.5" />
-                        {label}
-                      </span>
-                      <span className="text-xs text-muted-foreground">{hint}</span>
+                      {opt.id === "muted" ? (
+                        <BellOff className="size-ds-icon-sm shrink-0 text-fg-secondary" />
+                      ) : (
+                        <Bell className="size-ds-icon-sm shrink-0 text-fg-secondary" />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <div className="text-ui font-medium">{opt.label}</div>
+                        <div className="text-xs text-muted-foreground">{opt.hint}</div>
+                      </div>
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          "size-2 rounded-full",
+                          notif === opt.id ? "bg-foreground" : "bg-transparent",
+                        )}
+                      />
                     </button>
                   ))}
                 </div>
-                {!canChangeVisibility && (
-                  <p className={cn("mt-ds-1", fieldHelp)}>
-                    Only the team owner can change visibility.
-                  </p>
-                )}
               </fieldset>
-            )}
-
-            <fieldset className="min-w-0">
-              <legend className={cn("mb-ds-2", fieldLabel)}>
-                Unread indicators on this device
-              </legend>
-              <div className="space-y-px">
-                {NOTIF_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    aria-pressed={notif === opt.id}
-                    onClick={() => onNotif(opt.id)}
-                    className={cn(
-                      "flex w-full items-center gap-ds-3 rounded-ds-sm px-ds-3 py-ds-2 text-left transition-colors duration-(--ds-motion-duration-fast) outline-none focus-visible:ring-1 focus-visible:ring-focus",
-                      notif === opt.id ? "bg-fill-active" : "hover:bg-fill-hover",
-                    )}
-                  >
-                    {opt.id === "muted" ? (
-                      <BellOff className="size-ds-icon-sm shrink-0 text-fg-secondary" />
-                    ) : (
-                      <Bell className="size-ds-icon-sm shrink-0 text-fg-secondary" />
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <div className="text-ui font-medium">{opt.label}</div>
-                      <div className="text-xs text-muted-foreground">{opt.hint}</div>
-                    </div>
-                    <span
-                      aria-hidden="true"
-                      className={cn(
-                        "size-2 rounded-full",
-                        notif === opt.id ? "bg-foreground" : "bg-transparent",
-                      )}
-                    />
-                  </button>
-                ))}
-              </div>
-            </fieldset>
-
+            </DialogBody>
             {error && (
-              <p role="alert" className="text-ui text-status-danger">
+              <p role="alert" className="shrink-0 px-6 pt-ds-2 text-ui text-status-danger">
                 {error}
               </p>
             )}
-            <DialogFooter className="items-center pt-1">
+            <DialogFooter className="m-0 items-center">
               {saved && (
                 <span role="status" className="mr-auto text-xs text-muted-foreground">
                   Saved
@@ -298,71 +297,76 @@ export function ChannelSettingsDialog({
             </DialogFooter>
           </form>
         ) : (
-          <div className="grid max-h-[70dvh] grid-cols-1 gap-3 overflow-x-hidden overflow-y-auto p-6">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="flex gap-ds-2 text-xs text-fg-secondary">
-                <span>
-                  {people.length} {people.length === 1 ? "person" : "people"}
-                </span>
-                {bots.length > 0 && (
+          <>
+            <DialogBody className="grid grid-cols-1 gap-3 p-6">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="flex gap-ds-2 text-xs text-fg-secondary">
                   <span>
-                    {bots.length} {bots.length === 1 ? "bot" : "bots"}
+                    {people.length} {people.length === 1 ? "person" : "people"}
                   </span>
-                )}
-              </span>
-              <Button
-                type="button"
-                size="md"
-                variant="outline"
-                onClick={() => {
-                  onClose();
-                  onAddMembers();
-                }}
-              >
-                <UserPlus className="size-ds-icon-xs" />
-                {place.solo ? "Add bots" : "Add people or bots"}
-              </Button>
-            </div>
-            <div className="space-y-px">
-              {people.map((p) => (
-                <div
-                  key={p.id}
-                  className="flex min-h-(--ds-size-row) items-center gap-ds-3 px-ds-1 py-ds-1"
+                  {bots.length > 0 && (
+                    <span>
+                      {bots.length} {bots.length === 1 ? "bot" : "bots"}
+                    </span>
+                  )}
+                </span>
+                <Button
+                  type="button"
+                  size="md"
+                  variant="outline"
+                  onClick={() => {
+                    onClose();
+                    onAddMembers();
+                  }}
                 >
-                  <PersonAvatar id={p.id} name={p.name} image={p.image} size={24} />
-                  <span className="flex min-w-0 flex-1 items-center gap-ds-2 text-ui font-medium">
-                    <span className="truncate">{p.name}</span>
-                    {p.id === user && <Badge variant="secondary">You</Badge>}
-                  </span>
-                </div>
-              ))}
-              {bots.map((b) => (
-                <div
-                  key={b.id}
-                  className="flex min-h-(--ds-size-row) items-center gap-ds-3 px-ds-1 py-ds-1"
-                >
-                  <BotAvatar name={b.name} appearance={b.appearance} size={24} />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5 text-ui font-medium">
-                      <span className="truncate">@{b.name}</span>
-                      <span className="rounded-ds-sm bg-fill-control px-ds-1 text-xs font-medium text-fg-secondary">
-                        Bot
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                      <ModelLogo model={b.model} size={12} />
-                      <span className="truncate font-mono">{shortModelName(b.model)}</span>
+                  <UserPlus className="size-ds-icon-xs" />
+                  {place.solo ? "Add bots" : "Add people or bots"}
+                </Button>
+              </div>
+              <div className="space-y-px">
+                {people.map((p) => (
+                  <div
+                    key={p.id}
+                    className="flex min-h-(--ds-size-row) items-center gap-ds-3 px-ds-1 py-ds-1"
+                  >
+                    <PersonAvatar id={p.id} name={p.name} image={p.image} size={24} />
+                    <span className="flex min-w-0 flex-1 items-center gap-ds-2 text-ui font-medium">
+                      <span className="truncate">{p.name}</span>
+                      {p.id === user && <Badge variant="secondary">You</Badge>}
+                    </span>
+                  </div>
+                ))}
+                {bots.map((b) => (
+                  <div
+                    key={b.id}
+                    className="flex min-h-(--ds-size-row) items-center gap-ds-3 px-ds-1 py-ds-1"
+                  >
+                    <BotAvatar name={b.name} appearance={b.appearance} size={24} />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 text-ui font-medium">
+                        <span className="truncate">{b.name}</span>
+                        <span className="rounded-ds-sm bg-fill-control px-ds-1 text-xs font-medium text-fg-secondary">
+                          Bot
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                        <ModelLogo model={b.model} size={12} />
+                        <span className="truncate">
+                          {home.data?.modelDetails?.find((model) => model.id === b.model)?.name ??
+                            shortModelName(b.model)}
+                        </span>
+                      </div>
                     </div>
                   </div>
-                </div>
-              ))}
-            </div>
-            <DialogFooter>
+                ))}
+              </div>
+            </DialogBody>
+            <DialogFooter className="m-0">
               <Button type="button" variant="ghost" onClick={onClose}>
                 Close
               </Button>
             </DialogFooter>
-          </div>
+          </>
         )}
       </DialogContent>
     </Dialog>

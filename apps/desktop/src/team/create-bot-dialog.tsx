@@ -69,6 +69,7 @@ export function CreateBotDialog({
   if (personalBot) options.push("local");
   if (canConnect) options.push("grok-bot", "devin");
   const runtime = useBotRuntime(personalBot, options.includes("cloud"));
+  const machine = runtime.inSentence;
 
   // Only remember the runtime, never access, connection fields or credentials.
   const preference = "concors:bot-runner:" + (user ?? "local");
@@ -399,7 +400,14 @@ export function CreateBotDialog({
   );
   const fields = (
     <fieldset disabled={busy} className={cn(fieldStack, "p-px pb-ds-3")}>
-      {!external && <BotRuntimeChoice runner={runner} options={hosts} onChange={choose} />}
+      {!external && (
+        <BotRuntimeChoice
+          runner={runner}
+          machine={runtime.name}
+          options={hosts}
+          onChange={choose}
+        />
+      )}
       {external ? (
         <>
           {accessFields}
@@ -455,7 +463,7 @@ export function CreateBotDialog({
           <AgentBotSetup runtime={runtime} />
         </MachineScope>
       ) : model ? (
-        <p className={fieldHelp}>Runs even when your computer is off. Uses Concors credits.</p>
+        <p className={fieldHelp}>Runs even when {machine} is off. Uses Concors credits.</p>
       ) : (
         <EmptyState
           compact
@@ -584,7 +592,7 @@ export function CreateBotDialog({
         <>
           <RunnerIcon aria-hidden className="size-ds-icon-md shrink-0" />
           <span className="min-w-0 wrap-anywhere text-fg-primary">
-            {runner === "cloud" ? "Concors Cloud" : runtime.source?.host.label || "This computer"}
+            {runner === "cloud" ? "Concors Cloud" : runtime.name}
             <small className="block text-xs text-fg-secondary">
               {access}
               {runner === "cloud"
@@ -605,7 +613,7 @@ export function CreateBotDialog({
           <>
             {fields}
             <p className={fieldHelp}>
-              Switching between your computer and Concors Cloud later requires a new bot.
+              Switching between {machine} and Concors Cloud later requires a new bot.
             </p>
           </>
         )

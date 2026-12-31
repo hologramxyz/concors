@@ -75,7 +75,10 @@ export function WorkspaceChoices() {
   return (
     <>
       <DropdownMenuItem onSelect={() => switchWorkspace(null)}>
-        <UserRound />
+        {/* As wide as the teams' logos below, so the icons and the names line up. */}
+        <span className="grid size-ds-4 shrink-0 place-items-center">
+          <UserRound />
+        </span>
         Personal
         {!activeTeam && <Check className="ml-auto" />}
       </DropdownMenuItem>

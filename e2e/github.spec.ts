@@ -745,9 +745,7 @@ test("slow identity checks reserve avatar space and failed images fall back to i
   await expect(avatar.locator("img")).toHaveCount(0);
 });
 
-test("a long GitHub account name shows in full, with the actions on their own line", async ({
-  page,
-}) => {
+test("a long GitHub account name shows in full, clear of the actions", async ({ page }) => {
   await signedIn(page);
   const login = "a-very-long-github-organization-name-that-used-to-be-cut-off";
   await githubApi(page, true, false, login);
@@ -765,13 +763,11 @@ test("a long GitHub account name shows in full, with the actions on their own li
     const reconnect = await group
       .getByRole("button", { name: "Reconnect", exact: true })
       .elementHandle();
-    const [nameBottom, actionTop] = await name.evaluate(
-      (node, button) => [
-        node.getBoundingClientRect().bottom,
-        button?.getBoundingClientRect().top ?? -1,
-      ],
-      reconnect,
-    );
-    expect(actionTop).toBeGreaterThanOrEqual(nameBottom);
+    const clear = await name.evaluate((node, button) => {
+      const text = node.getBoundingClientRect();
+      const action = button?.getBoundingClientRect();
+      return !!action && (action.left >= text.right || action.top >= text.bottom);
+    }, reconnect);
+    expect(clear).toBe(true);
   }
 });

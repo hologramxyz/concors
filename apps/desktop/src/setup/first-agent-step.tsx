@@ -201,16 +201,7 @@ export function FirstAgentStep({
   );
 
   const panels: Record<StartOptionId, React.ReactNode> = {
-    machine: (
-      <>
-        {composer}
-        {target && (
-          <p className="mt-3 text-xs text-fg-secondary">
-            Setup closes and the chat opens as soon as the agent starts.
-          </p>
-        )}
-      </>
-    ),
+    machine: composer,
     bots: (
       <div className={fieldStack}>
         <div>
@@ -259,7 +250,7 @@ export function FirstAgentStep({
         />
         <p role="status" className="text-xs text-fg-secondary">
           {runtime.status ||
-            `Runs on this machine with ${runtime.selected?.label ?? "your agent"}. Setup closes on its chat.`}
+            `Runs on this machine with ${runtime.selected?.label ?? "your agent"}.`}
         </p>
       </div>
     ),
@@ -382,7 +373,10 @@ export function FirstAgentStep({
   );
 }
 
-/** One-click starting points that fill the form; what they fill stays editable. */
+/**
+ * One-click starting points that fill the form; what they fill stays editable. Two to a row, and an
+ * odd last one takes its whole row, so none is left beside an empty place.
+ */
 function Templates({
   label,
   items,
@@ -393,14 +387,14 @@ function Templates({
   onPick: (index: number) => void;
 }) {
   return (
-    <div role="group" aria-label={label} className="mt-ds-3 flex flex-wrap gap-ds-2">
+    <div role="group" aria-label={label} className="mt-ds-3 grid grid-cols-2 gap-ds-2">
       {items.map((item, index) => (
         <Button
           key={item.label}
           variant="outline"
           size="sm"
           aria-pressed={item.active}
-          className={cn(item.active && "bg-fill-active")}
+          className={cn("last:odd:col-span-2", item.active && "bg-fill-active")}
           onClick={() => onPick(index)}
         >
           {item.label}

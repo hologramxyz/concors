@@ -3,10 +3,12 @@ import { SidePanel } from "@/components/ui/side-panel";
 import { layout } from "@/design-system/tokens";
 
 const STORAGE_KEY = "concors.team.thread-width";
-const DEFAULT = parseInt(layout.thread);
+const DEFAULT = parseInt(layout.thread) / 100;
 const MIN = parseInt(layout["thread-min"]);
 const MAX = parseInt(layout.reading);
+const MAX_SHARE = parseInt(layout["thread-max"]) / 100;
 
+/** The width the person chose, or null for the default share of the content area. */
 function savedWidth() {
   try {
     const width = Number(localStorage.getItem(STORAGE_KEY));
@@ -14,7 +16,7 @@ function savedWidth() {
   } catch {
     // The panel still resizes without persistent settings.
   }
-  return DEFAULT;
+  return null;
 }
 
 export function ThreadPanel({ header, children }: { header: ReactNode; children: ReactNode }) {
@@ -35,13 +37,14 @@ export function ThreadPanel({ header, children }: { header: ReactNode; children:
 
   // Constrain the rendered size only. Widening the window restores the user's choice.
   const beside = available >= MIN * 2;
-  const max = beside ? Math.min(MAX, available - MIN) : MAX;
-  const width = Math.min(preferred, max);
+  const max = beside ? Math.min(MAX, Math.floor(available * MAX_SHARE)) : MAX;
+  const width = Math.max(MIN, Math.min(max, preferred ?? Math.round(available * DEFAULT)));
   const resize = (value: number) => setPreferred(Math.max(MIN, Math.min(max, Math.round(value))));
-  const save = (value: number) => {
+  const save = (value: number | null) => {
     setPreferred(value);
     try {
-      localStorage.setItem(STORAGE_KEY, String(value));
+      if (value === null) localStorage.removeItem(STORAGE_KEY);
+      else localStorage.setItem(STORAGE_KEY, String(value));
     } catch {
       // Keep the choice for this panel.
     }
@@ -52,11 +55,17 @@ export function ThreadPanel({ header, children }: { header: ReactNode; children:
       label="Thread"
       data-team-thread-panel=""
       header={header}
-      style={{ "--thread-size": preferred + "px" } as CSSProperties}
+      style={
+        {
+          "--thread-size": preferred === null ? "var(--ds-layout-thread)" : preferred + "px",
+        } as CSSProperties
+      }
       className={
         beside
-          ? "relative w-(--thread-size) max-w-[calc(100%-var(--ds-layout-thread-min))] shrink-0 bg-surface"
-          : "absolute inset-y-0 right-0 z-20 w-full border-l-0 bg-surface shadow-(--ds-shadow-floating)"
+          ? "relative w-[clamp(var(--ds-layout-thread-min),var(--thread-size),min(var(--ds-layout-thread-max),var(--ds-layout-reading)))] shrink-0 bg-surface"
+          : // Over the channel the bot rail is in its foot, beside the reply: `--thread-foot-end` is
+            // the room for it, and the foot is as tall as it, so it is never over the messages.
+            "absolute inset-y-0 right-0 z-20 w-full border-l-0 bg-surface shadow-(--ds-shadow-floating) [--thread-foot-end:var(--bot-dock-gutter)] [--thread-foot:calc(var(--bot-rail-clearance,0px)-var(--ds-space-4))]"
       }
     >
       <div
@@ -86,7 +95,7 @@ export function ThreadPanel({ header, children }: { header: ReactNode; children:
           if (drag.current) save(preferred);
           drag.current = null;
         }}
-        onDoubleClick={() => save(DEFAULT)}
+        onDoubleClick={() => save(null)}
         onKeyDown={(event) => {
           const next = {
             ArrowLeft: Math.min(width + 16, max),

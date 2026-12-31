@@ -3,6 +3,8 @@ import { api } from "@/auth/api";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { copyText } from "@/lib/clipboard";
+import { PageSection, SettingsCard } from "@/views/settings-primitives";
+import { botSettingsStack, useBotSettingsPrimary } from "./bot-settings-pane";
 import { CopyField } from "./copy-field";
 import { replySteps, signInSteps, type ExternalProvider } from "./external-provider";
 import { StepList } from "./step-list";
@@ -32,6 +34,7 @@ export function ExternalReplies({
   signIn?: string | undefined;
   refresh: () => Promise<unknown>;
 }) {
+  const main = useBotSettingsPrimary();
   // This component lives inside the settings dialog. Closing it discards the only copy of the key.
   const [issued, setIssued] = useState<{
     key: Awaited<ReturnType<typeof api.issueBotReplyKey>>;
@@ -104,124 +107,137 @@ export function ExternalReplies({
     }
   }
   return (
-    <section className="grid min-w-0 gap-ds-3 border-y border-border-default py-ds-4">
-      <h4 className="font-medium">Replies via MCP</h4>
-      <p className="text-fg-secondary">
-        {state === "verified" ? "A reply has arrived in this chat. " : null}
-        This connector can answer each new message once within 24 hours.
-        {devin ? null : " It can’t read your chats."}
-      </p>
-      {signIn && !byPrompt && (
-        <>
-          <p className="text-fg-secondary">
-            {devin
-              ? "Add this address to Devin as a remote MCP server."
-              : "In Grok Bot, open Connect apps and add this address as a custom connector."}{" "}
-            {name} sends you to Concors to sign in and approve this bot. You paste no key.
-            {state !== "off" && !adding && " Approving replaces the current connector."}
-          </p>
-          {/* Each bot's address ends in its own id, so it wraps rather than hiding its end. */}
-          <CopyField
-            label="Connector address"
-            value={signIn}
-            multiline
-            onCopy={() => {
-              setAdding(state);
-              setVia("address");
-            }}
-          />
-          {following && <StepList label="Sign-in setup progress" steps={signInSteps(state)} />}
-          {following && state === "verified" && (
-            <Notice>Replies are connected. Answers from {name} now show in this chat.</Notice>
-          )}
-          {canPrompt && (
-            <Button variant="link" className="justify-self-start" onClick={() => setByPrompt(true)}>
-              Use a prompt instead
-            </Button>
-          )}
-        </>
-      )}
-      {canPrompt && byPrompt && (
-        <>
-          {signIn && (
-            <Button
-              variant="link"
-              className="justify-self-start"
-              onClick={() => setByPrompt(false)}
-            >
-              Use the connector address instead
-            </Button>
-          )}
-          {/* A bot set up again keeps its old connector until it opens the new link. */}
-          {prompt && expired && <Notice>This link expired. Copy a new prompt.</Notice>}
-          {prompted && !expired && (
-            <StepList label="Reply setup progress" steps={replySteps(pending ? "off" : state)} />
-          )}
-          {prompted && !pending && state === "verified" && (
-            <Notice>Replies are connected. Answers from {name} now show in this chat.</Notice>
-          )}
-          {/* Once the bot has used the link, its prompt is left out: the link no longer works. */}
-          {prompt && pending && (
+    <PageSection
+      narrow
+      title="Replies via MCP"
+      description={
+        (state === "verified" ? "A reply has arrived in this chat. " : "") +
+        "This connector can answer each new message once within 24 hours." +
+        (devin ? "" : " It can’t read your chats.")
+      }
+    >
+      <SettingsCard>
+        <div className={botSettingsStack}>
+          {signIn && !byPrompt && (
             <>
-              <CopyField
-                label="Prompt"
-                value={prompt.text}
-                multiline
-                onCopy={() => setVia("prompt")}
-              />
               <p className="text-fg-secondary">
-                {prompt.copied ? "Paste it into " + name + "." : "Copy it into " + name + "."} The
-                link works once and expires in 24 hours; a new prompt replaces it. {name} may ask
-                you to approve the connector.
+                {devin
+                  ? "Add this address to Devin as a remote MCP server."
+                  : "In Grok Bot, open Connect apps and add this address as a custom connector."}{" "}
+                {name} sends you to Concors to sign in and approve this bot. You paste no key.
+                {state !== "off" && !adding && " Approving replaces the current connector."}
               </p>
+              {/* Each bot's address ends in its own id, so it wraps rather than hiding its end. */}
+              <CopyField
+                label="Connector address"
+                value={signIn}
+                multiline
+                onCopy={() => {
+                  setAdding(state);
+                  setVia("address");
+                }}
+              />
+              {following && <StepList label="Sign-in setup progress" steps={signInSteps(state)} />}
+              {following && state === "verified" && (
+                <Notice>Replies are connected. Answers from {name} now show in this chat.</Notice>
+              )}
+              {canPrompt && (
+                <Button
+                  variant="link"
+                  className="justify-self-start"
+                  onClick={() => setByPrompt(true)}
+                >
+                  Use a prompt instead
+                </Button>
+              )}
             </>
           )}
-          {!prompt && (
-            <p className="text-fg-secondary">
-              Copy one prompt into {name}. It adds the connector itself, so you paste no key.
-              {state !== "off" && " The current connector works until it does."}
+          {canPrompt && byPrompt && (
+            <>
+              {signIn && (
+                <Button
+                  variant="link"
+                  className="justify-self-start"
+                  onClick={() => setByPrompt(false)}
+                >
+                  Use the connector address instead
+                </Button>
+              )}
+              {/* A bot set up again keeps its old connector until it opens the new link. */}
+              {prompt && expired && <Notice>This link expired. Copy a new prompt.</Notice>}
+              {prompted && !expired && (
+                <StepList
+                  label="Reply setup progress"
+                  steps={replySteps(pending ? "off" : state)}
+                />
+              )}
+              {prompted && !pending && state === "verified" && (
+                <Notice>Replies are connected. Answers from {name} now show in this chat.</Notice>
+              )}
+              {/* Once the bot has used the link, its prompt is left out: the link no longer works. */}
+              {prompt && pending && (
+                <>
+                  <CopyField
+                    label="Prompt"
+                    value={prompt.text}
+                    multiline
+                    onCopy={() => setVia("prompt")}
+                  />
+                  <p className="text-fg-secondary">
+                    {prompt.copied ? "Paste it into " + name + "." : "Copy it into " + name + "."}{" "}
+                    The link works once and expires in 24 hours; a new prompt replaces it. {name}{" "}
+                    may ask you to approve the connector.
+                  </p>
+                </>
+              )}
+              {!prompt && (
+                <p className="text-fg-secondary">
+                  Copy one prompt into {name}. It adds the connector itself, so you paste no key.
+                  {state !== "off" && " The current connector works until it does."}
+                </p>
+              )}
+              <Button
+                disabled={!!busy}
+                variant={state === "off" && (!prompt || expired) && !signIn ? main : "outline"}
+                onClick={() => void copyPrompt()}
+              >
+                {/* A live link's prompt can be copied again above; this one starts a new link. */}
+                {busy === "prompt"
+                  ? "Creating prompt…"
+                  : !prompt
+                    ? "Copy prompt"
+                    : pending
+                      ? "Replace with a new prompt"
+                      : "Copy a new prompt"}
+              </Button>
+            </>
+          )}
+          {!manual && (byPrompt || !canPrompt) && (
+            <Button variant="link" className="justify-self-start" onClick={() => setManual(true)}>
+              Add the connector yourself
+            </Button>
+          )}
+          {manual && (
+            <ManualKey
+              issued={issued}
+              active={active}
+              devin={devin}
+              busy={!!busy}
+              creating={busy === "key"}
+              confirm={confirm}
+              setConfirm={setConfirm}
+              issue={() => void issue()}
+              primary={!canPrompt && !signIn}
+            />
+          )}
+          {error && (
+            <p role="alert" className="text-status-danger">
+              {error}
             </p>
           )}
-          <Button
-            disabled={!!busy}
-            variant={state === "off" && (!prompt || expired) && !signIn ? "default" : "outline"}
-            onClick={() => void copyPrompt()}
-          >
-            {/* A live link's prompt can be copied again above; this one starts a new link. */}
-            {busy === "prompt"
-              ? "Creating prompt…"
-              : !prompt
-                ? "Copy prompt"
-                : pending
-                  ? "Replace with a new prompt"
-                  : "Copy a new prompt"}
-          </Button>
-        </>
-      )}
-      {!manual && (byPrompt || !canPrompt) && (
-        <Button variant="link" className="justify-self-start" onClick={() => setManual(true)}>
-          Add the connector yourself
-        </Button>
-      )}
-      {manual && (
-        <ManualKey
-          issued={issued}
-          active={active}
-          devin={devin}
-          busy={!!busy}
-          creating={busy === "key"}
-          confirm={confirm}
-          setConfirm={setConfirm}
-          issue={() => void issue()}
-          primary={!canPrompt && !signIn}
-        />
-      )}
-      {error && (
-        <p role="alert" className="text-status-danger">
-          {error}
-        </p>
-      )}
-    </section>
+        </div>
+      </SettingsCard>
+    </PageSection>
   );
 }
 
@@ -246,6 +262,7 @@ function ManualKey({
   issue: () => void;
   primary: boolean;
 }) {
+  const main = useBotSettingsPrimary();
   return (
     <>
       {issued && (
@@ -298,7 +315,7 @@ function ManualKey({
       ) : (
         <Button
           disabled={busy}
-          variant={active || !primary ? "outline" : "default"}
+          variant={active || !primary ? "outline" : main}
           onClick={() => (active ? setConfirm(true) : issue())}
         >
           {creating ? "Creating key…" : active ? "Replace reply key" : "Create reply key"}

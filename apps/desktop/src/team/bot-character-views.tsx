@@ -38,8 +38,8 @@ import {
   type MaterialStatus,
   type RigFrame,
 } from "@concors/supervisor-character";
-import { CompactLayoutContext } from "@/components/compact-layout";
 import { Button } from "@/components/ui/button";
+import { EdgeFade } from "@/components/ui/edge-fade";
 import {
   Dialog,
   DialogBody,
@@ -52,12 +52,13 @@ import {
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { InlineError, InlineErrorForm } from "@/components/ui/inline-errors";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import {
-  CHARACTER_MIN,
-  canDrawCharacter,
-  useMediaQuery,
-  useReducedMotion,
-} from "./bot-character-support";
+import { CHARACTER_MIN, canDrawCharacter, useReducedMotion } from "./bot-character-support";
+import { BotSettingsInPane } from "./bot-settings-pane";
+import { BotHeaderLayout } from "./bot-header";
+import { BotSettingsScroll, BotSettingsSubView } from "./bot-settings-panel";
+import { EvenTitleRows } from "@/views/even-title-rows";
+import { PageSection, SettingsCard } from "@/views/settings-primitives";
+import { twoPane, useStacked } from "./two-pane-dialog";
 import { paletteColor, resolveBotAppearance } from "./bot-palette";
 import { ProviderMark } from "./provider-mark";
 import { providerMark } from "./external-provider";
@@ -194,7 +195,8 @@ export function TeamBotCharacterMark({
       bodyMotion={moved && !reduced}
       furMotion={false}
       brushing={false}
-      cursorTracking={(animate || !!glancing) && !working && !reduced}
+      // Let go of as a glance settles, so the eyes come to rest straight ahead.
+      cursorTracking={(animate || glancing === "look") && !working && !reduced}
       paused={reduced || (!running && !finishing && !glancing)}
       onSettle={() => {
         setPlayed(true);
@@ -291,14 +293,27 @@ function RestingFace({ face }: { face: FaceDefinition }) {
 
 function ChoiceGroup({
   title,
+  block,
   className,
   children,
 }: {
   title: string;
+  /** Under its title, the choices are a settings block of their own. */
+  block: boolean;
   className?: string;
   children: (group: string) => ReactNode;
 }) {
   const id = useId();
+  if (block)
+    return (
+      <PageSection title={title}>
+        <SettingsCard>
+          <div role="radiogroup" aria-label={title} className={cn("p-ds-4", className)}>
+            {children(`${id}-choice`)}
+          </div>
+        </SettingsCard>
+      </PageSection>
+    );
   return (
     <div role="radiogroup" aria-labelledby={`${id}-title`}>
       <div id={`${id}-title`} className="mb-ds-2 text-xs font-medium text-fg-secondary">
@@ -396,29 +411,37 @@ function useCharacterBoard(appearance: CharacterAppearance) {
 
 type Board = ReturnType<typeof useCharacterBoard>;
 
-/** Body, Color, Material and Face, each a row of choices that change the character at once. */
+/** Body, Color, Material and Face, each a group of choices that change the character at once. */
 function AppearanceChoices({
   appearance,
   board: { bodyPending, pendingStyle, shownBody },
   stacked,
   disabled,
+  block = false,
   onChoose,
 }: {
   appearance: CharacterAppearance;
   board: Board;
   stacked: boolean;
+  /** Each group is a settings block, in a pane. */
+  block?: boolean;
   disabled: boolean;
   onChoose: (patch: Partial<CharacterAppearance>) => void;
 }) {
-  const glyphSize = stacked ? 44 : 40;
+  const glyphSize = stacked && !block ? 44 : 40;
   const tileShape = defaultRegistry.bodies.get(shownBody) ?? supervisorBody;
   const materialLooks = useMemo(
     () => MATERIALS.map((material) => ({ ...appearance, body: shownBody, material: material.id })),
     [appearance, shownBody],
   );
-  return (
-    <div className="flex flex-col gap-4">
-      <ChoiceGroup title="Body" className={GLYPH_GRID}>
+  // In a pane every tile shows its size at rest, as in Add a bot's, so a selected one is no larger.
+  const tile = cn(TILE, block && "border-transparent bg-fill-hover hover:bg-fill-control");
+  const glyphGrid = block
+    ? cn("grid gap-ds-2", stacked ? "grid-cols-4" : "grid-cols-6")
+    : GLYPH_GRID;
+  const groups = (
+    <>
+      <ChoiceGroup title="Body" block={block} className={glyphGrid}>
         {(group) =>
           BODIES.map((body) => (
             <ChoiceOption
@@ -428,7 +451,7 @@ function AppearanceChoices({
               checked={appearance.body === body.id}
               disabled={disabled}
               onChoose={() => onChoose({ body: body.id })}
-              className={cn(TILE, "h-[56px]", GLYPH)}
+              className={cn(tile, "h-[56px]", GLYPH)}
             >
               <BodyGlyph shape={body} size={glyphSize} />
             </ChoiceOption>
@@ -437,7 +460,14 @@ function AppearanceChoices({
       </ChoiceGroup>
       <ChoiceGroup
         title="Color"
-        className={stacked ? "grid grid-cols-6 justify-items-center" : "flex justify-between px-1"}
+        block={block}
+        className={
+          block
+            ? "flex flex-wrap gap-ds-2"
+            : stacked
+              ? "grid grid-cols-6 justify-items-center"
+              : "flex justify-between px-1"
+        }
       >
         {(group) =>
           PALETTES.map((palette) => (
@@ -453,14 +483,21 @@ function AppearanceChoices({
               <span
                 aria-hidden="true"
                 data-swatch=""
-                className="size-[22px] rounded-[50%] ring-offset-2 ring-offset-popover peer-checked:ring-1 peer-checked:ring-focus peer-focus-visible:ring-1 peer-focus-visible:ring-focus"
+                className={cn(
+                  "size-[22px] rounded-[50%] ring-offset-2 ring-offset-popover peer-checked:ring-1 peer-checked:ring-focus peer-focus-visible:ring-1 peer-focus-visible:ring-focus",
+                  block && "ring-offset-surface-raised",
+                )}
                 style={{ background: paletteColor(palette.id) }}
               />
             </ChoiceOption>
           ))
         }
       </ChoiceGroup>
-      <ChoiceGroup title="Material" className="grid grid-cols-3 gap-1.5">
+      <ChoiceGroup
+        title="Material"
+        block={block}
+        className={cn("grid grid-cols-3", block ? "gap-ds-2" : "gap-1.5")}
+      >
         {(group) =>
           MATERIALS.map((material, index) => (
             <ChoiceOption
@@ -470,7 +507,7 @@ function AppearanceChoices({
               checked={appearance.material === material.id}
               disabled={disabled}
               onChoose={() => onChoose({ material: material.id })}
-              className={cn(TILE, "h-[68px]")}
+              className={cn(tile, "h-[68px]")}
             >
               <span
                 data-tile-pending={bodyPending ? "" : undefined}
@@ -499,7 +536,7 @@ function AppearanceChoices({
           ))
         }
       </ChoiceGroup>
-      <ChoiceGroup title="Face" className={GLYPH_GRID}>
+      <ChoiceGroup title="Face" block={block} className={glyphGrid}>
         {(group) =>
           FACES.map((face) => (
             <ChoiceOption
@@ -509,7 +546,7 @@ function AppearanceChoices({
               checked={appearance.face === face.id}
               disabled={disabled}
               onChoose={() => onChoose({ face: face.id })}
-              className={cn(TILE, "h-[56px]", GLYPH)}
+              className={cn(tile, "h-[56px]", GLYPH)}
             >
               <span
                 data-tile-pending={bodyPending ? "" : undefined}
@@ -522,7 +559,12 @@ function AppearanceChoices({
           ))
         }
       </ChoiceGroup>
-    </div>
+    </>
+  );
+  return block ? (
+    <EvenTitleRows value>{groups}</EvenTitleRows>
+  ) : (
+    <div className="flex flex-col gap-4">{groups}</div>
   );
 }
 
@@ -571,14 +613,6 @@ function BoardCharacter({
   );
 }
 
-/** Whether the dialog stacks its board above the choices: a phone, or a narrow window. */
-function useStacked() {
-  // The side-by-side layout needs a 400px control column plus room for the avatar.
-  const narrow = useMediaQuery("(max-width: 719px)");
-  const compact = useContext(CompactLayoutContext);
-  return { stacked: compact || narrow, compact };
-}
-
 /**
  * Customize a Team Bot's 3D character: 12 bodies, 12 color palettes, 3 materials (Flat, Glass,
  * Fur), and 9 faces with live preview (ported from Dekid's BotDialog).
@@ -594,12 +628,17 @@ export function TeamBotCustomizeDialog({
   onSave: (appearance: Record<string, unknown>) => Promise<void>;
   onClose: () => void;
 }) {
-  const { stacked, compact } = useStacked();
+  const pane = useContext(BotSettingsInPane);
+  const { stacked: narrow, compact } = useStacked();
+  // A pane has no room for the character beside its choices, only above them.
+  const stacked = narrow || !!pane;
   const initialAppearance = useMemo(() => resolveBotAppearance(botName, stored), [botName, stored]);
   const [appearance, setAppearance] = useState<CharacterAppearance>(initialAppearance);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const board = useCharacterBoard(appearance);
+  const form = useId();
+  const choices = useRef<HTMLDivElement>(null);
 
   const changed = !stored || !sameAppearance(appearance, initialAppearance);
   const ready = changed && !pending;
@@ -609,9 +648,11 @@ export function TeamBotCustomizeDialog({
   const submitButton = (
     <Button
       type="submit"
+      form={form}
       size={stacked ? "lg" : "xl"}
       disabled={!ready}
-      className={cn(compact && "w-full")}
+      // In a pane the disabled fill is the pane's own colour in light, as for Save.
+      className={cn(compact && "w-full", pane && "disabled:bg-fill-control")}
     >
       {pending ? "Saving…" : "Save character"}
     </Button>
@@ -634,7 +675,7 @@ export function TeamBotCustomizeDialog({
         size={72}
         fallbackSize={72}
       />
-      <div className="max-w-full truncate text-sm font-semibold">@{botName}</div>
+      <div className="max-w-full truncate text-sm font-semibold">{botName}</div>
     </div>
   ) : (
     <div
@@ -649,7 +690,7 @@ export function TeamBotCustomizeDialog({
         fallbackSize={120}
         className="flex min-h-0 w-full flex-1 items-center justify-center"
       />
-      <div className="max-w-full truncate text-base font-semibold">@{botName}</div>
+      <div className="max-w-full truncate text-base font-semibold">{botName}</div>
       {errorMessage}
       {submitButton}
     </div>
@@ -659,12 +700,60 @@ export function TeamBotCustomizeDialog({
     <AppearanceChoices
       appearance={appearance}
       board={board}
-      stacked={stacked}
+      stacked={narrow}
       disabled={pending}
+      block={!!pane}
       onChoose={choose}
     />
   );
 
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (!ready) return;
+    setPending(true);
+    setError(null);
+    void onSave(appearance as unknown as Record<string, unknown>)
+      .then(onClose)
+      .catch((cause: unknown) =>
+        setError(cause instanceof Error ? cause.message : "Could not save character"),
+      )
+      .finally(() => setPending(false));
+  };
+  if (pane)
+    return (
+      <BotSettingsSubView
+        title="Customize character"
+        busy={pending}
+        scroll={false}
+        error={error ?? undefined}
+        footer={submitButton}
+        onBack={onClose}
+      >
+        <form id={form} className="flex min-h-0 flex-1 flex-col" onSubmit={submit}>
+          {/* The settings' own header, without what customizes it. Only the choices scroll. */}
+          <BotHeaderLayout name={botName}>
+            <div data-bot-board="">
+              <BoardCharacter
+                appearance={appearance}
+                board={board}
+                name={botName}
+                size={72}
+                fallbackSize={72}
+                className="inline-flex size-[72px] contain-layout"
+              />
+            </div>
+          </BotHeaderLayout>
+          <BotSettingsScroll scroller={choices} className="flex-1">
+            <div
+              ref={choices}
+              className="chat-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-ds-5 pb-ds-5"
+            >
+              {groups}
+            </div>
+          </BotSettingsScroll>
+        </form>
+      </BotSettingsSubView>
+    );
   return (
     <Dialog
       open
@@ -679,28 +768,18 @@ export function TeamBotCustomizeDialog({
         showCloseButton={!pending}
       >
         <form
+          id={form}
           className={cn(
             stacked
               ? "flex min-h-0 flex-1 flex-col"
               : "grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_400px]",
           )}
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (!ready) return;
-            setPending(true);
-            setError(null);
-            void onSave(appearance as unknown as Record<string, unknown>)
-              .then(onClose)
-              .catch((cause: unknown) =>
-                setError(cause instanceof Error ? cause.message : "Could not save character"),
-              )
-              .finally(() => setPending(false));
-          }}
+          onSubmit={submit}
         >
           {stacked ? (
             <>
               <DialogHeader className="mb-4">
-                <DialogTitle>Customize @{botName}</DialogTitle>
+                <DialogTitle>Customize {botName}</DialogTitle>
               </DialogHeader>
               {boardView}
               <DialogBody className="-mx-1 mt-4 flex-1 px-1">
@@ -716,7 +795,7 @@ export function TeamBotCustomizeDialog({
               {boardView}
               <div className="flex min-h-0 min-w-0 flex-col gap-4 py-4 pr-4 pl-6">
                 <DialogHeader>
-                  <DialogTitle>Customize @{botName}</DialogTitle>
+                  <DialogTitle>Customize {botName}</DialogTitle>
                 </DialogHeader>
                 <DialogBody className="-m-1 flex-1 p-1">{groups}</DialogBody>
               </div>
@@ -1156,10 +1235,11 @@ export function NewBotStudio({
       data-bot-board=""
       aria-live={editing ? "off" : "polite"}
       className={cn(
-        "flex min-w-0 flex-col items-center justify-center-safe rounded-ds-lg bg-surface-sunken text-center",
+        twoPane.well,
+        "items-center justify-center-safe text-center",
         stacked
           ? "shrink-0 gap-ds-1 p-ds-3"
-          : "col-start-2 row-span-2 row-start-1 min-h-0 gap-ds-2 overflow-y-auto p-ds-6",
+          : cn(twoPane.wellPlace, "gap-ds-2 overflow-y-auto p-ds-6"),
         // Starts where the other templates' centred text does, so only what is under the
         // instructions moves as they grow by a line.
         editing && !stacked && "justify-start pt-[calc(2*var(--ds-space-12))]",
@@ -1341,7 +1421,7 @@ export function NewBotStudio({
       tabIndex={-1}
       className={cn(
         "min-w-0 outline-none",
-        stacked ? "shrink-0" : "min-h-0 overflow-y-auto px-ds-5 pt-ds-5",
+        stacked ? "shrink-0" : "min-h-0 flex-1 overflow-y-auto px-ds-5 pt-ds-5",
       )}
     >
       <DialogHeader className="mb-ds-5">
@@ -1460,16 +1540,11 @@ export function NewBotStudio({
             setStep("pick");
           }
         }}
-        className={cn("gap-0 overflow-hidden p-0", stacked ? "max-w-md" : "max-w-[844px]")}
+        className={twoPane.content(stacked)}
         showCloseButton={!busy}
       >
         <InlineErrorForm
-          className={cn(
-            "min-h-0",
-            stacked
-              ? "flex flex-col gap-ds-3 p-ds-4"
-              : "grid h-[min(512px,calc(100dvh-2rem))] grid-cols-[minmax(360px,45%)_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto] gap-y-ds-4 p-ds-2",
-          )}
+          className={twoPane.body(stacked)}
           onSubmit={(event) => {
             if (!ready) {
               event.preventDefault();
@@ -1484,7 +1559,7 @@ export function NewBotStudio({
             key={step}
             className={stacked ? "flex min-h-0 flex-col gap-ds-3 overflow-y-auto" : "contents"}
           >
-            {controls}
+            {stacked ? controls : <EdgeFade scroller={panel}>{controls}</EdgeFade>}
             {(!stacked || picking || avatar) && preview}
           </div>
           {footer}

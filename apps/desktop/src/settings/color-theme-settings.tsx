@@ -4,6 +4,8 @@ import { useState } from "react";
 import { Check, Copy, RefreshCw } from "lucide-react";
 import { useColorThemes } from "@/theme/color-theme-context";
 import { Button } from "@/components/ui/button";
+import { cn } from "cn";
+import { settingsInset } from "@/views/settings-classes";
 import { Section, SettingsCard } from "@/views/settings-primitives";
 
 export function ColorThemeSettings() {
@@ -26,14 +28,15 @@ export function ColorThemeSettings() {
     <Section title="Color theme">
       <fieldset>
         <legend className="sr-only">Color theme</legend>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+        {/* Each tile has its hover fill around its sample; the samples line up with the blocks. */}
+        <div className="-mx-ds-2 -mt-ds-2 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
           {themes.map((theme) => {
             const c = theme[mode],
               active = theme.id === selected.id;
             return (
               <label
                 key={theme.id}
-                className="group relative min-w-0 cursor-pointer rounded-lg border p-2 transition-colors hover:bg-muted/70 has-checked:border-primary has-checked:bg-muted has-focus-visible:ring-1 has-focus-visible:ring-ring"
+                className="group relative min-w-0 cursor-pointer rounded-lg border p-2 transition-colors hover:bg-muted/70 has-focus-visible:ring-1 has-focus-visible:ring-ring"
               >
                 <input
                   className="sr-only"
@@ -45,8 +48,12 @@ export function ColorThemeSettings() {
                 />
                 <span
                   aria-hidden="true"
-                  className="flex h-20 overflow-hidden rounded-md border"
-                  style={{ background: c.background, borderColor: c.border }}
+                  // The selected one's edge is on its sample, so its name stays outside like the rest.
+                  className={cn(
+                    "flex h-20 overflow-hidden rounded-md border",
+                    active && "border-fg-primary",
+                  )}
+                  style={{ background: c.background, borderColor: active ? undefined : c.border }}
                 >
                   <span
                     className="flex w-1/4 shrink-0 flex-col gap-2 p-2"
@@ -90,43 +97,49 @@ export function ColorThemeSettings() {
           })}
         </div>
       </fieldset>
-      <SettingsCard className="mt-5 space-y-3 p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-medium">Custom themes</h3>
-          {catalog && (
-            <Button variant="ghost" size="md" onClick={refresh}>
-              <RefreshCw /> Refresh themes
-            </Button>
+      <SettingsCard className="mt-ds-3">
+        <div className={cn("space-y-3", settingsInset)}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-medium">Custom themes</h3>
+            {catalog && (
+              <Button variant="ghost" size="md" onClick={refresh}>
+                <RefreshCw /> Refresh themes
+              </Button>
+            )}
+          </div>
+          <p className="text-sm text-muted-foreground">
+            Ask an agent to create a theme, or edit a JSON file yourself.
+          </p>
+          {catalog ? (
+            <>
+              <code
+                className="selectable block text-xs break-all text-muted-foreground"
+                aria-label="Theme directory"
+              >
+                {catalog.directory}
+              </code>
+              <Button variant="outline" size="md" onClick={() => void copyExample()}>
+                <Copy /> {copied ? "Instructions copied" : "Copy theme instructions"}
+              </Button>
+              {catalog.issues.map((issue, index) => (
+                <p
+                  role="status"
+                  key={`${issue.file}:${index}`}
+                  className="text-sm text-destructive"
+                >
+                  <span className="font-medium">{issue.file}:</span> {issue.message}
+                </p>
+              ))}
+            </>
+          ) : (
+            <EmptyState compact title="No machine with custom themes connected" inset="flush" />
+          )}
+          {(error || copyError) && (
+            <p role="status" className="text-sm text-destructive">
+              {error ?? copyError}
+            </p>
           )}
         </div>
-        <p className="text-sm text-muted-foreground">
-          Ask an agent to create a theme, or edit a JSON file yourself.
-        </p>
-        {catalog ? (
-          <>
-            <code
-              className="selectable block text-xs break-all text-muted-foreground"
-              aria-label="Theme directory"
-            >
-              {catalog.directory}
-            </code>
-            <Button variant="outline" size="md" onClick={() => void copyExample()}>
-              <Copy /> {copied ? "Instructions copied" : "Copy theme instructions"}
-            </Button>
-            {catalog.issues.map((issue, index) => (
-              <p role="status" key={`${issue.file}:${index}`} className="text-sm text-destructive">
-                <span className="font-medium">{issue.file}:</span> {issue.message}
-              </p>
-            ))}
-          </>
-        ) : (
-          <EmptyState compact title="No machine with custom themes connected" inset="flush" />
-        )}
-        {(error || copyError) && (
-          <p role="status" className="text-sm text-destructive">
-            {error ?? copyError}
-          </p>
-        )}
       </SettingsCard>
     </Section>
   );

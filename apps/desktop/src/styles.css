@@ -611,6 +611,15 @@
 [data-panel] [data-panel] {
   background: transparent;
 }
+/* A code block in a sub-agent's card is inset in it, header and all: one block, as in the chat. */
+[data-sub-agent] [data-panel],
+[data-sub-agent] .chat-markdown [data-code-header] {
+  background: var(--ds-surface-sunken);
+}
+/* The card's own padding is the space under its answer. */
+[data-sub-agent] .chat-markdown > :last-child {
+  margin-bottom: 0;
+}
 /* Clip the rounded corners without creating a scroll container. Only the code scrolls
    sideways. Keep its actions below the conversation's floating header and edge fade. */
 .chat-markdown [data-code-header] {
@@ -632,24 +641,12 @@
   background: inherit;
   pointer-events: none;
 }
-.chat-quote {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--ds-space-2);
+.chat-markdown blockquote {
   border-inline-start: var(--ds-space-1) solid var(--ds-border-hover);
   padding-inline-start: var(--ds-space-3);
 }
-.chat-quote > blockquote {
-  flex: 1;
-  min-width: 0;
-}
 .chat-markdown blockquote > * + * {
   margin-top: var(--ds-space-4);
-}
-.chat-markdown blockquote blockquote {
-  border-left: 2px solid var(--border);
-  padding-left: var(--ds-space-3);
-  color: var(--muted-foreground);
 }
 .chat-table {
   overflow-x: auto;
@@ -670,6 +667,10 @@
   /* Size columns by words, even in a bot bubble that otherwise wraps anywhere. */
   overflow-wrap: break-word;
 }
+/* Code elsewhere breaks at any letter; in a column that would let "id" fold to a letter a line. */
+.chat-markdown :is(th, td) code {
+  overflow-wrap: break-word;
+}
 .chat-markdown :is(th, td):last-child {
   padding-right: 0;
 }
@@ -681,8 +682,7 @@
   text-align: center;
 }
 .chat-markdown th {
-  color: var(--ds-text-secondary);
-  font-weight: 400;
+  font-weight: 500;
 }
 .chat-markdown tbody tr:last-child td {
   border-bottom: 0;
@@ -1172,19 +1172,6 @@ html[data-pane-resizing="row"] * {
     var(--bot-dock-gutter, 0px) - var(--ds-layout-gutter),
     0px
   );
-}
-/* ThreadPanel measures this whole section. Reserve the bot strip outside both panes,
-   including while the thread slides shut, so it never takes space from a reply. */
-.dock-aware-thread:has(> [data-team-thread-panel]) {
-  margin-right: var(--bot-dock-gutter, 0px);
-}
-.dock-aware-thread:has(> [data-team-thread-panel])::after {
-  content: "";
-  position: absolute;
-  inset: 0 auto 0 100%;
-  width: var(--bot-dock-gutter, 0px);
-  background: var(--ds-canvas);
-  pointer-events: none;
 }
 /* Queued messages continue the block that says what the turn is doing, as one dock. */
 .dock-aware-composer:has([data-composer-queue]) [data-chat-dock-space] {

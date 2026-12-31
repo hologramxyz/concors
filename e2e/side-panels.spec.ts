@@ -183,8 +183,17 @@ test("a thread resizes, remembers its width and leaves room for the conversation
   const summary = page.locator("[data-team-thread-summary]");
   const panel = page.locator("[data-team-thread-panel]");
   const divider = page.getByRole("separator", { name: "Resize thread" });
+  const widths = () =>
+    page
+      .locator("[data-team-conversation]")
+      .evaluate((el) =>
+        [el, el.firstElementChild, el.querySelector("[data-team-thread-panel]")].map((part) =>
+          Math.round(part?.getBoundingClientRect().width ?? 0),
+        ),
+      );
   await summary.press("Enter");
-  await expect(panel).toHaveCSS("width", "520px");
+  // The channel keeps 60% of the content area.
+  await expect.poll(widths).toEqual([1096, 658, 438]);
   const layout = () =>
     panel.evaluate((el) => {
       const box = el.getBoundingClientRect();
@@ -198,37 +207,86 @@ test("a thread resizes, remembers its width and leaves room for the conversation
       };
     });
   await expect.poll(layout).toMatchObject({ left: 16, right: 16 });
-  expect((await layout()).outside).toBeGreaterThanOrEqual(44);
+  // It runs to the window's edge, and the rail stays in the channel's column beside it: 16px from
+  // the thread and above the channel's message box, wherever the divider is.
+  expect((await layout()).outside).toBeLessThanOrEqual(1);
+  const rail = page.locator('[data-bot-dock] button[title="Bots"]');
+  const railGaps = async () => {
+    const [bots, thread, box] = [
+      await rail.boundingBox(),
+      await panel.boundingBox(),
+      await page.locator("[data-team-composer]").first().boundingBox(),
+    ];
+    return (
+      bots &&
+      thread &&
+      box && {
+        thread: Math.round(thread.x - bots.x - bots.width),
+        box: Math.round(box.y - bots.y - bots.height),
+      }
+    );
+  };
+  await expect.poll(railGaps).toEqual({ thread: 16, box: 16 });
   await divider.hover();
   const edge = await divider.boundingBox();
   if (!edge) throw new Error("Missing thread divider");
   await page.mouse.down();
-  await page.mouse.move(edge.x + edge.width / 2 - 80, edge.y + edge.height / 2, { steps: 5 });
+  await page.mouse.move(edge.x + edge.width / 2 - 60, edge.y + edge.height / 2, { steps: 5 });
   await page.mouse.up();
-  await expect(panel).toHaveCSS("width", "600px");
+  await expect(panel).toHaveCSS("width", "498px");
   await expect.poll(layout).toMatchObject({ left: 16, right: 16 });
+  await expect.poll(railGaps).toEqual({ thread: 16, box: 16 });
   await page.getByRole("button", { name: "Close thread" }).click();
   await expect(panel).toHaveCount(0);
   await summary.press("Enter");
-  await expect(panel).toHaveCSS("width", "600px");
+  await expect(panel).toHaveCSS("width", "498px");
   await divider.press("ArrowLeft");
-  await expect(panel).toHaveCSS("width", "616px");
+  await expect(panel).toHaveCSS("width", "514px");
+  // Dragged as far as it goes, the thread is as wide as the channel and no wider.
+  await divider.hover();
+  await page.mouse.down();
+  await page.mouse.move(300, 400, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(widths).toEqual([1096, 548, 548]);
+  // A wider choice, made in a larger window or before the limit, is held to half.
+  await page.getByRole("button", { name: "Close thread" }).click();
+  await expect(panel).toHaveCount(0);
+  await page.evaluate(() => localStorage.setItem("concors.team.thread-width", "700"));
+  await summary.press("Enter");
+  await expect.poll(widths).toEqual([1096, 548, 548]);
   await page.setViewportSize({ width: 1080, height: 780 });
-  await expect
-    .poll(() =>
-      page
-        .locator("[data-team-conversation] > div")
-        .first()
-        .evaluate((el) => el.clientWidth),
-    )
-    .toBe(360);
+  await expect.poll(widths).toEqual([816, 408, 408]);
   await page.setViewportSize({ width: 580, height: 780 });
   await expect(divider).toBeHidden();
   await expect(panel).toHaveCSS("position", "absolute");
+  // Over the channel the rail is beside the reply, 16px from it, and under the messages.
+  await expect
+    .poll(async () => {
+      const [bots, box, log] = [
+        await rail.boundingBox(),
+        await panel.locator("[data-team-composer]").boundingBox(),
+        await panel.locator(".overflow-y-auto").first().boundingBox(),
+      ];
+      return (
+        bots &&
+        box &&
+        log && {
+          gap: Math.round(bots.x - box.x - box.width),
+          foot: Math.round(bots.y + bots.height - box.y - box.height),
+          over: bots.y < log.y + log.height,
+        }
+      );
+    })
+    .toEqual({ gap: 16, foot: 0, over: false });
   await page.setViewportSize({ width: 1360, height: 850 });
-  await expect(panel).toHaveCSS("width", "616px");
+  await expect.poll(widths).toEqual([1096, 548, 548]);
   await divider.dblclick();
-  await expect(panel).toHaveCSS("width", "520px");
+  await expect.poll(widths).toEqual([1096, 658, 438]);
+  // The default is a share, so it follows the window, down to the least a thread can be.
+  await page.setViewportSize({ width: 1600, height: 850 });
+  await expect.poll(widths).toEqual([1336, 802, 534]);
+  await page.setViewportSize({ width: 1080, height: 780 });
+  await expect.poll(widths).toEqual([816, 456, 360]);
 });
 
 test("private channels keep the lock across messages and threads, and only mentions use @", async ({

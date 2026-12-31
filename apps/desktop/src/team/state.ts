@@ -141,7 +141,7 @@ export function useTeamState({
       /* The selection still works in memory. */
     }
   }
-  // Settings can manage a team while the sidebar stays personal.
+  // In Personal this is the account's first team, for what reaches a team from there.
   const team = user ? (activeTeam ?? home.data?.teams[0]) : undefined;
   const id = team?.id ?? "";
   const data = useApiResource("team:" + id, () => api.teamView(id), { enabled: !!user && !!id });

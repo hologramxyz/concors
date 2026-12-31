@@ -1,6 +1,6 @@
 import { Field, fieldLabel, fieldStack } from "@/components/ui/form-field";
 import { EmptyState } from "@/components/ui/empty-state";
-import { useState, useRef, useEffect, type ReactNode } from "react";
+import { useContext, useId, useState, useRef, useEffect, type ReactNode } from "react";
 import { ChevronRight, Globe, Lock, Mail, Plus, UserPlus, Users } from "lucide-react";
 import type { TeamCommand, TeamView } from "@concors/api-client";
 import { cn } from "cn";
@@ -22,13 +22,15 @@ import { InlineError, InlineErrorForm } from "@/components/ui/inline-errors";
 import { TeamProfile } from "./team-profile";
 import { Section as SettingsSection, SettingsCard } from "@/views/settings-primitives";
 import { BotAvatar, CustomizeBotDialog, PersonAvatar } from "./avatars";
+import { BotSettingsInPane } from "./bot-settings-pane";
+import { BotSettingsSubView, BotSubViewHelp } from "./bot-settings-panel";
 import { ChannelName } from "./channel-name";
 import { CreateBotDialog } from "./create-bot-dialog";
 import type { BotMachine } from "./use-bot-runtime";
-import { botProfile } from "./bot-profile";
 import { ModelPicker } from "./model-picker";
 import { runners, type Runner } from "./bot-runners";
 import { ModelLogo } from "./model-logo";
+import { useEditBot } from "./use-edit-bot";
 import { useSubmit } from "./use-submit";
 import { shortModelName, useTeam } from "./state";
 import { Checkbox } from "@/components/ui/choice";
@@ -97,7 +99,7 @@ function Picker({
           }
         >
           <BotAvatar name={b.name} appearance={b.appearance} size={20} />
-          <span className="min-w-0 truncate">@{b.name}</span>
+          <span className="min-w-0 truncate">{b.name}</span>
         </Choice>
       ))}
     </fieldset>
@@ -111,54 +113,97 @@ const BOT_NAME_MAX = 31;
 /** The count shows once a name is this long. */
 const BOT_NAME_COUNT_FROM = 24;
 
-export function BotProfileFields({
+export type Profile = Pick<Bot, "name" | "role" | "instructions">;
+
+export function BotNameField({
   bot,
-  personal = false,
+  help,
 }: {
-  bot?: Pick<Bot, "name" | "role" | "instructions">;
-  personal?: boolean;
+  bot?: Profile | undefined;
+  help?: string | undefined;
 }) {
   const [nameLength, setNameLength] = useState(bot?.name.length ?? 0);
   const counting = nameLength >= BOT_NAME_COUNT_FROM;
   return (
-    <>
-      <div className={fieldStack}>
-        <Field label="Bot name" error={<InlineError name="name" />}>
-          <div className="relative">
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-y-0 left-2.5 flex items-center text-muted-foreground"
-            >
-              @
-            </span>
-            <Input
-              required
-              name="name"
-              className={counting ? "pr-12 pl-7" : "pl-7"}
-              defaultValue={bot?.name}
-              maxLength={BOT_NAME_MAX}
-              onInput={(event) => setNameLength(event.currentTarget.value.length)}
-              pattern="[a-zA-Z][a-zA-Z0-9_\-]*"
-              title="Start with a letter. Use letters, numbers, underscores or hyphens."
-              autoCapitalize="none"
-              spellCheck={false}
-              placeholder="chief"
-            />
-            {counting && (
-              <span
-                aria-live="polite"
-                data-name-count=""
-                className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-xs text-fg-tertiary tabular-nums"
-              >
-                {nameLength}/{BOT_NAME_MAX}
-                <span className="sr-only"> characters</span>
-              </span>
-            )}
-          </div>
-        </Field>
-        <BotRoleDetails bot={bot} personal={personal} />
+    <Field label="Bot name" help={help} error={<InlineError name="name" />}>
+      <div className="relative">
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 left-2.5 flex items-center text-muted-foreground"
+        >
+          @
+        </span>
+        <Input
+          required
+          name="name"
+          className={counting ? "pr-12 pl-7" : "pl-7"}
+          defaultValue={bot?.name}
+          maxLength={BOT_NAME_MAX}
+          onInput={(event) => setNameLength(event.currentTarget.value.length)}
+          pattern="[a-zA-Z][a-zA-Z0-9_\-]*"
+          title="Start with a letter. Use letters, numbers, underscores or hyphens."
+          autoCapitalize="none"
+          spellCheck={false}
+          placeholder="chief"
+        />
+        {counting && (
+          <span
+            aria-live="polite"
+            data-name-count=""
+            className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-xs text-fg-tertiary tabular-nums"
+          >
+            {nameLength}/{BOT_NAME_MAX}
+            <span className="sr-only"> characters</span>
+          </span>
+        )}
       </div>
-    </>
+    </Field>
+  );
+}
+
+export function BotRoleField({ bot }: { bot?: Profile | undefined }) {
+  return (
+    <Field label="Role" optional>
+      <Input name="role" maxLength={80} defaultValue={bot?.role} placeholder="Release manager" />
+    </Field>
+  );
+}
+
+export function BotInstructionsField({
+  bot,
+  personal = false,
+}: {
+  bot?: Profile | undefined;
+  personal?: boolean;
+}) {
+  return (
+    <Field
+      label="Responsibilities"
+      help={
+        bot
+          ? !personal &&
+            "The bot uses this role and these instructions on every request. People who can use the bot can read both."
+          : "Left blank, both come from the bot’s name."
+      }
+    >
+      <Textarea
+        name="instructions"
+        className="min-w-0 resize-y"
+        maxLength={1800}
+        rows={personal ? 3 : 4}
+        defaultValue={bot?.instructions}
+        placeholder="Track release blockers, follow up on open reviews, and summarize what’s ready to ship."
+      />
+    </Field>
+  );
+}
+
+function BotProfileFields({ bot }: { bot: Profile }) {
+  return (
+    <div className={fieldStack}>
+      <BotNameField bot={bot} />
+      <BotRoleDetails bot={bot} />
+    </div>
   );
 }
 
@@ -170,7 +215,7 @@ export function BotRoleDetails({
   bot,
   personal = false,
 }: {
-  bot?: Pick<Bot, "role" | "instructions"> | undefined;
+  bot?: Profile | undefined;
   personal?: boolean;
 }) {
   return (
@@ -183,54 +228,17 @@ export function BotRoleDetails({
         Role and responsibilities (optional)
       </summary>
       <div className={cn("mt-ds-3", fieldStack)}>
-        <Field label="Role" optional>
-          <Input
-            name="role"
-            maxLength={80}
-            defaultValue={bot?.role}
-            placeholder="Release manager"
-          />
-        </Field>
-        <Field
-          label="Responsibilities"
-          help={
-            bot
-              ? !personal &&
-                "The bot uses this role and these instructions on every request. People who can use the bot can read both."
-              : "Left blank, both come from the bot’s name."
-          }
-        >
-          <Textarea
-            name="instructions"
-            className="min-w-0 resize-y"
-            maxLength={1800}
-            rows={personal ? 3 : 4}
-            defaultValue={bot?.instructions}
-            placeholder="Track release blockers, follow up on open reviews, and summarize what’s ready to ship."
-          />
-        </Field>
+        <BotRoleField bot={bot} />
+        <BotInstructionsField bot={bot} personal={personal} />
       </div>
     </Details>
   );
 }
 
+export const RENAMING = "Renaming changes how you @mention the bot. Your conversations stay here.";
+
 export function EditBotDialog({ bot, onClose }: { bot: Bot; onClose: () => void }) {
-  const { team, data } = useTeam();
-  const { busy, error, onSubmit } = useSubmit(async (form) => {
-    if (!team) return;
-    const { name, role, instructions } = botProfile(form);
-    if (name !== bot.name || role !== bot.role || instructions !== bot.instructions) {
-      await api.teamCommand(team.id, {
-        kind: "configure_bot",
-        botId: bot.id,
-        ...(name !== bot.name ? { name } : {}),
-        ...(role !== bot.role ? { role } : {}),
-        ...(instructions !== bot.instructions ? { instructions } : {}),
-      });
-      await data.refresh();
-    }
-    onClose();
-  });
+  const { busy, error, onSubmit } = useEditBot(bot, onClose);
   return (
     <Dialog
       open
@@ -242,9 +250,7 @@ export function EditBotDialog({ bot, onClose }: { bot: Bot; onClose: () => void 
         <InlineErrorForm className="grid grid-cols-1 gap-4" onSubmit={onSubmit}>
           <DialogHeader>
             <DialogTitle>Edit bot</DialogTitle>
-            <DialogDescription>
-              Renaming changes how you @mention the bot. Your conversations stay here.
-            </DialogDescription>
+            <DialogDescription>{RENAMING}</DialogDescription>
           </DialogHeader>
           <BotProfileFields bot={bot} />
           {error && (
@@ -426,8 +432,6 @@ function RoomDialog({ mode, roomId, onClose }: ConversationProps & { mode: "chan
   );
 }
 
-const box = "divide-y";
-
 function RunnerIcon({ runner }: { runner: Runner }) {
   const Icon = runners[runner].icon;
   return <Icon aria-hidden="true" className="size-ds-icon-sm" />;
@@ -492,10 +496,7 @@ function JoinInvitation({ id, name }: { id: string; name: string }) {
     go("personal");
   });
   return (
-    <form
-      className="flex min-h-(--ds-size-row-avatar) flex-wrap items-center gap-ds-3 px-ds-4 py-ds-2"
-      onSubmit={join.onSubmit}
-    >
+    <form className="flex flex-wrap items-center gap-ds-3 px-ds-4 py-ds-3" onSubmit={join.onSubmit}>
       <Users className="size-ds-icon-sm text-fg-secondary" />
       <span className="flex-1 text-ui">
         You’re invited to <b>{name}</b>
@@ -513,7 +514,16 @@ function JoinInvitation({ id, name }: { id: string; name: string }) {
 }
 
 export function TeamSettings() {
-  const { user, home, data, team, switchTeam, settingsTarget, clearSettingsTarget } = useTeam();
+  // Only the selected workspace's team. In Personal, `team` is still the first one the account has.
+  const {
+    user,
+    home,
+    data,
+    activeTeam: team,
+    switchTeam,
+    settingsTarget,
+    clearSettingsTarget,
+  } = useTeam();
   const members = useRef<HTMLDivElement>(null);
   const inviteEmail = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -566,7 +576,7 @@ export function TeamSettings() {
       <SettingsSection
         title="Team"
         actions={
-          info.teams.length > 0 && (
+          team && (
             <Button variant="outline" size="md" onClick={() => setCreating(true)}>
               <Plus />
               New team
@@ -575,8 +585,8 @@ export function TeamSettings() {
         }
       >
         {info.invitations.length > 0 && (
-          <SettingsCard className="mb-3">
-            <div className={box}>
+          <SettingsCard className="mb-ds-3">
+            <div className="divide-y">
               {info.invitations.map((i) => (
                 <JoinInvitation key={i.id} id={i.id} name={i.name} />
               ))}
@@ -584,11 +594,21 @@ export function TeamSettings() {
           </SettingsCard>
         )}
         {team ? (
-          <SettingsCard className="mb-3">
+          <SettingsCard>
             <TeamProfile team={team} key={JSON.stringify([team.id, team.name, team.logo])} />
           </SettingsCard>
+        ) : info.teams.length > 0 ? (
+          <EmptyState
+            icon={<Users />}
+            title="No team in Personal"
+            action={
+              <Button size="xl" onClick={() => setCreating(true)}>
+                New team
+              </Button>
+            }
+          />
         ) : (
-          <SettingsCard className="mb-3">{createForm}</SettingsCard>
+          <SettingsCard>{createForm}</SettingsCard>
         )}
       </SettingsSection>
       {team && view && (
@@ -597,12 +617,15 @@ export function TeamSettings() {
           description="Use your teammate’s verified Concors email. Only pilot members can join. Invitations expire in 30 days."
         >
           <SettingsCard>
-            <div className={box} ref={members} tabIndex={-1} role="group" aria-label="Team members">
+            <div
+              className="divide-y"
+              ref={members}
+              tabIndex={-1}
+              role="group"
+              aria-label="Team members"
+            >
               {view.members.map((m) => (
-                <div
-                  key={m.id}
-                  className="flex min-h-(--ds-size-row-avatar) items-center gap-ds-3 px-ds-4 py-ds-2"
-                >
+                <div key={m.id} className="flex items-center gap-ds-3 px-ds-4 py-ds-3">
                   <PersonAvatar id={m.id} name={m.name} image={m.image} size={36} />
                   <span className="flex min-w-0 flex-1 items-center gap-ds-2 text-ui">
                     <span className="truncate">{m.name}</span>
@@ -615,7 +638,7 @@ export function TeamSettings() {
                 <div
                   key={i.id}
                   data-team-invite
-                  className="flex min-h-(--ds-size-row) flex-wrap items-center gap-x-ds-3 gap-y-ds-1 px-ds-4 py-ds-1"
+                  className="flex flex-wrap items-center gap-x-ds-3 gap-y-ds-1 px-ds-4 py-ds-3"
                 >
                   <Mail className="size-ds-icon-sm shrink-0 text-fg-secondary" />
                   <span className="min-w-0 flex-1 truncate text-ui text-fg-secondary">
@@ -673,15 +696,12 @@ export function TeamSettings() {
           }
         >
           <SettingsCard>
-            <div className={box}>
+            <div className="divide-y">
               {view.bots.map((b) => (
-                <div
-                  key={b.id}
-                  className="flex min-h-(--ds-size-row-avatar) flex-wrap items-center gap-ds-3 px-ds-4 py-ds-2"
-                >
+                <div key={b.id} className="flex flex-wrap items-center gap-ds-3 px-ds-4 py-ds-3">
                   <BotAvatar name={b.name} appearance={b.appearance} size={36} />
                   <div className="min-w-0 flex-1 basis-32">
-                    <div className="truncate font-medium">@{b.name}</div>
+                    <div className="truncate text-ui font-medium">{b.name}</div>
                     <div className="truncate text-xs text-fg-secondary">
                       {b.role || b.instructions}
                     </div>
@@ -694,7 +714,7 @@ export function TeamSettings() {
                     </span>
                   ) : b.owner === user && info.models.length > 0 ? (
                     <ModelPicker
-                      label={"Model for @" + b.name}
+                      label={"Model for " + b.name}
                       model={b.model}
                       placement="settings"
                       onSelect={async (model) => {
@@ -716,7 +736,7 @@ export function TeamSettings() {
                     <Button
                       size="md"
                       variant="ghost"
-                      aria-label={`Edit @${b.name}`}
+                      aria-label={`Edit ${b.name}`}
                       onClick={() => setEditing(b)}
                     >
                       Edit
@@ -779,6 +799,8 @@ export function ShareBotDialog({
   bot: TeamView["bots"][number];
   onClose: () => void;
 }) {
+  const pane = useContext(BotSettingsInPane);
+  const form = useId();
   const { user, team, data } = useTeam();
   const { busy, error, onSubmit } = useSubmit(async (form) => {
     if (!team) return;
@@ -793,24 +815,54 @@ export function ShareBotDialog({
   });
   if (!team || !data.data || bot.owner !== user) return null;
   const people = data.data.members.filter((member) => member.id !== user);
+  const description = bot.externalProvider
+    ? "Everyone in the team, or only the people you pick, can message it, each in a private chat. Their messages use your provider account."
+    : "Anyone in a channel with it can mention it there. These people can also message it directly.";
+  const everyone = bot.externalProvider && (
+    <Choice name="everyone" value="on" checked={!!bot.sharedWithTeam}>
+      <Users className="size-ds-icon-sm" />
+      Everyone in {team.name}
+    </Choice>
+  );
+  if (pane)
+    return (
+      <BotSettingsSubView
+        title={bot.externalProvider ? "Share with teammates" : "Manage access"}
+        busy={busy}
+        error={error}
+        footer={
+          <Button
+            type="submit"
+            form={form}
+            size="lg"
+            disabled={busy}
+            className="disabled:bg-fill-control"
+          >
+            Save
+          </Button>
+        }
+        onBack={onClose}
+      >
+        <BotSubViewHelp>{description}</BotSubViewHelp>
+        <form id={form} onSubmit={onSubmit}>
+          {(!!people.length || everyone) && (
+            <SettingsCard className="*:px-ds-2 *:py-1.5">
+              {everyone && <div>{everyone}</div>}
+              <Picker people={people} selected={bot.sharedWith} />
+            </SettingsCard>
+          )}
+        </form>
+      </BotSettingsSubView>
+    );
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-md">
         <form className="grid grid-cols-1 gap-4" onSubmit={onSubmit}>
           <DialogHeader>
-            <DialogTitle className="truncate">Who can message @{bot.name}</DialogTitle>
-            <DialogDescription>
-              {bot.externalProvider
-                ? "Everyone in the team, or only the people you pick, can message it, each in a private chat. Their messages use your provider account."
-                : "Anyone in a channel with it can mention it there. These people can also message it directly."}
-            </DialogDescription>
+            <DialogTitle className="truncate">{"Who can message " + bot.name}</DialogTitle>
+            <DialogDescription>{description}</DialogDescription>
           </DialogHeader>
-          {bot.externalProvider && (
-            <Choice name="everyone" value="on" checked={!!bot.sharedWithTeam}>
-              <Users className="size-ds-icon-sm" />
-              Everyone in {team.name}
-            </Choice>
-          )}
+          {everyone}
           <Picker people={people} selected={bot.sharedWith} />
           {error && (
             <p role="alert" className="text-ui text-status-danger">

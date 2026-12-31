@@ -8,6 +8,8 @@ import {
   dockLayout,
   inGap,
   railClearance,
+  railHeight,
+  rowBottom,
   rowLayout,
   rowPast,
   rowRest,
@@ -27,13 +29,23 @@ it("leaves room below a narrow composer for the rail, including the extra count"
   expect([0, 1, 2, 3, 4, 13].map(railClearance)).toEqual([76, 76, 96, 116, 136, 136]);
 });
 
-it("ends the row of chats just left of the rail, or of the panel while it is open", () => {
-  // The 16 margin, the 44 rail or the 360 panel, and the 12 gap.
-  expect(rowRight(false)).toBe(72);
+it("keeps the row of chats above the page's input and above the rail by the gap", () => {
+  expect([0, 1, 2, 4, 13].map(railHeight)).toEqual([44, 44, 65, 105, 105]);
+  // Nothing at the page's foot: the rail and the 12 gap.
+  expect(rowBottom({ page: 0, rail: 0 }, 64)).toBe(76);
+  // An input taller than the rail beside it.
+  expect(rowBottom({ page: 120, rail: 0 }, 64)).toBe(120);
+  // A thread open: the rail is above the input, and the chats above the rail.
+  expect(rowBottom({ page: 120, rail: 120 }, 64)).toBe(196);
+});
+
+it("ends the row of chats at the rail's right edge, or just left of the panel while it is open", () => {
+  // The 16 margin; with the panel, its 360 and the 12 gap.
+  expect(rowRight(false)).toBe(16);
   expect(rowRight(true)).toBe(388);
-  expect(rowWidth(1200, false)).toBe(1112);
+  expect(rowWidth(1200, false)).toBe(1168);
   expect(rowWidth(1200, true)).toBe(796);
-  // Narrower than one chat at its minimum beside the rail: one surface at a time, as before.
+  // Narrower than one chat at its minimum and the rail: one surface at a time, as before.
   expect(dockLayout(407).narrow).toBe(true);
   expect(dockLayout(408).narrow).toBe(false);
   expect(dockLayout(407).capacity).toBe(1);
@@ -178,8 +190,8 @@ it("finds the gap between two chats, over the height both have", () => {
 
 it("knows how far the row's chats go past its left edge, or how much room is left", () => {
   // Two on a normal window fit; a third goes past.
-  expect(rowPast([384, 384], rowWidth(1100, false))).toBe(780 - 1012);
-  expect(rowPast([384, 384, 384], rowWidth(1100, false))).toBe(1176 - 1012);
+  expect(rowPast([384, 384], rowWidth(1100, false))).toBe(780 - 1068);
+  expect(rowPast([384, 384, 384], rowWidth(1100, false))).toBe(1176 - 1068);
 });
 
 it("never rests with a chat cut a few pixels past the row's left edge", () => {

@@ -4,6 +4,8 @@ import { api } from "@/auth/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { canSetChatControl } from "@/tauri";
+import { PageSection, SettingsCard } from "@/views/settings-primitives";
+import { botSettingsStack } from "./bot-settings-pane";
 import { CopyField } from "./copy-field";
 
 const instructions =
@@ -20,14 +22,11 @@ export function ExternalControl({
   teamId,
   botId,
   state,
-  first,
   refresh,
 }: {
   teamId: string;
   botId: string;
   state: ControlState;
-  /** No section above it, so it draws its own top rule. */
-  first: boolean;
   refresh: () => Promise<unknown>;
 }) {
   const [issued, setIssued] = useState<{
@@ -38,21 +37,16 @@ export function ExternalControl({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const on = state === "on" || !!issued;
-  const frame =
-    "grid min-w-0 gap-ds-3 border-border-default pb-ds-4 " +
-    (first ? "border-y pt-ds-4" : "border-b");
-  const heading = (
-    <div className="flex items-center gap-ds-2">
-      <h4 className="font-medium">Chat access</h4>
-      <Badge variant={on ? "default" : "outline"}>{on ? "On" : "Off"}</Badge>
-    </div>
-  );
+  const title = "Chat access";
+  const badge = <Badge variant={on ? "default" : "outline"}>{on ? "On" : "Off"}</Badge>;
   if (!canSetChatControl)
     return (
-      <section className={frame}>
-        {heading}
-        <p className="text-fg-secondary">Use the desktop app to change it.</p>
-      </section>
+      <PageSection
+        title={title}
+        description="Use the desktop app to change it."
+        action={badge}
+        children={null}
+      />
     );
   async function act(work: () => Promise<void>, failure: string) {
     setBusy(true);
@@ -87,63 +81,69 @@ export function ExternalControl({
         : "Couldn’t confirm chat access is off. Reopen settings and try again.",
     );
   return (
-    <section className={frame}>
-      {heading}
-      <p className="text-fg-secondary">
-        {on ? "Devin can" : "When on, Devin can"} read, message and start chats in your projects
-        while Concors is open on the machine. It can’t answer approvals, change settings or delete
-        chats.
-      </p>
-      {issued && (
-        <>
-          <p className="text-fg-secondary">
-            Add a remote MCP server to this Devin bot with the URL and header below. The header is
-            shown once. Keep it out of prompts.
-          </p>
-          <CopyField label="MCP URL" value={issued.key.url} />
-          <CopyField
-            key={issued.version}
-            label="Authorization header"
-            value={"Bearer " + issued.key.token}
-            secret
-          />
-          <CopyField label="Instructions for Devin" multiline value={instructions} />
-        </>
-      )}
-      {confirm ? (
-        <>
-          <p>Devin loses access at once. Chats it already started keep running.</p>
-          <div className="flex gap-ds-2">
-            <Button disabled={busy} variant="destructive" onClick={() => void turn(false)}>
-              Confirm turn off
-            </Button>
-            <Button disabled={busy} variant="outline" onClick={() => setConfirm(false)}>
-              Cancel
-            </Button>
-          </div>
-        </>
-      ) : (
-        <div className="flex flex-wrap gap-ds-2">
-          {on ? (
-            <Button disabled={busy} variant="outline" onClick={() => setConfirm(true)}>
-              Turn off
-            </Button>
+    <PageSection
+      narrow
+      title={title}
+      description={
+        (on ? "Devin can" : "When on, Devin can") +
+        " read, message and start chats in your projects while Concors is open on the machine. It can’t answer approvals, change settings or delete chats."
+      }
+      action={badge}
+    >
+      <SettingsCard>
+        <div className={botSettingsStack}>
+          {issued && (
+            <>
+              <p className="text-fg-secondary">
+                Add a remote MCP server to this Devin bot with the URL and header below. The header
+                is shown once. Keep it out of prompts.
+              </p>
+              <CopyField label="MCP URL" value={issued.key.url} />
+              <CopyField
+                key={issued.version}
+                label="Authorization header"
+                value={"Bearer " + issued.key.token}
+                secret
+              />
+              <CopyField label="Instructions for Devin" multiline value={instructions} />
+            </>
+          )}
+          {confirm ? (
+            <>
+              <p>Devin loses access at once. Chats it already started keep running.</p>
+              <div className="flex gap-ds-2">
+                <Button disabled={busy} variant="destructive" onClick={() => void turn(false)}>
+                  Confirm turn off
+                </Button>
+                <Button disabled={busy} variant="outline" onClick={() => setConfirm(false)}>
+                  Cancel
+                </Button>
+              </div>
+            </>
           ) : (
-            <Button
-              disabled={busy}
-              variant="outline"
-              onClick={() => void (state === "setup" ? createKey() : turn(true))}
-            >
-              {busy ? "Working…" : state === "setup" ? "Turn on and create key" : "Turn on"}
-            </Button>
+            <div className="flex flex-wrap gap-ds-2">
+              {on ? (
+                <Button disabled={busy} variant="outline" onClick={() => setConfirm(true)}>
+                  Turn off
+                </Button>
+              ) : (
+                <Button
+                  disabled={busy}
+                  variant="outline"
+                  onClick={() => void (state === "setup" ? createKey() : turn(true))}
+                >
+                  {busy ? "Working…" : state === "setup" ? "Turn on and create key" : "Turn on"}
+                </Button>
+              )}
+            </div>
+          )}
+          {error && (
+            <p role="alert" className="text-status-danger">
+              {error}
+            </p>
           )}
         </div>
-      )}
-      {error && (
-        <p role="alert" className="text-status-danger">
-          {error}
-        </p>
-      )}
-    </section>
+      </SettingsCard>
+    </PageSection>
   );
 }

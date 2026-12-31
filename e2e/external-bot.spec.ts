@@ -153,7 +153,7 @@ for (const mode of ["devin", "grok-bot", "devin-automation"] as const) {
       await botSettings(page);
       const runsOn = dialog.getByRole("combobox", { name: "Runs on", exact: true });
       await runsOn.click();
-      await expect(page.getByRole("option", { name: "Your computer" })).toBeVisible();
+      await expect(page.getByRole("option", { name: "This computer" })).toBeVisible();
       await expect(page.getByRole("option", { name: /Devin|Grok Bot/ })).toHaveCount(0);
       await page.keyboard.press("Escape");
       await dialog.getByRole("button", { name: "Done", exact: true }).click();
@@ -450,7 +450,7 @@ test("a team Grok Bot is shared with picked teammates or the whole team and only
   await expect(settings.getByRole("button", { name: "Disconnect" })).toBeVisible();
   // The whole team is a standing choice, so it also covers people who join later.
   await settings.getByRole("button", { name: "Share with teammates" }).click();
-  const share = page.getByRole("dialog").filter({ hasText: "Who can message @grok" });
+  const share = page.getByRole("dialog").filter({ hasText: "Who can message grok" });
   await share.getByRole("checkbox", { name: "Everyone in Northwind" }).check();
   await share.getByRole("button", { name: "Save" }).click();
   await expect(share).toHaveCount(0);
@@ -545,14 +545,14 @@ test("team settings name a connected bot's provider and offer no model to replac
   await page.getByRole("button", { name: "Account: Morgan", exact: true }).click();
   await page.getByRole("menuitem", { name: "Team settings" }).click();
   const bots = page.getByRole("region", { name: "Bots", exact: true });
-  await expect(bots).toContainText("@devin");
+  await expect(bots).toContainText("devin");
   // Its provider picks the model: an empty one is not a retired one.
   await expect(bots.getByText("Replace model")).toHaveCount(0);
-  await expect(bots.getByRole("button", { name: /^Model for @(devin|grok)$/ })).toHaveCount(0);
+  await expect(bots.getByRole("button", { name: /^Model for (devin|grok)$/ })).toHaveCount(0);
   await expect(bots.getByText("Devin", { exact: true })).toBeVisible();
   await expect(bots.getByText("Grok Bot", { exact: true })).toBeVisible();
   // A bot Concors runs still chooses its model here.
-  await expect(bots.getByRole("button", { name: "Model for @chief" })).toContainText(
+  await expect(bots.getByRole("button", { name: "Model for chief" })).toContainText(
     "gpt-6.3-astra",
   );
   await bots.scrollIntoViewIfNeeded();

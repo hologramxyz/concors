@@ -834,7 +834,7 @@ test("one billing destination combines bot credits with the active organization'
     path: testInfo.outputPath("billing-combined.png"),
     animations: "disabled",
   });
-  await expect(credits.getByText("@Engineer")).toBeHidden();
+  await expect(credits.getByText("Engineer")).toBeHidden();
   await credits.getByText("Recent activity").click();
-  await expect(credits.getByText("@Engineer")).toBeVisible();
+  await expect(credits.getByText("Engineer")).toBeVisible();
 });

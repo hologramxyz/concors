@@ -1924,7 +1924,7 @@ body {
 .mobile-settings-body [data-settings-row][data-inline] > div:last-child {
   text-align: right;
 }
-.mobile-settings-body [aria-label="GitHub integration"]:has([data-github-refresh-only]) {
+.mobile-settings-body [data-github-row]:has([data-github-refresh-only]) {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;

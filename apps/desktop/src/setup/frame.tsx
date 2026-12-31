@@ -64,6 +64,8 @@ export function StepFrame({
         )}
         <Button
           data-setup-primary
+          // As wide as the longest label it takes beside Back, so Back stays where it is.
+          className="min-w-60"
           disabled={primary.disabled || primary.busy}
           aria-busy={primary.busy || undefined}
           onClick={primary.onClick}

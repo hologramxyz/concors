@@ -34,10 +34,12 @@ import { canSaveFiles, saveFile } from "@/tauri";
 import { LinkMenu } from "./link-menu";
 import { isFileLink, localPreviewLink, previewLinkUrl } from "./preview-links";
 import { remarkFileMentions } from "./file-mentions";
-import { remarkHideBrowserComplete, remarkHideIncompleteLink } from "./browser-complete-markers";
+import { remarkHideBrowserComplete } from "./browser-complete-markers";
 import { AttachmentPreview, InlineImage } from "./attachment-preview";
 import { messageImageIndex } from "./message-images";
-import { QUOTE_COPY_SOURCE, quotedSource } from "./markdown-quote";
+import { diffLineKinds } from "./diff-lines";
+import { languageLabel } from "./language-label";
+import { withoutUnfinishedLink } from "./unfinished-link";
 import { linkedSession } from "./linked-session";
 import { pullRequestLink } from "./pull-request-link";
 import { SessionLink } from "./session-link";
@@ -86,55 +88,22 @@ function codeText(value: ReactNode): string {
     )
     .join("");
 }
-const languageLabels = new Map(
-  Object.entries({
-    ts: "TypeScript",
-    typescript: "TypeScript",
-    tsx: "TSX",
-    js: "JavaScript",
-    javascript: "JavaScript",
-    jsx: "JSX",
-    py: "Python",
-    python: "Python",
-    rs: "Rust",
-    rust: "Rust",
-    go: "Go",
-    golang: "Go",
-    sh: "Shell",
-    shell: "Shell",
-    bash: "Bash",
-    zsh: "Zsh",
-    json: "JSON",
-    md: "Markdown",
-    markdown: "Markdown",
-    css: "CSS",
-    html: "HTML",
-    yaml: "YAML",
-    yml: "YAML",
-    sql: "SQL",
-    xml: "XML",
-    cpp: "C++",
-    csharp: "C#",
-    diff: "Diff",
-    patch: "Diff",
-  }),
-);
 
+const DIFF_LINE = {
+  added: "bg-status-success-bg text-fg-primary",
+  removed: "bg-status-danger-bg text-fg-primary",
+};
+
+/** Each line is a block as wide as the longest, so its fill runs the whole width when it scrolls. */
 function DiffCode({ code }: { code: string }) {
   const lines = code.split("\n");
+  const kinds = diffLineKinds(lines);
   return (
-    <code>
+    <code className="inline-block min-w-full">
       {lines.map((line, index) => {
-        const meta = /^(?:\+\+\+|---)\s/.test(line);
-        const tint = meta
-          ? undefined
-          : line.startsWith("+")
-            ? "bg-status-success-bg text-fg-primary"
-            : line.startsWith("-")
-              ? "bg-status-danger-bg text-fg-primary"
-              : undefined;
+        const kind = kinds[index];
         return (
-          <span key={index} className={tint}>
+          <span key={index} className={kind ? `block ${DIFF_LINE[kind]}` : "block"}>
             {line}
             {index < lines.length - 1 ? "\n" : ""}
           </span>
@@ -149,7 +118,7 @@ function CodeBlock({ children }: { children?: ReactNode }) {
   const language = isValidElement<{ className?: string }>(child)
     ? child.props.className?.replace("language-", "")
     : undefined;
-  const label = language ? (languageLabels.get(language.toLowerCase()) ?? language) : "Code";
+  const label = language ? languageLabel(language) : "Code";
   const code = codeText(children).replace(/\n$/, "");
   const [wrap, setWrap] = useState(false);
   return (
@@ -191,34 +160,7 @@ function CodeBlock({ children }: { children?: ReactNode }) {
 const MarkdownScope = createContext<{
   item?: AgentItem | undefined;
   sourcePath?: string | undefined;
-  source?: string | undefined;
 }>({});
-/** A quote inside a quote is copied with the one around it. */
-const InsideQuote = createContext(false);
-
-/** Agents quote what is meant to be pasted elsewhere, such as a prompt, so it copies like code. */
-function MarkdownQuote({ children, node }: ComponentProps<"blockquote"> & ExtraProps) {
-  const { source } = useContext(MarkdownScope);
-  const nested = useContext(InsideQuote);
-  const start = node?.position?.start.offset,
-    end = node?.position?.end.offset;
-  if (nested) return <blockquote>{children}</blockquote>;
-  const filtered = node?.properties[QUOTE_COPY_SOURCE];
-  const copy =
-    typeof filtered === "string"
-      ? filtered
-      : source !== undefined && start !== undefined && end !== undefined
-        ? quotedSource(source, start, end)
-        : undefined;
-  return (
-    <div className="chat-quote">
-      <InsideQuote value>
-        <blockquote>{children}</blockquote>
-      </InsideQuote>
-      {copy !== undefined && <CopyButton text={copy} label="Copy quote" />}
-    </div>
-  );
-}
 
 function MarkdownImage({ src, alt }: ComponentProps<"img">) {
   const { item } = useContext(MarkdownScope);
@@ -467,7 +409,7 @@ const UNKEPT: Record<UnkeptReason, string> = {
 // Fixed components that read their message from MarkdownScope. Components built per render would
 // be new element types each time, remounting every image and closing its viewer whenever the chat
 // re-renders, which it does every second while an agent works.
-/** A table as wide as the reply; one too wide for it scrolls sideways inside its own box. */
+/** Its cells wrap to fit the reply; a table still too wide for it scrolls inside its own box. */
 function MarkdownTable({ children, node: _node, ...props }: ComponentProps<"table"> & ExtraProps) {
   return (
     <div className="chat-table chat-scroll">
@@ -481,7 +423,6 @@ const components: Components = {
   pre: CodeBlock,
   img: MarkdownImage,
   a: MarkdownLink,
-  blockquote: MarkdownQuote,
 };
 
 // Shared messages come from another computer. They must not offer local file,
@@ -503,6 +444,7 @@ export function AgentMarkdown({
   children: string;
   sourcePath?: string;
   shared?: boolean;
+  /** Whether more of the text is still to come: a link that has begun shows only its label. */
   streaming?: boolean;
   /** The agent message being shown, whose Markdown can refer to kept attachments. */
   item?: AgentItem;
@@ -511,12 +453,11 @@ export function AgentMarkdown({
   const plugins = [
     remarkGfm,
     ...(shared || item?.kind === "assistant" ? [remarkHideBrowserComplete] : []),
-    ...(streaming ? [remarkHideIncompleteLink] : []),
     // A partial file path must not become a link before the full destination arrives.
     ...(openFile && !shared ? [remarkFileMentions] : []),
   ];
   return (
-    <MarkdownScope value={{ item, sourcePath, source: children }}>
+    <MarkdownScope value={{ item, sourcePath }}>
       <div className="chat-markdown min-w-0 break-words">
         <Markdown
           remarkPlugins={plugins}
@@ -534,7 +475,7 @@ export function AgentMarkdown({
           }
           components={shared ? sharedComponents : components}
         >
-          {children}
+          {streaming ? withoutUnfinishedLink(children) : children}
         </Markdown>
       </div>
     </MarkdownScope>
