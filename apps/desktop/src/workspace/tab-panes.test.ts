@@ -1,42 +1,56 @@
 import { describe, expect, it } from "vitest";
-import type { LayoutNode, WorkspaceTab } from "@concors/protocol";
-import { severalChats } from "./tab-panes";
+import type { WorkspaceTab } from "@concors/protocol";
+import { chatNeedsOwnActions, type PaneNode } from "./tab-panes";
 
-const pane = (id: string, profile: "chat" | "shell"): LayoutNode => ({
+const pane = (id: string, profile: "chat" | "shell"): PaneNode => ({
   id,
   kind: "pane",
   profile,
   sessionId: `session-${id}`,
 });
 
-/** A tab split once, holding the two panes side by side. */
-const split = (first: LayoutNode, second: LayoutNode) =>
+/** A tab split once: the main pane is the first stored, whichever side it shows on. */
+const split = (main: PaneNode, other: PaneNode) =>
   ({
     root: "split",
     nodes: [
+      main,
       {
         id: "split",
         kind: "split",
         axis: "horizontal",
         ratio: 0.5,
-        first: first.id,
-        second: second.id,
+        first: other.id,
+        second: main.id,
       },
-      first,
-      second,
+      other,
     ],
   }) as unknown as WorkspaceTab;
 
-describe("severalChats", () => {
-  it("counts a tab's chats, not its terminals", () => {
-    expect(severalChats(split(pane("a", "chat"), pane("b", "chat")))).toBe(true);
-    // A chat beside a running terminal is the tab's one chat: its own row already acts on it.
-    expect(severalChats(split(pane("a", "chat"), pane("b", "shell")))).toBe(false);
-    expect(severalChats(split(pane("a", "shell"), pane("b", "shell")))).toBe(false);
+describe("chatNeedsOwnActions", () => {
+  const chat = pane("a", "chat");
+  const second = pane("b", "chat");
+  const terminal = pane("t", "shell");
+
+  it("leaves a tab's one chat to the tab's row, alone or beside a terminal", () => {
+    expect(chatNeedsOwnActions({ root: "a", nodes: [chat] } as unknown as WorkspaceTab, chat)).toBe(
+      false,
+    );
+    expect(chatNeedsOwnActions(split(chat, terminal), chat)).toBe(false);
   });
 
-  it("is false for a tab of one chat", () => {
-    const only = pane("a", "chat");
-    expect(severalChats({ root: "a", nodes: [only] } as unknown as WorkspaceTab)).toBe(false);
+  it("gives each chat of a tab of several its own, the main one too", () => {
+    const tab = split(chat, second);
+    expect(chatNeedsOwnActions(tab, chat)).toBe(true);
+    expect(chatNeedsOwnActions(tab, second)).toBe(true);
+  });
+
+  it("gives a lone chat its own when a terminal is the main pane, whose row has no chat", () => {
+    expect(chatNeedsOwnActions(split(terminal, chat), chat)).toBe(true);
+  });
+
+  it("never takes a terminal for a chat", () => {
+    expect(chatNeedsOwnActions(split(chat, terminal), terminal)).toBe(false);
+    expect(chatNeedsOwnActions(split(terminal, chat), terminal)).toBe(false);
   });
 });

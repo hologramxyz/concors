@@ -30,7 +30,7 @@ import { useTerminalProfiles } from "@/terminal/profiles-context";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { useTerminalSessions } from "@/terminal/use-terminal-sessions";
 import { renameOperation, renameTarget } from "@/workspace/tab-rename";
-import { severalChats, tabPanes } from "@/workspace/tab-panes";
+import { chatNeedsOwnActions, tabPanes } from "@/workspace/tab-panes";
 import { paneTitle, tabTitle } from "@/workspace/tab-title";
 import { useAgents } from "@/agents/context";
 import { chatName } from "@/agents/chat-actions";
@@ -87,10 +87,8 @@ export function PaneMenuItems({
   const renames = !!onRename && panes.length > 1 && !!renameTarget(tab, pane, canRenamePanes);
   const menu = useChatMenu();
   const agents = useAgents();
-  // A tab of one chat has these on its own row; a tab of several has them nowhere else, since its
-  // row would act on the first chat alone.
   const chat =
-    onDelete && pane.profile === "chat" && severalChats(tab)
+    onDelete && chatNeedsOwnActions(tab, pane)
       ? agents.find((agent) => agent.id === pane.sessionId)
       : undefined;
   const onPin = chat && menu?.pin(chat);
