@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import {
   KEPT_DRAFTS,
+  KEPT_DRAFT_CHARS,
   keepDraft,
   RESTARTS_BEFORE_STOPPED,
   RESTART_WINDOW_MS,
@@ -43,4 +44,11 @@ it("lets the oldest draft go past the limit, and counts an edit as new", () => {
   expect(drafts.size).toBe(KEPT_DRAFTS);
   expect(drafts.get("0")).toBe("edited");
   expect(drafts.has("1")).toBe(false);
+});
+
+it("keeps a draft with a file inline, and lets older ones go to make room for it", () => {
+  const drafts = new Map<string, string>();
+  keepDraft(drafts, "older", "x".repeat(KEPT_DRAFT_CHARS / 2));
+  keepDraft(drafts, "with file", "x".repeat(KEPT_DRAFT_CHARS));
+  expect([...drafts.keys()]).toEqual(["with file"]);
 });
