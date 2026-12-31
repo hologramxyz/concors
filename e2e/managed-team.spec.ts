@@ -340,16 +340,16 @@ test("two teammates have separate session boards and can chat in the dock withou
       button(other, "Send message").click(),
       expect(typing).toBeEmpty({ timeout: 7500 }),
     ]);
-    // The session starts on the sender's own machine by itself; only the sender sees it.
-    const action = other.locator('[data-team-action="start_session"]');
-    await expect(action).toContainText("Codex session “Team QA”", { timeout: 20000 });
-    await expect(action).toContainText("Done", { timeout: 20000 });
+    // The session starts on the sender's own machine by itself. One message in the channel follows it.
+    const task = other.locator("[data-bot-task]");
+    await expect(task).toHaveCount(1, { timeout: 20000 });
+    await expect(task).toContainText("Team QA");
+    const open = task.getByRole("button", { name: "Open Team QA" });
+    await expect(open).toBeEnabled({ timeout: 20000 });
+    await expect(other.locator('[data-team-action="start_session"]')).toHaveCount(0);
     await expect(
       other.getByRole("navigation", { name: "Primary" }).getByText("Team QA").first(),
     ).toBeVisible();
-    await action.getByRole("button", { name: "Result" }).click();
-    await expect(action).toContainText("Started Team QA in Personal QA");
-    await action.getByRole("button", { name: "Hide result" }).click();
     const group = primary
       .locator("[data-channel-sidebar-group]")
       .filter({ has: button(other, "shipping") });
@@ -366,11 +366,9 @@ test("two teammates have separate session boards and can chat in the dock withou
     await projectChat.getByText("Team QA", { exact: true }).hover();
     await expect(other.getByRole("tooltip")).toContainText("Started by chief");
     const row = group.locator("[data-bot-started-chat-row]");
-    const card = action.locator("[data-bot-started-chat-card]");
     await expect(row).toHaveCount(0);
     await expect(primary.getByText("Team QA", { exact: true })).toHaveCount(1);
-    await expect(card).toContainText("Team QA");
-    await card.click();
+    await open.click();
     // The owner's channel link opens the actual editable project session.
     await expect(other.getByRole("textbox", { name: "Message Codex" })).toBeVisible();
     await expect(other.getByRole("log").first()).toContainText(
@@ -389,9 +387,12 @@ test("two teammates have separate session boards and can chat in the dock withou
     await expect(row).toHaveCount(0);
     await button(other, "shipping").click();
     // Session attribution is restored by the daemon after the channel itself loads.
-    await expect(card).toBeVisible({ timeout: 20000 });
+    await expect(open).toBeEnabled({ timeout: 20000 });
     await expect(page.getByRole("log")).toContainText("Made the release checklist");
     await expect(page.locator('[data-team-action="start_session"]')).toHaveCount(0);
+    // Others see the task, and cannot open a chat that was not shared with them.
+    await expect(page.locator("[data-bot-task]")).toContainText("Team QA");
+    await expect(page.getByRole("button", { name: "Open Team QA" })).toHaveCount(0);
     await expect(
       page.locator("[data-bot-started-chat-card], [data-bot-started-chat-row]"),
     ).toHaveCount(0);

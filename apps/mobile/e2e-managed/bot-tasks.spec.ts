@@ -98,6 +98,8 @@ test("a bot task fits the phone, and its thread answers without an @", async ({
     step: null,
   });
   await expect(pinned.getByRole("status")).toHaveText("Done", { timeout: 15000 });
+  await expect(panel.getByRole("alert")).toHaveCount(0);
+  await expect(reply).toHaveText("");
   await rest(2000);
   await page.screenshot({ path: testInfo.outputPath("phone-done.png") });
 });

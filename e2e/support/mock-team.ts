@@ -94,7 +94,7 @@ export async function mockTeam(
       "access-control-allow-credentials": "true",
     };
     const path = new URL(route.request().url()).pathname;
-    if (route.request().method() !== "GET") return route.fulfill({ headers, json: {} });
+    if (route.request().method() !== "GET") return route.fulfill({ headers, json: { id: "sent" } });
     if (path.endsWith("/team/"))
       return route.fulfill({
         headers,

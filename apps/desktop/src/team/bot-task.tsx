@@ -75,6 +75,8 @@ export function BotTask({
   const connection = useContext(TerminalConnectionContext);
   const binding = useContext(TeamBindingContext);
   const { run, busy, error } = useShareAction();
+  // A failed press is news only until the task moves on.
+  const [pressed, setPressed] = useState(task.status);
   const [signingIn, setSigningIn] = useState(false);
   const [condition, setCondition] = useState<string>();
   const { teamId, view, machine, workspace, refresh } = scope;
@@ -105,6 +107,7 @@ export function BotTask({
 
   const update = (body: UpdateBotJob | { kind: "retry" }) =>
     void run(async () => {
+      setPressed(task.status);
       await api.updateTeamTask(
         teamId,
         task.id,
@@ -257,7 +260,7 @@ export function BotTask({
           </div>
         )
       )}
-      {error}
+      {pressed === task.status && error}
       {signingIn && source?.connection.transport && provider && (
         <AccountConnectDialog
           connection={source.connection.transport}

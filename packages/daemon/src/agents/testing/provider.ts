@@ -1162,7 +1162,7 @@ export class TestAgentProvider implements AgentProvider {
         })),
       });
     const read = { id: `release-read-${turnId}`, type: "fileRead", path: "CHANGELOG.md" };
-    const pace = Number(process.env["CONCORS_RELEASE_PACE_MS"] ?? 4000);
+    const pace = Number(process.env["CONCORS_RELEASE_PACE_MS"] ?? 8000);
     plan(0);
     await pause(pace / 2);
     plan(1);

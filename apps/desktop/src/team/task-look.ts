@@ -156,7 +156,7 @@ export function taskLook(
         return look(
           "stuck",
           mine
-            ? `${coding} is signed out${machine ? ` on ${machine.replace(/^This /, "this ")}` : ""}. Sign in there, then try again.`
+            ? `${coding} is signed out${machine ? ` on ${machine.replace(/^This /, "this ")}. Sign in there` : ". Sign in"}, then try again.`
             : `${coding} is signed out. ${host} needs to sign in.`,
           ["sign-in", "retry"],
         );

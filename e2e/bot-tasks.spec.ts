@@ -190,7 +190,13 @@ test("a task runs, asks, takes plain replies and recovers from an expired login"
     await expect(tasks).toHaveCount(2);
     await expect(log.locator("[data-team-message]")).toHaveCount(4);
     await page.screenshot({ path: testInfo.outputPath("done.png") });
-    await rest(2000);
+    await rest(1500);
+
+    // Open is the task's own chat.
+    await element.getByRole("button", { name: "Open Prepare a release checklist" }).click();
+    await expect(log.locator("[data-bot-task]")).toHaveCount(0);
+    await expect(page.getByText("Checklist is ready: 8 items").first()).toBeVisible();
+    await rest(2500);
   } finally {
     await page.close();
     await plane.stop();
