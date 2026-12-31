@@ -6,7 +6,7 @@
  * approvals, change settings or delete, and a chat it starts is a normal chat owned by that bot.
  */
 import { chatName } from "@/agents/chat-actions";
-import type { ControlClaim, ControlOperation } from "@concors/api-client";
+import { ApiError, type ControlClaim, type ControlOperation } from "@concors/api-client";
 import type { DaemonConnection } from "@concors/daemon-client";
 import {
   TEAM_DISCOVERY_CAPABILITY,
@@ -221,3 +221,15 @@ export function watchControl(userId: string, machine: string, c: Connection, sel
     clearTimeout(timer);
   };
 }
+
+/**
+ * What Bot settings says when a change to chat access fails. A refusal carries the server's own
+ * reason (the bot is in a channel; the phone cannot change it), which the owner needs in order to
+ * act. Anything else gets the caller's line.
+ */
+export const controlFailure = (error: unknown, fallback: string) =>
+  error instanceof ApiError &&
+  error.message &&
+  (error.status === 409 || error.code === "MOBILE_FEATURE_UNAVAILABLE")
+    ? error.message
+    : fallback;

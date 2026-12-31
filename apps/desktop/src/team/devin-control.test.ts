@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import type { ControlClaim } from "@concors/api-client";
+import { ApiError, type ControlClaim } from "@concors/api-client";
 import { api } from "@/auth/api";
-import { ONE_MACHINE, runControl, takes, watchControl } from "./devin-control";
+import { ONE_MACHINE, controlFailure, runControl, takes, watchControl } from "./devin-control";
 
 vi.mock("@/auth/api", () => ({ api: {} }));
 
@@ -222,5 +222,19 @@ describe("takes", () => {
       executeWorkspace.mock.calls as unknown as [{ operation: { kind: string } }][]
     ).map(([command]) => command.operation.kind);
     expect(kinds).toEqual(["tab.create", "tab.close"]);
+  });
+});
+
+describe("a refused change to chat access", () => {
+  const fallback = "Couldn’t turn chat access on. Try again.";
+  it("shows the server's reason, and the caller's line for anything else", () => {
+    const reason =
+      "Chat access stays off while this bot is in a channel. Remove it from the channel first.";
+    expect(controlFailure(new ApiError(409, reason), fallback)).toBe(reason);
+    const phone = new ApiError(400, "Use the desktop app.", "MOBILE_FEATURE_UNAVAILABLE");
+    expect(controlFailure(phone, fallback)).toBe("Use the desktop app.");
+    expect(controlFailure(new ApiError(500, "Internal Server Error"), fallback)).toBe(fallback);
+    expect(controlFailure(new ApiError(409, ""), fallback)).toBe(fallback);
+    expect(controlFailure(new TypeError("Failed to fetch"), fallback)).toBe(fallback);
   });
 });
