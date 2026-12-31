@@ -14,3 +14,11 @@ export function tabPanes(tab: WorkspaceTab): PaneNode[] {
   };
   return walk(tab.root);
 }
+
+/**
+ * Whether the tab holds more than one chat, so that its own row cannot speak for each of them.
+ * Terminals do not count: a chat beside a terminal is still the tab's only chat.
+ */
+export function severalChats(tab: WorkspaceTab): boolean {
+  return tabPanes(tab).filter((pane) => pane.profile === "chat" && pane.sessionId).length > 1;
+}
