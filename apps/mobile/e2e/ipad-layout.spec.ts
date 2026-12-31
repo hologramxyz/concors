@@ -318,16 +318,14 @@ test("an iPhone Duo keeps a placed tab's side through a fold and a restart", asy
   await expect.poll(profiles).toEqual(["shell", "chat"]);
   const terminal = await columns.nth(0).getAttribute("data-pane-id");
 
-  // Folded there is one pane and nothing to drag onto; unfolded again, the sides are as left.
+  // Folded there is one pane and no tab to drag; unfolded again, the sides are as left.
   await page.setViewportSize({
     width: duo.foldedLandscape.width,
     height: duo.foldedLandscape.height,
   });
   await expect(columns).toHaveCount(1);
-  await drag(page, await center(tabs.nth(0)), await center(columns.nth(0)), {
-    rest: 300,
-    held: async () => expect(drop).toHaveCount(0),
-  });
+  await expect(tabs.first()).toBeHidden();
+  await expect(drop).toHaveCount(0);
   await page.setViewportSize({
     width: duo.unfoldedLandscape.width,
     height: duo.unfoldedLandscape.height,
@@ -354,14 +352,15 @@ test("a closed iPhone Duo held upright puts the chat's buttons in the strip unde
     if (!found) throw new Error(`Missing ${selector}`);
     return found;
   };
-  // One header row across the full width: no project picker, and the tabs above the clock.
+  // No bar over the chat: no project picker and no tabs, and the chat starts at the top edge.
   await expect(ui.locator(".mobile-header .mobile-picker")).toHaveCount(0);
-  const menu = await box("#mobile-sidebar-toggle");
-  const tabs = await box(".mobile-header .mobile-tab-strip");
-  expect(tabs.y).toBe(menu.y);
-  expect(tabs.x + tabs.width).toBeGreaterThan(column);
-  // Files, changes and message navigation stand in the strip, one under the other, below the clock.
+  await expect(ui.locator(".mobile-header [data-pane-choice]").first()).toBeHidden();
+  expect((await box(".mobile-header")).height).toBe(0);
+  expect((await box('.mobile-pane [aria-label="Chat timeline"]')).y).toBe(0);
+  // The sidebar's button, files, changes and message navigation stand in the strip, one under the
+  // other, below the clock.
   const strip = [
+    await box("#mobile-sidebar-toggle"),
     await box("#mobile-files-toggle"),
     await box('.mobile-header [aria-label="Changes"]'),
     await box(".mobile-pane .message-list-trigger"),
@@ -403,6 +402,7 @@ test("a closed iPhone Duo held upright puts the chat's buttons in the strip unde
   await expect(ui.locator('.mobile-pane form[data-expanded="true"]')).toBeVisible();
   await page.setViewportSize({ width: pose.width, height: pose.height - 290 });
   for (const selector of [
+    "#mobile-sidebar-toggle",
     "#mobile-files-toggle",
     '.mobile-header [aria-label="Changes"]',
     ".mobile-pane .message-list-trigger",
@@ -421,6 +421,23 @@ test("a closed iPhone Duo held upright puts the chat's buttons in the strip unde
   await expect(ui.locator('.mobile-pane form[data-expanded="true"]')).toHaveCount(0);
   await expect(ui.locator(".mobile-pane .message-list-trigger")).toBeVisible();
   await expect(ui.locator("#mobile-files-toggle")).toBeVisible();
+  // With no tabs over the chat, the sidebar lists the tab's chat and terminal and says which is on
+  // screen; its project menu opens New tab.
+  await ui.locator("#mobile-sidebar-toggle").click();
+  const sidebar = ui.locator(".mobile-sidebar");
+  const terminal = sidebar.locator("[data-sidebar-pane]");
+  await expect(sidebar.locator("[data-sidebar-session]")).toHaveAttribute("aria-current", "true");
+  await terminal.click();
+  await expect(ui.locator(".mobile-pane-column").filter({ visible: true })).toHaveAttribute(
+    "data-pane-profile",
+    "shell",
+  );
+  // A terminal starts a pane's gap under the top edge, where the bar was.
+  expect(
+    await ui
+      .locator(".mobile-pane")
+      .evaluate((node) => Number.parseFloat(getComputedStyle(node).paddingTop)),
+  ).toBe(12);
 });
 
 test("an unfolded iPhone Duo upright shows one pane beside the sidebar", async ({ page }) => {
@@ -657,15 +674,36 @@ test("the open sidebar of an upright unfolded iPhone Duo lists a split tab's ter
   await expect(pane).toHaveAttribute("data-pane-profile", "chat");
 });
 
-test("a folded iPhone Duo's sidebar keeps a split tab as one row with no list", async ({
+test("a folded iPhone Duo on its side has no bar over the chat and picks its panes in the sidebar", async ({
   page,
 }) => {
-  const ui = await openDuo(page, duo.foldedLandscape);
+  const pose = duo.foldedLandscape;
+  const ui = await openDuo(page, pose);
+  const column = pose.width - pose.safe.right;
+  await expect(ui.locator(".mobile-header [data-pane-choice]").first()).toBeHidden();
+  expect((await ui.locator(".mobile-header").boundingBox())?.height).toBe(0);
+  // The project's buttons stand under the clock, clear of the chat and the composer.
+  let foot = 160;
+  for (const selector of [
+    "#mobile-sidebar-toggle",
+    "#mobile-files-toggle",
+    '.mobile-header [aria-label="Changes"]',
+  ]) {
+    const button = await ui.locator(selector).first().boundingBox();
+    if (!button) throw new Error(`Missing ${selector}`);
+    expect(button.x).toBeGreaterThanOrEqual(column);
+    expect(button.y).toBeGreaterThanOrEqual(foot);
+    expect(button.y + button.height).toBeLessThanOrEqual(pose.height - pose.safe.bottom);
+    foot = button.y + button.height;
+  }
   await ui.locator("#mobile-sidebar-toggle").click();
-  await expect(ui.locator(".mobile-sidebar [data-sidebar-tab-id]").first()).toBeVisible();
-  await expect(
-    ui.locator(".mobile-sidebar").getByRole("button", { name: /^(Expand|Collapse) sessions in/ }),
-  ).toHaveCount(0);
+  const sidebar = ui.locator(".mobile-sidebar");
+  await expect(sidebar.locator("[data-sidebar-session]")).toHaveAttribute("aria-current", "true");
+  await sidebar.locator("[data-sidebar-pane]").click();
+  await expect(ui.locator(".mobile-pane-column").filter({ visible: true })).toHaveAttribute(
+    "data-pane-profile",
+    "shell",
+  );
 });
 
 /** Where a chat's first row and its message button are, with the chat at its start. */
@@ -716,12 +754,31 @@ for (const [name, pose] of [
     await expect.poll(() => chatStart(ui)).toEqual({ gap: 28, covered: false });
   });
 
-test("a chat on a folded iPhone Duo on its side keeps a phone's room for the message button", async ({
+test("a chat on a folded iPhone Duo on its side starts at the top edge beside the message button", async ({
   page,
 }) => {
   const ui = await openDuo(page, duo.foldedLandscape);
-  // Its row of tabs (44px) and a phone's 52px for the message button, under the header.
-  await expect.poll(() => chatStart(ui)).toEqual({ gap: 108, covered: false });
+  const timeline = ui.locator('.mobile-pane [aria-label="Chat timeline"]');
+  await expect(timeline.locator("[data-message-id]").first()).toBeVisible();
+  const start = await timeline.evaluate((list) => {
+    list.scrollTop = 0;
+    const row = list.querySelector("[data-message-id]");
+    const first = (row?.querySelector(".mobile-user-bubble") ?? row)?.getBoundingClientRect();
+    const button = list
+      .closest(".chat-timeline-shell")
+      ?.querySelector(".message-list-trigger")
+      ?.getBoundingClientRect();
+    if (!first || !button) throw new Error("Missing the chat's first row or its message button");
+    return {
+      top: Math.round(first.top),
+      button: Math.round(button.top),
+      under: first.top - button.bottom,
+    };
+  });
+  // No bar: the message button keeps the pane's gap from the top edge and the first row is under it.
+  expect(start.button).toBe(12);
+  expect(start.top).toBeLessThan(108);
+  expect(start.under).toBeGreaterThanOrEqual(0);
 });
 
 test("a phone keeps its project button and its row of tabs", async ({ page }) => {
@@ -788,7 +845,17 @@ for (const [name, pose] of [
 ] as const)
   test(`a sheet on ${name} iPhone Duo keeps Close clear of the side strip`, async ({ page }) => {
     const ui = await openDuo(page, pose);
-    await ui.getByRole("button", { name: "New tab", exact: true }).click();
+    if (pose === duo.foldedLandscape) {
+      // Folded there is no bar and so no "+": New tab is in the project's menu in the sidebar.
+      await ui.locator("#mobile-sidebar-toggle").click();
+      await ui
+        .locator(".mobile-sidebar [data-workspace-row]")
+        .first()
+        .getByRole("button")
+        .last()
+        .click();
+      await ui.getByRole("menuitem", { name: "New tab", exact: true }).click();
+    } else await ui.getByRole("button", { name: "New tab", exact: true }).click();
     const sheet = ui.getByRole("dialog");
     const close = await sheet.getByRole("button", { name: "Close", exact: true }).boundingBox();
     const box = await sheet.boundingBox();

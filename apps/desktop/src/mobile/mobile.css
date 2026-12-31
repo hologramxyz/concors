@@ -2390,50 +2390,73 @@ body {
    the header's one row runs across above the clock, the project's buttons, message navigation and
    Latest stand in the column under it, and the composer runs the full width. The messages keep
    their column, so no line runs under a button. */
-:root[data-clock-strip] {
+:root:has(.mobile-header[data-no-top-bar]) {
   /* Where the first button starts, clear of the clock and the status ring under it. */
   --mobile-clock-strip-top: 164px;
   --mobile-clock-strip-inset: calc((var(--mobile-safe-right) - 44px) / 2);
   --mobile-clock-strip-bot: 0;
   --mobile-clock-strip-changes: 0;
 }
-:root[data-clock-strip]:has(.mobile-header [data-bot-dock] > button) {
+/* No bar: what the chat's side of the screen measures from the header is the gap a pane keeps from
+   the screen's top edge. The sidebar and the files keep their own headers. */
+.mobile-main:has(> .mobile-header[data-no-top-bar]) {
+  --mobile-header-height: 12px;
+  --mobile-strip-height: 0px;
+}
+:root:has(.mobile-header[data-no-top-bar] [data-bot-dock] > button) {
   --mobile-clock-strip-bot: 1;
 }
-:root[data-clock-strip]:has(.mobile-header .mobile-tab-strip-new[aria-label="Changes"]) {
+:root:has(.mobile-header[data-no-top-bar] .mobile-tab-strip-new[aria-label="Changes"]) {
   --mobile-clock-strip-changes: 1;
 }
-:root[data-clock-strip] .mobile-header[data-tabs-in-row] {
-  padding-right: 12px;
+/* The header keeps its buttons and nothing else: no row, no tabs, no glass behind them. The tabs
+   and New tab are the sidebar's (shell.tsx). */
+.mobile-header[data-no-top-bar] {
+  height: 0;
+  margin: 0;
+  padding: 0;
+  gap: 0;
+  background: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
 }
-:root[data-clock-strip]
-  .mobile-header[data-tabs-in-row]
+.mobile-header[data-no-top-bar]::before,
+.mobile-header[data-no-top-bar]::after {
+  display: none;
+}
+.mobile-header[data-no-top-bar] :is(.mobile-header-row, .mobile-tab-strip) {
+  display: contents;
+}
+.mobile-header[data-no-top-bar]
+  :is(.mobile-header-space, .mobile-tab-strip > :not(.mobile-tab-strip-new[aria-label="Changes"])) {
+  display: none;
+}
+.mobile-header[data-no-top-bar]
   :where(
+    #mobile-sidebar-toggle,
     #mobile-files-toggle,
     [data-bot-dock] > button,
     .mobile-tab-strip-new[aria-label="Changes"]
   ) {
   position: absolute;
+  z-index: 30;
   top: var(--mobile-clock-strip-top);
   right: var(--mobile-clock-strip-inset);
   pointer-events: auto;
 }
-:root[data-clock-strip] .mobile-header[data-tabs-in-row] [data-bot-dock] > button {
+.mobile-header[data-no-top-bar] #mobile-files-toggle {
   top: calc(var(--mobile-clock-strip-top) + 52px);
 }
+.mobile-header[data-no-top-bar] [data-bot-dock] > button {
+  top: calc(var(--mobile-clock-strip-top) + 104px);
+}
 /* Its button is in the strip, so the dock leaves no gap for itself in the row. */
-:root[data-clock-strip] .mobile-header[data-tabs-in-row] [data-bot-dock] {
+.mobile-header[data-no-top-bar] [data-bot-dock] {
   display: contents;
 }
-/* It is placed from the tabs' row, which starts the header's padding in. */
-:root[data-clock-strip]
-  .mobile-header[data-tabs-in-row]
-  .mobile-tab-strip-new[aria-label="Changes"] {
-  top: calc(
-    var(--mobile-clock-strip-top) + 52px * (1 + var(--mobile-clock-strip-bot)) - 12px -
-      var(--mobile-header-top)
-  );
-  right: calc(var(--mobile-clock-strip-inset) - 12px);
+.mobile-header[data-no-top-bar] .mobile-tab-strip-new[aria-label="Changes"] {
+  top: calc(var(--mobile-clock-strip-top) + 52px * (2 + var(--mobile-clock-strip-bot)));
 }
 :root[data-clock-strip] .mobile-pane:has([aria-label="Agent conversation"]) {
   padding-right: 0;
@@ -2462,7 +2485,7 @@ body {
 :root[data-clock-strip] .mobile-main:not(:has(.mobile-notice)) .mobile-pane .message-list-trigger {
   top: calc(
     var(--mobile-clock-strip-top) + 52px *
-      (1 + var(--mobile-clock-strip-bot) + var(--mobile-clock-strip-changes))
+      (2 + var(--mobile-clock-strip-bot) + var(--mobile-clock-strip-changes))
   );
   right: var(--mobile-clock-strip-inset);
 }
@@ -2475,7 +2498,7 @@ body {
   [data-chat-latest] {
   inset-block: calc(
       var(--mobile-clock-strip-top) + 52px *
-        (2 + var(--mobile-clock-strip-bot) + var(--mobile-clock-strip-changes))
+        (3 + var(--mobile-clock-strip-bot) + var(--mobile-clock-strip-changes))
     )
     auto;
   inset-inline: auto var(--mobile-clock-strip-inset);
@@ -2508,15 +2531,19 @@ body {
    tabs' row does on a phone, and come back when the keyboard closes. They leave the layout rather
    than turn invisible: a button iOS draws is placed from its box (native-surfaces.tsx), and is
    already invisible here. */
-:root[data-clock-strip]:has(.mobile-pane form[data-expanded="true"])
+:root:has(.mobile-pane form[data-expanded="true"])
   :is(
-    .mobile-header[data-tabs-in-row]
+    .mobile-header[data-no-top-bar]
       :is(
+        #mobile-sidebar-toggle,
         #mobile-files-toggle,
         [data-bot-dock] > button,
         .mobile-tab-strip-new[aria-label="Changes"]
       ),
-    .mobile-main:not(:has(.mobile-notice)) .mobile-pane .message-list-trigger
+    :root[data-clock-strip]
+      .mobile-main:not(:has(.mobile-notice))
+      .mobile-pane
+      .message-list-trigger
   ) {
   display: none;
 }

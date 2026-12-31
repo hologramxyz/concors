@@ -89,6 +89,7 @@ import {
   sideNames,
   useDockedSidebarWidth,
   usePaneColumns,
+  useSideClock,
   useHeaderTabs,
   useClockStrip,
   useUnfoldedPhone,
@@ -414,6 +415,9 @@ function MobileWorkspaceContent({
     document.documentElement.toggleAttribute("data-clock-strip", strip);
     return () => document.documentElement.removeAttribute("data-clock-strip");
   }, [strip]);
+  // With the clock down the side, the buttons stand under it and there is no bar over the chat:
+  // the tabs and New tab are the sidebar's.
+  const bare = useSideClock(host?.safeArea?.right ?? 0);
   const besideSidebar = docked && !files.sidebar.open ? dockedWidth : 0;
   const headerTabs = useHeaderTabs(unfolded, besideSidebar, host?.safeArea?.top ?? 0);
   const paneEntries = project ? projectPanes(project) : [];
@@ -1199,7 +1203,7 @@ function MobileWorkspaceContent({
                                 workspace={workspace}
                                 canEdit={canEdit}
                                 collapsed={false}
-                                workspaceTap={unfolded || strip ? "open" : "toggle"}
+                                workspaceTap={unfolded || bare ? "open" : "toggle"}
                                 selection={
                                   page || !project
                                     ? null
@@ -1212,7 +1216,7 @@ function MobileWorkspaceContent({
                                 onSelectAgent={openAgent}
                                 onSelectTab={(projectId, tabId) => select({ projectId, tabId })}
                                 onSelectPane={
-                                  unfolded
+                                  unfolded || bare
                                     ? (projectId, tabId, paneId) =>
                                         select({ projectId, tabId, paneId })
                                     : undefined
@@ -1297,12 +1301,13 @@ function MobileWorkspaceContent({
                           <header
                             className="mobile-header"
                             data-tabs-in-row={
-                              (headerTabs.inHeader || headerTabs.inSidebar || strip) &&
+                              (headerTabs.inHeader || headerTabs.inSidebar || bare) &&
                               !page &&
                               project
                                 ? ""
                                 : undefined
                             }
+                            data-no-top-bar={bare && !page && project ? "" : undefined}
                             data-tabs-in-sidebar={
                               headerTabs.inSidebar && !page && project ? "" : undefined
                             }
@@ -1343,7 +1348,7 @@ function MobileWorkspaceContent({
                                     "Pull requests"
                                   )}
                                 </h1>
-                              ) : project && workspace && (unfolded || strip) ? (
+                              ) : project && workspace && (unfolded || bare) ? (
                                 <span className="mobile-header-space" />
                               ) : project && workspace ? (
                                 <WorkspaceSwitcher
@@ -1366,7 +1371,7 @@ function MobileWorkspaceContent({
                                 onStartChat={() =>
                                   project ? createTab("chat") : setAddingProject("open")
                                 }
-                                single={strip}
+                                single={bare}
                               />
                               <NativeHeaderButton
                                 icon="files"
@@ -1411,7 +1416,7 @@ function MobileWorkspaceContent({
                                       onPlace={placeTab}
                                       onNewTab={open}
                                       newTabAlone={headerTabs.inSidebar}
-                                      changesAside={strip}
+                                      changesAside={bare}
                                       titled={headerTabs.inSidebar && !besideSidebar}
                                     />
                                   );
