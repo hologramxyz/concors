@@ -168,10 +168,18 @@ export function BotDock(props: Props) {
   const page = JSON.stringify([activeTeam?.id, props.onTeams === false ? props.page : teams]);
   // Another page's dock is another dock, with that page's chats. Conversation drafts, and the chats
   // each page has open, live above it in TeamContext.
-  return <Dock key={JSON.stringify([user, props.machine, page])} {...props} page={page} />;
+  return (
+    <Dock
+      key={JSON.stringify([user, props.machine, page])}
+      {...props}
+      page={page}
+      // A project chat is the page, not Resources or Tasks, which keep its tab selected.
+      onChat={props.onTeams === false && !!props.page?.startsWith("chat:")}
+    />
+  );
 }
 
-function Dock(props: Props & { page: string }) {
+function Dock(props: Props & { page: string; onChat: boolean }) {
   const compact = useContext(CompactLayoutContext);
   const state = useTeam();
   const { activeTeam, solo, soloData, data, user, seen, go, goSolo, place } = state;
@@ -1287,14 +1295,18 @@ function Dock(props: Props & { page: string }) {
     (settled(state.home) && (!solo || settled(soloData)) && (!activeTeam || settled(data)));
   const firstBot = !compact && canCreate && loaded && !entries.length;
   // The project chat on screen: what the launcher's offer is about.
-  const selection = props.onTeams === false ? props.workspace?.selection : undefined;
+  const selection = props.onChat ? props.workspace?.selection : undefined;
   const chatProject = props.workspace?.projects.find((p) => p.id === selection?.projectId);
   const chatSessions = chatProject?.tabs
     .find((tab) => tab.id === selection?.tabId)
     ?.nodes.flatMap((node) => (node.kind === "pane" && node.sessionId ? [node.sessionId] : []));
-  const chatAgent = agents.find(
-    (agent) => chatSessions?.includes(agent.id) && agent.status === "done" && !agent.personalBot,
-  );
+  // A tab split into several chats has no one chat to follow up on, so it offers nothing.
+  const chatAgent =
+    chatSessions?.length === 1
+      ? agents.find(
+          (agent) => agent.id === chatSessions[0] && agent.status === "done" && !agent.personalBot,
+        )
+      : undefined;
   const offer = !compact &&
     canCreatePersonal &&
     loaded &&
