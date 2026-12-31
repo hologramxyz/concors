@@ -15,10 +15,10 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { botModelTrigger } from "@/components/bot-model-trigger";
-import { settingsInset } from "@/views/settings-classes";
+import { settingsInset, settingsRow } from "@/views/settings-classes";
 import { SettingsCard } from "@/views/settings-primitives";
 import { BotSettingsInPane } from "./bot-settings-pane";
-import { BotSettingsSubView, BotSubViewHelp } from "./bot-settings-panel";
+import { BotSettingsRowContent, BotSettingsSubView, BotSubViewHelp } from "./bot-settings-panel";
 import { ModelLogo } from "./model-logo";
 import { shortModelName, useTeam } from "./state";
 import { EdgeFade } from "@/components/ui/edge-fade";
@@ -70,6 +70,19 @@ export function ModelPicker({
   const retired = !info.models.includes(model);
   const name =
     info.modelDetails?.find((entry) => entry.id === model)?.name ?? shortModelName(model);
+  const shown = (
+    <>
+      {retired ? (
+        <TriangleAlert aria-hidden="true" className="size-ds-icon-sm text-status-warning-mark" />
+      ) : (
+        <ModelLogo model={model} size={16} />
+      )}
+      <span className={cn("truncate", placement === "field" && !pane && "flex-1 text-left")}>
+        {retired ? "Replace model" : name}
+      </span>
+      <ChevronDown className="size-ds-icon-xs shrink-0 opacity-60" />
+    </>
+  );
   const trigger = (
     <Button
       type="button"
@@ -82,17 +95,8 @@ export function ModelPicker({
         placement === "settings" && "max-w-52",
         placement === "field" && "w-full",
       )}
-      {...(pane && { onClick: () => setOpen(true) })}
     >
-      {retired ? (
-        <TriangleAlert aria-hidden="true" className="size-ds-icon-sm text-status-warning-mark" />
-      ) : (
-        <ModelLogo model={model} size={16} />
-      )}
-      <span className={cn("truncate", placement === "field" && "flex-1 text-left")}>
-        {retired ? "Replace model" : name}
-      </span>
-      <ChevronDown className="size-ds-icon-xs shrink-0 opacity-60" />
+      {shown}
     </Button>
   );
   const choices = (
@@ -108,7 +112,18 @@ export function ModelPicker({
   if (pane)
     return (
       <>
-        {trigger}
+        {/* A row of the block it is in, all of which opens the choices. */}
+        <button
+          type="button"
+          aria-label={label}
+          onClick={() => setOpen(true)}
+          className={cn(
+            settingsRow,
+            "w-full cursor-pointer text-left transition-colors duration-(--ds-motion-duration-fast) hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus focus-visible:outline-none focus-visible:ring-inset",
+          )}
+        >
+          <BotSettingsRowContent label="Model">{shown}</BotSettingsRowContent>
+        </button>
         {open && (
           <BotSettingsSubView title="Choose a model" onBack={() => setOpen(false)}>
             {choices}

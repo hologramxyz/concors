@@ -2,17 +2,9 @@ import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } fr
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/form-field";
 import { InlineErrorForm } from "@/components/ui/inline-errors";
-import { PageSection } from "@/views/settings-primitives";
+import { PageSection, SettingsCard } from "@/views/settings-primitives";
 import { BotSettingsFields, BotSettingsNote } from "./bot-settings-panel";
 import { BotInstructionsField, BotNameField, BotRoleField, RENAMING, type Profile } from "./forms";
-
-/** One value of a bot, under its label. Left out when it has none. */
-export interface BotFact {
-  label: string;
-  value: ReactNode;
-  /** The control that changes it, in its place while the bot is edited. */
-  control?: ReactNode;
-}
 
 /** Editing a bot in place: whether it is, and what its form does. */
 export interface BotEditing {
@@ -28,20 +20,25 @@ export interface BotEditing {
 const PROFILE = ["name", "role", "instructions"] as const;
 
 /**
- * What a bot is, in Manage bots, in one block: its name, role and responsibilities, then everything
- * else about it. Whoever may edit it has Edit, which turns the same fields into inputs in place.
+ * What a bot is, in Manage bots: a block with its name, role and responsibilities, and one under it
+ * with what it runs on. Whoever may edit it has Edit, which turns the first one's fields into
+ * inputs in place and leaves the second as it is.
  */
 export function BotInformation({
   bot,
   personal = false,
-  facts,
+  owner,
+  runsOn,
   note,
   edit,
 }: {
   bot: Profile;
   personal?: boolean;
-  facts: readonly BotFact[];
-  /** What using it costs, under the block. */
+  /** Whose it is, for someone else's bot. */
+  owner?: string | undefined;
+  /** The rows of the second block: its model, or where it runs. */
+  runsOn: ReactNode;
+  /** What using it costs, under the blocks. */
   note: ReactNode;
   edit?: BotEditing | undefined;
 }) {
@@ -59,16 +56,6 @@ export function BotInformation({
     const next = editing ? name : editButton.current;
     if (next instanceof HTMLElement) next.focus({ preventScroll: true });
   }, [editing]);
-  const rest = facts.map(({ label, value, control }) => {
-    const shown = (editing && control) || (value && <Value>{value}</Value>);
-    return (
-      shown && (
-        <Field key={label} group label={label}>
-          {shown}
-        </Field>
-      )
-    );
-  });
   return (
     <div>
       <PageSection
@@ -129,7 +116,6 @@ export function BotInformation({
               <BotNameField bot={bot} help={personal ? undefined : RENAMING} />
               <BotRoleField bot={bot} />
               <BotInstructionsField bot={bot} personal={personal} />
-              {rest}
             </BotSettingsFields>
           </InlineErrorForm>
         ) : (
@@ -149,10 +135,15 @@ export function BotInformation({
                 </p>
               </Field>
             )}
-            {rest}
+            {owner && (
+              <Field group label="Owner">
+                <Value>{owner}</Value>
+              </Field>
+            )}
           </BotSettingsFields>
         )}
       </PageSection>
+      <SettingsCard className="mt-ds-section">{runsOn}</SettingsCard>
       <BotSettingsNote>{note}</BotSettingsNote>
     </div>
   );

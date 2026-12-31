@@ -18,8 +18,8 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { EdgeFade } from "@/components/ui/edge-fade";
-import { fieldStack } from "@/components/ui/form-field";
-import { settingsInset } from "@/views/settings-classes";
+import { fieldLabel, fieldStack } from "@/components/ui/form-field";
+import { settingsInset, settingsRow } from "@/views/settings-classes";
 import { EvenTitleRows } from "@/views/even-title-rows";
 import { SettingsCard } from "@/views/settings-primitives";
 import { BotSettingsInPane, useLeaveOnEscape, type BotSettingsPane } from "./bot-settings-pane";
@@ -237,6 +237,27 @@ export function BotSettingsFields({ children }: { children: ReactNode }) {
     <SettingsCard className="shrink-0">
       <div className={cn(fieldStack, settingsInset)}>{children}</div>
     </SettingsCard>
+  );
+}
+
+/** One value of a bot, in a pane: its label on the left and what it is on the right. */
+export function BotSettingsRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className={settingsRow}>
+      <BotSettingsRowContent label={label}>{children}</BotSettingsRowContent>
+    </div>
+  );
+}
+
+/** What such a row holds, for one that is a button. */
+export function BotSettingsRowContent({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <>
+      <span className={cn("shrink-0", fieldLabel)}>{label}</span>
+      <span className="ml-auto flex min-w-0 items-center gap-ds-2 wrap-anywhere text-fg-primary">
+        {children}
+      </span>
+    </>
   );
 }
 

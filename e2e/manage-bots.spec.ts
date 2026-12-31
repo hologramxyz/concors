@@ -19,6 +19,10 @@ const boxOf = async (of: Locator) => {
 const fields = (dialog: Locator) =>
   dialog.getByRole("region", { name: "Profile" }).locator('[data-slot="field"]');
 
+/** What it runs on, in the block under that: each value beside its label. */
+const runsOn = (dialog: Locator) =>
+  dialog.locator("[data-page-section] ~ [data-settings-card]").first().locator("> *");
+
 const studio = {
   bots: [{ name: "scout" }, { name: "triage", theirs: true }],
   privately: ["notes"],
@@ -130,11 +134,13 @@ test("a bot's settings are the panel's, for its owner and for a teammate", async
     { kind: "configure_bot", botId: "scout", appearance: { palette: "violet" } },
   ]);
 
+  await button("Cancel").click();
   await button("Change bot model").click();
   await expect(view("Choose a model").getByRole("searchbox")).toBeVisible();
   // Escape leaves what is open in the pane, one at a time, not Manage bots.
   await page.keyboard.press("Escape");
   await expect(view("Choose a model")).toHaveCount(0);
+  await button("Edit").click();
   await dialog.getByLabel("Bot name").fill("scouting");
   // Picking a model comes back to what was typed.
   await button("Change bot model").click();
@@ -172,9 +178,9 @@ test("a bot's settings are the panel's, for its owner and for a teammate", async
     "Bot name@triage",
     "RolePlans the week",
     /^ResponsibilitiesRead the board/,
-    "ModelDeepSeek V4.1 Flash",
     "OwnerMaya",
   ]);
+  await expect(runsOn(dialog)).toHaveText(["ModelDeepSeek V4.1 Flash"]);
   for (const name of ["Edit", "Customize character", "Change bot model"])
     await expect(button(name)).toHaveCount(0);
   await expect(dialog.getByRole("textbox")).toHaveCount(0);
@@ -264,7 +270,7 @@ test("a bot on this computer is edited, and removed, in the pane", async ({ page
   await expect(page.getByPlaceholder("Message @writer")).toBeVisible();
   await manageRow(page).click();
   const dialog = page.getByRole("dialog", { name: "Manage bots" });
-  await expect(fields(dialog).last()).toHaveText("MachineThis computer");
+  await expect(runsOn(dialog).last()).toHaveText("MachineThis computer");
   const button = (name: string) => dialog.getByRole("button", { name, exact: true });
   await expect(button("Remove bot")).toHaveCount(0);
   await button("Edit").click();
@@ -346,7 +352,6 @@ test("going back finds the settings scrolled where they were", async ({ page }) 
   const dialog = page.getByRole("dialog", { name: "Manage bots" });
   const button = (name: string) => dialog.getByRole("button", { name, exact: true });
   await opened(dialog);
-  await button("Edit").click();
   const model = button("Change bot model");
   await model.scrollIntoViewIfNeeded();
   const place = await boxOf(model);
@@ -380,7 +385,7 @@ test("a bot is read first, and edited in the same place", async ({ page }) => {
   const job = dialog.getByRole("textbox", { name: "Responsibilities" });
   const save = button("Save");
   const labels = fields(dialog).locator('[data-slot="field-label"]');
-  const names = ["Bot name", "Role", "Responsibilities", "Model"];
+  const names = ["Bot name", "Role", "Responsibilities"];
   await opened(dialog);
   await expect(dialog.getByRole("textbox")).toHaveCount(0);
   await expect(labels).toHaveText(names);
@@ -393,12 +398,23 @@ test("a bot is read first, and edited in the same place", async ({ page }) => {
     ]);
   const before = await places();
 
+  // Its model is a row of its own, open to change in either mode.
+  const model = button("Change bot model");
+  await expect(model).toHaveText("ModelDeepSeek V4.1 Flash");
+  const row = await boxOf(model);
+  const block = await boxOf(model.locator(".."));
+  expect(row.width).toBe(block.width);
+  const profile = await boxOf(dialog.getByRole("region", { name: "Profile" }));
+  expect(Math.round(block.y - profile.y - profile.height)).toBe(32);
+
   // The same fields, in the same place. Typed back to what it was, there is nothing to save.
   await button("Edit").click();
   await expect(name).toBeFocused();
   await expect(name).toHaveValue("scout");
-  await expect(labels).toHaveText(["Bot name", "Role (optional)", "Responsibilities", "Model"]);
+  await expect(labels).toHaveText(["Bot name", "Role (optional)", "Responsibilities"]);
   expect(await places()).toEqual(before);
+  await expect(model).toHaveText("ModelDeepSeek V4.1 Flash");
+  expect((await boxOf(model)).height).toBe(row.height);
   await expect(save).toBeDisabled();
   await role.fill("Plans the month");
   await expect(save).toBeEnabled();
@@ -451,7 +467,6 @@ test("a bot is read first, and edited in the same place", async ({ page }) => {
     "Bot name@scout",
     "RolePlans the month",
     "ResponsibilitiesKeep the board tidy.",
-    "ModelDeepSeek V4.1 Flash",
   ]);
   expect(sent).toEqual([
     {
@@ -464,9 +479,9 @@ test("a bot is read first, and edited in the same place", async ({ page }) => {
 
   // What a bot does not have takes no room until it is edited.
   await bot("blank");
-  await expect(labels).toHaveText(["Bot name", "Model"]);
+  await expect(labels).toHaveText(["Bot name"]);
   await button("Edit").click();
-  await expect(labels).toHaveCount(4);
+  await expect(labels).toHaveCount(3);
 });
 
 test("every kind of bot's settings are spaced one way", async ({ page }) => {

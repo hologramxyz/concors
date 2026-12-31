@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { settingsInset } from "@/views/settings-classes";
 import { PageSection, SettingsCard } from "@/views/settings-primitives";
-import { BotSettingsFade, BotSettingsPanel } from "./bot-settings-panel";
+import { BotSettingsFade, BotSettingsPanel, BotSettingsRow } from "./bot-settings-panel";
 import { BotAutomations } from "./automations";
 import { BotAvatar } from "./avatars";
 import { BotAccess } from "./bot-access";
@@ -152,10 +152,10 @@ export function BotSettings({
             {pane ? (
               <BotInformation
                 bot={bot}
-                facts={[
-                  { label: "Model", value: modelName, control: editsModel && model },
-                  { label: "Owner", value: !owner && ownerName },
-                ]}
+                owner={owner ? undefined : ownerName}
+                runsOn={
+                  editsModel ? model : <BotSettingsRow label="Model">{modelName}</BotSettingsRow>
+                }
                 note={note}
                 edit={
                   owner ? { ...save, on: editing, set: setEditing, saving: save.busy } : undefined

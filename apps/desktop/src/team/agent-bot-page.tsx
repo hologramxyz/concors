@@ -12,7 +12,7 @@ import { Bot } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
 import { AgentStartedContext } from "@/agents/context";
 import { BotSettingsInPane, botSettingsStack, useLeaveOnEscape } from "./bot-settings-pane";
-import { BotSettingsFade, BotSettingsPanel } from "./bot-settings-panel";
+import { BotSettingsFade, BotSettingsPanel, BotSettingsRow } from "./bot-settings-panel";
 import { BotHeader } from "./bot-header";
 import { BotInformation } from "./bot-information";
 import { EditBotButton } from "./rename-bot";
@@ -196,19 +196,16 @@ function PersonalBotPane({ agent, onClose }: { agent: AgentBot; onClose: () => v
           <BotInformation
             personal
             bot={bot}
-            facts={[
-              {
-                label: "Provider",
-                value: (
-                  <>
-                    <ProviderIcon provider={agent.provider} />
-                    {provider}
-                  </>
-                ),
-              },
-              { label: "Machine", value: machine },
-              { label: "Account", value: identity },
-            ]}
+            runsOn={
+              <>
+                <BotSettingsRow label="Provider">
+                  <ProviderIcon provider={agent.provider} />
+                  {provider}
+                </BotSettingsRow>
+                {machine && <BotSettingsRow label="Machine">{machine}</BotSettingsRow>}
+                {identity && <BotSettingsRow label="Account">{identity}</BotSettingsRow>}
+              </>
+            }
             note={note}
             edit={{ ...save, on: editing, set: setEditing, busy, saving: save.busy }}
           />
