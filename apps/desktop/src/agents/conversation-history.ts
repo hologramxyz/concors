@@ -69,6 +69,12 @@ export class ConversationHistory {
    * to the top while the machine answered.
    */
   private stale = false;
+  /**
+   * Rows that arrived live while the page to show them in was still on its way. The machine can
+   * answer that read from before a turn began and deliver the answer after the turn's first
+   * rows, so the page alone would leave them out, and nothing asks for them again.
+   */
+  private early: AgentItem[] = [];
   private read: (cursor: HistoryCursor) => Promise<AgentConversation>;
   constructor(read: (cursor: HistoryCursor) => Promise<AgentConversation>) {
     this.read = read;
@@ -120,6 +126,7 @@ export class ConversationHistory {
   cancel = () => {
     // After a disconnect, discarded events could have revised any cached item.
     this.cache = { earlier: [], newer: [] };
+    this.early = [];
     this.generation++;
     this.update({ loading: null });
   };
@@ -137,6 +144,7 @@ export class ConversationHistory {
     this.trackSubAgent(item);
     const current = this.snapshot;
     const turnStatus = mergeTurnStatus(current.turnStatus, [item]);
+    if (!current.ready || this.stale) this.early = mergeItem(this.early, item);
     // Until the latest page arrives it includes everything saved so far. Older daemons replay a
     // chat's whole history as items before answering its first read, which drew it from the top.
     const items = current.ready && !this.stale ? mergeItem(current.items, item) : current.items;
@@ -338,6 +346,9 @@ export class ConversationHistory {
         return;
       }
       const reset = revision !== this.revision || this.stale;
+      // Rows from before a revision this read is the first to report belong to the old history.
+      const early = direction === "latest" && revision === this.revision ? this.early : [];
+      if (direction === "latest") this.early = [];
       this.revision = revision;
       this.stale = false;
       this.bidirectional = page.hasNewer !== undefined;
@@ -353,13 +364,21 @@ export class ConversationHistory {
       const replace = direction === "latest" && !(keeps && overlaps);
       if (replace) this.cache = { earlier: [], newer: [] };
       else if (direction === "latest") this.cache.newer = [];
+      // Live rows past the page are newer than it, also when the page came back empty.
+      const tail = page.items.at(-1)?.position ?? -1;
       const items = mergeItems(
         replace
           ? reset
             ? []
-            : live.items.filter((item) => item.position >= (page.items[0]?.position ?? Infinity))
+            : live.items.filter((item) => item.position >= (page.items[0]?.position ?? 0))
           : live.items,
-        page.items,
+        // The page's own rows may have changed since it was read, as a streamed reply does.
+        mergeItems(
+          page.items,
+          early.filter(
+            (item) => item.position > tail || page.items.some((row) => row.id === item.id),
+          ),
+        ),
       );
       const hasEarlier = direction === "earlier" || replace ? page.hasMore : live.hasEarlier;
       // A reread from an earlier row can fill its page before reaching the rows already held.
