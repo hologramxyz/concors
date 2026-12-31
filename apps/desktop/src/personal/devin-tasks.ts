@@ -32,17 +32,25 @@ export function devinTasks(
   }));
 }
 
-/** A request without the mentions it opens with. The row already names the bot, and on a narrow
- *  row the names would push what was asked out of view. A message that is only mentions stays. */
-export const withoutMentions = (title: string) => title.replace(/^(@\S+\s+)+/, "") || title;
+/** A request without the bots' mentions it opens with. The row already names the bot, and on a
+ *  narrow row the names would push what was asked out of view. Only a bot's name is dropped, so
+ *  "@acme/ui fails to build" keeps its package, and a message that is only mentions stays. */
+export function withoutMentions(title: string, names: readonly string[]) {
+  const known = new Set(names.map((name) => "@" + name.toLowerCase()));
+  const words = title.split(/(\s+)/);
+  let at = 0;
+  while (at + 2 < words.length && known.has((words[at] ?? "").toLowerCase())) at += 2;
+  return words.slice(at).join("");
+}
 
 export function grokTasks(
   tasks: readonly GrokTask[] | null | undefined,
   bots: TeamView["bots"] | undefined,
 ): DevinTask[] {
+  const names = (bots ?? []).map((bot) => bot.name);
   return (tasks ?? []).map((task) => ({
     ...task,
-    title: withoutMentions(task.title),
+    title: withoutMentions(task.title, names),
     agent: "Grok Bot",
     owner: bots?.find((bot) => bot.id === task.botId),
   }));
