@@ -2,9 +2,17 @@ import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen, waitFor, within } from "storybook/test";
 import type { DaemonConnection } from "@concors/daemon-client";
-import type { AgentInfo, SupervisorBrief } from "@concors/protocol";
+import {
+  BOT_JOB_CAPABILITY,
+  QUEUED_COMPLETION_CAPABILITY,
+  type AgentInfo,
+  type SupervisorBrief,
+} from "@concors/protocol";
+import { FleetContext, type Source } from "@/machines/fleet-context";
+import { HostJobsContext } from "@/team/host-jobs";
+import { HostSharesContext } from "@/team/sharing";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
-import { storyTeam } from "@/team/story-fixtures";
+import { storyTeam, view } from "@/team/story-fixtures";
 import { TeamContext } from "@/team/state";
 import type { TaskOrigin } from "./task-labels";
 import { TaskCard } from "./task-card";
@@ -173,7 +181,15 @@ const report = {
 };
 
 // Keep the real task controls and replace only the transport. A preview must never contact an agent.
-function TaskReview({ list, initial }: { list: boolean; initial?: Sample }) {
+function TaskReview({
+  list,
+  initial,
+  source,
+}: {
+  list: boolean;
+  initial?: Sample;
+  source?: Source;
+}) {
   const [active, setActive] = useState(initial);
   const rows = initial ? [initial] : samples;
   const [receipt, record] = useState("");
@@ -247,7 +263,7 @@ function TaskReview({ list, initial }: { list: boolean; initial?: Sample }) {
         </output>
         {active && (
           <TaskDialog
-            active={{ ...active.task, source: undefined }}
+            active={{ ...active.task, source }}
             keys={[key]}
             open={open}
             onDelivered={() => undefined}
@@ -426,5 +442,70 @@ export const LongReview: StoryObj = {
     await expect(dialog.queryByRole("button", { name: "Dismiss" })).toBeNull();
     await userEvent.click(dialog.getByRole("button", { name: "Show less" }));
     await expect(dialog.queryByRole("listitem")).toBeNull();
+  },
+};
+
+// A machine that can run bot jobs, holding the task's chat. Nothing on it runs.
+const ready = {
+  status: "ready",
+  daemon: { capabilities: [BOT_JOB_CAPABILITY, QUEUED_COMPLETION_CAPABILITY] },
+};
+const workspace = { epoch: "here", projects: [{ id: agent.projectId, name: "Concors" }] };
+const machine = {
+  host: { machineId: "local", label: "This computer" },
+  connection: { state: ready, workspace, transport: { state: ready, workspace } },
+  agents: [agent],
+  canEdit: true,
+} as unknown as Source;
+const team = storyTeam();
+const scout = view.bots[0];
+if (!scout) throw new Error("Missing bot fixture");
+const bots = [
+  scout,
+  { ...scout, id: "00000000-0000-4000-8000-0000000000f1", name: "reviewer" },
+  // A connected bot runs in its own app, so it cannot be given a chat on this machine.
+  {
+    ...scout,
+    id: "00000000-0000-4000-8000-0000000000f2",
+    name: "Devin",
+    externalProvider: "devin",
+  },
+] as typeof view.bots;
+
+export const OwnerMenu: StoryObj = {
+  render: () => (
+    <TeamContext.Provider
+      value={{ ...team, data: { ...team.data, data: { ...view, bots } } } as typeof team}
+    >
+      <FleetContext
+        value={{
+          sources: [machine],
+          focused: "local",
+          unavailable: [],
+          visit: () => undefined,
+          report: () => undefined,
+        }}
+      >
+        <HostSharesContext value={{ shares: [], stop: () => Promise.resolve() }}>
+          <HostJobsContext value={{ requestedAt: now, data: [], refresh: () => Promise.resolve() }}>
+            <TaskReview list initial={report} source={machine} />
+          </HostJobsContext>
+        </HostSharesContext>
+      </FleetContext>
+    </TeamContext.Provider>
+  ),
+  play: async ({ userEvent }) => {
+    const dialog = within(await screen.findByRole("dialog"));
+    await userEvent.click(await dialog.findByRole("button", { name: "Owner" }));
+    const menu = within(await screen.findByRole("menu"));
+    await waitFor(() => expect(menu.getByText("Assign to bot")).toBeVisible());
+    await expect(menu.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "scout",
+      "reviewer",
+    ]);
+    await userEvent.click(menu.getByRole("menuitem", { name: "reviewer" }));
+    const form = within(await screen.findByRole("dialog", { name: "Assign to bot" }));
+    await expect(form.getByRole("combobox", { name: "Assign to" })).toHaveTextContent("reviewer");
+    await expect(form.getByRole("textbox", { name: "Goal" })).toHaveValue("Campaign review");
   },
 };

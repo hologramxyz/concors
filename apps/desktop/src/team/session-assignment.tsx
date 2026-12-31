@@ -1,4 +1,4 @@
-import { useContext, useState } from "react";
+import { useContext, useState, type ReactNode } from "react";
 import { Bot, ChevronDown } from "lucide-react";
 import { BotAvatar } from "./avatars";
 import {
@@ -18,6 +18,14 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useFleet } from "@/machines/fleet-context";
 import { TeamContext } from "./state";
 import { useAudience } from "./sharing";
@@ -25,26 +33,35 @@ import { useAssignment } from "./host-jobs";
 import { jobLabels } from "./job-control";
 import { JobProgress, NewRequest } from "./thread-jobs";
 
+/**
+ * The control that hands a chat to a bot. A chat's header has it as an "Assign to bot" button.
+ * A task passes its `owner` label instead: there the owner is the control, so picking who does the
+ * work happens where the task says who does it now, and the label stays when nothing can be
+ * assigned. Connected bots (Devin, Grok) are left out: they cannot steer a chat on this machine.
+ */
 export function SessionAssignment({
   agent,
   title,
   machineId,
+  owner,
 }: {
   agent: AgentInfo;
   title?: string;
   machineId?: string | undefined;
+  owner?: ReactNode;
 }) {
   const state = useContext(TeamContext);
   const fleet = useFleet();
   const { active, latest, index, machine } = useAssignment(agent, machineId);
   const audience = useAudience(machine, agent.id);
   const [open, setOpen] = useState<"request" | "progress" | null>(null);
+  const [picked, pick] = useState<string>();
   const close = () => setOpen(null);
   const source = fleet?.sources.find(
     (s) => s.host.machineId === machine && !s.indexed && s.canEdit,
   );
   if (!state?.user || !index || !machine || !source || agent.supervisor || isPersonalBotChat(agent))
-    return null;
+    return owner ?? null;
   const { provider } = agent;
   const { data, activeTeam, soloData, solo } = state;
   const teams = new Map<string, string>();
@@ -73,7 +90,7 @@ export function SessionAssignment({
   // even after the job has dropped out of the host’s recent history.
   const pendingLaunch =
     agent.botStart?.jobId && index.requestedAt - Date.parse(agent.startedAt) < 30 * 60_000;
-  if (!latest && (!available || pendingLaunch)) return null;
+  if (!latest && (!available || pendingLaunch)) return owner ?? null;
   const current = bots.find((b) => b.id === latest?.botId);
   const status =
     latest?.status === "working" && (agent.status === "needs_input" || agent.pending?.length)
@@ -90,32 +107,76 @@ export function SessionAssignment({
   };
   return (
     <>
-      <Button
-        variant="outline"
-        size="sm"
-        aria-label={label}
-        title={active ? "Assigned to " + label : label}
-        aria-haspopup="dialog"
-        className="max-w-[50%] min-w-0 gap-ds-1"
-        onClick={() => setOpen(latest ? "progress" : "request")}
-      >
-        {current ? (
-          <BotAvatar name={current.name} appearance={current.appearance} size={16} />
-        ) : (
-          <Bot />
-        )}
-        <span className="truncate">
-          {status ? (
-            <>
-              {current?.name ?? "Bot"}
-              <span className="font-normal text-fg-secondary"> · {jobLabels[status]}</span>
-            </>
-          ) : (
-            "Assign to bot"
-          )}
-        </span>
-        {status && <ChevronDown className="size-ds-icon-xs text-fg-secondary" />}
-      </Button>
+      {owner && !latest ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="outline"
+              size="sm"
+              aria-label="Owner"
+              className="max-w-[50%] min-w-0 gap-ds-1"
+            >
+              {owner}
+              <ChevronDown className="size-ds-icon-xs text-fg-secondary" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" collisionPadding={16} className="w-56 max-w-[90vw]">
+            <DropdownMenuGroup>
+              <DropdownMenuLabel>Assign to bot</DropdownMenuLabel>
+              {bots.map((bot) => {
+                const twin = bots.some((b) => b.id !== bot.id && b.name === bot.name);
+                return (
+                  <DropdownMenuItem
+                    key={bot.id}
+                    onSelect={() => {
+                      pick(bot.id);
+                      setOpen("request");
+                    }}
+                  >
+                    <BotAvatar name={bot.name} appearance={bot.appearance} size={16} />
+                    <span className="truncate">{bot.name}</span>
+                    {twin && (
+                      <span className="max-w-1/2 truncate text-xs text-fg-secondary">
+                        {teams.get(bot.id) === activeTeam?.id ? activeTeam?.name : "Personal"}
+                      </span>
+                    )}
+                  </DropdownMenuItem>
+                );
+              })}
+            </DropdownMenuGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : (
+        <>
+          {!active && owner}
+          <Button
+            variant="outline"
+            size="sm"
+            aria-label={label}
+            title={active ? "Assigned to " + label : label}
+            aria-haspopup="dialog"
+            className="max-w-[50%] min-w-0 gap-ds-1"
+            onClick={() => setOpen(latest ? "progress" : "request")}
+          >
+            {current ? (
+              <BotAvatar name={current.name} appearance={current.appearance} size={16} />
+            ) : (
+              <Bot />
+            )}
+            <span className="truncate">
+              {status ? (
+                <>
+                  {current?.name ?? "Bot"}
+                  <span className="font-normal text-fg-secondary"> · {jobLabels[status]}</span>
+                </>
+              ) : (
+                "Assign to bot"
+              )}
+            </span>
+            {status && <ChevronDown className="size-ds-icon-xs text-fg-secondary" />}
+          </Button>
+        </>
+      )}
       {open === "request" && !active && available && (
         <NewRequest
           scope={{
@@ -129,6 +190,7 @@ export function SessionAssignment({
             audience: shared,
           }}
           bots={bots}
+          initial={picked}
           close={close}
           refresh={refresh}
         />

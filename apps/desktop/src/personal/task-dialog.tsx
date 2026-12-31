@@ -113,21 +113,23 @@ export function TaskDialog({
   const title = taskTitle(active, brief);
   const owner = (
     <>
-      <TaskOwner agent={agent} />
+      {canEdit ? (
+        <SessionAssignment
+          key={review.key}
+          agent={agent}
+          machineId={active.source?.host.machineId}
+          title={title}
+          owner={<TaskOwner agent={agent} />}
+        />
+      ) : (
+        <TaskOwner agent={agent} />
+      )}
       <ChatVisibility
         key={"audience-" + review.key}
         sharedOnly
         machine={active.source?.host.machineId}
         sessionId={agent.id}
       />
-      {canEdit && (
-        <SessionAssignment
-          key={review.key}
-          agent={agent}
-          machineId={active.source?.host.machineId}
-          title={title}
-        />
-      )}
     </>
   );
   const machine = origin && <TaskMachine origin={origin} />;
