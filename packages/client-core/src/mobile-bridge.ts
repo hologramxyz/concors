@@ -296,6 +296,13 @@ export const MobileRendererMessageSchema = z.discriminatedUnion("type", [
     }),
   }),
   z.object({ type: z.literal("protocol"), connectionId: id, message: ClientMessageSchema }),
+  // An unsent message, kept by the host because the page has no storage and can be restarted.
+  z.object({
+    type: z.literal("draft"),
+    scope: id,
+    key: z.string().min(1).max(500),
+    value: z.string().max(1_000_000).nullable(),
+  }),
   z.object({
     type: z.literal("action"),
     scope: id,
@@ -307,6 +314,8 @@ export type MobileRendererMessage = z.infer<typeof MobileRendererMessageSchema>;
 export const MobileHostMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("state"), state: MobileStateSchema }),
   z.object({ type: z.literal("foreground"), scope: id }),
+  // Sent before the first state, so a restarted page has its drafts when it first draws.
+  z.object({ type: z.literal("drafts"), drafts: z.record(z.string(), z.string()) }),
   z.object({
     type: z.literal("native-event"),
     scope: id,

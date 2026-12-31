@@ -44,7 +44,7 @@ import { disablePush, enablePush, pushEnabled } from "../platform/notifications"
 import { Button, Copy } from "../ui";
 import { readMachineIndex } from "./machine-index";
 import { WorkspaceRenderer } from "./renderer";
-import { afterRendererFailure } from "./renderer-recovery";
+import { afterRendererFailure, keepDraft } from "./renderer-recovery";
 import { attachmentReceiver } from "./attachment-transfer";
 import { AttachmentDemo, saveAttachment } from "./attachment-actions";
 import { openPreviewInApp } from "./open-preview";
@@ -267,6 +267,7 @@ function SignedInWorkspace() {
   const renderer = useRef<WorkspaceRendererHandle>(null);
   const ready = useRef(false);
   const restarts = useRef<number[]>([]);
+  const drafts = useRef(new Map<string, string>());
   const restartRenderer = useCallback(() => {
     ready.current = false;
     setRendererKey((value) => value + 1);
@@ -649,11 +650,17 @@ function SignedInWorkspace() {
     if (!message || !alive.current || !current.state) return;
     if (message.type === "ready") {
       ready.current = true;
+      renderer.current?.send({ type: "drafts", drafts: Object.fromEntries(drafts.current) });
       renderer.current?.send({ type: "state", state: current.state });
       return;
     }
     // Native surface messages are handled by the renderer's UI layer, not the action/API relay.
     if (message.type === "native-surfaces") return;
+    if (message.type === "draft") {
+      if (message.scope === current.state.scope)
+        keepDraft(drafts.current, message.key, message.value);
+      return;
+    }
     if (message.type === "protocol") {
       if (message.connectionId !== current.state.connectionId || !relay.current) return;
       void relay.current.receive(message.message).catch((cause: unknown) => {
