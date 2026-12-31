@@ -102,7 +102,7 @@ export function ExternalSettings({
   const owner = bot.owner === user;
   // Sharing needs teammates, so Personal has none to offer.
   const canShare = owner && activeTeam?.id === teamId;
-  const lender = data.data?.members.find((m) => m.id === bot.owner)?.name ?? "a teammate";
+  const lender = data.data?.members.find((m) => m.id === bot.owner)?.name || "a teammate";
   const shared = bot.sharedWith.length;
   // Personal channels hold only their owner, so only a team's channels widen who can ask the bot.
   const inChannel =
