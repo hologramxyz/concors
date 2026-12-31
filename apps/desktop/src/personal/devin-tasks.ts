@@ -39,8 +39,8 @@ export function withoutMentions(title: string, names: readonly string[]) {
   const known = new Set(names.map((name) => "@" + name.toLowerCase()));
   const words = title.split(/(\s+)/);
   let at = 0;
-  while (at + 2 < words.length && known.has((words[at] ?? "").toLowerCase())) at += 2;
-  return words.slice(at).join("");
+  while (at < words.length && known.has((words[at] ?? "").toLowerCase())) at += 2;
+  return words.slice(at).join("").trim() || title.trim();
 }
 
 export function grokTasks(
