@@ -332,6 +332,9 @@ export function TeamConversation({
   const threadDraft = bot && threadEntry === threadPending?.draft ? "" : (threadEntry?.text ?? "");
   const retry = useRef({ id: crypto.randomUUID(), key: "" });
   const threadRetry = useRef({ id: crypto.randomUUID(), key: "" });
+  // The question showing when the reply was started, which is the one it answers. One that arrives
+  // while someone types an instruction must not take the instruction as its answer.
+  const seenQuestion = useRef<string | undefined>(undefined);
   const composer = useRef<HTMLTextAreaElement>(null);
   const threadComposer = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
@@ -765,7 +768,13 @@ export function TeamConversation({
     }
     const botCount = local ? 0 : addressedBots(text, room, view);
     // A plain reply to your bot's question goes straight to the chat that asked it.
-    const asking = threadId && replyBot && !namesSomeone(text, room, view) ? answerable : undefined;
+    const asking =
+      threadId &&
+      replyBot &&
+      !namesSomeone(text, room, view) &&
+      answerable?.pending.id === seenQuestion.current
+        ? answerable
+        : undefined;
     const info = home.data;
     if (botCount && info && info.micros < info.turnReserve * botCount) {
       // The composer already shows the shortfall. Keyboard and dictation submits
@@ -2125,7 +2134,10 @@ export function TeamConversation({
                 user={user}
                 onEditLast={() => editLast(activeReplies)}
                 draft={threadDraft}
-                onDraft={setThreadDraft}
+                onDraft={(text) => {
+                  if (!threadDraft.trim()) seenQuestion.current = answerable?.pending.id;
+                  setThreadDraft(text);
+                }}
                 pending={!!threadPending}
                 onSend={() => void sendMessage(activeParent.id)}
                 placeholder={replyBot ? "Reply to " + replyBot.name : "Reply…"}

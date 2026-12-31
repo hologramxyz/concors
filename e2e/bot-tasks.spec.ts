@@ -138,7 +138,8 @@ test("a task runs, asks, takes plain replies and recovers from an expired login"
     await rest(1200);
     await page.screenshot({ path: testInfo.outputPath("working.png") });
 
-    // A plain reply reaches the bot, and the task goes on.
+    // A plain reply reaches the bot, and the task goes on. It is started before the question comes,
+    // so it is not taken as the answer even when the question arrives before it is sent.
     await log.locator("[data-team-message]").nth(1).hover();
     await log
       .locator("[data-team-message]")
@@ -151,10 +152,13 @@ test("a task runs, asks, takes plain replies and recovers from an expired login"
       delay: process.env["CONCORS_RECORD_TASKS"] ? 40 : 0,
     });
     await expect(panel.locator("[data-goes-to]")).toHaveText(/Goes to scout/);
-    await rest(800);
+    if (process.env["CONCORS_RECORD_TASKS"]) await rest(800);
+    else
+      await expect(panel.locator("[data-bot-task]").getByRole("status")).toHaveText("Needs you", {
+        timeout: 30000,
+      });
     await reply.press("Enter");
     await expect(panel).toContainText("Got it, passing that on.");
-    await expect(status).not.toHaveText("Paused");
 
     // Its question shows on the task. The answer is a plain reply too.
     const pinned = panel.locator("[data-bot-task]");

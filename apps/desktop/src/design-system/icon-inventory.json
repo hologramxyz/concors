@@ -71,7 +71,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 9
+    "uses": 10
   },
   {
     "name": "ArrowRight",
@@ -1172,7 +1172,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 38
+    "uses": 39
   },
   {
     "name": "LocateFixed",
