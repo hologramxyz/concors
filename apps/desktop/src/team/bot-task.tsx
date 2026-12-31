@@ -143,7 +143,8 @@ export function BotTask({
   const provider = agent?.provider ?? task.provider;
 
   return (
-    <section
+    <div
+      role="group"
       aria-label={task.name}
       data-bot-task={task.id}
       data-status={look.status}
@@ -264,7 +265,7 @@ export function BotTask({
           onClose={() => setSigningIn(false)}
         />
       )}
-    </section>
+    </div>
   );
 }
 
