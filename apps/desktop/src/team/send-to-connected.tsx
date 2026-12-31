@@ -75,7 +75,11 @@ export function SendToConnected({
       // A Grok Bot answers in this chat, so only the request the server keeps says it was taken.
       const kept =
         provider === "grok-bot" && chat.external?.state !== "sending"
-          ? (await api.grokTasks(team)).tasks.some((task) => task.id === id + ":" + bot.id)
+          ? await api.grokTasks(team).then(
+              (list) => list.tasks.some((task) => task.id === id + ":" + bot.id),
+              // A server without the list cannot say, so the chat alone decides.
+              () => undefined,
+            )
           : undefined;
       outcome = sendOutcome(chat, id, bot.id, kept);
     }

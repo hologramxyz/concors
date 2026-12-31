@@ -579,6 +579,7 @@ export const SendToConnectedBot: StoryObj = {
       } as never),
     );
     const sent = spyOn(api, "sendTeamMessage").mockResolvedValue({ id: "sent" });
+    const kept = spyOn(api, "grokTasks").mockResolvedValue({ tasks: [] });
     // The chats may have been read before the stand-in above was in place.
     apiCache().invalidate(
       "connected-chats:" + personalSpace.id + ":" + connected.map((c) => c.room.id).join(","),
@@ -639,7 +640,39 @@ export const SendToConnectedBot: StoryObj = {
       await waitFor(() =>
         expect(screen.queryByRole("dialog", { name: "Send to Devin" })).toBeNull(),
       );
+
+      // A Grok Bot answers in the same chat, so its answer after the message is not a refusal:
+      // the server still holds the request, and the form closes.
+      const grok = connected[1]?.bot.id ?? "";
+      kept.mockImplementation(() =>
+        Promise.resolve({
+          tasks: [{ id: sent.mock.calls.at(-1)?.[2].id + ":" + grok }],
+        } as never),
+      );
+      read.mockImplementation(() => {
+        const id = sent.mock.calls.at(-1)?.[2].id;
+        const messages = [
+          { id, botId: null, text: "Campaign review" },
+          { id: "answer", botId: grok, text: "Here is the review." },
+        ];
+        return Promise.resolve({ external: ready, messages } as never);
+      });
+      await userEvent.click(await owner());
+      await userEvent.click(await screen.findByRole("menuitem", { name: "Grok Bot" }));
+      const again = within(await screen.findByRole("dialog", { name: "Send to Grok Bot" }));
+      const sendGrok = again.getByRole("button", { name: "Send to Grok Bot" });
+      await waitFor(() => expect(sendGrok).toBeEnabled());
+      await userEvent.click(sendGrok);
+      await waitFor(() =>
+        expect(screen.queryByRole("dialog", { name: "Send to Grok Bot" })).toBeNull(),
+      );
+      await expect(sent).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.anything(),
+        expect.objectContaining({ external: "grok-bot" }),
+      );
     } finally {
+      kept.mockRestore();
       read.mockRestore();
       sent.mockRestore();
     }
