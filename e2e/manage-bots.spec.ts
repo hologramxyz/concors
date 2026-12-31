@@ -468,20 +468,10 @@ test("a bot is read first, and edited in the same place", async ({ page }) => {
   await expect(save).toBeDisabled();
   // Disabled, it keeps its pill: Cancel's fill, which shows on the pane in light and in dark.
   const fill = (of: Locator) => of.evaluate((el) => getComputedStyle(el).backgroundColor);
-  const settled = () =>
-    page.evaluate(() =>
-      Promise.all(
-        document
-          .getAnimations()
-          .filter((move) => move instanceof CSSTransition)
-          .map((move) => move.finished.catch(() => null)),
-      ).then(() => null),
-    );
   const cancel = dialog.getByRole("button", { name: "Cancel", exact: true, includeHidden: true });
-  const filled = async (of: Locator) => {
-    await settled();
-    expect(await fill(of)).toBe(await fill(cancel));
-  };
+  // Both fade to a theme's colours, so they are compared until they have.
+  const filled = (of: Locator) =>
+    expect(async () => expect(await fill(of)).toBe(await fill(cancel))).toPass({ timeout: 5000 });
   for (const colorScheme of ["dark", "light"] as const) {
     await page.emulateMedia({ colorScheme });
     await filled(save);
