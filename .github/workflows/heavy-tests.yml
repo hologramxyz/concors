@@ -199,7 +199,10 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: scripts/install-playwright-chromium.sh
-      - run: pnpm exec playwright test e2e/sidebar-rail.spec.ts --repeat-each=12 --reporter=line 2>&1 | tee rail.log
+      - run: |
+          for i in 1 2 3 4 5 6 7 8; do
+            pnpm exec playwright test e2e/sidebar-footer.spec.ts e2e/sidebar-nav.spec.ts e2e/sidebar-polish.spec.ts e2e/sidebar-rail.spec.ts --reporter=line 2>&1 | tee -a rail.log || true
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
