@@ -496,7 +496,7 @@ export const OwnerMenu: StoryObj = {
   ),
   play: async ({ userEvent }) => {
     const dialog = within(await screen.findByRole("dialog"));
-    await userEvent.click(await dialog.findByRole("button", { name: "Owner" }));
+    await userEvent.click(await dialog.findByRole("button", { name: "Owner Codex" }));
     const menu = within(await screen.findByRole("menu"));
     await waitFor(() => expect(menu.getByText("Assign to bot")).toBeVisible());
     await expect(menu.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([

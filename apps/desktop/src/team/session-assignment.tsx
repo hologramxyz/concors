@@ -110,12 +110,10 @@ export function SessionAssignment({
       {owner && !latest ? (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button
-              variant="outline"
-              size="sm"
-              aria-label="Owner"
-              className="max-w-[50%] min-w-0 gap-ds-1"
-            >
+            <Button variant="outline" size="sm" className="max-w-[50%] min-w-0 gap-ds-1">
+              {/* The name starts with the role and keeps the owner shown, so voice control can
+                  target the button by what is on it. */}
+              <span className="sr-only">Owner </span>
               {owner}
               <ChevronDown className="size-ds-icon-xs text-fg-secondary" />
             </Button>
