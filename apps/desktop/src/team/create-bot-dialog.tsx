@@ -83,7 +83,7 @@ export function CreateBotDialog({
   // however the form reads.
   const linkScope = (user ?? "local") + ":" + (activeTeam?.id ?? "personal");
   // Only where that bot can still be connected, and where the form can show its access: Team
-  // Settings has no "Only me". Anywhere else the link is forgotten, as closing always used to.
+  // Settings has no "Only me". Anywhere else it is left where it was made, out of this form.
   const [made, setLink] = useState<SetupLink | null>(() => {
     const before = keptSetupLink(linkScope);
     const fits = !!personalBot || before?.access?.shared !== false;
@@ -138,7 +138,12 @@ export function CreateBotDialog({
   // What was typed for each provider stays while the dialog is open, so looking at another choice
   // costs nothing, and one provider's key never shows under the other.
   const [drafts, setDrafts] = useState<Record<string, Record<string, string>>>({});
-  useEffect(() => keepSetupLink(linkScope, made), [linkScope, made]);
+  // Only what this dialog changes is written back: opening it must not drop a link it left out.
+  const changed = useRef(false);
+  useEffect(() => {
+    if (made !== again) changed.current = true;
+    if (changed.current) keepSetupLink(linkScope, made);
+  }, [linkScope, made, again]);
   // A prompt written for one provider is no use to the other.
   const link = made?.provider === external ? made : null;
   const prompting = !!external && selfConnect && connectMode === "prompt";
