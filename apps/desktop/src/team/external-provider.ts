@@ -83,6 +83,8 @@ export interface SetupLink {
   copied: boolean;
   state: BotSetup["state"];
   detail: string | null;
+  /** Who the link gives the bot to, as chosen when it was made. */
+  access?: { shared: boolean; people: string[]; everyone: boolean };
 }
 
 // Closing the dialog used to forget the link, so opening it again made another and retired the

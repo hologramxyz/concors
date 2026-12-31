@@ -78,7 +78,17 @@ export function CreateBotDialog({
 
   // Only remember the runtime, never access, connection fields or credentials.
   const preference = "concors:bot-runner:" + (user ?? "local");
-  const [shared, setShared] = useState(!personalBot);
+  // A link made before the dialog was closed is still the one the bot has: show it again, with
+  // the access it was made with, since that is what the bot gets however the form reads. Where
+  // the dialog was opened from decides which access it can offer, so each keeps its own link.
+  const linkScope =
+    (user ?? "local") +
+    ":" +
+    (activeTeam?.id ?? "personal") +
+    ":" +
+    (personalBot ? "chats" : "team");
+  const [made, setLink] = useState<SetupLink | null>(() => keptSetupLink(linkScope));
+  const [shared, setShared] = useState(made?.access?.shared ?? !personalBot);
   const [runner, setRunner] = useState<Runner>(() => {
     if (!personalBot) return "cloud";
     const saved = lastRunner(preference, options);
@@ -89,8 +99,8 @@ export function CreateBotDialog({
   });
   const [pending, setPending] = useState<Runner | "share" | null>(null);
   const [appearance, setAppearance] = useState<Record<string, unknown> | null>(null);
-  const [people, setPeople] = useState<string[]>([]);
-  const [everyone, setEveryone] = useState(false);
+  const [people, setPeople] = useState<string[]>(made?.access?.people ?? []);
+  const [everyone, setEveryone] = useState(made?.access?.everyone ?? false);
   const peers = data.data?.members.filter((m) => m.id !== user) ?? [];
   const external = runner === "devin" || runner === "grok-bot" ? runner : null;
   const [lastProvider, setLastProvider] = useState<Runner>(external ?? "devin");
@@ -125,9 +135,6 @@ export function CreateBotDialog({
   // What was typed for each provider stays while the dialog is open, so looking at another choice
   // costs nothing, and one provider's key never shows under the other.
   const [drafts, setDrafts] = useState<Record<string, Record<string, string>>>({});
-  // A link made before the dialog was closed is still the one the bot has: show it again.
-  const linkScope = (user ?? "local") + ":" + (activeTeam?.id ?? "personal");
-  const [made, setLink] = useState<SetupLink | null>(() => keptSetupLink(linkScope));
   useEffect(() => keepSetupLink(linkScope, made), [linkScope, made]);
   // A prompt written for one provider is no use to the other.
   const link = made?.provider === external ? made : null;
@@ -249,6 +256,7 @@ export function CreateBotDialog({
         copied,
         state: "waiting",
         detail: null,
+        access: { shared, people, everyone },
       });
       // The choices made so far stay: the bot is still connecting.
       return false;
