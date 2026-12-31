@@ -11,10 +11,12 @@ import { ShareBotDialog } from "./forms";
 import { useTeam } from "./state";
 
 type Status = TeamRoomView["external"];
+// What is awaited is said in the chat, where the answer will appear (externalWaiting), so this
+// line holds only what stands between messages: the connection and what it needs from the person.
 function label(status: NonNullable<Status>, provider: ExternalProvider) {
   switch (status.state) {
     case "sending":
-      return "Sending…";
+      return "";
     case "disconnected":
       return "Disconnected";
     case "closed":
@@ -22,13 +24,10 @@ function label(status: NonNullable<Status>, provider: ExternalProvider) {
     case "uncertain":
       return "Delivery unconfirmed. Check the provider before starting new work.";
     case "working":
-      return status.detail === "sync_delayed" ? "Sync delayed. Retrying…" : "Working…";
+      return status.detail === "sync_delayed" ? "Sync delayed. Retrying…" : "";
     case "ready":
       if (status.replyState === "off") return "Replies not set up";
-      if (status.pendingReplies)
-        return status.pendingReplies === 1
-          ? "Waiting for a reply"
-          : "Waiting for " + status.pendingReplies + " replies";
+      if (status.pendingReplies) return "";
       if (status.replyState === "configured") return "Send a test message to finish replies";
       if (status.replyState === "verified") return "Replies connected";
       if (provider === "grok-bot") return "Results in Grok Bot";
@@ -57,8 +56,12 @@ export function ExternalStatus({
   return (
     <div className="mb-ds-2 flex items-center gap-ds-2 text-xs text-fg-secondary">
       <span role="status" className="min-w-0 flex-1">
-        {provider === "devin" ? "Devin" : "Grok Bot"} ·{" "}
-        {status ? label(status, provider) : "Connecting…"}
+        {[
+          provider === "devin" ? "Devin" : "Grok Bot",
+          status ? label(status, provider) : "Connecting…",
+        ]
+          .filter(Boolean)
+          .join(" · ")}
       </span>
       {needsReplies && onSetUpReplies && (
         <Button variant="outline" size="sm" className="shrink-0" onClick={onSetUpReplies}>

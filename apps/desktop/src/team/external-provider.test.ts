@@ -1,6 +1,13 @@
 import { teamCommandSchema } from "@concors/api-client";
 import { expect, it } from "vitest";
-import { externalConfig, introduction, replySteps, setupSteps } from "./external-provider";
+import {
+  externalConfig,
+  externalWaiting,
+  introduction,
+  replySteps,
+  setupSteps,
+  SLOW_REPLY_MS,
+} from "./external-provider";
 
 function devinForm(organization: string) {
   const form = new FormData();
@@ -70,4 +77,36 @@ it("counts replies as ready only once a test reply arrives", () => {
     "Send a test message in this chat",
   ]);
   expect(replySteps("verified").map((step) => step.status)).toEqual(["done", "done", "done"]);
+});
+
+const ready = { state: "ready", sessionUrl: null, detail: null, replyState: "verified" } as const;
+const asked = 1_000_000;
+const wait = (status: Parameters<typeof externalWaiting>[0], after = 0, unanswered = true) =>
+  externalWaiting(status, { unanswered, askedAt: asked, now: asked + after })?.word;
+
+it("says in the chat what a connected bot's answer is waiting on", () => {
+  expect(externalWaiting(ready, { sending: true, unanswered: true, now: asked })?.word).toBe(
+    "Sending",
+  );
+  expect(wait({ ...ready, state: "sending" })).toBe("Sending");
+  expect(wait({ ...ready, pendingReplies: 1 })).toBe("Working");
+  expect(wait({ ...ready, state: "working", replyState: null })).toBe("Working");
+  expect(wait({ ...ready, state: "working", detail: "sync_delayed" })).toBe("Reconnecting");
+});
+
+it("says so once the answer is slow", () => {
+  expect(wait({ ...ready, pendingReplies: 1 }, SLOW_REPLY_MS - 1)).toBe("Working");
+  expect(wait({ ...ready, pendingReplies: 1 }, SLOW_REPLY_MS)).toBe("Still working");
+  expect(wait({ ...ready, state: "working" }, SLOW_REPLY_MS)).toBe("Still working");
+});
+
+it("says when no answer can arrive any more, and nothing once one has", () => {
+  const none = externalWaiting(ready, { unanswered: true, askedAt: asked, now: asked });
+  expect(none).toMatchObject({ loader: "still", word: "No reply arrived. Send it again" });
+  expect(wait(ready, 0, false)).toBeUndefined();
+  // Without replies set up, answers never show here, so none is missing.
+  expect(wait({ ...ready, replyState: "off" })).toBeUndefined();
+  expect(wait({ ...ready, replyState: null })).toBeUndefined();
+  expect(wait({ ...ready, state: "uncertain" })).toBeUndefined();
+  expect(wait(undefined)).toBeUndefined();
 });

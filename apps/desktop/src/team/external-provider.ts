@@ -4,6 +4,7 @@ import {
   type TeamCommand,
   type TeamRoomView,
 } from "@concors/api-client";
+import type { WorkingFace } from "./working-face";
 type Config = Extract<TeamCommand, { kind: "connect_bot" }>["connection"];
 export type ExternalProvider = Config["provider"];
 
@@ -70,6 +71,50 @@ export function introduction(
 
 export const canSubmit = (status: TeamRoomView["external"]) =>
   status?.state === "ready" || status?.state === "working";
+
+/** After this long without an answer the row says so, and the person knows it is not stuck. */
+export const SLOW_REPLY_MS = 2 * 60_000;
+
+const waitingFace = (word: string): WorkingFace => ({
+  state: "working",
+  loader: "pulse",
+  word,
+  label: word,
+});
+
+/**
+ * What a connected bot's chat shows where its answer will appear, from what the provider last said.
+ * A connected bot streams nothing, so the row never claims a step it cannot see ("Thinking"): it
+ * says the message is on its way, that the bot has it, that the answer is taking a while, or that
+ * none came. Undefined when nothing is awaited.
+ *
+ * `unanswered`: the chat ends on the person's own message. `askedAt`: when that message was sent.
+ */
+export function externalWaiting(
+  status: TeamRoomView["external"],
+  {
+    sending = false,
+    unanswered,
+    askedAt,
+    now,
+  }: { sending?: boolean; unanswered: boolean; askedAt?: number | undefined; now: number },
+): WorkingFace | undefined {
+  if (sending || status?.state === "sending") return waitingFace("Sending");
+  if (!status) return undefined;
+  const slow = askedAt !== undefined && now - askedAt >= SLOW_REPLY_MS;
+  if (status.state === "working")
+    return waitingFace(
+      status.detail === "sync_delayed" ? "Reconnecting" : slow ? "Still working" : "Working",
+    );
+  if (status.state !== "ready") return undefined;
+  if (status.pendingReplies) return waitingFace(slow ? "Still working" : "Working");
+  // Replies are set up and the last word is the person's, yet nothing is awaited any more: the
+  // request ran out, or its key was replaced, so no answer to it can arrive.
+  if (unanswered && (status.replyState === "configured" || status.replyState === "verified"))
+    return { state: "needsInput", loader: "still", word: NO_REPLY, label: NO_REPLY };
+  return undefined;
+}
+const NO_REPLY = "No reply arrived. Send it again";
 
 export type ConnectMode = "prompt" | "paste";
 /** A prompt the person copied, and how far their bot has got with it. */

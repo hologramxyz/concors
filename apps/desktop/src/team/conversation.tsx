@@ -56,7 +56,7 @@ import { useApiResource } from "@/data/api-resource";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { AvatarStack, BotAvatar, CustomizeBotDialog, PersonAvatar } from "./avatars";
 import { ExternalSettings, ExternalStatus } from "./external-chat";
-import { canSubmit } from "./external-provider";
+import { canSubmit, externalWaiting } from "./external-provider";
 import { BotSettings } from "./bot-settings";
 import { MessageCards } from "./cards";
 import { ChannelSettingsDialog } from "./channel-settings";
@@ -599,6 +599,14 @@ export function TeamConversation({
 
   // Keep one indicator from submission through the first poll, even if a poll beats the POST.
   const sending = bot && pending && !messageById.has(pending.id) ? pending : null;
+  // A connected bot's waiting row changes its words once the answer is slow (externalWaiting), so
+  // its chat is drawn again as time passes.
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!external) return;
+    const interval = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(interval);
+  }, [external]);
   const sendingReply =
     bot &&
     threadPending &&
@@ -902,6 +910,22 @@ export function TeamConversation({
     };
   })();
 
+  // A connected bot's answer is awaited in the chat, where it will appear.
+  const lastTop = topMessages.at(-1);
+  const askedAt = sending
+    ? Date.parse(sending.at)
+    : lastTop?.userId
+      ? Date.parse(lastTop.createdAt)
+      : undefined;
+  const externalWait = external
+    ? externalWaiting(remote.data?.external, {
+        sending: !!sending,
+        unanswered: !!lastTop?.userId,
+        askedAt,
+        now,
+      })
+    : undefined;
+
   const renderWorking = (inThread: boolean) => {
     const turns = inThread ? threadWorking : mainWorking;
     const outgoing = inThread ? sendingReply : sending;
@@ -947,7 +971,7 @@ export function TeamConversation({
           // turn's own row are the same row, so nothing in it mounts again.
           (turns.length
             ? turns.map((turn, index) => ({ prompt: turn.messageId, turn, index }))
-            : bot && outgoing && !local
+            : bot && outgoing && !local && !external
               ? [{ prompt: outgoing.id, turn: undefined, index: 0 }]
               : []
           ).map(({ prompt, turn, index }) => {
@@ -1014,11 +1038,12 @@ export function TeamConversation({
           !personalTurn &&
           (local?.working ||
             local?.face?.state === "needsInput" ||
+            (!inThread && externalWait) ||
             (outgoing && (!bot || local))) && (
             <WorkingRow
               bot={bot}
               direct={!!bot}
-              face={local?.face}
+              face={(!inThread && externalWait) || local?.face}
               arriveAfter={
                 outgoing ? arrivals.entranceLeft(outgoing.id, duration("base")) : undefined
               }
