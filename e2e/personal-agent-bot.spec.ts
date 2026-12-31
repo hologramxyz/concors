@@ -368,6 +368,8 @@ test("personal bots respect Queue, recover after Stop and can stop a pending que
   const prompt = page.getByPlaceholder("Message @designer");
   async function send(text: string) {
     await prompt.fill(text);
+    // A steer appears in the log before its receipt enables the next send.
+    await expect(button("Send message")).toBeEnabled();
     await prompt.press("Enter");
     await expect(prompt).toHaveValue("");
   }
