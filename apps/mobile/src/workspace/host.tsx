@@ -44,6 +44,7 @@ import { disablePush, enablePush, pushEnabled } from "../platform/notifications"
 import { Button, Copy } from "../ui";
 import { readMachineIndex } from "./machine-index";
 import { WorkspaceRenderer } from "./renderer";
+import { afterRendererFailure } from "./renderer-recovery";
 import { attachmentReceiver } from "./attachment-transfer";
 import { AttachmentDemo, saveAttachment } from "./attachment-actions";
 import { openPreviewInApp } from "./open-preview";
@@ -265,6 +266,11 @@ function SignedInWorkspace() {
   const aiPermission = useRef<ReturnType<typeof createAISharingPermission> | null>(null);
   const renderer = useRef<WorkspaceRendererHandle>(null);
   const ready = useRef(false);
+  const restarts = useRef<number[]>([]);
+  const restartRenderer = useCallback(() => {
+    ready.current = false;
+    setRendererKey((value) => value + 1);
+  }, []);
   const alive = useRef(true);
   const [teamSharing, setTeamSharing] = useState(false);
   const [teamPermission] = useState(() =>
@@ -724,17 +730,37 @@ function SignedInWorkspace() {
       >
         <View style={{ flex: 1, minHeight: 0 }}>
           {failed ? (
-            <SafeAreaView style={{ padding: 24, gap: 16 }}>
-              <Copy>The project renderer stopped. Your machine sessions are still running.</Copy>
-              <Button
-                onPress={() => {
-                  ready.current = false;
-                  setRendererKey((value) => value + 1);
-                  setFailed(false);
-                }}
+            <SafeAreaView
+              style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24 }}
+            >
+              <View
+                accessibilityRole="alert"
+                style={{ alignItems: "center", gap: 8, maxWidth: 320 }}
               >
-                Reload project
-              </Button>
+                <Copy
+                  size={20}
+                  weight="500"
+                  accessibilityRole="header"
+                  style={{ textAlign: "center" }}
+                >
+                  Couldn't load your project
+                </Copy>
+                <Copy muted size={14} style={{ textAlign: "center" }}>
+                  Your machine sessions are still running.
+                </Copy>
+                <View style={{ alignSelf: "stretch", marginTop: 8 }}>
+                  <Button
+                    testID="reload-project"
+                    onPress={() => {
+                      restarts.current = [];
+                      restartRenderer();
+                      setFailed(false);
+                    }}
+                  >
+                    Reload
+                  </Button>
+                </View>
+              </View>
             </SafeAreaView>
           ) : (
             <WorkspaceRenderer
@@ -742,7 +768,12 @@ function SignedInWorkspace() {
               ref={renderer}
               backgroundColor={backgroundColor}
               onMessage={onMessage}
-              onError={() => setFailed(true)}
+              onError={() => {
+                const next = afterRendererFailure(restarts.current, Date.now());
+                restarts.current = next.restarts;
+                if (next.restart) restartRenderer();
+                else setFailed(true);
+              }}
             />
           )}
         </View>

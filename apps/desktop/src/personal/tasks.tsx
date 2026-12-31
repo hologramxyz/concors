@@ -13,6 +13,7 @@ import {
   CircleDashed,
   CircleHelp,
   List,
+  LoaderCircle,
   MessageSquarePlus,
   SquareKanban,
 } from "lucide-react";
@@ -69,6 +70,8 @@ import { useWorkspaceImages } from "@/workspace/use-project-icons";
 export interface PersonalWorkspace {
   workspace: WorkspaceSnapshot | null;
   machineName?: string | undefined;
+  /** The machine being reached while its projects are still to come: loading, not empty. */
+  connectingTo?: string | undefined;
   canEdit: boolean;
   onStartChat: () => void;
 }
@@ -79,7 +82,20 @@ const icons = {
   Completed: <CheckCircle2 className="size-ds-icon-sm text-status-success-mark" />,
 };
 
-export function StartChat({ workspace, canEdit, onStartChat }: PersonalWorkspace) {
+export function StartChat({ workspace, connectingTo, canEdit, onStartChat }: PersonalWorkspace) {
+  if (!workspace && connectingTo)
+    return (
+      <div
+        role="status"
+        className="flex h-full flex-col items-center justify-center gap-ds-4 p-ds-6 text-center text-sm text-fg-secondary"
+      >
+        <LoaderCircle
+          className="size-ds-icon-lg animate-spin motion-reduce:animate-none"
+          aria-hidden="true"
+        />
+        <p>Connecting to {connectingTo}…</p>
+      </div>
+    );
   return (
     <EmptyState
       icon={<MessageSquarePlus />}
@@ -98,9 +114,10 @@ export function StartChat({ workspace, canEdit, onStartChat }: PersonalWorkspace
   );
 }
 
-function EmptyTasks({ workspace, canEdit, onStartChat }: PersonalWorkspace) {
+function EmptyTasks(props: PersonalWorkspace) {
+  const { workspace, canEdit, onStartChat } = props;
   const compact = useContext(CompactLayoutContext);
-  if (!workspace) return <StartChat workspace={null} canEdit={canEdit} onStartChat={onStartChat} />;
+  if (!workspace) return <StartChat {...props} workspace={null} />;
 
   const hasProject = workspace.projects.length > 0;
   const ActionIcon = hasProject ? MessageSquarePlus : compact ? FolderOpen : FolderPlus;
