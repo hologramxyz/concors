@@ -143,8 +143,12 @@ it("rejects a Grok stage other than waiting or answered", () => {
 });
 
 it("titles a Grok task by what was asked, not the bots it was sent to", () => {
-  const title = (text: string) => grokTasks([{ ...asked, title: text }], undefined)[0]?.title;
+  const bots = [{ name: "atlas" }, { name: "Nova" }] as unknown as TeamView["bots"];
+  const title = (text: string) => grokTasks([{ ...asked, title: text }], bots)[0]?.title;
   expect(title("@atlas @nova Draft the launch email")).toBe("Draft the launch email");
   expect(title("Ask @atlas for the numbers")).toBe("Ask @atlas for the numbers");
+  expect(title("@atlas @acme/ui fails to build")).toBe("@acme/ui fails to build");
+  expect(title("@acme/ui fails to build")).toBe("@acme/ui fails to build");
   expect(title("@atlas")).toBe("@atlas");
+  expect(title("@atlas @nova")).toBe("@nova");
 });
