@@ -1,6 +1,14 @@
 import { teamCommandSchema } from "@concors/api-client";
 import { expect, it } from "vitest";
-import { externalConfig, introduction, replySteps, setupSteps } from "./external-provider";
+import {
+  connectedBots,
+  externalConfig,
+  introduction,
+  replySteps,
+  sendOutcome,
+  takesTasks,
+  setupSteps,
+} from "./external-provider";
 
 function devinForm(organization: string) {
   const form = new FormData();
@@ -70,4 +78,96 @@ it("counts replies as ready only once a test reply arrives", () => {
     "Send a test message in this chat",
   ]);
   expect(replySteps("verified").map((step) => step.status)).toEqual(["done", "done", "done"]);
+});
+
+it("offers a task only the person's own connected bots that have a private chat", () => {
+  const bot = (id: string, extra: object) => ({
+    id,
+    name: id,
+    owner: "me",
+    canDm: true,
+    sharedWith: [],
+    ...extra,
+  });
+  const view = {
+    bots: [
+      bot("devin", { externalProvider: "devin" }),
+      bot("grok", { externalProvider: "grok-bot" }),
+      bot("scout", {}),
+      bot("lent", { externalProvider: "devin", owner: "teammate" }),
+      bot("chatless", { externalProvider: "grok-bot" }),
+      // Shared bots' work is not in the person's Tasks, so they are not offered.
+      bot("named", { externalProvider: "grok-bot", sharedWith: ["teammate"] }),
+      bot("named-devin", { externalProvider: "devin", sharedWith: ["teammate"] }),
+      bot("open", { externalProvider: "grok-bot", sharedWithTeam: true }),
+    ],
+    rooms: [
+      { id: "channel", kind: "channel", bots: ["devin"] },
+      { id: "dm-devin", kind: "dm", bots: ["devin"] },
+      { id: "dm-grok", kind: "dm", bots: ["grok"] },
+      { id: "dm-lent", kind: "dm", bots: ["lent"] },
+      { id: "dm-named", kind: "dm", bots: ["named"] },
+      { id: "dm-named-devin", kind: "dm", bots: ["named-devin"] },
+      { id: "dm-open", kind: "dm", bots: ["open"] },
+    ],
+  } as unknown as Parameters<typeof connectedBots>[0];
+  expect(connectedBots(view, "me").map((c) => [c.bot.id, c.provider, c.roomId])).toEqual([
+    ["devin", "devin", "dm-devin"],
+    ["grok", "grok-bot", "dm-grok"],
+  ]);
+  expect(connectedBots(undefined, "me")).toEqual([]);
+});
+
+it("reads what became of a sent message from the bot's chat", () => {
+  const message = (id: string, botId: string | null, text = "") => ({ id, botId, text });
+  const room = (state: string, ...messages: ReturnType<typeof message>[]) =>
+    ({ external: { state }, messages }) as unknown as Parameters<typeof sendOutcome>[0];
+  const mine = message("m1", null, "Draft a launch checklist");
+  expect(sendOutcome(room("sending", mine), "m1", "grok")).toBe("waiting");
+  expect(sendOutcome(room("working", mine), "m1", "grok")).toBe("sent");
+  expect(sendOutcome(room("ready", mine), "m1", "grok")).toBe("sent");
+  // The service refused it: the server posts why as the bot's message and takes the request back.
+  const refused = message("m2", "grok", "The provider returned 404");
+  expect(sendOutcome(room("ready", mine, refused), "m1", "grok")).toEqual({
+    note: "The provider returned 404",
+  });
+  expect(sendOutcome(room("uncertain", mine, refused), "m1", "grok")).toEqual({
+    note: "The provider returned 404",
+  });
+  // A Grok Bot answers in the same chat. A request the server still holds was taken, whatever
+  // follows it; one it dropped was refused.
+  const answer = message("m2", "grok", "Here is the checklist");
+  expect(sendOutcome(room("ready", mine, answer), "m1", "grok", true)).toBe("sent");
+  expect(sendOutcome(room("ready", mine, refused), "m1", "grok", false)).toEqual({
+    note: "The provider returned 404",
+  });
+  expect(sendOutcome(room("ready", mine), "m1", "grok", false)).toEqual({
+    note: "The message was not taken. Open the chat to check it.",
+  });
+  // The service did not answer in time: the request is held, but nothing confirms delivery.
+  const unconfirmed = message("m2", "grok", "Delivery is unconfirmed.");
+  expect(sendOutcome(room("uncertain", mine, unconfirmed), "m1", "grok", true)).toEqual({
+    note: "Delivery is unconfirmed.",
+  });
+  expect(sendOutcome(room("uncertain", mine), "m1", "grok", true)).toEqual({
+    note: "Delivery is unconfirmed. Open the chat to check it.",
+  });
+  // An answer to an earlier message, or another bot's, says nothing about this one.
+  expect(sendOutcome(room("ready", refused, mine), "m1", "grok")).toBe("sent");
+  expect(sendOutcome(room("ready", mine, message("m2", "other", "Hi")), "m1", "grok")).toBe("sent");
+});
+
+it("sends a task only to a bot that is connected and whose work shows in Tasks", () => {
+  const status = (state: string, replyState?: string) =>
+    ({ state, replyState, sessionUrl: null, detail: null }) as Parameters<typeof takesTasks>[1];
+  expect(takesTasks("devin", status("ready"))).toBe(true);
+  expect(takesTasks("devin", status("working"))).toBe(true);
+  expect(takesTasks("devin", status("disconnected"))).toBe(false);
+  expect(takesTasks("devin", undefined)).toBe(false);
+  // A Grok Bot's request is kept, and so shown, only once replies are set up.
+  expect(takesTasks("grok-bot", status("ready", "verified"))).toBe(true);
+  expect(takesTasks("grok-bot", status("ready", "configured"))).toBe(true);
+  expect(takesTasks("grok-bot", status("ready", "off"))).toBe(false);
+  expect(takesTasks("grok-bot", status("ready"))).toBe(false);
+  expect(takesTasks("grok-bot", status("disconnected", "verified"))).toBe(false);
 });
