@@ -11,6 +11,7 @@ import {
   BotBubble,
   BubbleArticle,
   BubbleLive,
+  BubbleParts,
   BubbleRow,
   BubbleToolbar,
   BubbleWorking,
@@ -19,6 +20,7 @@ import {
 } from "./bot-bubbles";
 import { ownBubbleClass } from "./bubble-classes";
 import { MessageCards } from "./cards";
+import { replyParts } from "./reply-parts";
 import { TeamContext } from "./state";
 import { actions, ids, storyTeam, view } from "./story-fixtures";
 import { THINKING, useSteadyFace, workingFace, type WorkingFace } from "./working-face";
@@ -674,6 +676,151 @@ export const ShortFirstParagraph: Story = {
 };
 
 /**
+ * However a second line starts, the bubble has its final width from that moment: a list's second
+ * item, a code block or a line break is as good as a wrap, and what follows only makes it taller.
+ */
+const secondLines: Record<string, string[]> = {
+  "a list": ["- One", "- One\n- Two", "- One\n- Two, which goes on for quite a few more words"],
+  "a code block": ["```sh\npnpm test", "```sh\npnpm test\npnpm --filter desktop dev --port 1420"],
+  "a line break": ["Yes.", "Yes.  \nOne", "Yes.  \nOne more detail about that change."],
+};
+export const SecondLines: Story = {
+  render: () => (
+    <>
+      {Object.entries(secondLines).map(([name, steps]) => (
+        <section key={name} aria-label={name}>
+          <Writing steps={steps} />
+        </section>
+      ))}
+    </>
+  ),
+  play: async ({ canvasElement }) => {
+    for (const [name, steps] of Object.entries(secondLines)) {
+      const root = canvasElement.querySelector<HTMLElement>(`[aria-label="${name}"]`);
+      if (!root) throw new Error(name);
+      const box = () => root.querySelector<HTMLElement>("[data-message-box]");
+      const bubble = () => root.querySelector<HTMLElement>("[data-live-bubble]");
+      // One line, or the first of a code block, then each step after it.
+      const widths: number[] = [];
+      for (const _ of steps) {
+        press(root, "More words");
+        await waitFor(() => expect(bubble()).not.toBeNull());
+        await frame();
+        widths.push(bubble()?.offsetWidth ?? 0);
+      }
+      const row = box()?.parentElement?.offsetWidth ?? 0;
+      const last = widths.at(-1) ?? 0;
+      await expect(last).toBeGreaterThan(row * 0.6);
+      // Its final width at its second line, and never another after it.
+      await expect(widths.at(-2)).toBe(last);
+    }
+  },
+};
+
+/** A team bot's reply, in its bubbles: the words so far, all of `text`, or once it is stored. */
+function InBubbles({ text, stored = false }: { text: string; stored?: boolean }) {
+  const parts = replyParts(text);
+  const drawn = parts.map((part) => <AgentMarkdown key={part}>{part}</AgentMarkdown>);
+  return stored ? (
+    <BubbleRow
+      side="bot"
+      first
+      last
+      still
+      avatar={avatar()}
+      bubble={<BubbleParts parts={drawn} />}
+    />
+  ) : (
+    <BubbleLive
+      status={THINKING.word}
+      text={parts.at(-1) ?? ""}
+      earlier={parts.length > 1 && <BubbleParts parts={drawn.slice(0, -1)} />}
+      paragraph={parts.length - 1}
+      avatar={avatar(true)}
+    >
+      {(written) => written && <AgentMarkdown>{written}</AgentMarkdown>}
+    </BubbleLive>
+  );
+}
+
+/**
+ * A reply of several bubbles: each has its own first and second line. The one with the code keeps
+ * the width it was written at when the next starts and once the reply is stored, and the short one
+ * after it stays as wide as its words.
+ */
+export const WidthInEachBubble: Story = {
+  render: () => {
+    const code = "Run these:\n\n```sh\npnpm test\n```";
+    return (
+      <Column>
+        <InBubbles text={code} />
+        <InBubbles text={code + "\n\nThen open it."} />
+        <InBubbles text={code + "\n\nThen open it."} stored />
+      </Column>
+    );
+  },
+  play: async ({ canvasElement }) => {
+    const [alone, ...rows] = [
+      ...canvasElement.querySelectorAll<HTMLElement>('[data-bubble-row="bot"]'),
+    ].map((row) =>
+      [...row.querySelectorAll<HTMLElement>("[data-bot-bubble]")].map((b) => b.offsetWidth),
+    );
+    const width = alone?.[0] ?? 0;
+    await expect(width).toBeGreaterThan(0);
+    for (const [withCode, short] of rows) {
+      await expect(withCode).toBe(width);
+      await expect(short).toBeLessThan(width / 2);
+    }
+  },
+};
+
+/**
+ * Several paragraphs in a reply's first words: their bubbles take the dots' place together, once the
+ * dots are gone. One written after them arrives on its own, and those above it do not move again.
+ */
+export const SeveralAtOnce: Story = {
+  render: function Render() {
+    const [text, setText] = useState("");
+    return (
+      <Column>
+        <InBubbles text={text} />
+        <div className="mt-ds-6 flex justify-center">
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => setText((t) => (t ? t + "\n\nThree." : "One.\n\nTwo."))}
+          >
+            Reply
+          </Button>
+        </div>
+      </Column>
+    );
+  },
+  play: async ({ canvasElement }) => {
+    const bubbles = () => [...canvasElement.querySelectorAll<HTMLElement>("[data-bot-bubble]")];
+    /** The one entrance each bubble makes, itself or with what it sits in. */
+    const entrances = () =>
+      bubbles().map((bubble) => {
+        const found: Animation[] = [];
+        for (let at: HTMLElement | null = bubble; at && at !== canvasElement; at = at.parentElement)
+          found.push(...at.getAnimations());
+        return found;
+      });
+    press(canvasElement, "Reply");
+    await waitFor(() => expect(bubbles()).toHaveLength(2));
+    const first = entrances();
+    for (const found of first) {
+      await expect(found).toHaveLength(1);
+      await expect(found[0]?.effect?.getComputedTiming()).toMatchObject({ delay: 100 });
+    }
+    await Promise.all(first.flat().map((entrance) => entrance.finished));
+    press(canvasElement, "Reply");
+    await waitFor(() => expect(bubbles()).toHaveLength(3));
+    await expect(entrances().map((found) => found.length)).toEqual([0, 0, 1]);
+  },
+};
+
+/**
  * While the turn says what it is doing, one short word follows the dots until the reply starts. The
  * row's accessible name says in full what it does; the row itself names no file.
  */
@@ -850,6 +997,78 @@ export const ReplyArrivesWhole: Story = {
     await waitFor(() =>
       expect(canvasElement.querySelector("[aria-label='Copy message']")).not.toBeNull(),
     );
+  },
+};
+
+/**
+ * A reply stored 100ms after its first words, before any of them had been drawn: the stored row
+ * carries on the hand-over from there, so its words still fade in, beside an avatar that holds still
+ * and with the dots already gone.
+ */
+export const StoredAtOnce: Story = {
+  render: function Render() {
+    const [phase, setPhase] = useState<"working" | "writing" | "stored">("working");
+    const text = "Done, the checklist is up to date.";
+    return (
+      <Column>
+        <Own first minutes={0}>
+          Update the checklist
+        </Own>
+        {phase === "stored" ? (
+          <BubbleRow
+            side="bot"
+            first
+            last
+            takesOver={{ into: 100 }}
+            avatar={avatar()}
+            bubble={
+              <BotBubble>
+                <AgentMarkdown>{text}</AgentMarkdown>
+              </BotBubble>
+            }
+          />
+        ) : (
+          <BubbleLive
+            status={THINKING.word}
+            text={phase === "writing" ? text : ""}
+            avatar={avatar(true)}
+          >
+            {(written) => written && <AgentMarkdown>{written}</AgentMarkdown>}
+          </BubbleLive>
+        )}
+        <div className="mt-ds-6 flex justify-center">
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => {
+              setPhase("writing");
+              setTimeout(() => setPhase("stored"), 100);
+            }}
+          >
+            Reply
+          </Button>
+        </div>
+      </Column>
+    );
+  },
+  play: async ({ canvasElement }) => {
+    press(canvasElement, "Reply");
+    const stored = await waitFor(() => {
+      const box = canvasElement.querySelector<HTMLElement>(
+        '[data-bubble-row="bot"] [data-message-box]',
+      );
+      if (!box || canvasElement.querySelector("[data-live-bubble], [data-live-status]"))
+        throw new Error("Not stored yet");
+      return box;
+    });
+    // What is left of the hand-over: all of the bubble's own fade, from nothing.
+    const [fade] = stored.getAnimations();
+    if (!fade) throw new Error("The stored reply's entrance");
+    await expect(fade.effect?.getComputedTiming()).toMatchObject({ delay: 0, duration: 100 });
+    const row = stored.closest<HTMLElement>("[data-bubble-row]");
+    await expect(row?.getAnimations()).toHaveLength(0);
+    await fade.finished;
+    await expect(getComputedStyle(stored).opacity).toBe("1");
   },
 };
 

@@ -3,7 +3,8 @@
 What was settled, and why. To change one, change it here in the same pull request as the code.
 
 - **Buttons are monochrome.** Ink in light, white in dark, one primary per view. Colour is then free to
-  mean one thing: something needs you.
+  mean one thing: something needs you. The one exception is Send in a bot's own chat, in the bot's
+  colour as your messages to it are: it says who it goes to, and turns into an ink Stop.
 - **One attention colour, the Supervisor bot's.** Yellow (`#FECE00`) by default, for what waits for the
   person and nothing else. Many warm colours at once read as many alarms. `team/supervisor-attention.ts`
   is the one place a saved colour plugs in.

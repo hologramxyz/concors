@@ -112,6 +112,15 @@ describe("Arrivals", () => {
     expect(arrivals.resume("long", 200, 500)).toBeNull();
   });
 
+  it("has nothing to resume for words already there when the conversation opened", () => {
+    const arrivals = new Arrivals(OPENED);
+    arrivals.streamed("prompt", "Half a rep", 100);
+    arrivals.open();
+    arrivals.streamed("prompt", "Half a reply", 120);
+    expect(arrivals.arrives(message("reply", 1, "Half a reply.", true))).toBe(false);
+    expect(arrivals.resume("reply", 200, 150)).toBeNull();
+  });
+
   it("knows a settled reply as the stream it replaces, and only that one", () => {
     const arrivals = new Arrivals(OPENED);
     arrivals.open();

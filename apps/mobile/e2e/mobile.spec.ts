@@ -765,6 +765,39 @@ test("returning to the app keeps the connection and an unsent draft", async ({ p
   );
 });
 
+test("a draft during a reply keeps Stop and Queue on the toolbar at 320px", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 664 });
+  const ui = await enter(page);
+  const input = ui.getByRole("textbox", { name: "Message Codex" });
+  await input.click();
+  await input.fill("One more thing");
+  const row = ui.locator(".mobile-composer-toolbar");
+  await expect(row.getByRole("button", { name: "Interrupt agent" })).toBeVisible();
+  await expect(row.getByRole("button", { name: "Queue message" })).toBeVisible();
+  await expect
+    .poll(() =>
+      row.evaluate((el) => {
+        const buttons = [...el.querySelectorAll("button:not([inert] *)")];
+        const rect = el.getBoundingClientRect();
+        return buttons.every((button) => {
+          const box = button.getBoundingClientRect();
+          return (
+            box.width === 44 &&
+            box.height === 44 &&
+            box.left >= rect.left &&
+            box.right <= rect.right &&
+            rect.height === 44
+          );
+        });
+      }),
+    )
+    .toBe(true);
+  await row.getByRole("button", { name: "More composer options" }).click();
+  await expect(
+    ui.locator(".mobile-composer-options").getByRole("button", { name: "Start dictation" }),
+  ).toBeVisible();
+});
+
 test("compact toolbar keeps icon controls and send on one row at phone widths", async ({
   page,
 }) => {
@@ -929,8 +962,10 @@ test("composer expands on focus, preserves portaled controls, and collapses afte
   await expect(form).toHaveAttribute("data-expanded", "true");
   await ui.getByText(/cumulative tokens/).press("Escape");
   await input.fill("Keep this multiline\ndraft");
-  await expect(primary).toHaveCount(1);
-  await expect(primary).toHaveAttribute("aria-label", "Queue message");
+  // Stop stays, beside Send, so a turn can be interrupted with a draft in hand.
+  await expect(primary).toHaveCount(2);
+  await expect(primary.first()).toHaveAttribute("aria-label", "Interrupt agent");
+  await expect(primary.last()).toHaveAttribute("aria-label", "Queue message");
   await switcher(ui).tap();
   await expect(form).toHaveAttribute("data-expanded", "false");
   await closePickerSheet(ui, "Projects");
