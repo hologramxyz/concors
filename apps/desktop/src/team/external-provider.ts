@@ -83,6 +83,9 @@ export const takesTasks = (provider: ExternalProvider, status: TeamRoomView["ext
     status?.replyState === "configured" ||
     status?.replyState === "verified");
 
+/** Said when nothing confirms a delivery, in the words the server's own note opens with. */
+export const UNCONFIRMED = "Delivery is unconfirmed. Open the chat to check it.";
+
 /**
  * What became of a message sent to a connected bot. The server answers the send before the bot's
  * service has taken the message, and posts the service's refusal in the chat as the bot's own
@@ -103,8 +106,7 @@ export function sendOutcome(
   const note = at < 0 ? undefined : room.messages.slice(at + 1).find((m) => m.botId === botId);
   // The service never said whether it took the message. The server will not send it again, and
   // says so in the chat: that is not a delivery, though the request is still held.
-  if (state === "uncertain")
-    return { note: note?.text || "Delivery is unconfirmed. Open the chat to check it." };
+  if (state === "uncertain") return { note: note?.text || UNCONFIRMED };
   if (state === "working" || kept) return "sent";
   if (note?.text) return { note: note.text };
   return kept === false

@@ -16,6 +16,7 @@ import { useApiResource } from "@/data/api-resource";
 import {
   canSubmit,
   sendOutcome,
+  UNCONFIRMED,
   type ConnectedBot,
   type ExternalProvider,
 } from "./external-provider";
@@ -27,8 +28,9 @@ const leaves = (provider: ExternalProvider, name: string) =>
     ? `Only this text goes to ${name}. It works in Devin, not in this chat.`
     : `Only this text goes to ${name}. Its answer shows in its chat here.`;
 
-// How long the form waits for the bot's service to take a message: about 15 seconds.
-const WAITS = 20;
+// How long the form waits for the bot's service to take a message: about 20 seconds. The server
+// gives the service 15, so its own word on a slow delivery normally arrives first.
+const WAITS = 28;
 const WAIT_MS = 750;
 
 /**
@@ -91,7 +93,7 @@ export function SendToConnected({
     room.resource.invalidate();
     if (outcome === "waiting") {
       // The chat stays busy until the service answers, so there is nothing to send again here.
-      setNote(`${bot.name} hasn’t confirmed yet. Open its chat to check it.`);
+      setNote(UNCONFIRMED);
       return;
     }
     if (outcome !== "sent") {
