@@ -316,6 +316,7 @@ export function TeamConversation({
     [adding, setAdding] = useState(false),
     [customizingBot, setCustomizingBot] = useState(false),
     [botSettingsOpen, setBotSettingsOpen] = useState(false),
+    [replyTask, setReplyTask] = useState<string>(),
     [settingsFor, setSettingsFor] = useState<string>(),
     [channelSettings, setChannelSettings] = useState<"about" | "members" | null>(null),
     [notif, setNotif] = useState<ChannelNotif>(() => readChannelNotif(id, user)),
@@ -700,7 +701,7 @@ export function TeamConversation({
   if (!room) return <p className="p-6 text-muted-foreground">This conversation is unavailable.</p>;
 
   // The task the open thread is about: pinned above it, and what a plain reply there is for.
-  const pinned = activeThreadId ? threadTask(tasks.values(), activeThreadId) : undefined;
+  const pinned = activeThreadId ? threadTask(tasks.values(), activeThreadId, replyTask) : undefined;
   const replyBot =
     pinned &&
     view.bots.find((b) => b.id === pinned.botId && room.bots.includes(b.id) && !b.externalProvider);
@@ -824,7 +825,8 @@ export function TeamConversation({
         binding,
         ...(asking ? { answer: true } : {}),
         ...(external ? { external } : {}),
-        ...(threadId ? { threadId } : {}),
+        // Names the task shown above the thread. The server files the reply under the same thread.
+        ...(threadId ? { threadId: pinned?.messageId ?? threadId } : {}),
       });
       if (threadId) clearReply(submitted);
       else clearDraft(submitted);
@@ -906,6 +908,7 @@ export function TeamConversation({
     ...cardProps,
     refresh: () => Promise.all([thread.refresh(), data.refresh()]),
     reply: (task) => {
+      setReplyTask(task.id);
       openThread(task.threadId);
       // A phone's thread opens without its keyboard. Reply asks for it.
       window.setTimeout(() => threadComposer.current?.focus({ preventScroll: true }), 50);
