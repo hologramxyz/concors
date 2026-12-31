@@ -247,6 +247,9 @@ for (const provider of ["devin", "grok-bot"] as const) {
       await expect(dialog).toBeHidden();
       await newBot(page);
       await expect(box).toContainText(besidePrompt.split("\n")[0] ?? "");
+      // Switching this one to a pasted webhook does not hide the other's prompt.
+      await paste.click();
+      await expect(box).toHaveCount(0);
       await botType(page, devin ? "Devin" : "Grok Bot");
       await expect(box).toContainText(prompt.split("\n")[0] ?? "");
       await copy.click();

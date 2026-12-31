@@ -122,7 +122,10 @@ export function CreateBotDialog({
     setPending(null);
     if (id === "devin" || id === "grok-bot") setLastProvider(id);
     // A bot whose link is still out is shown with the access that link was made with.
-    const access = links.find((one) => one.provider === id)?.access;
+    const out = links.find((one) => one.provider === id);
+    // Its prompt is shown too, even when the other bot was switched to a pasted webhook.
+    if (out) setConnectMode("prompt");
+    const access = out?.access;
     if (access) {
       setShared(access.shared);
       setPeople(access.people);
