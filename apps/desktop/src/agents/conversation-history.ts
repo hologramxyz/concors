@@ -118,6 +118,7 @@ export class ConversationHistory {
     return { items, hasEarlier, hasNewer, behind };
   }
   cancel = () => {
+    console.log("[hist] cancel", this.generation, new Error().stack?.split("\n").slice(2, 6).join(" | "));
     // After a disconnect, discarded events could have revised any cached item.
     this.cache = { earlier: [], newer: [] };
     this.generation++;
@@ -134,6 +135,7 @@ export class ConversationHistory {
   };
   receive = (item: AgentItem) => {
     this.newest = Math.max(this.newest, item.position);
+    console.log("[hist] receive", item.position, "ready", this.snapshot.ready, "stale", this.stale, "hasNewer", this.snapshot.hasNewer, "items", this.snapshot.items.length);
     this.trackSubAgent(item);
     const current = this.snapshot;
     const turnStatus = mergeTurnStatus(current.turnStatus, [item]);
@@ -308,6 +310,7 @@ export class ConversationHistory {
   ): Promise<void> => {
     const current = this.snapshot;
     const generation = ++this.generation;
+    console.log("[hist] fetch", direction, resuming, generation, "ready", current.ready, "items", current.items.length, new Error().stack?.split("\n").slice(2, 7).join(" | "));
     const first = current.items[0],
       last = current.items.at(-1);
     const cursor: HistoryCursor =
@@ -321,6 +324,7 @@ export class ConversationHistory {
     this.update({ loading: shown, error: null });
     try {
       const page = await this.read(cursor);
+      console.log("[hist] page", direction, generation, this.generation, "items", page.items.length, "newest", this.newest, "live", this.snapshot.items.length);
       if (generation !== this.generation) return;
       const revision = page.agent.historyRevision ?? 0;
       if (revision < this.revision) {

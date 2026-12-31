@@ -207,6 +207,8 @@ test("chats keep their drafts and live status while the sidebar is collapsed", a
   const directory = await mkdtemp(join(tmpdir(), "concors-rail-agents-"));
   try {
     await signedIn(page);
+    page.on("console", (m) => { if (m.text().startsWith("[hist]")) console.log(Date.now()%100000, m.text()); });
+    page.on("websocket", (ws) => { const lg=(d:string,p:unknown)=>{ let m:any; try{m=JSON.parse(String(p))}catch{return}; const t=Date.now()%100000; if(m.type==="agent.request") console.log(d,t,"req",m.requestId.slice(0,6),m.operation.kind,JSON.stringify(m.operation).slice(0,90)); else if(m.type==="agent.state") console.log(d,t,"state",m.agent.id.slice(0,4),m.agent.status,"thread",m.agent.threadId,"hr",m.agent.historyRevision,"rev",m.agent.revision); else if(m.type==="agent.item") console.log(d,t,"item",m.item.sessionId.slice(0,4),m.item.kind,m.item.status,"pos",m.item.position,"turn",m.item.turnId); else if(m.type==="agent.result") console.log(d,t,"result",m.requestId.slice(0,6),m.outcome.status,m.outcome.conversation? "items="+m.outcome.conversation.items.length+" newer="+m.outcome.conversation.hasNewer:JSON.stringify(m.outcome).slice(0,100)); else if(/^(workspace|hello|auth|error)/.test(m.type)) console.log(d,t,m.type); }; ws.on("framereceived",(f)=>lg("RX",f.payload)); ws.on("framesent",(f)=>lg("TX",f.payload)); ws.on("close",()=>console.log("WS CLOSE",Date.now()%100000)); console.log("WS OPEN",Date.now()%100000,ws.url()); });
     await page.goto("/");
     await seedProject(page, "Rail agents", directory);
     await page.getByRole("button", { name: "New tab options", exact: true }).click();

@@ -181,7 +181,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     runs-on: ubuntu-latest
     # The single-worker suite takes about 12–14 minutes in all, so a quarter of it plus setup, and
     # room for the browser install to be retried when Ubuntu's mirror stalls.
@@ -199,7 +199,12 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: scripts/install-playwright-chromium.sh
-      - run: pnpm test:workspace:e2e --shard=${{ matrix.shard }}/4
+      - run: pnpm exec playwright test e2e/sidebar-rail.spec.ts --repeat-each=12 --reporter=line 2>&1 | tee rail.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rail-log-${{ matrix.shard }}
+          path: rail.log
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
