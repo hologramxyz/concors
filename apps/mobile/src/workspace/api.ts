@@ -41,6 +41,8 @@ export function dispatchMobileApi(api: ApiClient, call: MobileApiCall) {
       return api.updateBotJob(...call.args);
     case "teamSessionCompletion":
       return api.teamSessionCompletion(...call.args);
+    case "grokTasks":
+      return api.grokTasks(...call.args);
     case "teamAutomations":
       return api.teamAutomations(...call.args);
     case "changeTeamAutomation":
@@ -122,6 +124,7 @@ export function assertCompanionApiAllowed(call: MobileApiCall) {
       "assignSession",
       "updateBotJob",
       "teamSessionCompletion",
+      "grokTasks",
       "teamAutomations",
       "changeTeamAutomation",
       "teamRoom",

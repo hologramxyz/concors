@@ -67,6 +67,7 @@ it("dispatches the explicit team, GitHub and machine metadata methods", async ()
         { machine: "machine", project: "project", sessionId: "chat", status: "done" },
       ],
     },
+    { method: "grokTasks", args: ["team"] },
     { method: "createBotSetup", args: ["team", { provider: "devin", name: "devin" }] },
     { method: "botSetup", args: ["team", "setup"] },
     { method: "cancelBotSetup", args: ["team", "setup"] },
