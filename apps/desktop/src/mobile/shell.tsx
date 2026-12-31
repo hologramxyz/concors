@@ -1199,7 +1199,7 @@ function MobileWorkspaceContent({
                                 workspace={workspace}
                                 canEdit={canEdit}
                                 collapsed={false}
-                                workspaceTap={unfolded ? "open" : "toggle"}
+                                workspaceTap={unfolded || strip ? "open" : "toggle"}
                                 selection={
                                   page || !project
                                     ? null
