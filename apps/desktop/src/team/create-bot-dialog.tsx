@@ -86,6 +86,7 @@ export function CreateBotDialog({
     return runtime.connected || !privateCloud ? "local" : "cloud";
   });
   const [pending, setPending] = useState<Runner | "share" | null>(null);
+  const [beforeTeam, setBeforeTeam] = useState<Runner>();
   const [appearance, setAppearance] = useState<Record<string, unknown> | null>(null);
   const [people, setPeople] = useState<string[]>([]);
   const [everyone, setEveryone] = useState(false);
@@ -312,38 +313,42 @@ export function CreateBotDialog({
   }, [waitingId]);
 
   const RunnerIcon = runners[runner].icon;
+  // "Who is it for" is asked where there is a team to share with and a computer to keep it on.
+  const audience = canShare && !!personalBot && hosts.includes("cloud");
+  // A team bot runs on Concors Cloud, so picking the team moves it there, and picking "Only me"
+  // puts it back where it ran.
+  const forTeam = (team: boolean) => {
+    // Pressing the choice already made keeps the teammates picked for it.
+    if (team === shared) return;
+    setPending(null);
+    setPeople([]);
+    setShared(team);
+    if (team) {
+      if (runner !== "cloud") setBeforeTeam(runner);
+      setRunner("cloud");
+    } else if (beforeTeam || !privateCloud) setRunner(beforeTeam ?? "local");
+    if (!team) setBeforeTeam(undefined);
+  };
+  const noAgent = runner === "local" && !!runtime.catalog && !runtime.installed.length;
+  const lowerMachine = machine === "this computer" ? machine : runtime.name;
   const devinSession =
     external === "devin" &&
     !prompting &&
     (!home.data?.externalReplies || connectionMode(drafts["devin"], selfConnect) === "session");
 
-  const access = !shared
-    ? "Only me"
-    : external && everyone
-      ? "Everyone in the team"
-      : people.length
-        ? people.length + (people.length === 1 ? " teammate" : " teammates")
-        : external
-          ? "Only me"
-          : "Team channels";
   // For a connected bot Access goes above the prompt or the webhook fields, not under them: the
   // fields fill the form, and a person in a team should see it without scrolling, in one place.
   const accessFields = (
     <>
-      {(canShare || (!!external && teamConnect)) && personalBot && (
+      {!!external && teamConnect && personalBot && (
         <Field label="Access">
           <Select
             aria-label="Access"
             value={shared ? "team" : "private"}
             onValueChange={(v) => {
               setPending(null);
-              if (v === "team" && runner !== "cloud" && !(external && teamConnect))
-                setPending("share");
-              else {
-                setShared(v === "team");
-                setPeople([]);
-                if (v === "private" && runner === "cloud" && !privateCloud) setRunner("local");
-              }
+              setShared(v === "team");
+              setPeople([]);
             }}
           >
             <SelectOption value="private">
@@ -599,18 +604,57 @@ export function CreateBotDialog({
       onAppearance={setAppearance}
       onSubmit={onSubmit}
       onClose={onClose}
+      audience={
+        audience && (
+          <SegmentedControl
+            aria-label="Who is it for"
+            className="grid min-h-(--ds-size-control-lg) w-full"
+            disabled={busy || !!pending}
+            value={shared ? "team" : "me"}
+            onValueChange={(value) => forTeam(value === "team")}
+            options={[
+              { value: "me" as const, label: "Only me" },
+              { value: "team" as const, label: "My team" },
+            ]}
+          />
+        )
+      }
+      runtimeAction={noAgent ? "Fix" : "Change"}
+      runtimeNote={
+        audience && shared && runner === "cloud"
+          ? "A team bot runs on Concors Cloud so it works when your computer is off."
+          : undefined
+      }
       runtimeSummary={
         <>
-          <RunnerIcon aria-hidden className="size-ds-icon-md shrink-0" />
-          <span className="min-w-0 wrap-anywhere text-fg-primary">
-            {runner === "cloud" ? "Concors Cloud" : runtime.name}
+          <RunnerIcon aria-hidden className="mt-0.5 size-ds-icon-md shrink-0" />
+          <span
+            className={cn(
+              "min-w-0 wrap-anywhere",
+              noAgent ? "text-status-danger" : "text-fg-primary",
+            )}
+          >
+            {runner === "cloud"
+              ? "Runs on Concors Cloud"
+              : noAgent
+                ? "No agent installed on " + lowerMachine
+                : "Runs on " +
+                  lowerMachine +
+                  (runtime.selected ? " with " + runtime.selected.label : "")}
             <small className="block text-xs text-fg-secondary">
-              {access}
               {runner === "cloud"
-                ? model
-                  ? ". Uses Concors credits"
-                  : ". Cloud models unavailable"
-                : !runtime.ready && ". " + (runtime.status || "Choose an agent in Bot settings.")}
+                ? !model
+                  ? "Cloud models unavailable"
+                  : shared
+                    ? "Each teammate uses their own bot credits"
+                    : "Uses Concors credits"
+                : noAgent
+                  ? hosts.includes("cloud")
+                    ? "Install Claude Code, Codex or OpenCode, or run on Concors Cloud"
+                    : "Install Claude Code, Codex or OpenCode"
+                  : runtime.ready
+                    ? "Uses your subscription or API key. No Concors credits"
+                    : runtime.status || "Choose an agent"}
             </small>
           </span>
         </>

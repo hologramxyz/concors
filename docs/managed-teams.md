@@ -30,7 +30,7 @@ To share a running project preview, choose **Share with team** beside the previe
 
 ## Personal bots
 
-On desktop, choose **Manage bots → New bot** or **Explore Concors → Add a bot** in the sidebar. You can also open **Bots → New bot** in the lower right on desktop or in the phone header.
+On desktop, choose **New bot** in the lower right, or **Explore Concors → Add a bot** in the sidebar. Once you have a bot, the same button lists your bots and **New bot** is at the top of the list. On the phone, open **Bots → New bot** in the header.
 
 Pick a template under **Create on Concors**. **Custom** also takes a name and instructions. If external connections are unavailable, the dialog opens directly to templates. Select **Change** to adjust where it runs and who has access. Choose **Continue** to customize the avatar, then **Create bot**. If **Connect your bots** is available, you can also connect Devin or Grok Bot. Those bots run on their own service. Rename the bot and adjust its model or instructions later. A private bot in a team workspace stays private. It cannot join team channels.
 
@@ -41,7 +41,7 @@ On desktop, open **Bots** in the bottom right to search your bots, read a previe
 
 A coding chat a bot starts belongs to the project where it runs. Hover over its project row to see who started it. Its result card opens the original project session for the host. Shared sessions appear in the channel’s **Shared chats** tab. Older chats and servers may lack the bot or channel information. The original action card can still show the result.
 
-For shared work, open a team workspace and choose **Share with teammates**. Team bots always use Concors Cloud. A personal agent bot cannot be converted into a team bot. See [personal bot tradeoffs and alternatives](personal-bot-tradeoffs.md) before choosing.
+For shared work, open a team workspace and choose **My team** under **Who is it for**. Team bots always use Concors Cloud, so the dialog switches to it for you. A personal agent bot cannot be converted into a team bot. See [personal bot tradeoffs and alternatives](personal-bot-tradeoffs.md) before choosing.
 
 ## Ask a bot from a task
 

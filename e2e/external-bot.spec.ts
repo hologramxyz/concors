@@ -165,9 +165,9 @@ for (const mode of ["devin", "grok-bot", "devin-automation"] as const) {
       await expect(avatars).toHaveCount(0);
       await expect(dialog.locator(`[data-provider-mark="${provider}"]`)).toBeVisible();
       // Connecting folds nothing away: there is no settings row to open.
-      await expect(dialog.getByLabel("Bot settings", { exact: true })).toHaveCount(0);
+      await expect(dialog.locator("[data-bot-settings-line]")).toHaveCount(0);
       await botType(page, "Template");
-      await expect(dialog.getByLabel("Bot settings", { exact: true })).toBeVisible();
+      await expect(dialog.locator("[data-bot-settings-line]")).toBeVisible();
       await expect(dialog.getByRole("group", { name: "Templates" })).toBeVisible();
       await expect(avatars).toHaveCount(0);
       await botType(page, devin ? "Devin" : "Grok Bot");

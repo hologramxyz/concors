@@ -218,7 +218,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 12
+    "uses": 11
   },
   {
     "name": "Box",
@@ -2040,7 +2040,7 @@
       "text-fg-secondary",
       "text-status-danger-mark"
     ],
-    "uses": 43
+    "uses": 44
   },
   {
     "name": "Zap",

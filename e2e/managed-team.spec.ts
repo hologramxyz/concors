@@ -5,6 +5,7 @@ import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { expect, signedIn, test } from "./signed-in";
 import {
+  botAudience,
   botChoice,
   botSettings,
   chooseTemplate,
@@ -183,9 +184,7 @@ test("two teammates have separate session boards and can chat in the dock withou
     await botSettings(page);
     await botChoice(page, "Runs on", "Concors Cloud");
     await button(page, "Done").click();
-    await expect(page.getByLabel("Bot settings", { exact: true })).toContainText(
-      "Uses Concors credits",
-    );
+    await expect(page.locator("[data-bot-settings-line]")).toContainText("Uses Concors credits");
     await chooseTemplate(page, "Writer");
     await button(page, "Create bot").click();
     await expect(page.getByRole("heading", { name: "writer", exact: true })).toBeVisible();
@@ -304,8 +303,8 @@ test("two teammates have separate session boards and can chat in the dock withou
     await page.getByRole("menuitem", { name: "Hologram", exact: true }).click();
     await checkBots(page, ["researcher"], ["writer"]);
     await newBot(page);
+    await botAudience(page, "My team");
     await botSettings(page);
-    await botChoice(page, "Access", "Share with teammates");
     await page.getByLabel(caller.name, { exact: true }).check();
     await button(page, "Done").click();
     await chooseTemplate(page, "Reviewer");
@@ -360,10 +359,8 @@ test("two teammates have separate session boards and can chat in the dock withou
     await expect(page.getByRole("heading", { name: "chief", exact: true })).toBeVisible();
     // A paid bot and a human may have the same handle.
     await newBot(page);
-    await botSettings(page);
-    await botChoice(page, "Access", "Share with teammates");
     // With nobody selected, teammates can use the bot in a channel but cannot DM it.
-    await button(page, "Done").click();
+    await botAudience(page, "My team");
     await chooseTemplate(page, "Designer");
     await button(page, "Create bot").click();
     await expect(page.getByRole("heading", { name: "designer", exact: true })).toBeVisible();
