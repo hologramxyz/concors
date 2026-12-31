@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import {
   SUPERVISOR_BRIEFS_CAPABILITY,
@@ -73,6 +73,33 @@ export function BotOfferBubble({
   const [taking, setTaking] = useState<BotOffer | null>(null);
   const made = useRef<{ id: string; send: (text: string) => Promise<void> } | null>(null);
   const offer = taking ?? botOffer(agent, brief, project);
+  // The bubble is wider than the margin beside a centred composer, so the page ends the composer
+  // above it (`--bot-offer-clearance`) rather than under it, where it would cover Send.
+  const bubble = useRef<HTMLDivElement | null>(null);
+  const cleared = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const panel = bubble.current?.closest("[data-bot-dock]")?.parentElement ?? null;
+    if (cleared.current && cleared.current !== panel) {
+      cleared.current.style.removeProperty("--bot-offer-clearance");
+      cleared.current.removeAttribute("data-bot-offer-open");
+    }
+    cleared.current = panel;
+    if (!panel || !bubble.current) return;
+    const rail = parseFloat(panel.style.getPropertyValue("--bot-rail-clearance")) || 0;
+    const style = getComputedStyle(bubble.current);
+    const height = bubble.current.offsetHeight + parseFloat(style.marginBottom);
+    const value = rail + height + "px";
+    if (panel.style.getPropertyValue("--bot-offer-clearance") !== value)
+      panel.style.setProperty("--bot-offer-clearance", value);
+    panel.setAttribute("data-bot-offer-open", "");
+  });
+  useLayoutEffect(
+    () => () => {
+      cleared.current?.style.removeProperty("--bot-offer-clearance");
+      cleared.current?.removeAttribute("data-bot-offer-open");
+    },
+    [],
+  );
   if (closed || !offer || (!state && !runtime.ready)) return null;
   const create = async () => {
     const profile = offeredBot(taken);
@@ -97,6 +124,7 @@ export function BotOfferBubble({
   };
   return (
     <div
+      ref={bubble}
       data-bot-offer=""
       role={state?.step === "failed" ? "alert" : "status"}
       className="pointer-events-auto relative mb-ds-3 w-80 max-w-full animate-in rounded-ds-lg border border-border-default bg-surface-raised p-ds-3 text-ui text-fg-primary shadow-(--ds-shadow-floating) duration-(--ds-motion-duration-base) ease-ds-out fade-in-0 motion-reduce:animate-none"

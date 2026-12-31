@@ -111,6 +111,15 @@ test("the bot button offers the agent's next step and one click makes a bot that
 
     await ask(page);
     await expect(offer).toContainText(SENTENCE);
+    // The bubble never covers Send, in a narrow window or a wide one.
+    const reply = page.getByRole("textbox", { name: "Message Codex", exact: true });
+    await reply.fill("One more thing");
+    for (const width of [1100, 1280, 1360, 1680]) {
+      await page.setViewportSize({ width, height: 850 });
+      await page.getByRole("button", { name: "Send message", exact: true }).click({ trial: true });
+    }
+    await page.setViewportSize({ width: 1360, height: 850 });
+    await reply.fill("");
     const create = offer.getByRole("button", { name: "Create bot", exact: true });
     // Keyboard order: Create bot, the X, then the bot button.
     await create.focus();

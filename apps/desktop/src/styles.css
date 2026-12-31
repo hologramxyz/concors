@@ -1204,6 +1204,7 @@ html[data-pane-resizing="row"] * {
 :has(+ .pane-resize-handle) .agent-conversation,
 .agent-conversation:has(~ :is(.changes-panel, .sub-agent-panel)) {
   --bot-rail-clearance: initial;
+  --bot-offer-clearance: initial;
 }
 /* Keep project replies and prompts centred on the message column. Below reading
    width plus two launcher gutters (768 + 2 × 76), give the launcher room below. */
@@ -1220,6 +1221,13 @@ html[data-pane-resizing="row"] * {
 @container agent-conversation (width < 1056px) {
   [data-bot-launcher-label] .agent-conversation .agent-composer-dock {
     padding-bottom: var(--bot-rail-clearance, var(--ds-space-3));
+  }
+}
+/* Its offer is wider still (320 and the page's edge): the composer ends above it, so the
+   bubble never covers Send. */
+@container agent-conversation (width < 1440px) {
+  [data-bot-offer-open] .agent-conversation .agent-composer-dock {
+    padding-bottom: var(--bot-offer-clearance, var(--ds-space-3));
   }
 }
 /* The same for the Changes footer: too narrow to end beside the launcher, it ends above it. */
