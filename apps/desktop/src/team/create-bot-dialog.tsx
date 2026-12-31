@@ -78,18 +78,16 @@ export function CreateBotDialog({
 
   // Only remember the runtime, never access, connection fields or credentials.
   const preference = "concors:bot-runner:" + (user ?? "local");
-  // A link made before the dialog was closed is still the one the bot has: show it again, with
-  // the access it was made with, since that is what the bot gets however the form reads. Where
-  // the dialog was opened from decides which access it can offer, so each keeps its own link.
-  const linkScope =
-    (user ?? "local") +
-    ":" +
-    (activeTeam?.id ?? "personal") +
-    ":" +
-    (personalBot ? "chats" : "team");
+  // A link made before the dialog was closed is still the one the bot has: show it again, as the
+  // bot it was made for and with the access it was made with, since that is what the bot gets
+  // however the form reads.
+  const linkScope = (user ?? "local") + ":" + (activeTeam?.id ?? "personal");
   const [made, setLink] = useState<SetupLink | null>(() => keptSetupLink(linkScope));
-  const [shared, setShared] = useState(made?.access?.shared ?? !personalBot);
+  // Only where that bot can still be connected: otherwise the form starts as it always does.
+  const [again] = useState(() => (made && options.includes(made.provider) ? made : null));
+  const [shared, setShared] = useState(again?.access?.shared ?? !personalBot);
   const [runner, setRunner] = useState<Runner>(() => {
+    if (again) return again.provider;
     if (!personalBot) return "cloud";
     const saved = lastRunner(preference, options);
     if (saved && (saved !== "cloud" || privateCloud)) return saved;
@@ -99,8 +97,8 @@ export function CreateBotDialog({
   });
   const [pending, setPending] = useState<Runner | "share" | null>(null);
   const [appearance, setAppearance] = useState<Record<string, unknown> | null>(null);
-  const [people, setPeople] = useState<string[]>(made?.access?.people ?? []);
-  const [everyone, setEveryone] = useState(made?.access?.everyone ?? false);
+  const [people, setPeople] = useState<string[]>(again?.access?.people ?? []);
+  const [everyone, setEveryone] = useState(again?.access?.everyone ?? false);
   const peers = data.data?.members.filter((m) => m.id !== user) ?? [];
   const external = runner === "devin" || runner === "grok-bot" ? runner : null;
   const [lastProvider, setLastProvider] = useState<Runner>(external ?? "devin");
@@ -511,6 +509,7 @@ export function CreateBotDialog({
       }
       taken={taken}
       external={external ? (external === "devin" ? "devin" : "grok") : undefined}
+      resume={!!again}
       action={
         prompting
           ? // The prompt's own button, under the prompt, is the action: the footer has nothing to add.

@@ -212,11 +212,10 @@ for (const provider of ["devin", "grok-bot"] as const) {
       );
       expect(started).toHaveLength(1);
       // Closing the dialog keeps the link the bot may already hold: opening it again shows the
-      // same prompt and asks the server for no other.
+      // same prompt, for the same kind of bot, and asks the server for no other.
       await page.keyboard.press("Escape");
       await expect(dialog).toBeHidden();
       await newBot(page);
-      await botType(page, devin ? "Devin" : "Grok Bot");
       await expect(box).toContainText(prompt.split("\n")[0] ?? "");
       await page.evaluate(() => ((window as unknown as { copied: string }).copied = ""));
       await copy.click();

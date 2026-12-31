@@ -1058,6 +1058,7 @@ export function NewBotStudio({
   kind,
   providers,
   onProvider,
+  resume,
   setup,
   error,
   busy,
@@ -1072,6 +1073,8 @@ export function NewBotStudio({
   taken: readonly string[];
   /** The provider's name for a bot that connects to one: it has no template to pick. */
   external?: string | undefined;
+  /** Opens on the connection, for a bot whose connection was started before. */
+  resume?: boolean;
   /** Replaces the submit label and its hint, for a connection that is not one click. */
   /** `waiting` holds the action back until the person has done what the hint asks. */
   action?: { label?: string; hint: string; waiting?: boolean; inline?: boolean } | undefined;
@@ -1100,7 +1103,9 @@ export function NewBotStudio({
   onClose: () => void;
 }) {
   const { stacked } = useStacked();
-  const [step, setStep] = useState<"pick" | "settings" | "avatar" | "connect">("pick");
+  const [step, setStep] = useState<"pick" | "settings" | "avatar" | "connect">(
+    resume ? "connect" : "pick",
+  );
   const [template, setTemplate] = useState<Template>(TEMPLATES[1]);
   const [design, setDesign] = useState<{
     look: CharacterAppearance;
