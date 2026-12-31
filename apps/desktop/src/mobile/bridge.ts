@@ -11,7 +11,7 @@ import {
   describeDaemonEndpoint,
   type WebSocketLike,
 } from "@concors/daemon-client";
-import type { ClientMessage } from "@concors/protocol";
+import type { ClientMessage, ProcessPreview } from "@concors/protocol";
 
 type NativeWindow = Window & {
   ReactNativeWebView?: { postMessage(raw: string): void };
@@ -90,6 +90,17 @@ export function guardMobileLeave(guard: () => boolean | Promise<boolean>) {
     if (beforeLeave === guard) beforeLeave = null;
   };
 }
+export class HostTimeoutError extends Error {
+  constructor() {
+    super("Request timed out. Check its state before retrying.");
+  }
+}
+/**
+ * Names a preview to the shared UI, which holds no machine access; never an address to open. The
+ * name is in the fragment so the path stays free for the page a link names.
+ */
+export const embeddedPreviewUrl = (preview: ProcessPreview) =>
+  `https://preview.invalid/#${preview.protocol}/${preview.port}`;
 export async function hostAction(action: MobileAction): Promise<unknown> {
   if (
     ["sign-out", "delete-account", "switch-organization"].includes(action.kind) &&
@@ -103,7 +114,7 @@ export async function hostAction(action: MobileAction): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       pending.delete(requestId);
-      reject(new Error("Request timed out. Check its state before retrying."));
+      reject(new HostTimeoutError());
     }, 35_000);
     pending.set(requestId, { resolve, reject, timer });
     sendHost({ type: "action", requestId, scope, action });
@@ -130,7 +141,7 @@ export function embeddedConnection(connectionId: () => string | null) {
       return new BridgeSocket(id);
     },
     // The native host resolves the authenticated address when it receives open-preview.
-    previewUrl: (preview) => `https://preview.invalid/${preview.protocol}/${preview.port}`,
+    previewUrl: embeddedPreviewUrl,
   });
 }
 class BridgeSocket implements WebSocketLike {
