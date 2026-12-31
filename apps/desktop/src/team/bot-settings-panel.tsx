@@ -136,12 +136,6 @@ export function BotSettingsPaneHost({
   );
 }
 
-/**
- * Where a sub-view's content starts: where a tab's does, which is the row of tabs (46) and a panel's
- * padding (20) under the header. It is the scroller's own padding, so what scrolls uses the room.
- */
-export const botSubViewStart = "pt-[calc(46px+var(--ds-space-5))]";
-
 /** What a bot's settings open, in Manage bots: it takes the pane, under a row that goes back. */
 export function BotSettingsSubView({
   title,
@@ -192,8 +186,8 @@ export function BotSettingsSubView({
     >
       <div
         className={cn(
-          // As tall as the bot's header, whose place it takes.
-          "flex h-[80px] shrink-0 items-center gap-ds-2 pt-ds-5 pb-ds-3 pl-ds-5",
+          // What is under it starts 20 below, as a tab's content does under the tabs.
+          "flex shrink-0 items-center gap-ds-2 pt-ds-5 pl-ds-5",
           // Beside the bot list, the pane's top right corner is under the dialog's Close button.
           stacked ? "pr-ds-5" : "pr-ds-12",
         )}
@@ -214,10 +208,7 @@ export function BotSettingsSubView({
         <EdgeFade scroller={scroller} className="flex-1">
           <div
             ref={scroller}
-            className={cn(
-              "chat-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-ds-5 pb-ds-5",
-              botSubViewStart,
-            )}
+            className="chat-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain p-ds-5"
           >
             {children}
           </div>

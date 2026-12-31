@@ -581,18 +581,18 @@ test("everything a bot's settings open has one layout", async ({ page }) => {
   const button = (name: string) => dialog.getByRole("button", { name, exact: true });
   await opened(dialog);
   let place: object | undefined;
-  const header = await boxOf(dialog.locator("header"));
-  const start = Math.round((await boxOf(dialog.locator("[data-title-row]:visible"))).y);
-  /** It starts where a tab's content does, with its title beside Back, its rows in a block, and its button at the same bottom right corner. */
+  const tabs = await boxOf(dialog.getByRole("tablist"));
+  const start = await boxOf(dialog.locator("[data-title-row]:visible"));
+  const gap = Math.round(start.y - tabs.y - tabs.height);
+  /** Its content is as far under Back as a tab's is under the tabs, with its title beside Back, its rows in a block, and its button at the same bottom right corner. */
   const check = async (title: string, confirm?: string) => {
     const view = dialog.getByRole("region", { name: title, exact: true });
     await expect(view.getByRole("heading", { name: title, exact: true })).toBeVisible();
     await expect(view.locator("[data-settings-card]").first()).toBeVisible();
     const back = await boxOf(view.getByRole("button", { name: "Back" }));
     expect((place ??= back)).toEqual(back);
-    expect(await boxOf(view.getByRole("button", { name: "Back" }).locator(".."))).toEqual(header);
     const content = view.locator("[data-bot-board], :scope .chat-scroll > *").first();
-    expect(Math.round((await boxOf(content)).y)).toBe(start);
+    expect(Math.round((await boxOf(content)).y - back.y - back.height)).toBe(gap);
     if (confirm) {
       const box = await boxOf(view.getByRole("button", { name: confirm, exact: true }));
       const pane = await boxOf(view);

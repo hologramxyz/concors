@@ -54,7 +54,7 @@ import { InlineError, InlineErrorForm } from "@/components/ui/inline-errors";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { CHARACTER_MIN, canDrawCharacter, useReducedMotion } from "./bot-character-support";
 import { BotSettingsInPane } from "./bot-settings-pane";
-import { BotSettingsFields, BotSettingsSubView, botSubViewStart } from "./bot-settings-panel";
+import { BotSettingsFields, BotSettingsSubView } from "./bot-settings-panel";
 import { twoPane, useStacked } from "./two-pane-dialog";
 import { paletteColor, resolveBotAppearance } from "./bot-palette";
 import { ProviderMark } from "./provider-mark";
@@ -690,7 +690,7 @@ export function TeamBotCustomizeDialog({
         onBack={onClose}
       >
         <form id={form} className="flex min-h-0 flex-1 flex-col" onSubmit={submit}>
-          <div className={cn("flex flex-col px-ds-5", botSubViewStart)}>{boardView}</div>
+          <div className="flex flex-col px-ds-5 pt-ds-5">{boardView}</div>
           <EdgeFade scroller={choices} className="mt-ds-3 flex-1">
             <div
               ref={choices}
