@@ -2,7 +2,7 @@ import { ThreadPanel } from "./thread-panel";
 import { ThreadJobs } from "./thread-jobs";
 import { BotTask, BotTaskSkeleton, type TaskScope } from "./bot-task";
 import { taskChat } from "./task-chat";
-import { threadTask, typedQuestion } from "./task-look";
+import { taskEnded, taskLive, threadTask, typedQuestion } from "./task-look";
 import { BotGreeting } from "./bot-greeting";
 import { BotStartersCard } from "./bot-starters-card";
 import { replyParts } from "./reply-parts";
@@ -704,7 +704,9 @@ export function TeamConversation({
     pinned &&
     view.bots.find((b) => b.id === pinned.botId && room.bots.includes(b.id) && !b.externalProvider);
   const answerable = (() => {
-    const { source, agent } = (pinned && taskChat(pinned, user, fleet)) ?? {};
+    // A task its host ended or paused shows no question, so a reply there is not an answer.
+    if (!pinned || !taskLive(pinned)) return undefined;
+    const { source, agent } = taskChat(pinned, user, fleet) ?? {};
     const connection = source?.canEdit ? source.connection.transport : null;
     const asked = typedQuestion(agent);
     return agent && connection && asked ? { ...asked, sessionId: agent.id, connection } : undefined;
@@ -2076,7 +2078,7 @@ export function TeamConversation({
                     !local &&
                     room.kind === "channel" &&
                     !activeParent.deletedAt &&
-                    !pinned && (
+                    (!pinned || taskEnded(pinned)) && (
                       <ThreadJobs
                         key={activeParent.id}
                         teamId={teamId}

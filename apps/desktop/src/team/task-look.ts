@@ -41,6 +41,10 @@ export const taskLabels: Record<TeamTask["status"], string> = {
 export const taskEnded = ({ status }: Pick<TeamTask, "status">) =>
   status === "done" || status === "stuck" || status === "stopped";
 
+/** Whether what its chat asks now is still the task's to answer. */
+export const taskLive = ({ status }: Pick<TeamTask, "status">) =>
+  status === "working" || status === "needs_input";
+
 const unended = (line: string) => line.replace(/\.$/, "");
 /** The first thing an agent wrote, without the marks it formats with. */
 const firstLine = (text: string | null | undefined) =>
@@ -105,7 +109,7 @@ export function taskLook(
       status === "working" && task.step ? `Step ${task.step.now} of ${task.step.total}` : undefined,
     actions: mine ? actions : [],
   });
-  const live = task.status === "working" || task.status === "needs_input";
+  const live = taskLive(task);
   const pending = live ? agent?.pending[0] : undefined;
   if (pending || (live && agent?.status === "needs_input"))
     return typedQuestion(agent)
