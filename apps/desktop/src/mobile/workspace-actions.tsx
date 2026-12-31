@@ -66,6 +66,7 @@ export function PaneMenuItems({
   sides,
   immediate = false,
   onRename,
+  onDelete,
   onClose,
 }: {
   project: WorkspaceProject;
@@ -77,11 +78,23 @@ export function PaneMenuItems({
   immediate?: boolean;
   /** Renames this pane of a split tab, whose row has no menu of its own to do it from. */
   onRename?: (() => void) | undefined;
+  /** Deletes this pane's chat, likewise: with it, each chat of a tab of several also gets Pin and Fork chat. */
+  onDelete?: (() => void) | undefined;
   onClose(): void;
 }) {
   const canRenamePanes = useCanRenamePanes();
-  const renames =
-    !!onRename && tabPanes(tab).length > 1 && !!renameTarget(tab, pane, canRenamePanes);
+  const panes = tabPanes(tab);
+  const renames = !!onRename && panes.length > 1 && !!renameTarget(tab, pane, canRenamePanes);
+  const menu = useChatMenu();
+  const agents = useAgents();
+  // A tab of one chat has these on its own row; a tab of several has them nowhere else, since its
+  // row would act on the first chat alone.
+  const chat =
+    onDelete && panes.filter((item) => item.sessionId).length > 1
+      ? agents.find((agent) => agent.id === pane.sessionId)
+      : undefined;
+  const onPin = chat && menu?.pin(chat);
+  const fork = chat && menu?.fork(chat);
   const profiles = useTerminalProfiles();
   const options = paneProfiles(profiles.profiles);
   const target = {
@@ -92,14 +105,22 @@ export function PaneMenuItems({
   };
   return (
     <>
-      {renames && (
-        <>
-          <RowMenuItem icon={<Pencil />} disabled={!canEdit} immediate onSelect={onRename}>
-            Rename
-          </RowMenuItem>
-          <RowMenuSeparator />
-        </>
+      {onPin && (
+        <RowMenuItem icon={chat?.pinned ? <PinOff /> : <Pin />} onSelect={onPin}>
+          {chat?.pinned ? "Unpin" : "Pin"}
+        </RowMenuItem>
       )}
+      {renames && (
+        <RowMenuItem icon={<Pencil />} disabled={!canEdit} immediate onSelect={onRename}>
+          Rename
+        </RowMenuItem>
+      )}
+      {fork && (
+        <RowMenuItem icon={<GitFork />} onSelect={fork}>
+          Fork chat
+        </RowMenuItem>
+      )}
+      {(onPin || renames || fork) && <RowMenuSeparator />}
       <RowMenuGroup label="Tab type">
         {options.map(({ id, label, profile, terminalProfileId, icon: Icon }) => (
           <RowMenuRadioItem
@@ -141,6 +162,11 @@ export function PaneMenuItems({
       <RowMenuItem icon={<X />} disabled={!canEdit} immediate={immediate} onSelect={onClose}>
         Close tab
       </RowMenuItem>
+      {chat && onDelete && menu?.canDelete && (
+        <RowMenuItem icon={<Trash2 />} destructive immediate onSelect={onDelete}>
+          Delete
+        </RowMenuItem>
+      )}
     </>
   );
 }

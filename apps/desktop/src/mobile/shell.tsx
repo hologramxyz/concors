@@ -64,7 +64,7 @@ import {
 import { NotificationProvider } from "@/notifications/provider";
 import { setNotificationPreferences } from "@/notifications/preferences";
 import { MobileWorkspaceTree } from "./workspace-tree";
-import { PaneMenuItems, WorkspaceActions } from "./workspace-actions";
+import { PaneMenuItems, WorkspaceActions, type TabStep } from "./workspace-actions";
 import { ChatMenuProvider } from "./chat-menu";
 import { ChatPane } from "@/agents/chat";
 import { AgentDraftScopeContext } from "@/agents/draft";
@@ -808,7 +808,7 @@ function MobileWorkspaceContent({
   const [closingPane, setClosingPane] = useState<{
     target: MobileTarget;
     count: number;
-    step: "rename" | "close";
+    step: TabStep;
   } | null>(null);
   // Resolving falls back to a pane that is still there; one closed elsewhere meanwhile has nothing
   // left to confirm.
@@ -840,6 +840,13 @@ function MobileWorkspaceContent({
             target: { projectId, tabId, paneId },
             count: (current?.count ?? 0) + 1,
             step: "rename",
+          }))
+        }
+        onDelete={() =>
+          setClosingPane((current) => ({
+            target: { projectId, tabId, paneId },
+            count: (current?.count ?? 0) + 1,
+            step: "delete",
           }))
         }
         onClose={() =>
@@ -1289,7 +1296,11 @@ function MobileWorkspaceContent({
                               {closingPane && closing?.pane && (
                                 <WorkspaceActions
                                   key={closingPane.count}
-                                  label={closingPane.step === "rename" ? "Rename" : "Close tab"}
+                                  label={
+                                    { rename: "Rename", close: "Close tab", delete: "Delete" }[
+                                      closingPane.step
+                                    ]
+                                  }
                                   title={closing.tab.name}
                                   project={closing.project}
                                   tab={closing.tab}
