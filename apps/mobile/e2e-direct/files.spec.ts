@@ -828,3 +828,32 @@ test("file icons remain colored and consistent between mobile files and tabs", a
     await cleanup();
   }
 });
+
+test("a reply's web link the phone refuses says why instead of doing nothing", async ({ page }) => {
+  const { ui, cleanup } = await setup(page, "Mobile link test");
+  try {
+    await ui.getByRole("textbox", { name: "Message Codex" }).fill("web-links");
+    await ui.getByRole("button", { name: "Send message", exact: true }).click();
+    const log = ui.getByRole("log");
+    const asked: string[] = [];
+    page.on("dialog", (dialog) => {
+      asked.push(dialog.message());
+      void dialog.dismiss();
+    });
+
+    // Not secure, so the host will not open it: the reason shows, and can be dismissed.
+    await log.getByRole("link", { name: "the plain site" }).tap();
+    const notice = ui.getByRole("alert").filter({ hasText: "Only secure web and email links" });
+    await expect(notice).toBeVisible();
+    expect(asked).toEqual([]);
+    await notice.getByRole("button", { name: "Dismiss error" }).click();
+    await expect(notice).toHaveCount(0);
+
+    // A secure link is still offered, and declining it is not an error.
+    await log.getByRole("link", { name: "the secure site" }).tap();
+    await expect.poll(() => asked).toEqual(["Open external link?\nhttps://example.com/page"]);
+    await expect(ui.getByRole("alert")).toHaveCount(0);
+  } finally {
+    await cleanup();
+  }
+});

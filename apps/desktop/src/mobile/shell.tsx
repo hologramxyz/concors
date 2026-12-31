@@ -81,6 +81,7 @@ import { WorkspaceSearch } from "@/search/workspace-search";
 import { MobileAccountMenu } from "@/components/account-menu";
 import { Button } from "@/components/ui/button";
 import { embeddedConnection, getHostState, hostAction, subscribeHost } from "./bridge";
+import { LINK_FAILED_EVENT } from "./external";
 import { rememberedChat, resolveMobileSelection, projectPanes, projectTarget } from "./selection";
 import {
   headerSharesStatusBar,
@@ -267,6 +268,12 @@ function MobileWorkspaceContent({
   // The sidebar's "+" sheet, which the header's workspace switcher also opens.
   const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // A link the host would not open says why, where every other failed request does.
+  useEffect(() => {
+    const failed = (event: Event) => setError((event as CustomEvent<string>).detail);
+    window.addEventListener(LINK_FAILED_EVENT, failed);
+    return () => window.removeEventListener(LINK_FAILED_EVENT, failed);
+  }, []);
   const [pending, setPending] = useState(false);
   // Only the look waits: what `pending` disables is disabled at once, as it always was.
   const busyLook = useSteadyLook(pending);

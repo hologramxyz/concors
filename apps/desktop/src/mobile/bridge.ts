@@ -90,6 +90,11 @@ export function guardMobileLeave(guard: () => boolean | Promise<boolean>) {
     if (beforeLeave === guard) beforeLeave = null;
   };
 }
+export class HostTimeoutError extends Error {
+  constructor() {
+    super("Request timed out. Check its state before retrying.");
+  }
+}
 export async function hostAction(action: MobileAction): Promise<unknown> {
   if (
     ["sign-out", "delete-account", "switch-organization"].includes(action.kind) &&
@@ -103,7 +108,7 @@ export async function hostAction(action: MobileAction): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       pending.delete(requestId);
-      reject(new Error("Request timed out. Check its state before retrying."));
+      reject(new HostTimeoutError());
     }, 35_000);
     pending.set(requestId, { resolve, reject, timer });
     sendHost({ type: "action", requestId, scope, action });
