@@ -43,6 +43,38 @@ export function externalConfig(provider: ExternalProvider, form: FormData): Conf
   return { provider, webhook, key };
 }
 
+/** Who can message a connected bot, as its settings say it. Private chats follow sharing, and a
+ * channel lets its members ask the bot whatever the sharing is, so the line names both. */
+export function audience(bot: {
+  /** The owner's name when a teammate reads this. */
+  lender?: string;
+  everyone: boolean;
+  shared: number;
+  inChannel: boolean;
+}) {
+  if (bot.lender)
+    return (
+      "Shared by " +
+      bot.lender +
+      ". This chat is private to you. Your messages use their provider account and cost no Concors credits."
+    );
+  const chats = bot.everyone
+    ? "Everyone in the team can message this bot, each in a private chat."
+    : bot.shared
+      ? "You and " +
+        bot.shared +
+        (bot.shared === 1 ? " teammate" : " teammates") +
+        " can message this bot, each in a private chat."
+      : bot.inChannel
+        ? "Only you can message this bot in a private chat."
+        : "Only you can message this bot.";
+  return (
+    chats +
+    (bot.inChannel ? " Anyone in its channels can mention it there." : "") +
+    " It uses your provider account and costs no Concors credits."
+  );
+}
+
 /** `lender` is the owner's name when a teammate reads this: the account and its settings are the owner's. */
 export function introduction(
   provider: ExternalProvider,
