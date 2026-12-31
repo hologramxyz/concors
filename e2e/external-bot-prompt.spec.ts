@@ -25,6 +25,8 @@ for (const provider of ["devin", "grok-bot"] as const) {
         "The link works once and expires in 24 hours. Do not repeat any webhook secret or key in this chat.",
         `If you cannot finish, say so and I will paste the ${devin ? "Devin" : "Grok Bot"} webhook into Concors myself.`,
       ].join("\n");
+      const beside = randomUUID();
+      const besidePrompt = prompt.replace(`"${name}"`, `"${devin ? "grok" : "devin"}"`);
       let state = "waiting";
       let created = false,
         cancelled = false;
@@ -62,9 +64,20 @@ for (const provider of ["devin", "grok-bot"] as const) {
             },
           });
         if (path.endsWith("/bot-setups")) {
-          started.push(req.postDataJSON());
-          return route.fulfill({ json: { id: setup, prompt } });
+          const asked = req.postDataJSON() as { provider: string };
+          started.push(asked);
+          // The other kind of bot gets a link of its own.
+          return route.fulfill({
+            json:
+              asked.provider === provider
+                ? { id: setup, prompt }
+                : { id: beside, prompt: besidePrompt },
+          });
         }
+        if (path.endsWith("/bot-setups/" + beside))
+          return route.fulfill({
+            json: { id: beside, state: "waiting", detail: null, botId: null },
+          });
         if (path.endsWith("/bot-setups/" + setup)) {
           if (req.method() === "DELETE") cancelled = true;
           if (state === "connected") created = true;
@@ -211,6 +224,39 @@ for (const provider of ["devin", "grok-bot"] as const) {
         prompt,
       );
       expect(started).toHaveLength(1);
+      // Closing the dialog keeps the link the bot may already hold: opening it again shows the
+      // same prompt, for the same kind of bot, and asks the server for no other.
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+      await newBot(page);
+      await expect(box).toContainText(prompt.split("\n")[0] ?? "");
+      await page.evaluate(() => ((window as unknown as { copied: string }).copied = ""));
+      await copy.click();
+      expect(await page.evaluate(() => (window as unknown as { copied: string }).copied)).toBe(
+        prompt,
+      );
+      expect(started).toHaveLength(1);
+      // The other kind of bot is set up beside it, with a link of its own.
+      await botType(page, devin ? "Grok Bot" : "Devin");
+      await dialog.getByRole("button", { name: "Copy prompt", exact: true }).click();
+      await expect(box).toContainText(besidePrompt.split("\n")[0] ?? "");
+      expect(started).toHaveLength(2);
+      // Each keeps its link through closing: the dialog opens on the one made last, and the
+      // first is still there under its own kind of bot, with no other asked for.
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+      await newBot(page);
+      await expect(box).toContainText(besidePrompt.split("\n")[0] ?? "");
+      // Switching this one to a pasted webhook does not hide the other's prompt.
+      await paste.click();
+      await expect(box).toHaveCount(0);
+      await botType(page, devin ? "Devin" : "Grok Bot");
+      await expect(box).toContainText(prompt.split("\n")[0] ?? "");
+      await copy.click();
+      expect(await page.evaluate(() => (window as unknown as { copied: string }).copied)).toBe(
+        prompt,
+      );
+      expect(started).toHaveLength(2);
       // A new link is a quieter action than copying this one again, and is in view without a scroll.
       await expect(
         dialog.getByRole("button", { name: "Get a new prompt", exact: true }),
@@ -236,7 +282,7 @@ for (const provider of ["devin", "grok-bot"] as const) {
       await expect(
         dialog.getByRole("button", { name: "New prompt copied", exact: true }),
       ).toBeVisible();
-      expect(started).toHaveLength(2);
+      expect(started).toHaveLength(3);
       // Asked for again straight away and refused: the button stops claiming a copy.
       await page.evaluate(() => ((window as unknown as { refuse: boolean }).refuse = true));
       await dialog.getByRole("button", { name: "Get a new prompt", exact: true }).click();
@@ -246,7 +292,7 @@ for (const provider of ["devin", "grok-bot"] as const) {
       await page.evaluate(() => ((window as unknown as { refuse: boolean }).refuse = false));
       await copy.click();
       await expect(progress).toContainText("Prompt copied");
-      expect(started).toHaveLength(3);
+      expect(started).toHaveLength(4);
       state = "joined";
       await expect(steps.getByRole("listitem").nth(2)).toHaveAttribute("data-status", "working");
       await expect(steps.getByRole("listitem").nth(1)).toHaveText("Bot opened the link");
@@ -271,7 +317,7 @@ for (const provider of ["devin", "grok-bot"] as const) {
         state = "waiting";
         await renew.click();
         await expect(steps.getByRole("listitem").nth(1)).toHaveAttribute("data-status", "working");
-        expect(started).toHaveLength(4);
+        expect(started).toHaveLength(5);
       }
       await page.setViewportSize({ width: 1360, height: 850 });
       if (devin) {

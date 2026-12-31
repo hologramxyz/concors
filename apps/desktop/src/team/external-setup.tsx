@@ -13,7 +13,7 @@ import {
 import { runners } from "./bot-runners";
 import { Field, fieldHelp, fieldStack } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
-import { copyText } from "@/lib/clipboard";
+import { writeClipboardText } from "@/tauri";
 import { cn } from "cn";
 
 // The steps open below the fold of a short dialog: bring them to the person once. Declared
@@ -106,7 +106,7 @@ function PromptCard({
           size="lg"
           className="w-full"
           onClick={() =>
-            void copyText(live.prompt).then(
+            void writeClipboardText(live.prompt).then(
               () => (setTried({ id: live.id, ok: true }), setAgain("same")),
               () => setTried({ id: live.id, ok: false }),
             )
