@@ -232,7 +232,7 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
         }));
     })
     .sort((a, b) => b.agent.updatedAt.localeCompare(a.agent.updatedAt));
-  const choices = taskChoices(all, sessions.length > 0);
+  const choices = taskChoices(all, [...new Set(sessions.map((session) => session.agent))]);
   const filtering = useTaskFilters(choices, user ?? "offline");
   const { filters } = filtering;
   const display = useTaskDisplay(choices.Machine.length > 1);

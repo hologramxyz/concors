@@ -17,6 +17,21 @@ export const devinSessions = z.object({
   ),
 });
 export type DevinSession = z.infer<typeof devinSessions>["sessions"][number];
+/** What the person asked their connected Grok Bots, one task per message. Grok reports no
+ *  progress, so a task is waiting for its reply or has it. */
+export const grokTasks = z.object({
+  tasks: z.array(
+    z.object({
+      id,
+      botId: id,
+      roomId: id,
+      title: z.string(),
+      stage: z.enum(["Working", "Done"]),
+      updatedAt: z.string(),
+    }),
+  ),
+});
+export type GrokTask = z.infer<typeof grokTasks>["tasks"][number];
 export const teamHome = z.object({
   botJobs: z.boolean().optional(),
   sessionJobs: z.boolean().optional(),
@@ -27,6 +42,7 @@ export const teamHome = z.object({
   externalBots: z.boolean().optional(),
   externalReplies: z.boolean().optional(),
   devinSessions: z.boolean().optional(),
+  grokTasks: z.boolean().optional(),
   // Connected bots can live in a team and be shared with teammates.
   externalSharing: z.boolean().optional(),
   // The owner can copy a prompt that lets their bot connect itself.
