@@ -79,7 +79,14 @@ it("counts replies as ready only once a test reply arrives", () => {
 });
 
 it("offers a task only the person's own connected bots that have a private chat", () => {
-  const bot = (id: string, extra: object) => ({ id, name: id, owner: "me", canDm: true, ...extra });
+  const bot = (id: string, extra: object) => ({
+    id,
+    name: id,
+    owner: "me",
+    canDm: true,
+    sharedWith: [],
+    ...extra,
+  });
   const view = {
     bots: [
       bot("devin", { externalProvider: "devin" }),
@@ -87,12 +94,19 @@ it("offers a task only the person's own connected bots that have a private chat"
       bot("scout", {}),
       bot("lent", { externalProvider: "devin", owner: "teammate" }),
       bot("chatless", { externalProvider: "grok-bot" }),
+      // Shared bots' work is not in the person's Tasks, so they are not offered.
+      bot("named", { externalProvider: "grok-bot", sharedWith: ["teammate"] }),
+      bot("named-devin", { externalProvider: "devin", sharedWith: ["teammate"] }),
+      bot("open", { externalProvider: "grok-bot", sharedWithTeam: true }),
     ],
     rooms: [
       { id: "channel", kind: "channel", bots: ["devin"] },
       { id: "dm-devin", kind: "dm", bots: ["devin"] },
       { id: "dm-grok", kind: "dm", bots: ["grok"] },
       { id: "dm-lent", kind: "dm", bots: ["lent"] },
+      { id: "dm-named", kind: "dm", bots: ["named"] },
+      { id: "dm-named-devin", kind: "dm", bots: ["named-devin"] },
+      { id: "dm-open", kind: "dm", bots: ["open"] },
     ],
   } as unknown as Parameters<typeof connectedBots>[0];
   expect(connectedBots(view, "me").map((c) => [c.bot.id, c.provider, c.roomId])).toEqual([

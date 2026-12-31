@@ -79,11 +79,14 @@ export interface ConnectedBot {
   roomId: string;
 }
 
-/** The person's own connected bots that have a private chat to send through. */
+/** The person's own connected bots that have a private chat to send through, and whose work then
+ *  shows as a row in their Tasks. A bot shared with others is left out, as the server leaves its
+ *  work out of the person's list: by name for both, with the whole team for a Grok Bot. */
 export function connectedBots(view: TeamView | null | undefined, user: string): ConnectedBot[] {
   return (view?.bots ?? []).flatMap((bot) => {
     const provider = bot.externalProvider;
     if (!provider || !bot.canDm || bot.owner !== user) return [];
+    if (bot.sharedWith.length > 0 || (provider === "grok-bot" && bot.sharedWithTeam)) return [];
     const room = view?.rooms.find((r) => r.kind === "dm" && r.bots.includes(bot.id));
     return room ? [{ bot, provider, roomId: room.id }] : [];
   });
