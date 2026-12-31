@@ -111,7 +111,7 @@ function consoleHosts(): number[] {
     [
       "-NoProfile",
       "-Command",
-      `Get-CimInstance Win32_Process -Filter "Name='conhost.exe' AND ParentProcessId=${process.pid}" | ForEach-Object { $_.ProcessId }`,
+      `Get-CimInstance Win32_Process -ErrorAction Stop -Filter "Name='conhost.exe' AND ParentProcessId=${process.pid}" | ForEach-Object { $_.ProcessId }`,
     ],
     { encoding: "utf8", timeout: 20_000 },
   )
@@ -131,6 +131,15 @@ function stillRunning(pid: number): boolean {
     if ((error as NodeJS.ErrnoException).code === "ESRCH") return false;
     throw error;
   }
+}
+
+// A PID is only a hint for when to stop waiting. Windows may already have given it
+// to a different process. Always assert against this worker's actual console hosts.
+async function expectConsoleExit(own: number[], timeout: number) {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline && own.some(stillRunning)) await sleep(1000);
+  const left = consoleHosts().filter((pid) => own.includes(pid));
+  expect(left, `Console hosts left under worker ${process.pid}`).toEqual([]);
 }
 
 // node-pty only closes a terminal's console while its shell is alive, so one whose shell exited by
@@ -162,12 +171,7 @@ it.skipIf(process.platform !== "win32")(
     for (let waited = 0; runtime.info.status === "running" && waited < 15_000; waited += 100)
       await sleep(100);
     expect(runtime.info.status).toBe("exited");
-    let left = own;
-    for (let waited = 0; left.length > 0 && waited < 30_000; waited += 1000) {
-      await sleep(1000);
-      left = consoleHosts().filter((pid) => own.includes(pid));
-    }
-    expect(left).toEqual([]);
+    await expectConsoleExit(own, 30_000);
   },
   90000,
 );
@@ -240,13 +244,7 @@ setInterval(() => {
     } finally {
       writeFileSync(stop, "");
     }
-    await expect
-      .poll(() => own.filter(stillRunning), {
-        timeout: 50_000,
-        interval: 1_000,
-      })
-      .toEqual([]);
-    expect(consoleHosts().filter((pid) => own.includes(pid))).toEqual([]);
+    await expectConsoleExit(own, 50_000);
   },
   120_000,
 );
