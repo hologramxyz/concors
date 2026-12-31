@@ -171,7 +171,7 @@ export function BotSettingsSubView({
   onBack,
   children,
 }: {
-  /** Beside Back: the words of the control that opened it. */
+  /** In the row with Back: the words of the control that opened it. */
   title: string;
   /** It is saving, and stays until that is done. */
   busy?: boolean;
@@ -185,7 +185,6 @@ export function BotSettingsSubView({
   children: ReactNode;
 }) {
   const pane = useContext(BotSettingsInPane);
-  const { stacked } = useStacked();
   const view = useRef<HTMLElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   useLeaveOnEscape(true, () => {
@@ -209,18 +208,14 @@ export function BotSettingsSubView({
       aria-label={title}
       className="flex min-h-0 flex-1 flex-col text-ui outline-none"
     >
-      <div
-        className={cn(
-          // What is under it starts 20 below, as a tab's content does under the tabs.
-          "flex shrink-0 items-center gap-ds-2 pt-ds-5 pl-ds-5",
-          // Beside the bot list, the pane's top right corner is under the dialog's Close button.
-          stacked ? "pr-ds-5" : "pr-ds-12",
-        )}
-      >
+      {/* What is under it starts 20 below, as a tab's content does under the tabs. The title is
+          centred in the pane, between two sides that are each at least as wide as Back: that also
+          keeps it clear of the dialog's Close button, over the pane's top right corner. */}
+      <div className="grid shrink-0 grid-cols-[minmax(76px,1fr)_minmax(0,auto)_minmax(76px,1fr)] items-center px-ds-5 pt-ds-5">
         <Button
           type="button"
           variant="ghost"
-          className="shrink-0 text-fg-secondary"
+          className="justify-self-start text-fg-secondary"
           disabled={busy}
           onClick={onBack}
         >

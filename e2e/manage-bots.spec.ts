@@ -676,16 +676,42 @@ test("everything a bot's settings open has one layout", async ({ page }) => {
   const button = (name: string) => dialog.getByRole("button", { name, exact: true });
   await opened(dialog);
   let place: object | undefined;
+  const size = page.viewportSize() ?? { width: 0, height: 0 };
   const tabs = await boxOf(dialog.getByRole("tablist"));
   const start = await boxOf(dialog.locator("[data-title-row]:visible"));
   const gap = Math.round(start.y - tabs.y - tabs.height);
-  /** Its content is as far under Back as a tab's is under the tabs, with its title beside Back, its rows in a block, and its button at the same bottom right corner. */
+  /** Its content is as far under Back as a tab's is under the tabs, with its title centred in the pane, its rows in a block, and its button at the same bottom right corner. */
   const check = async (title: string, confirm?: string) => {
     const view = dialog.getByRole("region", { name: title, exact: true });
     await expect(view.getByRole("heading", { name: title, exact: true })).toBeVisible();
     await expect(view.locator("[data-settings-card]").first()).toBeVisible();
     const back = await boxOf(view.getByRole("button", { name: "Back" }));
     expect((place ??= back)).toEqual(back);
+    // The title is centred in the pane, level with Back and clear of it, on one line at any width.
+    for (const width of [320, 600, 720, size.width]) {
+      await page.setViewportSize({ ...size, width });
+      await expect
+        .poll(() =>
+          view.evaluate((pane) => {
+            const [name, back] = [...pane.querySelectorAll("h3, button")]
+              .slice(0, 2)
+              .sort((a, b) => b.tagName.localeCompare(a.tagName))
+              .map((one) => one.getBoundingClientRect());
+            const box = pane.getBoundingClientRect();
+            if (!name || !back) return;
+            return {
+              off: Math.abs(Math.round(name.left + name.right - box.left - box.right)),
+              level: Math.round(name.top + name.bottom - back.top - back.bottom),
+              clear: name.left >= back.right,
+              height: name.height,
+            };
+          }),
+        )
+        .toEqual({ off: 0, level: 0, clear: true, height: 20 });
+    }
+    await expect.poll(() => boxOf(view.getByRole("button", { name: "Back" }))).toEqual(back);
+    const name = await boxOf(view.getByRole("heading", { name: title, exact: true }));
+    expect(name.x + name.width).toBeLessThan((await boxOf(button("Close"))).x);
     const content = view.locator("[data-bot-board] > *, :scope .chat-scroll > *").first();
     expect(Math.round((await boxOf(content)).y - back.y - back.height)).toBe(gap);
     if (confirm) {
