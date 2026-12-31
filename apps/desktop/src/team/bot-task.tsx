@@ -8,11 +8,12 @@ import { AccountConnectDialog } from "@/agents/account-connect-dialog";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/form-field";
 import { Textarea } from "@/components/ui/textarea";
-import { useFleet, type Fleet } from "@/machines/fleet-context";
+import { useFleet } from "@/machines/fleet-context";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { runOnce, runsHere } from "./actions";
 import { TeamBindingContext, useTeam } from "./state";
 import { useSharing } from "./sharing";
+import { taskChat } from "./task-chat";
 import { taskEnded, taskLook, type TaskAction, type TaskLook } from "./task-look";
 import { useShareAction } from "./use-share-action";
 import type { TeamRoomView } from "@concors/api-client";
@@ -29,18 +30,6 @@ export interface TaskScope {
   /** Opens the task's thread, ready to type in. */
   reply: (task: TeamTask) => void;
   botSettings: (botId: string) => void;
-}
-
-/** The host's own chat behind a task, when this app is connected to its machine. */
-export function taskChat(task: TeamTask, user: string | null, fleet: Fleet | null) {
-  if (!user || task.hostId !== user) return undefined;
-  const source = fleet?.sources.find((s) => s.host.machineId === task.machineId && !s.indexed);
-  const id = task.sessions?.at(-1);
-  const agent =
-    id && source?.connection.state.status === "ready"
-      ? source.agents.find((a) => a.id === id && a.projectId === task.projectId)
-      : undefined;
-  return { source, agent };
 }
 
 const actionLabels: Record<TaskAction, string> = {

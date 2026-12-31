@@ -1,6 +1,7 @@
 import { ThreadPanel } from "./thread-panel";
 import { ThreadJobs } from "./thread-jobs";
-import { BotTask, BotTaskSkeleton, taskChat, type TaskScope } from "./bot-task";
+import { BotTask, BotTaskSkeleton, type TaskScope } from "./bot-task";
+import { taskChat } from "./task-chat";
 import { threadTask, typedQuestion } from "./task-look";
 import { BotGreeting } from "./bot-greeting";
 import { BotStartersCard } from "./bot-starters-card";
