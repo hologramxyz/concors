@@ -136,8 +136,16 @@ export const Adding: Story = {
     await expect(add).toBeDisabled();
     await userEvent.click(panel.getByRole("checkbox", { name: /Ana Lima/ }));
     // A pick survives the search that hides it.
-    await userEvent.type(panel.getByRole("searchbox", { name: "Find people or bots" }), "scout");
+    await userEvent.type(
+      panel.getByRole("searchbox", { name: "Find people or bots" }),
+      "@scout{Enter}",
+    );
+    // Enter in the search adds no one, and a bot is found by its handle.
     await userEvent.click(panel.getByRole("checkbox", { name: /@scout/ }));
+    await expect(panel.getByRole("button", { name: "Add 2" })).toBeEnabled();
+    // A look at About keeps the picks.
+    await userEvent.click(panel.getByRole("tab", { name: "About" }));
+    await userEvent.click(panel.getByRole("tab", { name: /Members/ }));
     await expect(panel.getByRole("button", { name: "Add 2" })).toBeEnabled();
     await userEvent.click(panel.getByRole("button", { name: "Cancel" }));
     await expect(panel.getByRole("region", { name: "People 1" })).toBeVisible();
@@ -153,5 +161,10 @@ export const AddingFromHeader: Story = {
     await waitFor(() =>
       expect(panel.getByRole("heading", { name: "Add people or bots" })).toBeVisible(),
     );
+    // Cancel holds: coming back from About does not reopen the picker.
+    await userEvent.click(panel.getByRole("button", { name: "Cancel" }));
+    await userEvent.click(panel.getByRole("tab", { name: "About" }));
+    await userEvent.click(panel.getByRole("tab", { name: /Members/ }));
+    await expect(panel.queryByRole("checkbox")).toBeNull();
   },
 };

@@ -295,7 +295,8 @@ export function ChannelSettingsDialog({
               </DialogFooter>
             </form>
           </TabsContent>
-          <TabsContent value="members">
+          {/* Stays mounted, so a look at About does not drop what was picked or reopen the picker. */}
+          <TabsContent value="members" forceMount className="data-[state=inactive]:hidden">
             <ChannelMembers
               teamId={teamId}
               room={room}
@@ -403,7 +404,8 @@ function ChannelMembers({
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const term = query.trim().toLowerCase();
+  // A bot is shown as @name, so a search for the handle finds it.
+  const term = query.trim().toLowerCase().replace(/^@/, "");
   const here = {
     people: view.members.filter((m) => room.people.includes(m.id)),
     bots: view.bots.filter((b) => room.bots.includes(b.id)),
@@ -482,6 +484,10 @@ function ChannelMembers({
             placeholder={adding ? `Find ${what}` : "Find members"}
             value={query}
             onChange={(event) => search(event.target.value)}
+            // Enter in the search is not "Add": the picks are sent by the button alone.
+            onKeyDown={(event) => {
+              if (event.key === "Enter") event.preventDefault();
+            }}
           />
         )}
         {!adding && canAdd && (
