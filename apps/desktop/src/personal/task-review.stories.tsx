@@ -507,5 +507,7 @@ export const OwnerMenu: StoryObj = {
     const form = within(await screen.findByRole("dialog", { name: "Assign to bot" }));
     await expect(form.getByRole("combobox", { name: "Assign to" })).toHaveTextContent("reviewer");
     await expect(form.getByRole("textbox", { name: "Goal" })).toHaveValue("Campaign review");
+    await userEvent.click(form.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(dialog.getByRole("button", { name: "Owner Codex" })).toHaveFocus());
   },
 };

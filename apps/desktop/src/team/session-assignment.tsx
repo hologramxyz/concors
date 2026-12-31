@@ -1,4 +1,4 @@
-import { useContext, useState, type ReactNode } from "react";
+import { useContext, useRef, useState, type ReactNode } from "react";
 import { Bot, ChevronDown } from "lucide-react";
 import { BotAvatar } from "./avatars";
 import {
@@ -56,7 +56,12 @@ export function SessionAssignment({
   const audience = useAudience(machine, agent.id);
   const [open, setOpen] = useState<"request" | "progress" | null>(null);
   const [picked, pick] = useState<string>();
-  const close = () => setOpen(null);
+  const ownerButton = useRef<HTMLButtonElement>(null);
+  const close = () => {
+    setOpen(null);
+    // The form opens from a menu item that is gone by now, so focus has nowhere to go back to.
+    requestAnimationFrame(() => ownerButton.current?.focus());
+  };
   const source = fleet?.sources.find(
     (s) => s.host.machineId === machine && !s.indexed && s.canEdit,
   );
@@ -110,7 +115,12 @@ export function SessionAssignment({
       {owner && !latest ? (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="sm" className="max-w-[50%] min-w-0 gap-ds-1">
+            <Button
+              ref={ownerButton}
+              variant="outline"
+              size="sm"
+              className="max-w-[50%] min-w-0 gap-ds-1"
+            >
               {/* The name starts with the role and keeps the owner shown, so voice control can
                   target the button by what is on it. */}
               <span className="sr-only">Owner </span>
