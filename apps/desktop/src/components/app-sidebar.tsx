@@ -281,7 +281,7 @@ export function AppSidebar(props: AppSidebarProps) {
                           aria-label={host.label}
                           {...rows.dropTarget(host.machineId)}
                           className={cn(
-                            "rounded-(--ds-sidebar-row-radius)",
+                            "group/machine rounded-(--ds-sidebar-row-radius)",
                             multiple && "mb-0.5 last:mb-0",
                             rows.over === host.machineId && "ring-1 ring-focus",
                           )}
@@ -339,7 +339,7 @@ export function AppSidebar(props: AppSidebarProps) {
                                 multiple && "pl-ds-4",
                                 multiple &&
                                   workspace?.projects.length &&
-                                  "pb-ds-2 [section:last-child_&]:pb-0",
+                                  "pb-ds-2 group-last/machine:pb-0",
                               )}
                             >
                               <WorkspaceTree
