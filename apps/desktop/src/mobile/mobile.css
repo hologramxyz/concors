@@ -2391,6 +2391,11 @@ body {
    under the row and fades out behind it as it scrolls (Edge fade). */
 .mobile-header[data-floating-buttons] .mobile-tab-strip {
   justify-content: flex-end;
+  /* The message button sits where the tabs were: only Changes takes a tap here. */
+  pointer-events: none;
+}
+.mobile-header[data-floating-buttons] .mobile-tab-strip-new[aria-label="Changes"] {
+  pointer-events: auto;
 }
 .mobile-header[data-floating-buttons]
   .mobile-tab-strip
@@ -2399,6 +2404,21 @@ body {
 }
 :root:has(.mobile-header[data-floating-buttons]) {
   --mobile-floating-buttons: 1;
+}
+/* With the message button in the row, a question above the reply box may take the chat's room down
+   to the row itself. */
+@media (min-height: 321px) {
+  .mobile-main:has(> .mobile-header[data-floating-buttons]):not(:has(.mobile-notice))
+    .mobile-pane
+    .chat-timeline-shell {
+    min-height: var(--mobile-header-height);
+  }
+  .mobile-main:has(> .mobile-header[data-floating-buttons]):not(:has(.mobile-notice))
+    .mobile-pane
+    [aria-label="Agent conversation"]:has([data-native-composer="true"])
+    [data-chat-footer] {
+    max-height: calc(100% - var(--mobile-header-height));
+  }
 }
 :root:has(.mobile-header[data-floating-buttons] .mobile-tab-strip-new[aria-label="Changes"]) {
   --mobile-floating-changes: 1;

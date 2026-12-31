@@ -30,6 +30,7 @@ import { useTerminalProfiles } from "@/terminal/profiles-context";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { useTerminalSessions } from "@/terminal/use-terminal-sessions";
 import { renameOperation, renameTarget } from "@/workspace/tab-rename";
+import { tabPanes } from "@/workspace/tab-panes";
 import { paneTitle, tabTitle } from "@/workspace/tab-title";
 import { useAgents } from "@/agents/context";
 import { chatName } from "@/agents/chat-actions";
@@ -43,6 +44,15 @@ export type TabStep = "rename" | "close" | "delete";
 /** A pane's side of the row, by name, and whether it is already there. */
 export type PaneSides = { name: string; disabled: boolean; onSelect(target: MobileTarget): void }[];
 
+/** Whether this machine's daemon keeps a name for each pane, as renaming one of a split tab needs. */
+function useCanRenamePanes() {
+  const connection = useContext(TerminalConnectionContext);
+  return (
+    connection?.state.status === "ready" &&
+    !!connection.state.daemon.capabilities?.includes(PANE_RENAME_CAPABILITY)
+  );
+}
+
 /**
  * What a tab's menu does to its pane: its type, the side it shows on, and closing it. The tab strip's
  * menu has them, and so does the sidebar's where there is no tab strip.
@@ -55,6 +65,7 @@ export function PaneMenuItems({
   command,
   sides,
   immediate = false,
+  onRename,
   onClose,
 }: {
   project: WorkspaceProject;
@@ -64,8 +75,13 @@ export function PaneMenuItems({
   command(operation: WorkspaceOperation): void;
   sides?: PaneSides | undefined;
   immediate?: boolean;
+  /** Renames this pane of a split tab, whose row has no menu of its own to do it from. */
+  onRename?: (() => void) | undefined;
   onClose(): void;
 }) {
+  const canRenamePanes = useCanRenamePanes();
+  const renames =
+    !!onRename && tabPanes(tab).length > 1 && !!renameTarget(tab, pane, canRenamePanes);
   const profiles = useTerminalProfiles();
   const options = paneProfiles(profiles.profiles);
   const target = {
@@ -76,6 +92,14 @@ export function PaneMenuItems({
   };
   return (
     <>
+      {renames && (
+        <>
+          <RowMenuItem icon={<Pencil />} disabled={!canEdit} immediate onSelect={onRename}>
+            Rename
+          </RowMenuItem>
+          <RowMenuSeparator />
+        </>
+      )}
       <RowMenuGroup label="Tab type">
         {options.map(({ id, label, profile, terminalProfileId, icon: Icon }) => (
           <RowMenuRadioItem
@@ -186,10 +210,7 @@ export function WorkspaceActions({
   const fork = menu?.fork(chat);
   // As desktop renames: a split tab's pane, or a tab nobody named, by its pane, so split siblings
   // are never renamed together; a daemon without pane names can rename only a tab of one pane.
-  const connection = useContext(TerminalConnectionContext);
-  const canRenamePanes =
-    connection?.state.status === "ready" &&
-    !!connection.state.daemon.capabilities?.includes(PANE_RENAME_CAPABILITY);
+  const canRenamePanes = useCanRenamePanes();
   const renaming = renameTarget(tab, pane, canRenamePanes);
   const canRename = !!renaming;
   /** What saving this name sends; null when it would change nothing. */

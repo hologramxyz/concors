@@ -803,10 +803,13 @@ function MobileWorkspaceContent({
     select(target);
   };
   // With no bar there is no tab strip, whose menu changes a tab's type, puts it on a side and
-  // closes it: the sidebar's row menus hold those. Closing asks first, in a dialog of its own.
-  const [closingPane, setClosingPane] = useState<{ target: MobileTarget; count: number } | null>(
-    null,
-  );
+  // closes it: the sidebar's row menus hold those, and the name of one pane of a split tab. Closing
+  // asks first and renaming asks the name, each in a dialog of its own.
+  const [closingPane, setClosingPane] = useState<{
+    target: MobileTarget;
+    count: number;
+    step: "rename" | "close";
+  } | null>(null);
   // Resolving falls back to a pane that is still there; one closed elsewhere meanwhile has nothing
   // left to confirm.
   const resolved =
@@ -832,10 +835,18 @@ function MobileWorkspaceContent({
               }))
             : undefined
         }
+        onRename={() =>
+          setClosingPane((current) => ({
+            target: { projectId, tabId, paneId },
+            count: (current?.count ?? 0) + 1,
+            step: "rename",
+          }))
+        }
         onClose={() =>
           setClosingPane((current) => ({
             target: { projectId, tabId, paneId },
             count: (current?.count ?? 0) + 1,
+            step: "close",
           }))
         }
       />
@@ -1278,7 +1289,7 @@ function MobileWorkspaceContent({
                               {closingPane && closing?.pane && (
                                 <WorkspaceActions
                                   key={closingPane.count}
-                                  label="Close tab"
+                                  label={closingPane.step === "rename" ? "Rename" : "Close tab"}
                                   title={closing.tab.name}
                                   project={closing.project}
                                   tab={closing.tab}
@@ -1289,7 +1300,7 @@ function MobileWorkspaceContent({
                                   onSelect={select}
                                   selected={closing.pane.id === pane?.id}
                                   showTrigger={false}
-                                  step="close"
+                                  step={closingPane.step}
                                 />
                               )}
                               <IndexedProjects />
