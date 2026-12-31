@@ -420,9 +420,12 @@ function ChannelMembers({
   const from = adding ? addable : here;
   const total = from.people.length + from.bots.length;
   const searchable = total >= SEARCH_FROM;
+  const matches = (entry: { name: string }) => entry.name.toLowerCase().includes(term);
+  const found = from.people.some(matches) || from.bots.some(matches);
   const shown = <T extends { id: string; name: string }>(list: T[]) =>
     list
-      .filter((entry) => entry.name.toLowerCase().includes(term))
+      // A pick stays in view while searching, so "Add 2" never counts someone out of sight.
+      .filter((entry) => matches(entry) || picked.has(entry.id))
       // You first, then by name.
       .sort(
         (a, b) => Number(b.id === user) - Number(a.id === user) || a.name.localeCompare(b.name),
@@ -467,49 +470,54 @@ function ChannelMembers({
     }
   };
   const what = solo ? "bots" : "people or bots";
+  const hasBar = adding || searchable || canAdd;
   return (
     <form
       className="flex min-h-0 flex-col"
       data-team-channel-members={adding ? "add" : "list"}
       onSubmit={(event) => void add(event)}
     >
-      <div className="flex items-center gap-ds-2 px-ds-6 pt-ds-4 pb-ds-2 empty:pb-0">
-        {adding && <h3 className="mr-auto text-ui font-medium">Add {what}</h3>}
-        {searchable && (
-          <Input
-            type="search"
-            size="lg"
-            className={cn("min-w-0", adding ? "w-1/2" : "flex-1")}
-            aria-label={adding ? `Find ${what}` : "Find members"}
-            placeholder={adding ? `Find ${what}` : "Find members"}
-            value={query}
-            onChange={(event) => search(event.target.value)}
-            // Enter in the search is not "Add": the picks are sent by the button alone.
-            onKeyDown={(event) => {
-              if (event.key === "Enter") event.preventDefault();
-            }}
-          />
-        )}
-        {!adding && canAdd && (
-          <Button
-            type="button"
-            size="lg"
-            variant="outline"
-            className={cn("shrink-0", !searchable && "ml-auto")}
-            onClick={() => leave(true)}
-          >
-            <UserPlus className="size-ds-icon-sm" />
-            Add {what}
-          </Button>
-        )}
-      </div>
+      {/* With the tabs' own gap, the same 24px sits above the search or button, under it, between groups and at the sides. */}
+      {hasBar && (
+        <div className="flex items-center gap-ds-2 px-ds-6 pt-ds-3">
+          {adding && <h3 className="mr-auto text-ui font-medium">Add {what}</h3>}
+          {searchable && (
+            <Input
+              type="search"
+              size="lg"
+              className={cn("min-w-0", adding ? "w-1/2" : "flex-1")}
+              aria-label={adding ? `Find ${what}` : "Find members"}
+              placeholder={adding ? `Find ${what}` : "Find members"}
+              value={query}
+              onChange={(event) => search(event.target.value)}
+              // Enter in the search is not "Add": the picks are sent by the button alone.
+              onKeyDown={(event) => {
+                if (event.key === "Enter") event.preventDefault();
+              }}
+            />
+          )}
+          {!adding && canAdd && (
+            <Button
+              type="button"
+              size="lg"
+              variant="outline"
+              className={cn("shrink-0", !searchable && "ml-auto")}
+              onClick={() => leave(true)}
+            >
+              <UserPlus className="size-ds-icon-sm" />
+              Add {what}
+            </Button>
+          )}
+        </div>
+      )}
       <div
         // Reachable by keyboard, so a long list scrolls without a pointer.
         tabIndex={0}
         role="group"
         aria-label={adding ? `Add ${what}` : "Members"}
         className={cn(
-          "overflow-x-hidden overflow-y-auto px-ds-4 pb-ds-4 outline-none focus-visible:ring-1 focus-visible:ring-focus focus-visible:ring-inset",
+          "overflow-x-hidden overflow-y-auto px-ds-4 pb-ds-6 outline-none focus-visible:ring-1 focus-visible:ring-focus focus-visible:ring-inset",
+          hasBar ? "pt-ds-6" : "pt-ds-3",
           // A searched list keeps its height, so the window does not jump as the matches change.
           // Picking leaves room for Cancel and Add under the list.
           adding
@@ -555,9 +563,10 @@ function ChannelMembers({
             </ul>
           </ListGroup>
         )}
-        {!people.length && !bots.length && (
+        {!found && (
           <EmptyState
             compact
+            className={cn((people.length > 0 || bots.length > 0) && "mt-ds-4")}
             title={term ? `No one matches “${query.trim()}”` : "No one is in this channel yet"}
           />
         )}
@@ -571,7 +580,7 @@ function ChannelMembers({
         )}
       </div>
       {adding && (
-        <DialogFooter className="mx-0 mb-0 items-center px-ds-6 pt-ds-2 pb-ds-4">
+        <DialogFooter className="mx-0 mb-0 items-center px-ds-6 pt-ds-2 pb-ds-6">
           {error && (
             <p role="alert" className="mr-auto text-ui text-status-danger">
               {error}

@@ -135,12 +135,13 @@ export const Adding: Story = {
     const add = panel.getByRole("button", { name: "Add" });
     await expect(add).toBeDisabled();
     await userEvent.click(panel.getByRole("checkbox", { name: /Ana Lima/ }));
-    // A pick survives the search that hides it.
     await userEvent.type(
       panel.getByRole("searchbox", { name: "Find people or bots" }),
       "@scout{Enter}",
     );
     // Enter in the search adds no one, and a bot is found by its handle.
+    // The pick stays in view beside the match, so "Add 2" counts no one out of sight.
+    await expect(panel.getByRole("checkbox", { name: /Ana Lima/ })).toBeChecked();
     await userEvent.click(panel.getByRole("checkbox", { name: /@scout/ }));
     await expect(panel.getByRole("button", { name: "Add 2" })).toBeEnabled();
     // A look at About keeps the picks.
