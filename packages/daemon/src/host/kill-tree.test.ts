@@ -139,7 +139,15 @@ it("ends the console hosts of exited Windows terminals by when they were created
   expect(command).toBe("powershell.exe");
   const script = Buffer.from(args.at(-1) ?? "", "base64").toString("utf16le");
   expect(script).toContain("WHERE ParentProcessId=1000 OR ParentProcessId=3000");
-  expect(script.indexOf("$clients.Count")).toBeLessThan(script.indexOf("$candidate.Kill()"));
+  expect(script.indexOf("[Console]::WriteLine('busy')")).toBeLessThan(
+    script.indexOf("$candidate.Kill()"),
+  );
+  // A process older than the terminal only has the shell's reused id as its parent.
+  expect(script).toContain("$shells = @(1000, 3000)");
+  expect(script).toContain("if ($client.ParentProcessId -ne $shells[$index]) { continue }");
+  expect(script).toContain(
+    "ToDateTime($client.CreationDate).ToUniversalTime() -ge $from[$index]) {",
+  );
   expect(script).toContain("$candidate.StartTime.ToUniversalTime()");
   expect(script).toContain("WHERE Name='conhost.exe' AND ParentProcessId=4321");
   expect(script).toContain("$from = @($epoch.AddMilliseconds(1000), $epoch.AddMilliseconds(3000))");

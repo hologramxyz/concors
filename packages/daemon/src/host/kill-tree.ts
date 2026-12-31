@@ -161,8 +161,21 @@ export function windowsConsoleEndCommand(
   const children = consoles.map(({ pid }) => `ParentProcessId=${pid}`).join(" OR ");
   const script = `
 $ErrorActionPreference = 'Stop'
-$clients = ([wmisearcher]"SELECT ProcessId FROM Win32_Process WHERE ${children}").Get()
-if ($clients.Count -gt 0) { [Console]::WriteLine('busy'); return }
+$epoch = [DateTime]::new(1970, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)
+$from = @(${times("since")})
+$until = @(${times("until")})
+$shells = @(${consoles.map(({ pid }) => pid).join(", ")})
+# Windows reuses process ids, so a process older than the terminal is a stranger whose
+# dead parent had the shell's id before it. Counting it would keep the console for good.
+foreach ($client in ([wmisearcher]"SELECT ParentProcessId,CreationDate FROM Win32_Process WHERE ${children}").Get()) {
+  for ($index = 0; $index -lt $shells.Count; $index++) {
+    if ($client.ParentProcessId -ne $shells[$index]) { continue }
+    if (-not $client.CreationDate -or
+        [Management.ManagementDateTimeConverter]::ToDateTime($client.CreationDate).ToUniversalTime() -ge $from[$index]) {
+      [Console]::WriteLine('busy'); return
+    }
+  }
+}
 Add-Type -Namespace Concors -Name Native -MemberDefinition @'
 [DllImport("kernel32.dll")] public static extern IntPtr OpenProcess(int access, bool inherit, int id);
 [DllImport("kernel32.dll")] public static extern bool CloseHandle(IntPtr handle);
@@ -170,9 +183,6 @@ Add-Type -Namespace Concors -Name Native -MemberDefinition @'
 '@
 # A child can hand its console to a grandchild and exit. Inventory the clients
 # in this Windows session before considering any host. Unknown means leave it.
-$epoch = [DateTime]::new(1970, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)
-$from = @(${times("since")})
-$until = @(${times("until")})
 $oldest = ($from | Measure-Object -Minimum).Minimum
 $session = [Diagnostics.Process]::GetCurrentProcess().SessionId
 $used = @{}
