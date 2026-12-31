@@ -130,7 +130,7 @@ export function BotSettings({
         >
           <Tabs.List
             aria-label="Bot settings"
-            className="flex shrink-0 border-b px-3 group-data-[mobile-drawer]/settings:px-0"
+            className="flex shrink-0 border-b px-3 group-data-[mobile-drawer]/settings:px-0 group-data-[pane]/settings:@container/tabs"
           >
             {tabs
               .filter(({ value }) => automated || value !== "automations")
@@ -138,10 +138,12 @@ export function BotSettings({
                 <Tabs.Trigger
                   value={value}
                   key={value}
-                  // A pane's tabs are a third each, also where a bot has two.
-                  className="-mb-px flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-1.5 border-b-2 border-transparent px-1 py-3 font-medium text-muted-foreground transition-colors group-data-[pane]/settings:grow-0 group-data-[pane]/settings:basis-1/3 hover:text-foreground focus-visible:ring-1 focus-visible:ring-focus focus-visible:outline-none data-[state=active]:border-foreground data-[state=active]:text-foreground"
+                  // A pane's tabs are a third each, also where a bot has two, with their labels on
+                  // one line: under 336px three have no room for their icons, and under 276px
+                  // each is as wide as its label, 4px from the next at the least.
+                  className="-mb-px flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-1.5 border-b-2 border-transparent px-1 py-3 font-medium text-muted-foreground transition-colors group-data-[pane]/settings:grow-0 group-data-[pane]/settings:basis-1/3 group-data-[pane]/settings:whitespace-nowrap hover:text-foreground focus-visible:ring-1 focus-visible:ring-focus focus-visible:outline-none data-[state=active]:border-foreground data-[state=active]:text-foreground @max-[276px]/tabs:grow! @max-[276px]/tabs:basis-auto! @max-[276px]/tabs:px-0.5"
                 >
-                  <Icon className="size-4 max-[390px]:hidden" />
+                  <Icon className="size-4 max-[390px]:hidden @max-[336px]/tabs:hidden" />
                   {label}
                 </Tabs.Trigger>
               ))}

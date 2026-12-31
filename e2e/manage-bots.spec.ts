@@ -667,6 +667,50 @@ test("every kind of bot's settings are spaced one way", async ({ page }) => {
   expect(share.y).toBeGreaterThanOrEqual(close.y + close.height);
 });
 
+test("tab labels stay on one line, without their icons where three do not fit", async ({
+  page,
+}) => {
+  await manageBots(page, { bots: [{ name: "scout" }] });
+  await page.goto("/");
+  await openStudio(page);
+  await manageRow(page).click();
+  const dialog = page.getByRole("dialog", { name: "Manage bots" });
+  await opened(dialog);
+  const size = page.viewportSize() ?? { width: 0, height: 0 };
+  for (const [width, icons] of [
+    [size.width, 3],
+    [800, 3],
+    [720, 0],
+    [600, 0],
+    [360, 0],
+    [320, 0],
+  ] as const) {
+    await page.setViewportSize({ ...size, width });
+    await expect
+      .poll(() =>
+        dialog.getByRole("tablist").evaluate((list) => {
+          const tabs = [...list.querySelectorAll('[role="tab"]')];
+          const labels = tabs.map((tab) => {
+            const range = document.createRange();
+            range.selectNodeContents(tab);
+            return range.getBoundingClientRect();
+          });
+          const box = list.getBoundingClientRect();
+          return {
+            icons: tabs.filter((tab) => tab.querySelector("svg")?.getBoundingClientRect().width)
+              .length,
+            height: Math.max(...tabs.map((tab) => tab.clientHeight)),
+            apart: labels.every(
+              (label, at) => label.left >= (labels[at - 1]?.right ?? box.left - 4) + 4,
+            ),
+            inside: (labels.at(-1)?.right ?? Infinity) <= box.right,
+          };
+        }),
+      )
+      .toEqual({ icons, height: 44, apart: true, inside: true });
+  }
+});
+
 test("everything a bot's settings open has one layout", async ({ page }) => {
   await manageBots(page, { bots: [{ name: "scout" }, { name: "relay", provider: "devin" }] });
   await page.goto("/");
