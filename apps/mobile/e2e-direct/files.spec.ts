@@ -843,16 +843,17 @@ test("a reply's web link the phone refuses says why instead of doing nothing", a
 
     // Not secure, so the host will not open it: the reason shows, and can be dismissed.
     await log.getByRole("link", { name: "the plain site" }).tap();
-    const notice = ui.getByRole("alert").filter({ hasText: "Only secure web and email links" });
-    await expect(notice).toBeVisible();
+    const toast = ui.getByRole("status").filter({ hasText: "Only secure web and email links" });
+    await expect(toast).toBeVisible();
+    await expect(toast).toContainText("Link not opened");
     expect(asked).toEqual([]);
-    await notice.getByRole("button", { name: "Dismiss error" }).click();
-    await expect(notice).toHaveCount(0);
+    await toast.getByRole("button", { name: "Dismiss" }).click();
+    await expect(toast).toHaveCount(0);
 
     // A secure link is still offered, and declining it is not an error.
     await log.getByRole("link", { name: "the secure site" }).tap();
     await expect.poll(() => asked).toEqual(["Open external link?\nhttps://example.com/page"]);
-    await expect(ui.getByRole("alert")).toHaveCount(0);
+    await expect(ui.getByText("Link not opened")).toHaveCount(0);
   } finally {
     await cleanup();
   }
