@@ -322,3 +322,21 @@ test("Latest stays above the entire native composer footer at phone and keyboard
     await expect(latest).toHaveCount(0);
   }
 });
+
+test("the sidebar's sections sit one small step under the rows above them", async ({ page }) => {
+  const ui = await enter(page);
+  await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
+  const nav = ui.getByRole("navigation", { name: "Primary" });
+  const gap = () =>
+    nav.evaluate((el) => {
+      const [rows, section] = el.children;
+      if (!rows || !section) return null;
+      return section.getBoundingClientRect().top - rows.getBoundingClientRect().bottom;
+    });
+  await expect.poll(gap).toBe(8);
+  // Tightening the groups leaves every row a full touch target.
+  const heights = await nav
+    .getByRole("button")
+    .evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().height));
+  expect(Math.min(...heights)).toBeGreaterThanOrEqual(44);
+});
