@@ -75,6 +75,7 @@ export function MobileTabStrip({
   onPlace,
   onNewTab,
   newTabAlone = false,
+  titled = false,
 }: {
   project: WorkspaceProject;
   tab: WorkspaceTab | null;
@@ -92,6 +93,8 @@ export function MobileTabStrip({
   onNewTab(): void;
   /** No tabs are shown beside New tab, so it is drawn as the header's other buttons are. */
   newTabAlone?: boolean;
+  /** With no tabs and no sidebar open to list them, the row names the tab on screen. */
+  titled?: boolean;
 }) {
   const list = useRef<HTMLDivElement>(null);
   // Stays mounted once its sheet has gone, for the rename, close or delete dialog it hands on to;
@@ -362,6 +365,9 @@ export function MobileTabStrip({
             ),
           )}
         </TabStrip>
+        {titled && current && (
+          <h1 className="min-w-0 flex-1 truncate text-base font-medium">{current.label}</h1>
+        )}
         {pane?.profile === "chat" && pane.sessionId && (
           <ChangesToggle
             sessionId={pane.sessionId}
