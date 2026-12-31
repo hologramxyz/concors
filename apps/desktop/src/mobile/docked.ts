@@ -104,6 +104,25 @@ export function useUnfoldedPhone() {
   return unfoldedPhone(width, height);
 }
 
+/** A header button and the room around it: the least a strip beside the chat must be to hold one. */
+const STRIP_BUTTON = 68;
+
+/**
+ * Whether the screen keeps its clock in a strip down its right edge that the chat can use: a folded
+ * phone held upright whose safe area leaves a column there wide enough for a button. The clock has
+ * only the top of it, so the header runs across above the clock and the project's buttons go under
+ * it, rather than every row stopping short of an empty column.
+ */
+export function clockStrip(width: number, height: number, safeRight: number): boolean {
+  return dockedSidebarWidth(width, height) === null && height > width && safeRight >= STRIP_BUTTON;
+}
+
+/** Whether the window has a clock strip, which the keyboard never changes. */
+export function useClockStrip(safeRight: number) {
+  const { width, height } = useSettledWindow();
+  return clockStrip(width, height, safeRight);
+}
+
 /** Under this much beside the sidebar, the tabs beside the header's buttons would show barely one. */
 const MIN_TABS_ROW = 600;
 

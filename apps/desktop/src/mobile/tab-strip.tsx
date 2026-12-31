@@ -75,6 +75,7 @@ export function MobileTabStrip({
   onPlace,
   onNewTab,
   newTabAlone = false,
+  changesAside = false,
   titled = false,
 }: {
   project: WorkspaceProject;
@@ -93,6 +94,8 @@ export function MobileTabStrip({
   onNewTab(): void;
   /** No tabs are shown beside New tab, so it is drawn as the header's other buttons are. */
   newTabAlone?: boolean;
+  /** Changes stands with the header's round buttons (the clock strip), not at the tabs' end. */
+  changesAside?: boolean;
   /** With no tabs and no sidebar open to list them, the row names the tab on screen. */
   titled?: boolean;
 }) {
@@ -385,8 +388,12 @@ export function MobileTabStrip({
         {pane?.profile === "chat" && pane.sessionId && (
           <ChangesToggle
             sessionId={pane.sessionId}
-            className="mobile-tab-strip-new"
-            summary={changes}
+            className={
+              changesAside
+                ? "mobile-tab-strip-new mobile-icon mobile-glass"
+                : "mobile-tab-strip-new"
+            }
+            summary={changesAside ? null : changes}
           />
         )}
         <button

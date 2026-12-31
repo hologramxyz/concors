@@ -2384,3 +2384,112 @@ body {
 .mobile-main:has(.mobile-notice) .changes-panel {
   padding-top: 0;
 }
+
+/* A folded phone held upright keeps its clock at the top of a strip down the right edge, and the
+   safe area leaves that whole column out (docked.ts: clockStrip). The clock has only the top of it:
+   the header's one row runs across above the clock, the project's buttons, message navigation and
+   Latest stand in the column under it, and the composer runs the full width. The messages keep
+   their column, so no line runs under a button. */
+:root[data-clock-strip] {
+  /* Where the first button starts, clear of the clock and the status ring under it. */
+  --mobile-clock-strip-top: 164px;
+  --mobile-clock-strip-inset: calc((var(--mobile-safe-right) - 44px) / 2);
+  --mobile-clock-strip-bot: 0;
+  --mobile-clock-strip-changes: 0;
+}
+:root[data-clock-strip]:has(.mobile-header [data-bot-dock] > button) {
+  --mobile-clock-strip-bot: 1;
+}
+:root[data-clock-strip]:has(.mobile-header .mobile-tab-strip-new[aria-label="Changes"]) {
+  --mobile-clock-strip-changes: 1;
+}
+:root[data-clock-strip] .mobile-header[data-tabs-in-row] {
+  padding-right: 12px;
+}
+:root[data-clock-strip]
+  .mobile-header[data-tabs-in-row]
+  :where(
+    #mobile-files-toggle,
+    [data-bot-dock] > button,
+    .mobile-tab-strip-new[aria-label="Changes"]
+  ) {
+  position: absolute;
+  top: var(--mobile-clock-strip-top);
+  right: var(--mobile-clock-strip-inset);
+  pointer-events: auto;
+}
+:root[data-clock-strip] .mobile-header[data-tabs-in-row] [data-bot-dock] > button {
+  top: calc(var(--mobile-clock-strip-top) + 52px);
+}
+/* It is placed from the tabs' row, which starts the header's padding in. */
+:root[data-clock-strip]
+  .mobile-header[data-tabs-in-row]
+  .mobile-tab-strip-new[aria-label="Changes"] {
+  top: calc(
+    var(--mobile-clock-strip-top) + 52px * (1 + var(--mobile-clock-strip-bot)) - 12px -
+      var(--mobile-header-top)
+  );
+  right: calc(var(--mobile-clock-strip-inset) - 12px);
+}
+:root[data-clock-strip] .mobile-pane:has([aria-label="Agent conversation"]) {
+  padding-right: 0;
+}
+:root[data-clock-strip]
+  .mobile-pane
+  [aria-label="Agent conversation"]
+  [aria-label="Chat timeline"] {
+  padding-right: var(--mobile-safe-right);
+}
+/* What opens over the conversation (Changes, a sub-agent) keeps clear of the clock. */
+:root[data-clock-strip]
+  .mobile-pane
+  .chat-with-sub-agent
+  > :not([aria-label="Agent conversation"]) {
+  padding-right: var(--mobile-safe-right);
+}
+/* With message navigation in the strip, nothing stands over the first row. */
+:root[data-clock-strip]
+  .mobile-main:not(:has(.mobile-notice))
+  .mobile-pane
+  .chat-timeline-shell
+  [aria-label="Chat timeline"] {
+  padding-top: calc(var(--mobile-header-height) + var(--mobile-strip-height) + 16px);
+}
+:root[data-clock-strip] .mobile-main:not(:has(.mobile-notice)) .mobile-pane .message-list-trigger {
+  top: calc(
+    var(--mobile-clock-strip-top) + 52px *
+      (1 + var(--mobile-clock-strip-bot) + var(--mobile-clock-strip-changes))
+  );
+  right: var(--mobile-clock-strip-inset);
+}
+/* Latest is the arrow alone, in the strip beside the last lines instead of over them. */
+:root[data-clock-strip] .mobile-pane [aria-label="Agent conversation"] [data-chat-latest] {
+  inset-inline: auto var(--mobile-clock-strip-inset);
+  width: 44px;
+  padding: 0;
+}
+:root[data-clock-strip] .mobile-pane [aria-label="Agent conversation"] [data-chat-latest] > button {
+  gap: 0;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: var(--radius-3xl);
+  font-size: 0;
+}
+:root[data-clock-strip]
+  .mobile-pane
+  [aria-label="Agent conversation"]
+  [data-chat-latest]
+  > button
+  svg {
+  width: 20px;
+  height: 20px;
+}
+/* The native composer is glass over the timeline. With the strip beside it there is nothing to gain
+   from the chat running on under it, so the footer covers what has scrolled past. */
+:root[data-clock-strip]
+  .mobile-pane
+  [aria-label="Agent conversation"]:has([data-native-composer="true"])
+  [data-chat-footer] {
+  background: var(--background);
+}

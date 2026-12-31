@@ -70,6 +70,8 @@ const duo = {
   unfoldedLandscape: { width: 951, height: 669, safe: { top: 0, bottom: 34, left: 0, right: 84 } },
   unfoldedPortrait: { width: 669, height: 951, safe: { top: 82, bottom: 34, left: 0, right: 0 } },
   foldedLandscape: { width: 678, height: 466, safe: { top: 0, bottom: 34, left: 0, right: 84 } },
+  // Closed and upright, the clock keeps its place in a strip down the right edge.
+  foldedPortrait: { width: 466, height: 678, safe: { top: 0, bottom: 34, left: 0, right: 84 } },
 };
 
 type DuoPose = (typeof duo)[keyof typeof duo];
@@ -339,6 +341,55 @@ test("an iPhone Duo keeps a placed tab's side through a fold and a restart", asy
   await page.reload();
   await page.getByRole("button", { name: "Explore demo" }).click();
   await expect.poll(profiles).toEqual(["shell", "chat"]);
+});
+
+test("a closed iPhone Duo held upright puts the chat's buttons in the strip under the clock", async ({
+  page,
+}) => {
+  const pose = duo.foldedPortrait;
+  const ui = await openDuo(page, pose);
+  const column = pose.width - pose.safe.right;
+  const box = async (selector: string) => {
+    const found = await ui.locator(selector).first().boundingBox();
+    if (!found) throw new Error(`Missing ${selector}`);
+    return found;
+  };
+  // One header row across the full width: no project picker, and the tabs above the clock.
+  await expect(ui.locator(".mobile-header .mobile-picker")).toHaveCount(0);
+  const menu = await box("#mobile-sidebar-toggle");
+  const tabs = await box(".mobile-header .mobile-tab-strip");
+  expect(tabs.y).toBe(menu.y);
+  expect(tabs.x + tabs.width).toBeGreaterThan(column);
+  // Files, changes and message navigation stand in the strip, one under the other, below the clock.
+  const strip = [
+    await box("#mobile-files-toggle"),
+    await box('.mobile-header [aria-label="Changes"]'),
+    await box(".mobile-pane .message-list-trigger"),
+  ];
+  let foot = 160;
+  for (const button of strip) {
+    expect(button.x).toBeGreaterThanOrEqual(column);
+    expect(button.x + button.width).toBeLessThanOrEqual(pose.width);
+    expect(button.y).toBeGreaterThanOrEqual(foot);
+    foot = button.y + button.height;
+  }
+  // The composer runs the full width, and the messages keep clear of the strip.
+  const composer = await box(".mobile-pane .mobile-composer");
+  expect(composer.x + composer.width).toBeGreaterThan(column);
+  const timeline = ui.locator('.mobile-pane [aria-label="Chat timeline"]');
+  expect(
+    await timeline.evaluate((node) => Number.parseFloat(getComputedStyle(node).paddingRight)),
+  ).toBe(pose.safe.right);
+  // Scrolled up, Latest is the arrow in the strip, not a pill over the lines.
+  const latest = ui.locator(".mobile-pane [data-chat-latest] button");
+  await page.mouse.move(180, 350);
+  await expect(async () => {
+    await page.mouse.wheel(0, -420);
+    await expect(latest).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  const arrow = await box(".mobile-pane [data-chat-latest] button");
+  expect(arrow.x).toBeGreaterThanOrEqual(column);
+  expect(arrow.width).toBe(44);
 });
 
 test("an unfolded iPhone Duo upright shows one pane beside the sidebar", async ({ page }) => {

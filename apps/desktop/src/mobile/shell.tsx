@@ -90,6 +90,7 @@ import {
   useDockedSidebarWidth,
   usePaneColumns,
   useHeaderTabs,
+  useClockStrip,
   useUnfoldedPhone,
   type PaneRow,
 } from "./docked";
@@ -406,6 +407,13 @@ function MobileWorkspaceContent({
     document.documentElement.toggleAttribute("data-unfolded-phone", unfolded);
     return () => document.documentElement.removeAttribute("data-unfolded-phone");
   }, [unfolded]);
+  // A folded phone held upright with the clock down its side: one header row above the clock, the
+  // project's buttons under it (mobile.css), and the project picked in the sidebar.
+  const strip = useClockStrip(host?.safeArea?.right ?? 0);
+  useLayoutEffect(() => {
+    document.documentElement.toggleAttribute("data-clock-strip", strip);
+    return () => document.documentElement.removeAttribute("data-clock-strip");
+  }, [strip]);
   const besideSidebar = docked && !files.sidebar.open ? dockedWidth : 0;
   const headerTabs = useHeaderTabs(unfolded, besideSidebar, host?.safeArea?.top ?? 0);
   const paneEntries = project ? projectPanes(project) : [];
@@ -1289,7 +1297,9 @@ function MobileWorkspaceContent({
                           <header
                             className="mobile-header"
                             data-tabs-in-row={
-                              (headerTabs.inHeader || headerTabs.inSidebar) && !page && project
+                              (headerTabs.inHeader || headerTabs.inSidebar || strip) &&
+                              !page &&
+                              project
                                 ? ""
                                 : undefined
                             }
@@ -1333,7 +1343,7 @@ function MobileWorkspaceContent({
                                     "Pull requests"
                                   )}
                                 </h1>
-                              ) : project && workspace && unfolded ? (
+                              ) : project && workspace && (unfolded || strip) ? (
                                 <span className="mobile-header-space" />
                               ) : project && workspace ? (
                                 <WorkspaceSwitcher
@@ -1400,6 +1410,7 @@ function MobileWorkspaceContent({
                                       onPlace={placeTab}
                                       onNewTab={open}
                                       newTabAlone={headerTabs.inSidebar}
+                                      changesAside={strip}
                                       titled={headerTabs.inSidebar && !besideSidebar}
                                     />
                                   );
