@@ -123,6 +123,14 @@ export function useBotRuntime(personal: BotMachine | undefined, cloud = false) {
       id: bot.id,
       /** The bot's first message, on the machine that made it. */
       send: async (text: string) => {
+        // The daemon answers "created" before the bot's agent has started, and takes no message
+        // until it has: wait for it to be idle rather than report a bot that could not be made.
+        const started = Date.now();
+        for (;;) {
+          const status = connection.agents.find((agent) => agent.id === sessionId)?.status;
+          if (status !== "starting" || Date.now() - started > 30_000) break;
+          await new Promise((resolve) => setTimeout(resolve, 200));
+        }
         const sent = await connection.requestAgent(
           { kind: "send", sessionId, text },
           crypto.randomUUID(),
