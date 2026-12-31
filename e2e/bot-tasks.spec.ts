@@ -68,6 +68,61 @@ test("a task is one message whose thread fits a narrow window and answers withou
   await expect(element).toBeVisible();
 });
 
+test("a reply names the task above it, and a task without a model opens its bot’s settings", async ({
+  page,
+}, testInfo) => {
+  await openMockTeam(
+    page,
+    {
+      design: [
+        mockMessage("work", { botId: "scout" }, "Prepare a release checklist", 8),
+        mockMessage("notes", { botId: "scout" }, "Draft the notes", 7, "work"),
+        mockMessage("stuck", { botId: "scout" }, "Fix the nightly build", 6),
+      ],
+      scout: [],
+    },
+    "public",
+    [
+      mockTask({ status: "needs_input", waiting: null, progress: "Review the chat." }),
+      mockTask({
+        id: "notes",
+        messageId: "notes",
+        name: "Draft the notes",
+        createdAt: new Date().toISOString(),
+      }),
+      mockTask({
+        id: "stuck",
+        messageId: "stuck",
+        threadId: "stuck",
+        name: "Fix the nightly build",
+        status: "stuck",
+        error: "model_unavailable",
+        progress: "This model is unavailable. Choose another model in bot settings.",
+      }),
+    ],
+  );
+  await openRoom(page, "design");
+  const log = page.getByRole("log").first();
+  await log.locator("[data-team-thread-summary]").click();
+  const panel = page.locator("[data-team-thread-panel]");
+  const sent = page.waitForRequest(
+    (request) => request.method() === "POST" && request.url().endsWith("/rooms/design"),
+  );
+  await panel.getByLabel("Thread reply", { exact: true }).fill("Keep it short");
+  await panel.getByRole("button", { name: "Send reply" }).click();
+  // The one above the thread, which is the newer of the two.
+  expect((await sent).postDataJSON()).toMatchObject({ threadId: "notes" });
+
+  await log.getByRole("button", { name: "Bot settings" }).click();
+  const settings = page.getByRole("dialog");
+  await expect(settings).toBeVisible();
+  await expect(settings).toContainText("scout");
+  await page.screenshot({ path: testInfo.outputPath("bot-settings.png") });
+  await page.keyboard.press("Escape");
+  await expect(settings).toHaveCount(0);
+  await expect(log.locator('[data-bot-task="stuck"]')).toBeVisible();
+});
+
 test("a task runs, asks, takes plain replies and recovers from an expired login", async ({
   page,
 }, testInfo) => {

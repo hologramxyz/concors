@@ -260,7 +260,7 @@ export function TeamConversation({
   machine: string;
   workspace: WorkspaceSnapshot | null;
 }) {
-  const { user: signedIn, data, home, markSeen, seen, starred, toggleStar, place, go } = useTeam();
+  const { user: signedIn, data, home, markSeen, seen, starred, toggleStar, place } = useTeam();
   const fleet = useFleet();
   const user = local ? (signedIn ?? "local") : signedIn;
   const onMachine = !!local;
@@ -924,6 +924,11 @@ export function TeamConversation({
 
   // Opened from a stuck task, over the channel it is in.
   const taskBot = view.bots.find((b) => b.id === settingsFor && b.owner === user);
+  // Its automations live in its own chat, not in the channel the task is in.
+  const taskBotRoom = view.rooms.find(
+    (r) =>
+      r.kind === "dm" && r.bots.includes(settingsFor ?? "") && !!user && r.people.includes(user),
+  );
   const customized = bot ?? taskBot;
   const updateBotModel = async (botId: string, model: string) => {
     await api.teamCommand(teamId, { kind: "configure_bot", botId, model });
@@ -2154,7 +2159,7 @@ export function TeamConversation({
           onOpenChange={(open) => !open && setSettingsFor(undefined)}
           trigger={false}
           teamId={teamId}
-          room={id}
+          room={taskBotRoom?.id ?? id}
           bot={taskBot}
           view={view}
           working={false}

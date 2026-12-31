@@ -1,5 +1,5 @@
 import { it, expect, vi } from "vitest";
-import { isUnread, writeChannelNotif } from "./state";
+import { draftStore, isUnread, writeChannelNotif } from "./state";
 vi.mock("@/auth/api", () => ({ api: {} }));
 vi.mock("@/data/api-resource", () => ({}));
 it("limits unread dots to the chosen activity per account even without storage", () => {
