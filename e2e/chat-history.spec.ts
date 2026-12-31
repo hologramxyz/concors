@@ -436,3 +436,46 @@ test("a machine bot pages back and forward without following the wrong end", asy
   });
   await expect(row(639)).toBeInViewport();
 });
+
+test("a prompt sent while the chat's opening read is unanswered shows its turn", async ({
+  page,
+}) => {
+  const directory = await mkdtemp(join(tmpdir(), "concors-history-opening-"));
+  // The machine answers a read from before the turn, and on a busy one that answer reaches the app
+  // after the turn's first rows.
+  await page.routeWebSocket("ws://127.0.0.1:7429/ws", (socket) => {
+    const server = socket.connectToServer();
+    const reads = new Set<string>();
+    const late: (string | Buffer)[] = [];
+    let turn = false;
+    socket.onMessage((raw) => {
+      const request = JSON.parse(String(raw));
+      if (request.type === "agent.request" && request.operation.kind === "read" && !turn)
+        reads.add(request.requestId);
+      server.send(raw);
+    });
+    server.onMessage((raw) => {
+      const event = JSON.parse(String(raw));
+      if (event.type === "agent.result" && reads.has(event.requestId) && !turn) {
+        late.push(raw);
+        return;
+      }
+      socket.send(raw);
+      if (event.type !== "agent.item" || turn) return;
+      turn = true;
+      for (const answer of late.splice(0)) socket.send(answer);
+    });
+  });
+  try {
+    const timeline = await openChat(page, directory);
+    const composer = page.getByRole("textbox", { name: "Message Codex", exact: true });
+    await expect(composer).toBeEnabled();
+    await composer.fill("hello before the history answers");
+    await page.getByRole("button", { name: "Send message", exact: true }).click();
+    await expect(timeline.getByText("hello before the history answers")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Copy message", exact: true })).toHaveCount(1);
+    await expect(page.locator("[data-chat-latest]")).toHaveCount(0);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});

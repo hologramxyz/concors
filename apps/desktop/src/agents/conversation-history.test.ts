@@ -514,7 +514,7 @@ it("preserves a reader's older pages when a backward-only daemon reloads an over
   expect(history.getSnapshot().items).toEqual([...items, item(300)]);
 });
 
-it("retries latest on a backward-only daemon when newer items arrived during the read", async () => {
+it("adds what arrived during a backward-only daemon's opening read, with no second read", async () => {
   const { page, all } = fixture(300);
   const initial = deferred<AgentConversation>();
   const { hasNewer: _, ...legacy } = page();
@@ -529,7 +529,9 @@ it("retries latest on a backward-only daemon when newer items arrived during the
   resumed.receive(newer);
   initial.resolve(legacy);
   await loading;
-  expect(resumed.getSnapshot().hasNewer).toBe(true);
+  expect(resumed.getSnapshot().items.at(-1)).toEqual(newer);
+  expect(resumed.getSnapshot().hasNewer).toBe(false);
+  expect(read).toHaveBeenCalledOnce();
   all.push(newer);
   await resumed.resume();
   expect(resumed.getSnapshot().items.at(-1)).toEqual(newer);
@@ -792,4 +794,51 @@ it("does not bring back an unsettled prompt that recovery pushed out of the wind
   await history.load("earlier");
   const { items } = history.getSnapshot();
   expect(items.find((row) => row.position === 161)?.turnId).toBe("turn");
+});
+it("shows a turn whose first rows beat the opening read's answer", async () => {
+  // The machine answered the read before the turn began, and the answer arrived after its rows.
+  const page = deferred<AgentConversation>();
+  const read = vi.fn((_: HistoryCursor) => page.promise);
+  const history = new ConversationHistory(read);
+  const opening = history.load("latest");
+  history.receive({ ...item(1), kind: "user" });
+  history.receive({ ...item(3), status: "running", text: "Mess" });
+  page.resolve({ agent, items: [], hasMore: false, hasNewer: false });
+  await opening;
+  expect(history.getSnapshot()).toMatchObject({ hasNewer: false, ready: true });
+  expect(history.getSnapshot().items.map((row) => row.position)).toEqual([1, 3]);
+  history.receive({ ...item(3), revision: 1 });
+  expect(history.getSnapshot().items.at(-1)).toMatchObject({ status: "completed", revision: 1 });
+  expect(read).toHaveBeenCalledOnce();
+});
+it("keeps a turn that began while an empty chat was read again", async () => {
+  const pages = [deferred<AgentConversation>(), deferred<AgentConversation>()];
+  const read = vi.fn((_: HistoryCursor) => pages[read.mock.calls.length - 1]!.promise);
+  const history = new ConversationHistory(read);
+  const empty = { agent, items: [], hasMore: false, hasNewer: false };
+  const opening = history.load("latest");
+  pages[0]!.resolve(empty);
+  await opening;
+  history.cancel();
+  const resumed = history.resume();
+  history.receive(item(1));
+  pages[1]!.resolve(empty);
+  await resumed;
+  history.receive(item(3));
+  expect(history.getSnapshot().hasNewer).toBe(false);
+  expect(history.getSnapshot().items.map((row) => row.position)).toEqual([1, 3]);
+});
+it("applies an update to a row the opening page already held when it was read", async () => {
+  const page = deferred<AgentConversation>();
+  const history = new ConversationHistory(() => page.promise);
+  const opening = history.load("latest");
+  history.receive({ ...item(3), revision: 1 });
+  page.resolve({
+    agent,
+    items: [item(1), { ...item(3), status: "running" }],
+    hasMore: false,
+    hasNewer: false,
+  });
+  await opening;
+  expect(history.getSnapshot().items.map((row) => row.status)).toEqual(["completed", "completed"]);
 });
