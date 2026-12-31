@@ -2466,8 +2466,14 @@ body {
   );
   right: var(--mobile-clock-strip-inset);
 }
-/* Latest is the arrow alone, in the strip beside the last lines instead of over them. */
+/* Latest is the arrow alone, the last button in the strip, instead of over the lines being read. It
+   is placed from the strip's top like the others, so a tall footer never lifts it onto them. */
 :root[data-clock-strip] .mobile-pane [aria-label="Agent conversation"] [data-chat-latest] {
+  inset-block: calc(
+      var(--mobile-clock-strip-top) + 52px *
+        (2 + var(--mobile-clock-strip-bot) + var(--mobile-clock-strip-changes))
+    )
+    auto;
   inset-inline: auto var(--mobile-clock-strip-inset);
   width: 44px;
   padding: 0;
@@ -2488,6 +2494,16 @@ body {
   svg {
   width: 20px;
   height: 20px;
+}
+/* The strip runs down to the composer: what stands above it (a question, the tasks) ends where the
+   messages do, and the composer alone has the full width. */
+:root[data-clock-strip]
+  .mobile-pane
+  [aria-label="Agent conversation"]
+  [data-chat-footer]
+  > div
+  > :not(:last-child) {
+  margin-right: calc(var(--mobile-safe-right) - 12px);
 }
 /* The native composer is glass over the timeline. With the strip beside it there is nothing to gain
    from the chat running on under it, so the footer covers what has scrolled past. */

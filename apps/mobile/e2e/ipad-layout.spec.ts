@@ -390,6 +390,13 @@ test("a closed iPhone Duo held upright puts the chat's buttons in the strip unde
   const arrow = await box(".mobile-pane [data-chat-latest] button");
   expect(arrow.x).toBeGreaterThanOrEqual(column);
   expect(arrow.width).toBe(44);
+  // It is the strip's last button, under message navigation, however tall the footer: the approval
+  // and the tasks end where the messages do, so the strip runs down to the composer.
+  expect(arrow.y).toBeGreaterThanOrEqual(foot);
+  expect(arrow.y + arrow.height).toBeLessThanOrEqual(composer.y);
+  const prompts = await box(".mobile-pane [data-chat-prompts]");
+  expect(prompts.height).toBeGreaterThan(0);
+  expect(prompts.x + prompts.width).toBeLessThanOrEqual(column);
 });
 
 test("an unfolded iPhone Duo upright shows one pane beside the sidebar", async ({ page }) => {
