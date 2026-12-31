@@ -787,6 +787,12 @@ for (const [name, pose] of [
     expect(start.button).toBe(12);
     expect(start.top).toBeLessThan(108);
     expect(start.clear).toBe(true);
+    // Under the reply box is the home indicator's 21pt and the footer's 4, not the upright 34 and 12.
+    const under = await ui
+      .locator(".mobile-pane form")
+      .last()
+      .evaluate((form) => Math.round(window.innerHeight - form.getBoundingClientRect().bottom));
+    expect(under).toBe(25);
   });
 
 test("a phone keeps its project button and its row of tabs", async ({ page }) => {

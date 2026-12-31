@@ -2403,6 +2403,16 @@ body {
   --mobile-header-height: 12px;
   --mobile-strip-height: 0px;
 }
+/* On its side the home indicator needs 21pt, as on any iPhone, and the reply box keeps only that
+   under it: the pane's own gap on top of it is height a short screen can't spare. */
+@media (orientation: landscape) {
+  .mobile-main:has(> .mobile-header[data-no-top-bar]) .mobile-pane {
+    padding-bottom: min(var(--mobile-safe-bottom), 21px);
+  }
+  .mobile-main:has(> .mobile-header[data-no-top-bar]) .mobile-pane [data-chat-footer] {
+    padding-bottom: 4px;
+  }
+}
 :root:has(.mobile-header[data-no-top-bar] [data-bot-dock] > button) {
   --mobile-clock-strip-bot: 1;
 }
