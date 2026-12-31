@@ -2389,10 +2389,20 @@ body {
    start and the project's buttons at its end, Changes among them, and the message button joins
    them from the chat. The project and its tabs are the sidebar's (shell.tsx). The chat starts
    under the row and fades out behind it as it scrolls (Edge fade). */
-.mobile-header[data-floating-buttons] .mobile-tab-strip {
+.mobile-header[data-floating-buttons] .mobile-tab-strip,
+:root:has(.mobile-pane form[data-expanded="true"])
+  .mobile-header[data-floating-buttons]
+  .mobile-tab-strip {
   justify-content: flex-end;
-  /* The message button sits where the tabs were: only Changes takes a tap here. */
+  /* The message button sits where the tabs were: only Changes takes a tap here, typing or not. */
   pointer-events: none;
+}
+@media (max-width: 360px) {
+  /* A narrow phone's row keeps the tighter spacing its other headers have. */
+  .mobile-header[data-floating-buttons] {
+    gap: 6px;
+    padding-right: 8px;
+  }
 }
 .mobile-header[data-floating-buttons] .mobile-tab-strip-new[aria-label="Changes"] {
   pointer-events: auto;
