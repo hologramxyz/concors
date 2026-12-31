@@ -2505,7 +2505,9 @@ body {
 }
 /* The keyboard and the composer it opens take the strip's height, and the buttons are placed from
    its top, so they would be left under the composer. They step aside while it is typed in, as the
-   tabs' row does on a phone, and come back when the keyboard closes. */
+   tabs' row does on a phone, and come back when the keyboard closes. They leave the layout rather
+   than turn invisible: a button iOS draws is placed from its box (native-surfaces.tsx), and is
+   already invisible here. */
 :root[data-clock-strip]:has(.mobile-pane form[data-expanded="true"])
   :is(
     .mobile-header[data-tabs-in-row]
@@ -2516,8 +2518,7 @@ body {
       ),
     .mobile-main:not(:has(.mobile-notice)) .mobile-pane .message-list-trigger
   ) {
-  visibility: hidden;
-  pointer-events: none;
+  display: none;
 }
 /* The strip runs down to the composer: what stands above it (a question, the tasks) ends where the
    messages do, and the composer alone has the full width. */
