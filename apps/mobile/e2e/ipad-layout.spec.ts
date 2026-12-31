@@ -397,6 +397,30 @@ test("a closed iPhone Duo held upright puts the chat's buttons in the strip unde
   const prompts = await box(".mobile-pane [data-chat-prompts]");
   expect(prompts.height).toBeGreaterThan(0);
   expect(prompts.x + prompts.width).toBeLessThanOrEqual(column);
+  // Typing takes the strip's height for the keyboard and the composer, which would cover buttons
+  // placed from its top: they step aside, and Latest goes back above the composer.
+  await ui.locator(".mobile-pane [data-agent-composer]").click();
+  await expect(ui.locator('.mobile-pane form[data-expanded="true"]')).toBeVisible();
+  await page.setViewportSize({ width: pose.width, height: pose.height - 290 });
+  for (const selector of [
+    "#mobile-files-toggle",
+    '.mobile-header [aria-label="Changes"]',
+    ".mobile-pane .message-list-trigger",
+  ])
+    await expect(ui.locator(selector).first()).toBeHidden();
+  await expect(latest).toBeVisible();
+  const typing = await box(".mobile-pane .mobile-composer");
+  const pill = await box(".mobile-pane [data-chat-latest] button");
+  expect(pill.y + pill.height).toBeLessThanOrEqual(typing.y);
+  expect(pill.y).toBeGreaterThanOrEqual(0);
+  // They come back with the keyboard gone.
+  await page.setViewportSize({ width: pose.width, height: pose.height });
+  await ui
+    .locator('.mobile-pane [aria-label="Chat timeline"]')
+    .click({ position: { x: 40, y: 200 } });
+  await expect(ui.locator('.mobile-pane form[data-expanded="true"]')).toHaveCount(0);
+  await expect(ui.locator(".mobile-pane .message-list-trigger")).toBeVisible();
+  await expect(ui.locator("#mobile-files-toggle")).toBeVisible();
 });
 
 test("an unfolded iPhone Duo upright shows one pane beside the sidebar", async ({ page }) => {

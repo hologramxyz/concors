@@ -2467,8 +2467,12 @@ body {
   right: var(--mobile-clock-strip-inset);
 }
 /* Latest is the arrow alone, the last button in the strip, instead of over the lines being read. It
-   is placed from the strip's top like the others, so a tall footer never lifts it onto them. */
-:root[data-clock-strip] .mobile-pane [aria-label="Agent conversation"] [data-chat-latest] {
+   is placed from the strip's top like the others, so a tall footer never lifts it onto them. While
+   the composer is typed in it is the pill above the composer, as on any phone (see below). */
+:root[data-clock-strip]:not(:has(.mobile-pane form[data-expanded="true"]))
+  .mobile-pane
+  [aria-label="Agent conversation"]
+  [data-chat-latest] {
   inset-block: calc(
       var(--mobile-clock-strip-top) + 52px *
         (2 + var(--mobile-clock-strip-bot) + var(--mobile-clock-strip-changes))
@@ -2478,7 +2482,11 @@ body {
   width: 44px;
   padding: 0;
 }
-:root[data-clock-strip] .mobile-pane [aria-label="Agent conversation"] [data-chat-latest] > button {
+:root[data-clock-strip]:not(:has(.mobile-pane form[data-expanded="true"]))
+  .mobile-pane
+  [aria-label="Agent conversation"]
+  [data-chat-latest]
+  > button {
   gap: 0;
   width: 44px;
   height: 44px;
@@ -2486,7 +2494,7 @@ body {
   border-radius: var(--radius-3xl);
   font-size: 0;
 }
-:root[data-clock-strip]
+:root[data-clock-strip]:not(:has(.mobile-pane form[data-expanded="true"]))
   .mobile-pane
   [aria-label="Agent conversation"]
   [data-chat-latest]
@@ -2494,6 +2502,22 @@ body {
   svg {
   width: 20px;
   height: 20px;
+}
+/* The keyboard and the composer it opens take the strip's height, and the buttons are placed from
+   its top, so they would be left under the composer. They step aside while it is typed in, as the
+   tabs' row does on a phone, and come back when the keyboard closes. */
+:root[data-clock-strip]:has(.mobile-pane form[data-expanded="true"])
+  :is(
+    .mobile-header[data-tabs-in-row]
+      :is(
+        #mobile-files-toggle,
+        [data-bot-dock] > button,
+        .mobile-tab-strip-new[aria-label="Changes"]
+      ),
+    .mobile-main:not(:has(.mobile-notice)) .mobile-pane .message-list-trigger
+  ) {
+  visibility: hidden;
+  pointer-events: none;
 }
 /* The strip runs down to the composer: what stands above it (a question, the tasks) ends where the
    messages do, and the composer alone has the full width. */
