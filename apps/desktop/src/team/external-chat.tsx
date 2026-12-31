@@ -7,7 +7,7 @@ import { openExternal } from "@/tauri";
 import { ExternalReplies } from "./external-replies";
 import { ExternalControl } from "./external-control";
 import { BotSettingsPanel } from "./bot-settings-panel";
-import type { ExternalProvider } from "./external-provider";
+import { sharedBot, type ExternalProvider } from "./external-provider";
 import { ShareBotDialog } from "./forms";
 import { useTeam } from "./state";
 
@@ -175,7 +175,10 @@ export function ExternalSettings({
                   // person pick, and is all an older server has.
                   signIn={status.replySignIn ?? home.data?.externalReplySignIn}
                   chatAccess={
-                    control && bot.externalProvider === "devin" && status.control !== "off"
+                    control &&
+                    bot.externalProvider === "devin" &&
+                    status.control !== "off" &&
+                    !sharedBot(bot)
                   }
                   refresh={refresh}
                 />
@@ -186,6 +189,7 @@ export function ExternalSettings({
                   teamId={teamId}
                   botId={bot.id}
                   state={status.control}
+                  shared={sharedBot(bot)}
                   replies={!!status.replyState}
                   refresh={refresh}
                 />

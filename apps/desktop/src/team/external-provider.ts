@@ -38,18 +38,26 @@ export function externalConfig(provider: ExternalProvider, form: FormData): Conf
   return { provider, webhook, key };
 }
 
-/** `lender` is the owner's name when a teammate reads this: the account and its settings are the owner's. */
+/** The server gives a Devin bot no chat access while it is shared, whatever its switch says. */
+export const sharedBot = (bot: { sharedWith: string[]; sharedWithTeam?: boolean | undefined }) =>
+  bot.sharedWith.length > 0 || !!bot.sharedWithTeam;
+
+/**
+ * `lender` is the owner's name when a teammate reads this: the account and its settings are the
+ * owner's. `shared` is for the owner of a bot shared with teammates.
+ */
 export function introduction(
   provider: ExternalProvider,
   status: TeamRoomView["external"],
   lender?: string,
+  shared = false,
 ) {
   const whose = lender ? lender + "’s" : "your";
   if (provider === "devin" && !status?.replyState)
     return (
       "Start a private Devin session. " +
       // A teammate reading this has no chat access to hear about: it is the owner's alone.
-      (status?.control === "on" && !lender
+      (status?.control === "on" && !lender && !shared
         ? "Chat access is on, so Devin can also read and work the chats in your projects. "
         : "Only the text you send here goes to Devin. ") +
       (lender ? whose : "Your") +

@@ -15,13 +15,16 @@ export type ControlState = "on" | "off" | "setup";
  * Chat access for a connected Devin bot: one switch, on unless its owner turned it off. On, the
  * bot can work its owner's chats in every project, through the owner's open app. A bot with a
  * reply connector uses that key, so there is nothing more to set up. A bot without one needs a key
- * added in Devin, shown once here. "setup" is on and still waiting for either key.
+ * added in Devin, shown once here. "setup" is on and still waiting for either key. The server
+ * refuses the key of a bot shared with teammates, so a shared bot shows off with the reason and
+ * no switch.
  */
 export function ExternalControl({
   teamId,
   botId,
   state,
   replies,
+  shared = false,
   refresh,
 }: {
   teamId: string;
@@ -29,6 +32,8 @@ export function ExternalControl({
   state: ControlState;
   /** The bot has a reply connector, whose key carries chat access. */
   replies: boolean;
+  /** The bot is shared with teammates. */
+  shared?: boolean;
   refresh: () => Promise<unknown>;
 }) {
   const [issued, setIssued] = useState<{
@@ -38,7 +43,7 @@ export function ExternalControl({
   const [confirm, setConfirm] = useState<"off" | "key">();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const on = state !== "off";
+  const on = state !== "off" && !shared;
   const frame =
     "grid min-w-0 gap-ds-3 border-border-default pb-ds-4 " +
     (replies ? "border-b" : "border-y pt-ds-4");
@@ -48,6 +53,16 @@ export function ExternalControl({
       <Badge variant={on ? "default" : "outline"}>{on ? "On" : "Off"}</Badge>
     </div>
   );
+  if (shared)
+    return (
+      <section className={frame}>
+        {heading}
+        <p className="text-fg-secondary">
+          Off while this bot is shared with teammates. Devin can’t read, message or start chats in
+          your projects.
+        </p>
+      </section>
+    );
   if (!canSetChatControl)
     return (
       <section className={frame}>

@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import type { TeamRoomView, TeamView } from "@concors/api-client";
 import { BotAvatar } from "./avatars";
 import { BotBubble, BubbleRow } from "./bot-bubbles";
-import { introduction } from "./external-provider";
+import { introduction, sharedBot } from "./external-provider";
 
 type Bot = TeamView["bots"][number];
 const examples: Record<string, [string, string]> = {
@@ -30,7 +30,8 @@ const examples: Record<string, [string, string]> = {
 };
 function greeting(bot: Bot, status: TeamRoomView["external"], lender?: string) {
   const hello = "Hi, I’m " + bot.name + ".";
-  if (bot.externalProvider) return [hello, introduction(bot.externalProvider, status, lender)];
+  if (bot.externalProvider)
+    return [hello, introduction(bot.externalProvider, status, lender, sharedBot(bot))];
   return [
     hello,
     ...((Object.hasOwn(examples, bot.role) ? examples[bot.role] : undefined) ?? [
