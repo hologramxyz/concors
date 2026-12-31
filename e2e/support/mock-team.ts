@@ -26,6 +26,8 @@ export async function openMockTeam(
   page: Page,
   messages: Record<"design" | "scout", ReturnType<typeof mockMessage>[]>,
   visibility: "public" | "private" = "public",
+  /** The bot tasks in #design, as the server lists them. */
+  tasks?: object[],
 ) {
   await signedIn(page, "Riley Park", undefined, { teamPilot: true });
   await page.addInitScript(() => localStorage.setItem("concors.mobile-app-ios.dismissed", "true"));
@@ -79,7 +81,13 @@ export async function openMockTeam(
     const room = /\/rooms\/(design|scout)$/.exec(path)?.[1] as "design" | "scout" | undefined;
     if (!room) return route.fallback();
     return route.fulfill({
-      json: { messages: messages[room], reactions: [], turns: [], actions: [] },
+      json: {
+        messages: messages[room],
+        reactions: [],
+        turns: [],
+        actions: [],
+        ...(tasks && room === "design" ? { tasks } : {}),
+      },
     });
   });
   await page.goto("/");

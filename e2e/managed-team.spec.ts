@@ -1,9 +1,9 @@
-import { spawn } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
-import { expect, signedIn, test } from "./signed-in";
+import { expect, test } from "./signed-in";
+import { connect, startControlPlane, type Fixture, type Person } from "./support/control-plane";
 import {
   botChoice,
   botSettings,
@@ -14,17 +14,6 @@ import {
   openFullBot,
 } from "./support/bot-dock";
 import { seedProject } from "./support/projects";
-interface Person {
-  id: string;
-  name: string;
-  email: string;
-  token: string;
-}
-interface Fixture {
-  url: string;
-  users: [Person, Person];
-}
-
 async function expectDialogFits(dialog: Locator) {
   // Changing width can remount the 3D character previews. Allow the same
   // rendering time as other interactions before judging the settled layout.
@@ -42,52 +31,6 @@ async function expectDialogFits(dialog: Locator) {
     )
     .toBe(true);
 }
-async function connect(page: Page, fixture: Fixture, person: Person, legacyReceipt = false) {
-  await signedIn(page, person.name, undefined, {
-    teamPilot: true,
-    userId: person.id,
-    email: person.email,
-  });
-  await page.route("https://profiles.example.test/*", (route) =>
-    route.fulfill({
-      contentType: "image/svg+xml",
-      body: '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><circle cx="24" cy="24" r="23" fill="teal"/></svg>',
-    }),
-  );
-  await page.route("**/api/v1/team/**", async (route) => {
-    if (route.request().method() === "OPTIONS") return route.fallback();
-    const uri = new URL(route.request().url());
-    const path = uri.pathname + uri.search;
-    const response = await route.fetch({
-      url: fixture.url + path,
-      headers: { authorization: "Bearer " + person.token, "content-type": "application/json" },
-    });
-    let receipt: Record<string, unknown> | undefined;
-    // The first client emulates a server with no bot attribution. The second
-    // consumes unmodified receipts to test the actual bot and origin channel.
-    if (legacyReceipt && response.ok() && uri.pathname.startsWith("/api/v1/team/actions/")) {
-      const body = route.request().postDataJSON();
-      const result = await response.json();
-      if (result.operation?.kind === "start_session" && body.state === "claimed") {
-        receipt = { ...result };
-        delete receipt.botId;
-        delete receipt.roomId;
-      }
-    }
-    await route.fulfill({
-      response,
-      ...(receipt && { json: receipt }),
-      headers: {
-        ...response.headers(),
-        "access-control-allow-origin":
-          route.request().headers()["origin"] ?? new URL(page.url()).origin,
-        "access-control-allow-credentials": "true",
-      },
-    });
-  });
-  await page.goto("/");
-}
-
 // Keep testing the bot and coding agent writes via the API. Hiding the board
 // must leave both the stored work and the machine's existing tool binding intact.
 async function checkStoredTasks(page: Page, fixture: Fixture, person: Person, personal: boolean) {
@@ -128,39 +71,11 @@ test("two teammates have separate session boards and can chat in the dock withou
   // Provisioning two real clients, reloading and checking both settings flows can take several minutes.
   test.setTimeout(360000);
   page.setDefaultTimeout(15000);
-  const dir = await mkdtemp(join(tmpdir(), "team-browser-")),
-    path = join(dir, "sessions.json");
-  const child = spawn(
-    process.execPath,
-    ["--import", "tsx", "tests/support/team-browser.ts", path],
-    {
-      cwd: server,
-      stdio: "inherit",
-      env: {
-        ...process.env,
-        NODE_ENV: "test",
-        DATABASE_URL: database,
-        PUBLIC_API_URL: "http://localhost:3000",
-        CORS_ORIGINS: "http://localhost:1420",
-      },
-    },
-  );
-  const closed = new Promise((resolve) => child.once("close", resolve));
+  const dir = await mkdtemp(join(tmpdir(), "team-browser-"));
+  const plane = startControlPlane(server, database, dir);
   const peer = await browser.newContext({ baseURL });
   try {
-    await expect
-      .poll(
-        async () => {
-          if (child.exitCode !== null) throw new Error("Control plane exited");
-          return readFile(path, "utf8").then(
-            () => true,
-            () => false,
-          );
-        },
-        { timeout: 20000 },
-      )
-      .toBe(true);
-    const fixture: Fixture = JSON.parse(await readFile(path, "utf8"));
+    const fixture = await plane.ready();
     const [owner, caller] = fixture.users;
     await connect(page, fixture, owner, true);
     const button = (p: Page, name: string) => p.getByRole("button", { name, exact: true });
@@ -243,7 +158,7 @@ test("two teammates have separate session boards and can chat in the dock withou
     await expect(invite).toContainText(caller.email);
     await expect(invite).toContainText("Pending");
     const delivery = async () =>
-      JSON.parse(await readFile(path + ".email", "utf8")) as {
+      JSON.parse(await readFile(plane.path + ".email", "utf8")) as {
         id: string;
         email: string;
         team: string;
@@ -746,8 +661,7 @@ test("two teammates have separate session boards and can chat in the dock withou
     if (!page.isClosed()) await page.unrouteAll({ behavior: "ignoreErrors" });
     for (const viewer of peer.pages()) await viewer.unrouteAll({ behavior: "ignoreErrors" });
     await peer.close();
-    child.kill("SIGTERM");
-    await closed;
+    await plane.stop();
     await rm(dir, { recursive: true, force: true });
   }
 });
