@@ -74,7 +74,7 @@ export class ConversationHistory {
    * answer that read from before a turn began and deliver the answer after the turn's first
    * rows, so the page alone would leave them out, and nothing asks for them again.
    */
-  private early: AgentItem[] = [];
+  private early = new Map<string, AgentItem>();
   private read: (cursor: HistoryCursor) => Promise<AgentConversation>;
   constructor(read: (cursor: HistoryCursor) => Promise<AgentConversation>) {
     this.read = read;
@@ -126,7 +126,7 @@ export class ConversationHistory {
   cancel = () => {
     // After a disconnect, discarded events could have revised any cached item.
     this.cache = { earlier: [], newer: [] };
-    this.early = [];
+    this.early.clear();
     this.generation++;
     this.update({ loading: null });
   };
@@ -144,7 +144,12 @@ export class ConversationHistory {
     this.trackSubAgent(item);
     const current = this.snapshot;
     const turnStatus = mergeTurnStatus(current.turnStatus, [item]);
-    if (!current.ready || this.stale) this.early = mergeItem(this.early, item);
+    // An older daemon replays a whole saved chat ahead of the page: one lookup per row.
+    if (
+      (!current.ready || this.stale) &&
+      (this.early.get(item.id)?.revision ?? -1) <= item.revision
+    )
+      this.early.set(item.id, item);
     // Until the latest page arrives it includes everything saved so far. Older daemons replay a
     // chat's whole history as items before answering its first read, which drew it from the top.
     const items = current.ready && !this.stale ? mergeItem(current.items, item) : current.items;
@@ -347,8 +352,9 @@ export class ConversationHistory {
       }
       const reset = revision !== this.revision || this.stale;
       // Rows from before a revision this read is the first to report belong to the old history.
-      const early = direction === "latest" && revision === this.revision ? this.early : [];
-      if (direction === "latest") this.early = [];
+      const early =
+        direction === "latest" && revision === this.revision ? [...this.early.values()] : [];
+      if (direction === "latest") this.early.clear();
       this.revision = revision;
       this.stale = false;
       this.bidirectional = page.hasNewer !== undefined;
