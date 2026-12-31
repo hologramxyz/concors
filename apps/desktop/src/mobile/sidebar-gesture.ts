@@ -27,7 +27,14 @@ export function useSidebarGesture(
     direction = 1,
     enabled = true,
     protectInputs = false,
-  }: { direction?: 1 | -1; enabled?: boolean; protectInputs?: boolean } = {},
+    beside = false,
+  }: {
+    direction?: 1 | -1;
+    enabled?: boolean;
+    protectInputs?: boolean;
+    /** Open, the panel stays beside the content instead of over it, so the content is still in use. */
+    beside?: boolean;
+  } = {},
 ) {
   const gesture = useRef<{
     id: number;
@@ -107,8 +114,10 @@ export function useSidebarGesture(
         const edgeX = closingFiles ? event.clientX - closingFiles.getBoundingClientRect().left : -1;
         const editorEdge = edgeX >= 0 && edgeX <= 28;
         // Sideways strips (file tabs, the header's tab strip) scroll under the finger instead.
+        // Beside a docked sidebar the chat is still live: only the sidebar itself is all handle.
+        const live = !open || protectInputs || (beside && !target.closest(".mobile-sidebar"));
         if (
-          (!open || protectInputs) &&
+          live &&
           (target.closest('[role="dialog"], [role="menu"], .mobile-file-tabs, .mobile-tab-strip') ||
             (!editorEdge &&
               target.closest(".cm-editor, pre, [contenteditable], [data-media-preview]")) ||

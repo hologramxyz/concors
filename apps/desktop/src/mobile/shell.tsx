@@ -496,15 +496,22 @@ function MobileWorkspaceContent({
   const scope =
     project && workspace ? fileScope(workspace.machineId, workspace.epoch, project.id) : "";
   const [viewportWidth, setViewportWidth] = useState(window.innerWidth);
-  const gesture = useSidebarGesture(sidebarOpen, setSidebarOpen, width, {
-    direction: 1,
-    enabled: !files.sidebar.open && dockedWidth === null,
-  });
+  // Where the sidebar docks, the same swipe collapses and expands it instead of opening a drawer.
+  const gesture = useSidebarGesture(
+    dockedWidth === null ? sidebarOpen : docked,
+    dockedWidth === null ? setSidebarOpen : (open) => setCollapsed(!open),
+    width,
+    { direction: 1, enabled: !files.sidebar.open, beside: dockedWidth !== null },
+  );
+  // The panels are one strip, sidebar then chat then Files: a swipe left closes the sidebar first.
   const filesGesture = useSidebarGesture(files.sidebar.open, files.sidebar.setOpen, viewportWidth, {
     direction: -1,
-    enabled: !sidebarOpen,
+    enabled: !sidebarOpen && (files.sidebar.open || !docked),
     protectInputs: true,
   });
+  // Under the finger, and until it has settled, the chat slides over the sidebar at its full
+  // width; it takes its place beside the sidebar only at rest, so a swipe reflows it once.
+  const sliding = !docked || gesture.dragging || gesture.settle !== undefined;
   useEffect(() => {
     const swipe = (event: Event) => {
       const right = (event as CustomEvent<string>).detail === "right";
@@ -515,11 +522,12 @@ function MobileWorkspaceContent({
       } else if (right) {
         if (dockedWidth === null) setSidebarOpen(true);
         else setCollapsed(false);
-      } else files.sidebar.setOpen(true);
+      } else if (docked) setCollapsed(true);
+      else files.sidebar.setOpen(true);
     };
     document.addEventListener("concors-native-swipe", swipe);
     return () => document.removeEventListener("concors-native-swipe", swipe);
-  }, [files.sidebar, sidebarOpen, dockedWidth]);
+  }, [files.sidebar, sidebarOpen, dockedWidth, docked]);
   useEffect(() => {
     const resize = () => {
       setWidth(Math.min(320, window.innerWidth * 0.84));
@@ -1271,12 +1279,10 @@ function MobileWorkspaceContent({
                         style={
                           {
                             "--mobile-settle": gesture.settle,
-                            "--mobile-workspace-reveal": docked
-                              ? 1
-                              : Math.min(1, gesture.offset / 32),
-                            left: docked ? width : undefined,
-                            transform: docked ? undefined : `translateX(${gesture.offset}px)`,
-                            transition: gesture.dragging || docked ? "none" : undefined,
+                            "--mobile-workspace-reveal": Math.min(1, gesture.offset / 32),
+                            left: sliding ? undefined : width,
+                            transform: sliding ? `translateX(${gesture.offset}px)` : undefined,
+                            transition: gesture.dragging || !sliding ? "none" : undefined,
                           } as CSSProperties
                         }
                       >
