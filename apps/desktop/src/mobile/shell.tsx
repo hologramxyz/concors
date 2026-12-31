@@ -64,6 +64,7 @@ import {
 import { NotificationProvider } from "@/notifications/provider";
 import { setNotificationPreferences } from "@/notifications/preferences";
 import { MobileWorkspaceTree } from "./workspace-tree";
+import { PaneMenuItems, WorkspaceActions } from "./workspace-actions";
 import { ChatMenuProvider } from "./chat-menu";
 import { ChatPane } from "@/agents/chat";
 import { AgentDraftScopeContext } from "@/agents/draft";
@@ -89,7 +90,7 @@ import {
   sideNames,
   useDockedSidebarWidth,
   usePaneColumns,
-  useSideClock,
+  sideClock,
   useHeaderTabs,
   useClockStrip,
   useUnfoldedPhone,
@@ -417,7 +418,7 @@ function MobileWorkspaceContent({
   }, [strip]);
   // With the clock down the side, the buttons stand under it and there is no bar over the chat:
   // the tabs and New tab are the sidebar's.
-  const bare = useSideClock(host?.safeArea?.right ?? 0);
+  const bare = sideClock(host?.safeArea?.right ?? 0);
   const besideSidebar = docked && !files.sidebar.open ? dockedWidth : 0;
   const headerTabs = useHeaderTabs(unfolded, besideSidebar, host?.safeArea?.top ?? 0);
   const paneEntries = project ? projectPanes(project) : [];
@@ -796,6 +797,42 @@ function MobileWorkspaceContent({
     );
     if (next) setRow({ ...next, projectId });
     select(target);
+  };
+  // With no bar there is no tab strip, whose menu changes a tab's type, puts it on a side and
+  // closes it: the sidebar's row menus hold those. Closing asks first, in a dialog of its own.
+  const [closingPane, setClosingPane] = useState<{ target: MobileTarget; count: number } | null>(
+    null,
+  );
+  const closing =
+    workspace && closingPane ? resolveMobileSelection(workspace, closingPane.target) : null;
+  const paneMenu = (projectId: string, tabId: string, paneId: string) => {
+    const found = workspace && resolveMobileSelection(workspace, { projectId, tabId, paneId });
+    if (!found?.pane || found.pane.id !== paneId) return null;
+    const names = found.project.id === project?.id && !page ? sideNames(shownIds.length) : [];
+    return (
+      <PaneMenuItems
+        project={found.project}
+        tab={found.tab}
+        pane={found.pane}
+        canEdit={canEdit}
+        command={command}
+        sides={
+          names.length
+            ? names.map((name, side) => ({
+                name,
+                disabled: shownIds[side] === paneId,
+                onSelect: (target: MobileTarget) => placeTab(target, side),
+              }))
+            : undefined
+        }
+        onClose={() =>
+          setClosingPane((current) => ({
+            target: { projectId, tabId, paneId },
+            count: (current?.count ?? 0) + 1,
+          }))
+        }
+      />
+    );
   };
   const selectProject = (projectId: string) => {
     const target = projectTarget(
@@ -1227,9 +1264,27 @@ function MobileWorkspaceContent({
                                   selectProject(projectId);
                                   newTabIn.current = projectId;
                                 }}
+                                paneMenu={bare ? paneMenu : undefined}
                                 execute={execute}
                                 onCommand={command}
                               />
+                              {closingPane && closing?.pane && (
+                                <WorkspaceActions
+                                  key={closingPane.count}
+                                  label="Close tab"
+                                  title={closing.tab.name}
+                                  project={closing.project}
+                                  tab={closing.tab}
+                                  pane={closing.pane}
+                                  canEdit={canEdit}
+                                  execute={execute}
+                                  command={command}
+                                  onSelect={select}
+                                  selected={closing.pane.id === pane?.id}
+                                  showTrigger={false}
+                                  step="close"
+                                />
+                              )}
                               <IndexedProjects />
                               <ManageTerminalsDialog
                                 open={background.managing}

@@ -118,19 +118,13 @@ export function clockStrip(width: number, height: number, safeRight: number): bo
 }
 
 /**
- * Whether a folded phone keeps its clock in a column down its right edge, whichever way it is held:
- * the safe area leaves the column out, wide enough for a button. The project's buttons stand in it
- * under the clock, so the chat needs no bar above it and starts at the top edge; the tabs are picked
- * in the sidebar. Unfolded, the bar stays: its tabs are where a tab is placed on a side.
+ * Whether the screen keeps its clock in a column down its right edge, as an iPhone Duo does folded
+ * either way and unfolded on its side: the safe area leaves the column out, wide enough for a
+ * button. The project's buttons stand in it under the clock, so the chat needs no bar above it and
+ * starts at the top edge; the tabs, and what their menus do, are the sidebar's.
  */
-export function sideClock(width: number, height: number, safeRight: number): boolean {
-  return dockedSidebarWidth(width, height) === null && safeRight >= STRIP_BUTTON;
-}
-
-/** Whether the window has its clock down the side, which the keyboard never changes. */
-export function useSideClock(safeRight: number) {
-  const { width, height } = useSettledWindow();
-  return sideClock(width, height, safeRight);
+export function sideClock(safeRight: number): boolean {
+  return safeRight >= STRIP_BUTTON;
 }
 
 /** Whether the window has a clock strip, which the keyboard never changes. */
