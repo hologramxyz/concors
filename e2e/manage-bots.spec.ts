@@ -74,6 +74,16 @@ test("the list picks whose settings are shown, by pointer, arrows and search", a
   await shows("scout");
   // The bot's header is over the tabs, the same on each, and clear of Close.
   await opened(dialog);
+  // As tall as the tallest dialog, and in a short window 1rem (13px) from its edges.
+  const window = page.viewportSize() ?? { width: 0, height: 0 };
+  for (const [height, tall] of [
+    [1000, 700],
+    [600, 574],
+    [window.height, Math.min(700, window.height - 26)],
+  ] as const) {
+    await page.setViewportSize({ ...window, height });
+    await expect.poll(async () => (await boxOf(dialog)).height).toBe(tall);
+  }
   await expect(settings.getByText("Bot settings", { exact: true })).toHaveCount(0);
   await expect(settings.getByText("scout", { exact: true })).toHaveCount(1);
   const header = settings.locator("header");
@@ -339,8 +349,14 @@ test("a bot's settings fade where there is more to scroll to", async ({ page }) 
   const dialog = page.getByRole("dialog", { name: "Manage bots" });
   const settings = dialog.getByRole("region", { name: "Bot settings" });
   await opened(dialog);
-  for (const name of ["scout", "relay"]) {
+  for (const [name, tab] of [
+    ["scout", "General"],
+    ["scout", "Access"],
+    ["scout", "Automations"],
+    ["relay", undefined],
+  ] as const) {
     await dialog.getByRole("option", { name, exact: true }).click();
+    if (tab) await dialog.getByRole("tab", { name: tab }).click();
     const fade = settings.locator("[data-edge-fade]:visible");
     await expect(fade).toHaveAttribute("data-fade-start", "false");
     await expect(fade).toHaveAttribute("data-fade-end", "true");
