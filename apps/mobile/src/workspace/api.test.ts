@@ -60,6 +60,13 @@ it("dispatches the explicit team, GitHub and machine metadata methods", async ()
       ],
     },
     { method: "updateBotJob", args: ["team", "job", { kind: "stop" }] },
+    {
+      method: "teamSessionCompletion",
+      args: [
+        "action",
+        { machine: "machine", project: "project", sessionId: "chat", status: "done" },
+      ],
+    },
     { method: "createBotSetup", args: ["team", { provider: "devin", name: "devin" }] },
     { method: "botSetup", args: ["team", "setup"] },
     { method: "cancelBotSetup", args: ["team", "setup"] },

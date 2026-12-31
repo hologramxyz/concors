@@ -118,6 +118,21 @@ export const MobileApiCallSchema = z.discriminatedUnion("method", [
       ]),
     ]),
   }),
+  // The result of a coding turn this phone ran for a bot's step. Without it the bot never hears
+  // that the turn ended and its follow-ups stall.
+  z.object({
+    method: z.literal("teamSessionCompletion"),
+    args: z.tuple([
+      z.uuid(),
+      z.strictObject({
+        machine: id,
+        project: z.uuid(),
+        sessionId: z.uuid(),
+        status: z.enum(["done", "failed", "interrupted"]),
+        result: z.string().max(7000).optional(),
+      }),
+    ]),
+  }),
   z.object({ method: z.literal("getMachineCatalog"), args: empty }),
   z.object({ method: z.literal("listMachines"), args: scoped }),
   z.object({ method: z.literal("getMachine"), args: z.tuple([id]) }),
