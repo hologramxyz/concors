@@ -1584,3 +1584,24 @@ test("a floating chat leaves the thread reply box usable as the draft grows", as
     await expect(reply).toBeFocused();
   }
 });
+
+test("a chat stays over the rail as a closed chat's face grows it", async ({ page }) => {
+  await team(page, ["pm", "scribe", "research"]);
+  const { chat, open, go, launcher, settled } = dockOf(page);
+  await go("Tasks");
+  const gap = async () => {
+    const c = await chat("pm").boundingBox();
+    const r = await launcher.boundingBox();
+    return Math.round((r?.y ?? 0) - ((c?.y ?? 0) + (c?.height ?? 0)));
+  };
+  await open("pm");
+  await open("scribe");
+  await open("research");
+  expect(await gap()).toBe(12);
+  // Each face back in the rail makes it taller, and the row goes up with its top edge.
+  for (const name of ["research", "scribe"]) {
+    await chat(name).getByRole("button", { name: "Close bot chats" }).click();
+    await settled();
+    await expect.poll(gap).toBe(12);
+  }
+});

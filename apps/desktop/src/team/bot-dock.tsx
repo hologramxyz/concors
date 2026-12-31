@@ -522,20 +522,11 @@ function Dock(props: Props & { page: string }) {
   // Where a closing surface shrinks to: the launcher as it last was, hidden while the surface is open.
   const launcherBox = useRef<Box>({ width: 44, height: 44, radius: 22 });
   const [railHeight, setRailHeight] = useState(parseFloat(primitive.size.touch));
-  // Measured after every render, like the width below; the height is set only when it changed.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   useLayoutEffect(() => {
     const panel = dock.current?.parentElement;
     const width = launcherRef.current?.offsetWidth;
     if (!panel || compact || !width) return;
     launcherBox.current = boxOf(launcherRef.current as HTMLButtonElement);
-    // The chats sit over the rail, however many faces tall it is now.
-    const height = launcherRef.current?.offsetHeight;
-    if (height && height !== railHeight) {
-      // They slide to it from where they are.
-      if (!before.current) before.current = placesOf(chatRefs.current);
-      setRailHeight(height);
-    }
     gutterPanel.current = panel;
     if (panel.style.getPropertyValue("--bot-launcher-width") !== width + "px")
       panel.style.setProperty("--bot-launcher-width", width + "px");
@@ -957,6 +948,13 @@ function Dock(props: Props & { page: string }) {
     const railShown = !!rail?.checkVisibility();
     railWas.current =
       wide && rail && railShown ? reveal(rail, returned.current ? null : railWas.current) : null;
+    // The chats sit over the rail, however many faces tall it is now: the height it is going to,
+    // not the one it shows on the way. They slide to it from where they are.
+    const tall = railWas.current === null ? railHeight : Math.round(railWas.current);
+    if (tall !== railHeight) {
+      before.current = placesOf(chatRefs.current);
+      setRailHeight(tall);
+    }
     // The chat that collapsed, among the row put back with it, takes focus, scrolled into view.
     const collapsed =
       focusChat.current && pane && now.includes(focusChat.current)
