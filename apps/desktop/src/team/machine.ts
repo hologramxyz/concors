@@ -268,8 +268,13 @@ export async function runPersonalAction(
           !isPersonalBotChat(a),
       );
       if (!session) throw new Error("This chat does not belong to the selected project.");
-      if (op.kind === "follow_up") await queue(session.id, op.instruction);
-      else if (op.kind === "read_session") {
+      if (op.kind === "follow_up") {
+        await queue(session.id, op.instruction);
+        // A stopped turn holds its queue for the person. Asking to go on is their answer, unless
+        // they left something of their own waiting there.
+        if (["failed", "interrupted"].includes(session.status) && !session.queue?.length)
+          await agent({ kind: "queue-pause", sessionId: session.id, paused: false });
+      } else if (op.kind === "read_session") {
         const transcript = await agent({ kind: "read", sessionId: session.id });
         // A missing answer cannot tell a bot whether the user has a pending decision.
         // Return the latest state separately, and never forward a provider login prompt.

@@ -120,7 +120,7 @@ export function useTeamState({
   personalKey: string | null;
   open: () => void;
   /** Settings → Team: the team, its people and bots. */
-  openSettings: (page: "team" | "usage") => void;
+  openSettings: (page: "team" | "usage" | "machines") => void;
 }) {
   const personal = usePersonalChannels(personalKey);
   const drafts = useMemo(() => draftStore(user), [user]);
@@ -273,6 +273,7 @@ export function useTeamState({
       openSettings("team");
     },
     openUsage: () => openSettings("usage"),
+    openMachines: () => openSettings("machines"),
   };
 }
 /** Both conversations and task requests target the machine selected on this page. */

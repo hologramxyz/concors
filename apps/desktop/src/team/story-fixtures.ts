@@ -256,5 +256,7 @@ export function storyTeam({
     },
     floats: { owner: ids.you, pages: new Map() },
     openSettings: noop,
+    openUsage: noop,
+    openMachines: noop,
   } as unknown as ReturnType<typeof useTeamState>;
 }

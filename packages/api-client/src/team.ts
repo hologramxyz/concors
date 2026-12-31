@@ -288,7 +288,65 @@ export const replySnapshot = z.object({
   status: z.string().max(200).optional(),
 });
 export const replyFrame = z.union([replySnapshot, z.object({ done: z.literal(true) })]);
+export const TASK_ACTIVITIES = [
+  "starting",
+  "thinking",
+  "planning",
+  "reading",
+  "searching",
+  "editing",
+  "running",
+  "working",
+] as const;
+/** One bot task in a channel, drawn on its one message (`messageId`) and updated in place. */
+export const teamTask = z.object({
+  id,
+  origin: z.enum(["request", "mention"]).catch("request"),
+  messageId: id,
+  threadId: id,
+  botId: id,
+  hostId: id,
+  /** The bot turn behind it, whose own reply row it replaces. */
+  turnId: id.nullable(),
+  name: z.string(),
+  status: z.enum(["working", "needs_input", "paused", "waiting", "done", "stuck", "stopped"]),
+  progress: z.string(),
+  waiting: z.enum(["machine", "approval", "question"]).nullable().catch(null),
+  // A newer server can name a failure this app does not know. Its line still says what happened.
+  error: z
+    .enum([
+      "signed_out",
+      "rate_limited",
+      "model_unavailable",
+      "credits",
+      "timeout",
+      "context",
+      "launch",
+      "access",
+      "steps",
+      "failed",
+    ])
+    .nullable()
+    .catch("failed"),
+  offline: z.boolean(),
+  activity: z.enum(TASK_ACTIVITIES).nullable().catch("working"),
+  step: z.object({ now: z.number().int(), total: z.number().int() }).nullable(),
+  provider: id.nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+  actions: z.array(id),
+  // The rest is sent to its host alone.
+  doneWhen: z.string().optional(),
+  detail: z.string().nullish(),
+  machineId: id.nullish(),
+  machineName: z.string().nullish(),
+  projectId: id.nullish(),
+  sessions: z.array(id).optional(),
+});
+export type TeamTask = z.infer<typeof teamTask>;
 export const roomView = z.object({
+  /** Absent in direct messages, and on servers that still post every step. */
+  tasks: z.array(teamTask).optional(),
   external: z
     .object({
       state: z.enum(["ready", "sending", "working", "uncertain", "closed", "disconnected"]),

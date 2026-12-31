@@ -21,6 +21,7 @@ import {
   botSetupSchema,
   type BotSetupInput,
   type TeamBinding,
+  type TASK_ACTIVITIES,
 } from "./team.ts";
 import { MachineIconSchema } from "./machine-icon.ts";
 import {
@@ -804,6 +805,40 @@ export class ApiClient {
       )
     ).data;
   }
+  /** Changes a bot task from its message. Only its host may. */
+  async updateTeamTask(
+    team: string,
+    id: string,
+    body: UpdateBotJob | { kind: "retry"; binding: TeamBinding | null },
+  ) {
+    return (
+      await this.#request(
+        "POST",
+        "/api/v1/team/" + encodeURIComponent(team) + "/tasks/" + encodeURIComponent(id),
+        { body, schema: teamReceipt },
+      )
+    ).data;
+  }
+  /** What a task's coding chat is doing, in fixed words. Never what it wrote. */
+  async teamActionProgress(
+    id: string,
+    body: {
+      machine: string;
+      project: string;
+      sessionId: string;
+      state: "working" | "needs_input";
+      waiting?: "question" | "approval";
+      activity?: (typeof TASK_ACTIVITIES)[number];
+      step?: { now: number; total: number };
+    },
+  ) {
+    return (
+      await this.#request("POST", "/api/v1/team/actions/" + encodeURIComponent(id) + "/progress", {
+        body,
+        schema: teamReceipt,
+      })
+    ).data;
+  }
   async hostShares() {
     return (await this.#request("GET", "/api/v1/team/host-shares", { schema: hostShares })).data
       .shares;
@@ -995,6 +1030,8 @@ export class ApiClient {
       binding: TeamBinding | null;
       threadId?: string | null;
       external?: "devin" | "grok-bot";
+      /** Already given to the coding chat that asked, so the bot need not pass it on. */
+      answer?: boolean;
     },
   ) {
     return (await this.#request("POST", this.teamRoomPath(id, room), { body, schema: teamReceipt }))
