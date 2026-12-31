@@ -393,7 +393,10 @@ test("two teammates have separate session boards and can chat in the dock withou
     // said about it is in the task's thread, so the channel keeps one message for it.
     await expect(page.locator("[data-bot-task]")).toContainText("Team QA");
     await expect(page.getByRole("log")).not.toContainText("Made the release checklist");
-    await page.getByRole("log").getByRole("button", { name: /1 reply/ }).click();
+    await page
+      .getByRole("log")
+      .getByRole("button", { name: /1 reply/ })
+      .click();
     const taskThread = page.locator("[data-team-thread-panel]");
     await expect(taskThread).toContainText("Made the release checklist");
     await taskThread.getByRole("button", { name: "Close thread" }).click();
