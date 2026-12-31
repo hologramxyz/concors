@@ -81,7 +81,9 @@ import { nextWorkspaceTabName } from "@concors/protocol";
 import { WorkspaceSearch } from "@/search/workspace-search";
 import { MobileAccountMenu } from "@/components/account-menu";
 import { Button } from "@/components/ui/button";
+import { Toast } from "@/components/ui/toast";
 import { embeddedConnection, getHostState, hostAction, subscribeHost } from "./bridge";
+import { LINK_FAILED_EVENT } from "./external";
 import { rememberedChat, resolveMobileSelection, projectPanes, projectTarget } from "./selection";
 import {
   headerSharesStatusBar,
@@ -270,6 +272,23 @@ function MobileWorkspaceContent({
   // The sidebar's "+" sheet, which the header's workspace switcher also opens.
   const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // A link the host would not open says why, over whatever is showing: a file's preview has links
+  // too. Its own toast, since the notice's Retry reconnects the machine and would not open a link.
+  const [linkError, setLinkError] = useState<string | null>(null);
+  const [linkErrorShown, setLinkErrorShown] = useState(false);
+  useEffect(() => {
+    const failed = (event: Event) => {
+      setLinkError((event as CustomEvent<string>).detail);
+      setLinkErrorShown(true);
+    };
+    window.addEventListener(LINK_FAILED_EVENT, failed);
+    return () => window.removeEventListener(LINK_FAILED_EVENT, failed);
+  }, []);
+  useEffect(() => {
+    if (!linkErrorShown) return;
+    const timer = setTimeout(() => setLinkErrorShown(false), 6000);
+    return () => clearTimeout(timer);
+  }, [linkErrorShown, linkError]);
   const [pending, setPending] = useState(false);
   // Only the look waits: what `pending` disables is disabled at once, as it always was.
   const busyLook = useSteadyLook(pending);
@@ -1159,6 +1178,24 @@ function MobileWorkspaceContent({
                     isSelected={(id) => pane?.sessionId === id}
                     onReopenSelected={openAgent}
                   >
+                    <div className="mobile-link-toast">
+                      <Toast
+                        open={linkErrorShown}
+                        onExited={() => setLinkError(null)}
+                        title="Link not opened"
+                        description={linkError}
+                        action={
+                          <Button
+                            size="md"
+                            variant="ghost"
+                            aria-label="Dismiss"
+                            onClick={() => setLinkErrorShown(false)}
+                          >
+                            ×
+                          </Button>
+                        }
+                      />
+                    </div>
                     <div
                       className="mobile-shell"
                       data-sidebar-open={sidebarOpen}

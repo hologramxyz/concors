@@ -974,6 +974,15 @@ export class TestAgentProvider implements AgentProvider {
           },
         });
       }
+      if (text.includes("web-links")) {
+        this.emit("item/completed", {
+          item: {
+            id: `web-links-${this.turnId}`,
+            type: "agentMessage",
+            text: "See [the plain site](http://example.com/page) or [the secure site](https://example.com/page).",
+          },
+        });
+      }
       if (text === "Publish the demo and download") {
         this.emit("item/completed", {
           item: {
