@@ -388,10 +388,16 @@ test("two teammates have separate session boards and can chat in the dock withou
     await button(other, "shipping").click();
     // Session attribution is restored by the daemon after the channel itself loads.
     await expect(open).toBeEnabled({ timeout: 20000 });
-    await expect(page.getByRole("log")).toContainText("Made the release checklist");
     await expect(page.locator('[data-team-action="start_session"]')).toHaveCount(0);
-    // Others see the task, and cannot open a chat that was not shared with them.
+    // Others see the task, and cannot open a chat that was not shared with them. What the bot
+    // said about it is in the task's thread, so the channel keeps one message for it.
     await expect(page.locator("[data-bot-task]")).toContainText("Team QA");
+    await expect(page.getByRole("log")).not.toContainText("Made the release checklist");
+    await page.getByRole("log").getByRole("button", { name: /1 reply/ }).click();
+    const taskThread = page.locator("[data-team-thread-panel]");
+    await expect(taskThread).toContainText("Made the release checklist");
+    await taskThread.getByRole("button", { name: "Close thread" }).click();
+    await expect(taskThread).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Open Team QA" })).toHaveCount(0);
     await expect(
       page.locator("[data-bot-started-chat-card], [data-bot-started-chat-row]"),
