@@ -80,6 +80,9 @@ export const MobileApiCallSchema = z.discriminatedUnion("method", [
       z.enum(["claimed", "manual", "done", "failed"]),
       // What a read returned. A missing argument crosses the WebView as JSON null.
       z.string().max(20000).nullish(),
+      // The chat a bot job's first step started. Without it the server never binds the chat to
+      // the job, and the step's result is refused.
+      z.uuid().optional(),
     ]),
   }),
   // Handing a chat to a bot, as the owner of a task does. The phone already runs a bot's steps on
