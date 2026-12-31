@@ -32,12 +32,17 @@ export function devinTasks(
   }));
 }
 
+/** A request without the mentions it opens with. The row already names the bot, and on a narrow
+ *  row the names would push what was asked out of view. A message that is only mentions stays. */
+export const withoutMentions = (title: string) => title.replace(/^(@\S+\s+)+/, "") || title;
+
 export function grokTasks(
   tasks: readonly GrokTask[] | null | undefined,
   bots: TeamView["bots"] | undefined,
 ): DevinTask[] {
   return (tasks ?? []).map((task) => ({
     ...task,
+    title: withoutMentions(task.title),
     agent: "Grok Bot",
     owner: bots?.find((bot) => bot.id === task.botId),
   }));
