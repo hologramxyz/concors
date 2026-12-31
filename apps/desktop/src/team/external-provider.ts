@@ -3,6 +3,7 @@ import {
   type BotSetup,
   type TeamCommand,
   type TeamRoomView,
+  type TeamView,
 } from "@concors/api-client";
 type Config = Extract<TeamCommand, { kind: "connect_bot" }>["connection"];
 export type ExternalProvider = Config["provider"];
@@ -70,6 +71,23 @@ export function introduction(
 
 export const canSubmit = (status: TeamRoomView["external"]) =>
   status?.state === "ready" || status?.state === "working";
+
+/** A connected bot the person owns, with the private chat a message to it goes through. */
+export interface ConnectedBot {
+  bot: TeamView["bots"][number];
+  provider: ExternalProvider;
+  roomId: string;
+}
+
+/** The person's own connected bots that have a private chat to send through. */
+export function connectedBots(view: TeamView | null | undefined, user: string): ConnectedBot[] {
+  return (view?.bots ?? []).flatMap((bot) => {
+    const provider = bot.externalProvider;
+    if (!provider || !bot.canDm || bot.owner !== user) return [];
+    const room = view?.rooms.find((r) => r.kind === "dm" && r.bots.includes(bot.id));
+    return room ? [{ bot, provider, roomId: room.id }] : [];
+  });
+}
 
 export type ConnectMode = "prompt" | "paste";
 /** A prompt the person copied, and how far their bot has got with it. */

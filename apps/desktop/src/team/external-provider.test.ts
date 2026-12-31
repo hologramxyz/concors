@@ -1,6 +1,12 @@
 import { teamCommandSchema } from "@concors/api-client";
 import { expect, it } from "vitest";
-import { externalConfig, introduction, replySteps, setupSteps } from "./external-provider";
+import {
+  connectedBots,
+  externalConfig,
+  introduction,
+  replySteps,
+  setupSteps,
+} from "./external-provider";
 
 function devinForm(organization: string) {
   const form = new FormData();
@@ -70,4 +76,28 @@ it("counts replies as ready only once a test reply arrives", () => {
     "Send a test message in this chat",
   ]);
   expect(replySteps("verified").map((step) => step.status)).toEqual(["done", "done", "done"]);
+});
+
+it("offers a task only the person's own connected bots that have a private chat", () => {
+  const bot = (id: string, extra: object) => ({ id, name: id, owner: "me", canDm: true, ...extra });
+  const view = {
+    bots: [
+      bot("devin", { externalProvider: "devin" }),
+      bot("grok", { externalProvider: "grok-bot" }),
+      bot("scout", {}),
+      bot("lent", { externalProvider: "devin", owner: "teammate" }),
+      bot("chatless", { externalProvider: "grok-bot" }),
+    ],
+    rooms: [
+      { id: "channel", kind: "channel", bots: ["devin"] },
+      { id: "dm-devin", kind: "dm", bots: ["devin"] },
+      { id: "dm-grok", kind: "dm", bots: ["grok"] },
+      { id: "dm-lent", kind: "dm", bots: ["lent"] },
+    ],
+  } as unknown as Parameters<typeof connectedBots>[0];
+  expect(connectedBots(view, "me").map((c) => [c.bot.id, c.provider, c.roomId])).toEqual([
+    ["devin", "devin", "dm-devin"],
+    ["grok", "grok-bot", "dm-grok"],
+  ]);
+  expect(connectedBots(undefined, "me")).toEqual([]);
 });
