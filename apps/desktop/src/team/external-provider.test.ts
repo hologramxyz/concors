@@ -6,6 +6,7 @@ import {
   introduction,
   replySteps,
   sendOutcome,
+  takesTasks,
   setupSteps,
 } from "./external-provider";
 
@@ -133,7 +134,32 @@ it("reads what became of a sent message from the bot's chat", () => {
   expect(sendOutcome(room("uncertain", mine, refused), "m1", "grok")).toEqual({
     note: "The provider returned 404",
   });
+  // A Grok Bot answers in the same chat. A request the server still holds was taken, whatever
+  // follows it; one it dropped was refused.
+  const answer = message("m2", "grok", "Here is the checklist");
+  expect(sendOutcome(room("ready", mine, answer), "m1", "grok", true)).toBe("sent");
+  expect(sendOutcome(room("ready", mine, refused), "m1", "grok", false)).toEqual({
+    note: "The provider returned 404",
+  });
+  expect(sendOutcome(room("ready", mine), "m1", "grok", false)).toEqual({
+    note: "The message was not taken. Open the chat to check it.",
+  });
   // An answer to an earlier message, or another bot's, says nothing about this one.
   expect(sendOutcome(room("ready", refused, mine), "m1", "grok")).toBe("sent");
   expect(sendOutcome(room("ready", mine, message("m2", "other", "Hi")), "m1", "grok")).toBe("sent");
+});
+
+it("sends a task only to a bot that is connected and whose work shows in Tasks", () => {
+  const status = (state: string, replyState?: string) =>
+    ({ state, replyState, sessionUrl: null, detail: null }) as Parameters<typeof takesTasks>[1];
+  expect(takesTasks("devin", status("ready"))).toBe(true);
+  expect(takesTasks("devin", status("working"))).toBe(true);
+  expect(takesTasks("devin", status("disconnected"))).toBe(false);
+  expect(takesTasks("devin", undefined)).toBe(false);
+  // A Grok Bot's request is kept, and so shown, only once replies are set up.
+  expect(takesTasks("grok-bot", status("ready", "verified"))).toBe(true);
+  expect(takesTasks("grok-bot", status("ready", "configured"))).toBe(true);
+  expect(takesTasks("grok-bot", status("ready", "off"))).toBe(false);
+  expect(takesTasks("grok-bot", status("ready"))).toBe(false);
+  expect(takesTasks("grok-bot", status("disconnected", "verified"))).toBe(false);
 });

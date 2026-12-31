@@ -71,12 +71,18 @@ export function SendToConnected({
     let outcome: ReturnType<typeof sendOutcome> = "waiting";
     for (let tries = 0; outcome === "waiting" && tries < WAITS; tries++) {
       if (tries) await new Promise((resolve) => setTimeout(resolve, WAIT_MS));
-      outcome = sendOutcome(await api.teamRoom(team, roomId), id, bot.id);
+      const chat = await api.teamRoom(team, roomId);
+      // A Grok Bot answers in this chat, so only the request the server keeps says it was taken.
+      const kept =
+        provider === "grok-bot" && chat.external?.state !== "sending"
+          ? (await api.grokTasks(team)).tasks.some((task) => task.id === id + ":" + bot.id)
+          : undefined;
+      outcome = sendOutcome(chat, id, bot.id, kept);
     }
     room.resource.invalidate();
     if (outcome === "waiting") {
-      // Sending again asks about the same message, so it cannot go twice.
-      setNote(`${bot.name} hasn’t confirmed yet. Send again to check, or open its chat.`);
+      // The chat stays busy until the service answers, so there is nothing to send again here.
+      setNote(`${bot.name} hasn’t confirmed yet. Open its chat to check it.`);
       return;
     }
     if (outcome !== "sent") {

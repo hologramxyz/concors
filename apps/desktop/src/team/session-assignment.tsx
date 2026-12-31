@@ -35,7 +35,7 @@ import { useAssignment } from "./host-jobs";
 import { jobLabels } from "./job-control";
 import { JobProgress, NewRequest } from "./thread-jobs";
 import { apiCache, useApiResource } from "@/data/api-resource";
-import { canSubmit, connectedBots, type ConnectedBot } from "./external-provider";
+import { connectedBots, takesTasks, type ConnectedBot } from "./external-provider";
 import { SendToConnected } from "./send-to-connected";
 
 /**
@@ -81,14 +81,15 @@ export function SessionAssignment({
   // Connected bots' work shows only in the person's own Tasks, so only a task there offers them.
   const personal = owner && state?.user && !state.activeTeam ? state.solo : undefined;
   const own = personal ? connectedBots(state?.soloData.data, state?.user ?? "") : [];
-  // Whether a bot is connected now is only in its chat, so each chat is read before it is offered.
+  // Whether a bot is connected now, and a Grok Bot has replies, is only in its chat, so each chat
+  // is read before the bot is offered.
   const chats = useApiResource(
     "connected-chats:" + (personal?.id ?? "") + ":" + own.map((c) => c.roomId).join(","),
     () => Promise.all(own.map((c) => api.teamRoom(personal?.id ?? "", c.roomId).catch(() => null))),
     { enabled: own.length > 0 },
   );
   if (!state?.user || agent.supervisor || isPersonalBotChat(agent)) return owner ?? null;
-  const connected = own.filter((_, at) => canSubmit(chats.data?.[at]?.external));
+  const connected = own.filter((c, at) => takesTasks(c.provider, chats.data?.[at]?.external));
   const menu = (bots: Bots) => (
     <>
       <DropdownMenu>

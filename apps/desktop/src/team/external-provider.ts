@@ -73,23 +73,38 @@ export const canSubmit = (status: TeamRoomView["external"]) =>
   status?.state === "ready" || status?.state === "working";
 
 /**
+ * Whether a task can be sent to a connected bot now and then shows as a row in Tasks. A Grok Bot
+ * without replies set up takes the message, but the server keeps no request for it, so it would
+ * never get a row.
+ */
+export const takesTasks = (provider: ExternalProvider, status: TeamRoomView["external"]) =>
+  canSubmit(status) &&
+  (provider !== "grok-bot" ||
+    status?.replyState === "configured" ||
+    status?.replyState === "verified");
+
+/**
  * What became of a message sent to a connected bot. The server answers the send before the bot's
  * service has taken the message, and posts the service's refusal in the chat as the bot's own
- * message. So the chat is read back: still `sending` is "waiting", a message from the bot after
- * ours that did not start work is its refusal (or a note that nothing more will be shown), and
- * anything else was taken.
+ * message. So the chat is read back: still `sending` is "waiting", and work that started was taken.
+ * A Grok Bot answers in the same chat, so a message after ours may be its answer: `kept` says
+ * whether the server still holds the request, which it drops when the service refuses it.
  */
 export function sendOutcome(
   room: Pick<TeamRoomView, "external" | "messages">,
   id: string,
   botId: string,
+  kept?: boolean,
 ): "waiting" | "sent" | { note: string } {
   const state = room.external?.state;
   if (state === "sending") return "waiting";
-  if (state === "working") return "sent";
+  if (state === "working" || kept) return "sent";
   const at = room.messages.findIndex((message) => message.id === id);
   const note = at < 0 ? undefined : room.messages.slice(at + 1).find((m) => m.botId === botId);
-  return note?.text ? { note: note.text } : "sent";
+  if (note?.text) return { note: note.text };
+  return kept === false
+    ? { note: "The message was not taken. Open the chat to check it." }
+    : "sent";
 }
 
 /** A connected bot the person owns, with the private chat a message to it goes through. */

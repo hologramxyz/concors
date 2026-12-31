@@ -539,6 +539,7 @@ const connected = [
   connectedBot(1, "Devin", "devin"),
   connectedBot(2, "Grok Bot", "grok-bot"),
   connectedBot(3, "Old Grok", "grok-bot"),
+  connectedBot(4, "Quiet Grok", "grok-bot"),
 ];
 const personalView = {
   ...view,
@@ -562,11 +563,18 @@ export const SendToConnectedBot: StoryObj = {
     </TeamContext.Provider>
   ),
   play: async ({ userEvent }) => {
-    const ready = { state: "ready", sessionUrl: null, detail: null } as const;
+    const ready = {
+      state: "ready",
+      sessionUrl: null,
+      detail: null,
+      replyState: "verified",
+    } as const;
     const lost = { ...ready, state: "disconnected" } as const;
+    const quiet = { ...ready, replyState: "off" } as const;
     const read = spyOn(api, "teamRoom").mockImplementation((_, id) =>
       Promise.resolve({
-        external: id === connected[2]?.room.id ? lost : ready,
+        external:
+          id === connected[2]?.room.id ? lost : id === connected[3]?.room.id ? quiet : ready,
         messages: [],
       } as never),
     );
@@ -583,7 +591,8 @@ export const SendToConnectedBot: StoryObj = {
       await waitFor(() => expect(menu.getByText("Send to")).toBeVisible());
       // No machine here can run a bot job, so only the connected bots are offered.
       await expect(menu.queryByText("Assign to bot")).toBeNull();
-      // The third connected bot has lost its connection, so it is not offered.
+      // One Grok Bot has lost its connection and one has no replies set up, so its work would
+      // never show in Tasks: neither is offered.
       await expect(menu.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
         "Devin",
         "Grok Bot",
