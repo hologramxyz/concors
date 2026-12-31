@@ -139,7 +139,15 @@ it("ends the console hosts of exited Windows terminals by when they were created
   expect(command).toBe("powershell.exe");
   const script = Buffer.from(args.at(-1) ?? "", "base64").toString("utf16le");
   expect(script).toContain("WHERE ParentProcessId=1000 OR ParentProcessId=3000");
-  expect(script.indexOf("$clients.Count")).toBeLessThan(script.indexOf("$candidate.Kill()"));
+  expect(script.indexOf("[Console]::WriteLine('busy')")).toBeLessThan(
+    script.indexOf("$candidate.Kill()"),
+  );
+  // A process older than the terminal only has the shell's reused id as its parent.
+  expect(script).toContain("$shells = @(1000, 3000)");
+  expect(script).toContain("if ($client.ParentProcessId -ne $shells[$index]) { continue }");
+  expect(script).toContain(
+    "ToDateTime($client.CreationDate).ToUniversalTime() -ge $from[$index]) {",
+  );
   expect(script).toContain("$candidate.StartTime.ToUniversalTime()");
   expect(script).toContain("WHERE Name='conhost.exe' AND ParentProcessId=4321");
   expect(script).toContain("$from = @($epoch.AddMilliseconds(1000), $epoch.AddMilliseconds(3000))");
@@ -156,7 +164,15 @@ it("requires a complete Windows console inventory and a fresh handle before endi
   expect(script.indexOf("[Console]::WriteLine('done')")).toBeGreaterThan(stop);
   const checks = script.slice(0, stop);
   expect(checks).toContain("$ErrorActionPreference = 'Stop'");
-  expect(checks).toContain("if ($handle -eq [IntPtr]::Zero) { return }");
+  // A process that cannot be opened only passes if it has gone or is older than every terminal.
+  const refused = checks.slice(
+    checks.indexOf("if ($handle -eq [IntPtr]::Zero) {"),
+    checks.indexOf("$console = [IntPtr]::Zero"),
+  );
+  expect(checks).toContain("$oldest = ($from | Measure-Object -Minimum).Minimum");
+  expect(refused).toContain("if (-not $closed.CreationDate) { return }");
+  expect(refused).toContain(".ToUniversalTime() -ge $oldest) { return }");
+  expect(refused.indexOf("-ge $oldest) { return }")).toBeLessThan(refused.indexOf("continue"));
   expect(checks).toContain("if ($status -ne 0) { return }");
   expect(checks).toContain("finally { [void][Concors.Native]::CloseHandle($handle)");
   expect(checks).toContain(

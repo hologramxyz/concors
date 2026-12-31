@@ -161,8 +161,21 @@ export function windowsConsoleEndCommand(
   const children = consoles.map(({ pid }) => `ParentProcessId=${pid}`).join(" OR ");
   const script = `
 $ErrorActionPreference = 'Stop'
-$clients = ([wmisearcher]"SELECT ProcessId FROM Win32_Process WHERE ${children}").Get()
-if ($clients.Count -gt 0) { [Console]::WriteLine('busy'); return }
+$epoch = [DateTime]::new(1970, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)
+$from = @(${times("since")})
+$until = @(${times("until")})
+$shells = @(${consoles.map(({ pid }) => pid).join(", ")})
+# Windows reuses process ids, so a process older than the terminal is a stranger whose
+# dead parent had the shell's id before it. Counting it would keep the console for good.
+foreach ($client in ([wmisearcher]"SELECT ParentProcessId,CreationDate FROM Win32_Process WHERE ${children}").Get()) {
+  for ($index = 0; $index -lt $shells.Count; $index++) {
+    if ($client.ParentProcessId -ne $shells[$index]) { continue }
+    if (-not $client.CreationDate -or
+        [Management.ManagementDateTimeConverter]::ToDateTime($client.CreationDate).ToUniversalTime() -ge $from[$index]) {
+      [Console]::WriteLine('busy'); return
+    }
+  }
+}
 Add-Type -Namespace Concors -Name Native -MemberDefinition @'
 [DllImport("kernel32.dll")] public static extern IntPtr OpenProcess(int access, bool inherit, int id);
 [DllImport("kernel32.dll")] public static extern bool CloseHandle(IntPtr handle);
@@ -170,12 +183,22 @@ Add-Type -Namespace Concors -Name Native -MemberDefinition @'
 '@
 # A child can hand its console to a grandchild and exit. Inventory the clients
 # in this Windows session before considering any host. Unknown means leave it.
+$oldest = ($from | Measure-Object -Minimum).Minimum
 $session = [Diagnostics.Process]::GetCurrentProcess().SessionId
 $used = @{}
 foreach ($peer in [Diagnostics.Process]::GetProcesses()) {
   if ($peer.Id -eq 0 -or $peer.SessionId -ne $session) { continue }
   $handle = [Concors.Native]::OpenProcess(0x1000, $false, $peer.Id)
-  if ($handle -eq [IntPtr]::Zero) { return }
+  if ($handle -eq [IntPtr]::Zero) {
+    # Without admin rights every desktop session has processes that refuse this (winlogon,
+    # csrss, dwm), so stopping here would leave every console for good. One that has gone
+    # uses no console, and one older than every terminal here was not started in any of them.
+    foreach ($closed in ([wmisearcher]"SELECT CreationDate FROM Win32_Process WHERE ProcessId=$($peer.Id)").Get()) {
+      if (-not $closed.CreationDate) { return }
+      if ([Management.ManagementDateTimeConverter]::ToDateTime($closed.CreationDate).ToUniversalTime() -ge $oldest) { return }
+    }
+    continue
+  }
   try {
     $console = [IntPtr]::Zero
     # ProcessConsoleHostProcess returns a PID with two low flag bits.
@@ -184,9 +207,6 @@ foreach ($peer in [Diagnostics.Process]::GetProcesses()) {
     $used[[int]($console.ToInt64() -band -4)] = $true
   } finally { [void][Concors.Native]::CloseHandle($handle) }
 }
-$epoch = [DateTime]::new(1970, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)
-$from = @(${times("since")})
-$until = @(${times("until")})
 foreach ($process in ([wmisearcher]"SELECT ProcessId,CreationDate FROM Win32_Process WHERE Name='conhost.exe' AND ParentProcessId=${parent}").Get()) {
   $created = [Management.ManagementDateTimeConverter]::ToDateTime($process.CreationDate).ToUniversalTime()
   for ($index = 0; $index -lt $from.Count; $index++) {
