@@ -390,9 +390,12 @@ export function MobileTabStrip({
           <ChangesToggle
             sessionId={pane.sessionId}
             className={
-              changesAside || newTabAlone
+              changesAside
                 ? "mobile-tab-strip-new mobile-icon mobile-glass"
-                : "mobile-tab-strip-new"
+                : newTabAlone
+                  ? // Glass without the icon's fixed width: here it still shows the change's size.
+                    "mobile-tab-strip-new mobile-glass"
+                  : "mobile-tab-strip-new"
             }
             summary={changesAside ? null : changes}
           />
