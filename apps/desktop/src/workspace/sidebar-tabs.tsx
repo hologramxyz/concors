@@ -140,7 +140,7 @@ function RowDot({
       )}
       {state === "working" ? (
         <RowBadge on={hasIcon} data-row-working="">
-          <AgentLoadingIcon className={hasIcon ? "size-ds-icon-xs shrink-0" : "size-ds-icon-sm"} />
+          <AgentLoadingIcon className={hasIcon ? "size-ds-icon-xs shrink-0" : "size-ds-icon-md"} />
         </RowBadge>
       ) : state === "running" ? (
         <span aria-hidden="true" className="size-[5px] rounded-full bg-muted-foreground" />
@@ -591,7 +591,10 @@ export function SidebarTabRow({
         <Collapse open={expanded} appear onClosed={() => setListed(false)}>
           <ul
             data-tab-sessions=""
-            className={cn("w-full min-w-0 pl-ds-4", phone && "mobile-sidebar-sessions")}
+            className={cn(
+              "w-full min-w-0 space-y-0.5 pt-0.5 pl-ds-4",
+              phone && "mobile-sidebar-sessions",
+            )}
           >
             {sessions.map(({ id, name, terminal, status, open }) => (
               <li key={id}>
