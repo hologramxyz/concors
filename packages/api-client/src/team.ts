@@ -29,6 +29,8 @@ export const teamHome = z.object({
   devinSessions: z.boolean().optional(),
   // Connected bots can live in a team and be shared with teammates.
   externalSharing: z.boolean().optional(),
+  // The owner of a connected bot can add it to a channel, where a mention reaches it.
+  externalChannels: z.boolean().optional(),
   // The owner can copy a prompt that lets their bot connect itself.
   externalSetup: z.boolean().optional(),
   // The owner can copy a prompt that lets a connected bot add its own reply connector.
@@ -457,6 +459,7 @@ export const teamCommandSchema = z.discriminatedUnion("kind", [
     expectedVisibility: z.enum(["public", "private"]).optional(),
   }),
   z.object({ kind: z.literal("add"), roomId: z.uuid(), people, bots }),
+  z.object({ kind: z.literal("remove_bot"), roomId: z.uuid(), botId: z.uuid() }),
   z.object({
     kind: z.literal("task"),
     ...taskFields,
