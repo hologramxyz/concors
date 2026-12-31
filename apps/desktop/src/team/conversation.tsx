@@ -316,6 +316,7 @@ export function TeamConversation({
     [adding, setAdding] = useState(false),
     [customizingBot, setCustomizingBot] = useState(false),
     [botSettingsOpen, setBotSettingsOpen] = useState(false),
+    [settingsFor, setSettingsFor] = useState<string>(),
     [channelSettings, setChannelSettings] = useState<"about" | "members" | null>(null),
     [notif, setNotif] = useState<ChannelNotif>(() => readChannelNotif(id, user)),
     [searchOpen, setSearchOpen] = useState(false),
@@ -909,12 +910,7 @@ export function TeamConversation({
       // A phone's thread opens without its keyboard. Reply asks for it.
       window.setTimeout(() => threadComposer.current?.focus({ preventScroll: true }), 50);
     },
-    botSettings: (botId) => {
-      const direct = view.rooms.find(
-        (r) => r.kind === "dm" && r.bots.includes(botId) && !!user && r.people.includes(user),
-      );
-      if (direct) go("room", direct.id);
-    },
+    botSettings: setSettingsFor,
   };
 
   const people = view.members.filter((m) => room.people.includes(m.id));
@@ -923,6 +919,9 @@ export function TeamConversation({
   const activeParent = activeThreadId ? messageById.get(activeThreadId) : undefined;
   const activeReplies = activeThreadId ? (repliesByThread.get(activeThreadId) ?? []) : [];
 
+  // Opened from a stuck task, over the channel it is in.
+  const taskBot = view.bots.find((b) => b.id === settingsFor && b.owner === user);
+  const customized = bot ?? taskBot;
   const updateBotModel = async (botId: string, model: string) => {
     await api.teamCommand(teamId, { kind: "configure_bot", botId, model });
     await data.refresh();
@@ -2146,12 +2145,30 @@ export function TeamConversation({
       </SidePanelPresence>
 
       {adding && <ConversationDialog mode="add" roomId={id} onClose={() => setAdding(false)} />}
-      {customizingBot && bot && bot.owner === user && (
+      {taskBot && (
+        <BotSettings
+          open
+          onOpenChange={(open) => !open && setSettingsFor(undefined)}
+          trigger={false}
+          teamId={teamId}
+          room={id}
+          bot={taskBot}
+          view={view}
+          working={false}
+          onCustomize={() => setCustomizingBot(true)}
+          onModel={(model) => updateBotModel(taskBot.id, model)}
+        />
+      )}
+      {customizingBot && customized && customized.owner === user && (
         <CustomizeBotDialog
-          botName={bot.name}
-          initialAppearance={bot.appearance}
+          botName={customized.name}
+          initialAppearance={customized.appearance}
           onSave={async (appearance) => {
-            await api.teamCommand(teamId, { kind: "configure_bot", botId: bot.id, appearance });
+            await api.teamCommand(teamId, {
+              kind: "configure_bot",
+              botId: customized.id,
+              appearance,
+            });
             await data.refresh();
           }}
           onClose={() => setCustomizingBot(false)}
