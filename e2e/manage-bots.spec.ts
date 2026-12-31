@@ -243,6 +243,25 @@ test("Devin and Grok Bot show their own settings, and looking starts no chat", a
   await expect(dialog.getByText("Replies not set up")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Disconnect" })).toBeVisible();
   await expect(dialog.locator("header")).toHaveText("product-engineer");
+  // Its mark is as large as a character is drawn, and its name is where any other bot's is.
+  await opened(dialog);
+  const header = dialog.locator("header");
+  expect((await boxOf(header.locator("[data-provider-mark]"))).width).toBe(56);
+  const places = async () => {
+    const [top, avatar, name] = await Promise.all([
+      boxOf(header),
+      boxOf(header.locator("[data-bot-avatar]")),
+      boxOf(header.getByRole("heading")),
+    ]);
+    return [top, avatar, { y: name.y, height: name.height }];
+  };
+  const place = await places();
+  for (const name of ["writer", "planner"]) {
+    await dialog.getByRole("option", { name }).click();
+    await expect(header).toHaveText(name);
+    expect(await places()).toEqual(place);
+  }
+  await dialog.getByRole("option", { name: "product-engineer" }).click();
   await expect(dialog.getByRole("button", { name: "Customize character" })).toHaveCount(0);
   await expect(dialog.getByRole("button", { name: "Edit" })).toHaveCount(0);
   await dialog.getByRole("option", { name: "writer" }).click();

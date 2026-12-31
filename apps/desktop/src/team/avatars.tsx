@@ -46,6 +46,7 @@ export function BotAvatar({
   animate = false,
   glance,
   state,
+  markSize = size,
   className,
 }: {
   name: string;
@@ -57,6 +58,8 @@ export function BotAvatar({
   glance?: number | undefined;
   /** The character's state, when the turn says more than working (TeamBotCharacterMark). */
   state?: CharacterState | undefined;
+  /** How large a connected bot's mark is in that room, all of which it takes by default. */
+  markSize?: number;
   className?: string;
 }) {
   const mark = providerMark(appearance);
@@ -71,7 +74,7 @@ export function BotAvatar({
       style={{ width: size, height: size }}
     >
       {mark ? (
-        <ProviderMark provider={mark} size={size} />
+        <ProviderMark provider={mark} size={markSize} />
       ) : (
         <Suspense fallback={null}>
           <LazyTeamBotCharacterMark

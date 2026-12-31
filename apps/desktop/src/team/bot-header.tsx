@@ -17,7 +17,17 @@ export function BotHeader({
   onCustomize?: (() => void) | undefined;
 }) {
   const avatar = (
-    <BotAvatar name={bot.name} appearance={bot.appearance} size={72} animate working={working} />
+    <BotAvatar
+      name={bot.name}
+      appearance={bot.appearance}
+      size={72}
+      // As large as a character is drawn in the same room, which it does not fill.
+      markSize={56}
+      animate
+      working={working}
+      // It sits on the line by its box, whatever is in it, so every bot's name is as far under it.
+      className="contain-layout"
+    />
   );
   return (
     <header className="flex shrink-0 flex-col items-center gap-ds-2 p-ds-5 text-center">
