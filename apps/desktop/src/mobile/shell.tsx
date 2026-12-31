@@ -803,8 +803,11 @@ function MobileWorkspaceContent({
   const [closingPane, setClosingPane] = useState<{ target: MobileTarget; count: number } | null>(
     null,
   );
-  const closing =
+  // Resolving falls back to a pane that is still there; one closed elsewhere meanwhile has nothing
+  // left to confirm.
+  const resolved =
     workspace && closingPane ? resolveMobileSelection(workspace, closingPane.target) : null;
+  const closing = resolved?.pane?.id === closingPane?.target.paneId ? resolved : null;
   const paneMenu = (projectId: string, tabId: string, paneId: string) => {
     const found = workspace && resolveMobileSelection(workspace, { projectId, tabId, paneId });
     if (!found?.pane || found.pane.id !== paneId) return null;
