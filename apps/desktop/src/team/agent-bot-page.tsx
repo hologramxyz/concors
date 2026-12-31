@@ -24,6 +24,7 @@ import { approvalItemId } from "@/agents/approval-details";
 import { AgentModelPicker } from "@/agents/model-picker";
 import { AgentAccountPrompt } from "@/agents/account-prompt";
 import { limitContinueNotice } from "@/agents/limit-switch";
+import { useElapsed } from "@/agents/use-elapsed";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { storedAs, taskOperation } from "@/personal/task-operation";
 import { TeamConversation } from "./conversation";
@@ -298,6 +299,8 @@ function MachineConversation({
       setBusy(false);
     }
   }
+  // Ticks while a bot waits, so the notice counts down to when it carries on.
+  useElapsed(agent.updatedAt, Boolean(agent.limit?.continuesAt));
   const limitWait = limitContinueNotice(agent);
   // The notice already says why it stopped.
   const problem = error || history.error?.message || (limitWait ? null : agent.error);

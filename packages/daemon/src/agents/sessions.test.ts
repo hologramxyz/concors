@@ -3470,4 +3470,39 @@ it("carries a bot on by itself once its plan limit resets, unless its person can
   await new Promise((resolve) => setTimeout(resolve, 500));
   expect(agent(id).status).toBe("failed");
   expect((await users(id)).at(-1)?.text).toBe("hold three");
+
+  // Removing the subscription in use ends the wait: nobody chose the account it would carry on with.
+  providers.findLast((p) => p.turnId === agent().turnId)!.finish();
+  await expect.poll(() => agent().status).toBe("done");
+  const provider = (operation: Parameters<typeof a.requestProvider>[0]) =>
+    a.requestProvider(operation, randomUUID());
+  const saved = await provider({
+    kind: "save",
+    config: {
+      id: "claude-work",
+      label: "Claude Work",
+      engine: "claude",
+      enabled: true,
+      command: ["claude"],
+      subscription: { nickname: "Work" },
+    },
+    expectedRevision: 0,
+  });
+  if (saved.outcome.status !== "ok") throw new Error(saved.outcome.message);
+  const activated = await provider({
+    kind: "activate",
+    engine: "claude",
+    id: "claude-work",
+    expectedRevision: saved.outcome.revision,
+  });
+  if (activated.outcome.status !== "ok") throw new Error(activated.outcome.message);
+  await limited(botId, "hold four", 60_000);
+  expect(agent().limit?.continuesAt).toEqual(expect.any(String));
+  const removed = await provider({
+    kind: "remove",
+    id: "claude-work",
+    expectedRevision: activated.outcome.revision,
+  });
+  expect(removed.outcome.status).toBe("ok");
+  expect(agent().limit).toEqual({ resetsAt: expect.any(String), continuesAt: null });
 });

@@ -903,18 +903,35 @@ export class AgentManager {
   /** Applies a machine-wide subscription switch: every chat of that engine reloads credentials. */
   activateSubscription(request: ProviderRequest): ProviderResult {
     const op = request.operation;
+    // Removing the subscription in use puts the machine back on its own sign-in.
+    const removed =
+      op.kind === "remove"
+        ? this.registry.statuses().find((p) => p.id === op.id && p.subscription && p.active)
+        : undefined;
+    const engine =
+      op.kind === "activate" ? op.engine : removed ? subscriptionEngine(removed) : undefined;
     const result = this.registry.request(request);
-    if (op.kind !== "activate" || result.outcome.status !== "ok") return result;
+    if (!engine || result.outcome.status !== "ok") return result;
     const switched = (current: AgentInfo) => {
       try {
         const config = this.registry.config(current.provider);
-        return subscriptionEngine(config) === op.engine && !config.subscription;
+        return subscriptionEngine(config) === engine && !config.subscription;
       } catch {
         return false;
       }
     };
-    // A limit described the account the machine just switched away from.
     const limited = this.#store.agents().filter((current) => current.limit && switched(current));
+    if (op.kind !== "activate") {
+      // Nobody chose the account a bot would carry on with, so its wait ends; the limit stays.
+      for (const current of limited)
+        if (current.limit?.continuesAt)
+          this.update(current.id, {
+            limit: { resetsAt: current.limit.resetsAt, continuesAt: null },
+            updatedAt: current.updatedAt,
+          });
+      return result;
+    }
+    // A limit described the account the machine just switched away from.
     for (const current of limited)
       this.update(current.id, { limit: null, updatedAt: current.updatedAt });
     this.refreshSessions(switched);

@@ -156,10 +156,16 @@ it("tells a bot's person it continues by itself only while the machine is waitin
   const now = Date.parse("2027-01-01T10:00:00.000Z");
   const limit = { resetsAt: "2027-01-01T12:40:00.000Z", continuesAt: "2027-01-01T12:40:30.000Z" };
   const bot = { provider: "claude", status: "failed" as const, limit };
+  const headline = "This Claude account reached its usage limit";
   expect(limitContinueNotice(bot, now)).toEqual({
-    headline: "This Claude account reached its usage limit, resets in 2h 40m",
-    detail: "The bot continues by itself then.",
+    headline,
+    detail: "The bot continues by itself in 2h 40m",
   });
+  // The time is when the bot carries on, not the reset before it, and never a minute too many.
+  const at = (time: string) => limitContinueNotice(bot, Date.parse(time))?.detail;
+  expect(at("2027-01-01T12:39:50.000Z")).toBe("The bot continues by itself in less than a minute");
+  expect(at("2027-01-01T12:40:10.000Z")).toBe("The bot continues by itself in less than a minute");
+  expect(at("2027-01-01T12:40:31.000Z")).toBe("The bot continues by itself now");
   // Cancelled, a regular chat's limit, or a bot already working again.
   expect(limitContinueNotice({ ...bot, limit: { ...limit, continuesAt: null } }, now)).toBeNull();
   expect(limitContinueNotice({ ...bot, limit: { resetsAt: limit.resetsAt } }, now)).toBeNull();

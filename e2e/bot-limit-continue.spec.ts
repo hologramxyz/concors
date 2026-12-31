@@ -25,8 +25,8 @@ test("a bot its plan limit stopped carries on by itself after the reset, unless 
   const stop = async () => {
     await composer.fill("primitive-usage-limit-resets");
     await composer.press("Enter");
-    await expect(notice).toContainText("reached its usage limit, resets in");
-    await expect(notice).toContainText("The bot continues by itself then.");
+    await expect(notice).toContainText("reached its usage limit");
+    await expect(notice).toContainText("The bot continues by itself in less than a minute");
   };
 
   // Cancelled: the notice goes, and the reset passes with nothing sent.

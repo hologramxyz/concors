@@ -85,9 +85,10 @@ A bot is carried on once its limit resets; a regular chat is not. A bot is left 
 so a stop that waits for someone to look loses the night. When the limit ends a bot's turn and the
 provider named the reset, the daemon sets `limit.continuesAt` (the reset plus 30 seconds), saves
 it, and at that time sends the bot "Continue from where you stopped." with the sharing its person
-last approved. The bot's chat says so above the composer with a Cancel button
-(`cancel-limit-continue`), since the turn spends the person's own plan; cancelling clears
-`continuesAt` and leaves the limit. A reset that is unknown (Codex names none) or already past
+last approved. The bot's chat says so above the composer, naming the time it continues rather
+than the reset before it, with a Cancel button (`cancel-limit-continue`), since the turn spends
+the person's own plan; cancelling clears `continuesAt` and leaves the limit, and so does removing
+the subscription in use. A reset that is unknown (Codex names none) or already past
 sets no time, so a provider that keeps refusing cannot make a loop. The wait survives a daemon
 restart, and ends with the limit: a message from the person or an account switch.
 
