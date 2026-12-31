@@ -1,4 +1,4 @@
-import { useContext, useState } from "react";
+import { useContext, useLayoutEffect, useRef, useState } from "react";
 import { LoaderCircle } from "lucide-react";
 import type { TeamTask, TeamView, UpdateBotJob } from "@concors/api-client";
 import { agentProviderName } from "@concors/protocol";
@@ -13,7 +13,7 @@ import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { runOnce, runsHere } from "./actions";
 import { TeamBindingContext, useTeam } from "./state";
 import { useSharing } from "./sharing";
-import { taskChat } from "./task-chat";
+import { interruptChat, taskChat } from "./task-chat";
 import { taskEnded, taskLook, type TaskAction, type TaskLook } from "./task-look";
 import { useShareAction } from "./use-share-action";
 import type { TeamRoomView } from "@concors/api-client";
@@ -84,6 +84,10 @@ export function BotTask({
   const chat = taskChat(task, user, fleet);
   const source = chat?.source;
   const agent = chat?.agent;
+  const latest = useRef(agent);
+  useLayoutEffect(() => {
+    latest.current = agent;
+  }, [agent]);
   const waiting = scope.actions.find((a) => a.id === task.actions.at(-1) && a.status === "pending");
   const host =
     view.members
@@ -114,13 +118,16 @@ export function BotTask({
         body.kind === "retry" ? { kind: "retry", binding } : body,
       );
       // The server only stops asking for more. The turn already running is this machine's to stop.
-      if ((body.kind === "pause" || body.kind === "stop") && agent?.turnId) {
-        const result = await source?.connection.transport?.requestAgent(
-          { kind: "interrupt", sessionId: agent.id, turnId: agent.turnId },
-          crypto.randomUUID(),
+      const transport = source?.connection.transport;
+      if ((body.kind === "pause" || body.kind === "stop") && agent && transport)
+        await interruptChat(
+          () => latest.current,
+          (turnId) =>
+            transport.requestAgent(
+              { kind: "interrupt", sessionId: agent.id, turnId },
+              crypto.randomUUID(),
+            ),
         );
-        if (result?.outcome.status === "error") throw new Error(result.outcome.message);
-      }
       setCondition(undefined);
       await refresh();
     });
