@@ -4,6 +4,7 @@ import {
   externalConfig,
   externalWaiting,
   introduction,
+  NO_REPLY_SHOWN_MS,
   replySteps,
   setupSteps,
   SLOW_REPLY_MS,
@@ -103,6 +104,10 @@ it("says so once the answer is slow", () => {
 it("says when no answer can arrive any more, and nothing once one has", () => {
   const none = externalWaiting(ready, { unanswered: true, askedAt: asked, now: asked });
   expect(none).toMatchObject({ loader: "still", word: "No reply arrived. Send it again" });
+  // An old chat that ends on an unanswered message is left alone.
+  expect(wait(ready, NO_REPLY_SHOWN_MS - 1)).toBe("No reply arrived. Send it again");
+  expect(wait(ready, NO_REPLY_SHOWN_MS)).toBeUndefined();
+  expect(externalWaiting(ready, { unanswered: true, now: asked })).toBeUndefined();
   expect(wait(ready, 0, false)).toBeUndefined();
   // Without replies set up, answers never show here, so none is missing.
   expect(wait({ ...ready, replyState: "off" })).toBeUndefined();

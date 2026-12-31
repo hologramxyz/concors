@@ -912,15 +912,18 @@ export function TeamConversation({
 
   // A connected bot's answer is awaited in the chat, where it will appear.
   const lastTop = topMessages.at(-1);
+  // The newest message of a person's: with several awaited, an answer to an earlier one does not
+  // restart the wait for this one.
+  const lastAsked = topMessages.findLast((m) => m.userId && !m.deletedAt);
   const askedAt = sending
     ? Date.parse(sending.at)
-    : lastTop?.userId
-      ? Date.parse(lastTop.createdAt)
+    : lastAsked
+      ? Date.parse(lastAsked.createdAt)
       : undefined;
   const externalWait = external
     ? externalWaiting(remote.data?.external, {
         sending: !!sending,
-        unanswered: !!lastTop?.userId,
+        unanswered: !!lastTop?.userId && !lastTop.deletedAt,
         askedAt,
         now,
       })
@@ -1044,6 +1047,7 @@ export function TeamConversation({
               bot={bot}
               direct={!!bot}
               face={(!inThread && externalWait) || local?.face}
+              quiet={!inThread && externalWait?.state === "needsInput"}
               arriveAfter={
                 outgoing ? arrivals.entranceLeft(outgoing.id, duration("base")) : undefined
               }

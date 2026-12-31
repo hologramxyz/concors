@@ -109,12 +109,20 @@ export function externalWaiting(
   if (status.state !== "ready") return undefined;
   if (status.pendingReplies) return waitingFace(slow ? "Still working" : "Working");
   // Replies are set up and the last word is the person's, yet nothing is awaited any more: the
-  // request ran out, or its key was replaced, so no answer to it can arrive.
-  if (unanswered && (status.replyState === "configured" || status.replyState === "verified"))
+  // request ran out, or its key was replaced, so no answer to it can arrive. Said only while the
+  // message is recent: an old chat that ends on an unanswered message is not asking to be resent.
+  if (
+    unanswered &&
+    askedAt !== undefined &&
+    now - askedAt < NO_REPLY_SHOWN_MS &&
+    (status.replyState === "configured" || status.replyState === "verified")
+  )
     return { state: "needsInput", loader: "still", word: NO_REPLY, label: NO_REPLY };
   return undefined;
 }
 const NO_REPLY = "No reply arrived. Send it again";
+/** A request runs out a day after it is sent (the server's); the miss is said for a day more. */
+export const NO_REPLY_SHOWN_MS = 2 * 24 * 60 * 60_000;
 
 export type ConnectMode = "prompt" | "paste";
 /** A prompt the person copied, and how far their bot has got with it. */

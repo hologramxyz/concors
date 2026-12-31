@@ -356,12 +356,15 @@ export function BubbleWorking({
   avatar,
   status,
   loader,
+  quiet,
   arriveAfter,
   className,
   ...props
 }: ComponentProps<"div"> & {
   avatar: ReactNode;
   status?: string | undefined;
+  /** The words alone, no dots: nothing is under way (WorkingStatus). */
+  quiet?: boolean | undefined;
   /** How the dots move: what the turn is doing (working-face.ts). */
   loader?: WorkingLoaderKind | undefined;
   /** Arrives like a message, this many ms from now (useArrival). */
@@ -378,7 +381,7 @@ export function BubbleWorking({
       {/* Over the toolbars, as a bubble's avatar is (BubbleRow). */}
       <div className="relative z-20 flex w-ds-6 shrink-0 justify-center">{avatar}</div>
       <div ref={holdForAvatar} className={cn("flex min-w-0 items-center", ONE_LINE_BUBBLE)}>
-        <WorkingStatus label={status} loader={loader} />
+        <WorkingStatus label={status} loader={loader} quiet={quiet} />
       </div>
     </div>
   );

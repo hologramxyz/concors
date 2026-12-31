@@ -128,7 +128,18 @@ for (const provider of ["devin", "grok-bot"] as const) {
     // The request ran out: no answer to it can arrive, and the row says what to do.
     set({ pendingReplies: 0 });
     await expect(waiting).toHaveText("No reply arrived. Send it again");
+    await expect(waiting).toHaveAccessibleName("No reply arrived. Send it again");
+    await expect(waiting.locator(".team-typing")).toHaveCount(0);
     await shot("no-reply");
+
+    // Weeks later the chat no longer says so.
+    const sent = messages;
+    messages = sent.map((m) => ({
+      ...m,
+      createdAt: new Date(Date.now() - 21 * 24 * 60 * 60_000).toISOString(),
+    }));
+    await expect(waiting).toHaveCount(0);
+    messages = sent;
 
     // The answer takes the row's place.
     set({ pendingReplies: 1 });
