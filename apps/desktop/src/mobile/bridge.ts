@@ -1,5 +1,6 @@
 import { ApiError } from "@concors/api-client";
 import {
+  MAX_RENDERER_MESSAGE_CHARS,
   MobileHostMessageSchema,
   type MobileAction,
   type MobileHostMessage,
@@ -12,6 +13,7 @@ import {
   type WebSocketLike,
 } from "@concors/daemon-client";
 import type { ClientMessage } from "@concors/protocol";
+import { setDraftStorage } from "@/agents/draft-storage";
 
 type NativeWindow = Window & {
   ReactNativeWebView?: { postMessage(raw: string): void };
@@ -32,10 +34,34 @@ export function sendHost(message: MobileRendererMessage) {
   if (native) native.postMessage(JSON.stringify(message));
   else window.parent.postMessage({ concorsMobile: message }, "*");
 }
+// The phone's page has no storage of its own and is restarted when iOS ends it, so unsent messages
+// are kept by the host and handed back before the page first draws.
+const drafts = new Map<string, string>();
+const keepDraft = (key: string, value: string | null) => {
+  if (value === null) drafts.delete(key);
+  else drafts.set(key, value);
+  if (!state) return;
+  const message = { type: "draft", scope: state.scope, key, value } as const;
+  // One too long for the host to read is forgotten there, so a restart never brings back an older one.
+  sendHost(
+    JSON.stringify(message).length > MAX_RENDERER_MESSAGE_CHARS
+      ? { ...message, value: null }
+      : message,
+  );
+};
+setDraftStorage({
+  getItem: (key) => drafts.get(key) ?? null,
+  setItem: (key, value) => keepDraft(key, value),
+  removeItem: (key) => keepDraft(key, null),
+});
 function receive(raw: unknown) {
   const result = MobileHostMessageSchema.safeParse(raw);
   if (!result.success) return;
   const message = result.data;
+  if (message.type === "drafts") {
+    for (const [key, value] of Object.entries(message.drafts)) drafts.set(key, value);
+    return;
+  }
   if (message.type === "foreground" && message.scope === state?.scope)
     window.dispatchEvent(new Event("concors-foreground"));
   if (message.type === "state") {

@@ -622,6 +622,13 @@ function MobileWorkspaceContent({
             machineAvailability(m) === "connectable",
         ) ?? null)
       : null;
+  // The machine whose projects are still to come, for the screens that would otherwise read as
+  // empty while it is reached.
+  const connectingTo =
+    host.capabilities.remoteAccess && (host.machineId || firstMachine) && !workspace
+      ? ((firstMachine ?? host.machines.find((machine) => machine.id === host.machineId))?.name ??
+        "your machine")
+      : undefined;
   const firstMachineId = firstMachine?.id;
   // Machines are listed and none can be opened. That is not an empty phone either: its projects
   // are on a machine that is off, so say which, not "Open a project". The list is read again every
@@ -1449,6 +1456,11 @@ function MobileWorkspaceContent({
                                         host.machines.find((m) => m.id === host.machineId)?.name
                                       }
                                       workspace={workspace}
+                                      connectingTo={
+                                        unreachable || refused || unavailable
+                                          ? undefined
+                                          : connectingTo
+                                      }
                                       canEdit={canEdit}
                                       onStartChat={() =>
                                         project ? createTab("chat") : setAddingProject("open")
@@ -1632,22 +1644,11 @@ function MobileWorkspaceContent({
                                       </Button>
                                     }
                                   />
-                                ) : host.capabilities.remoteAccess &&
-                                  (host.machineId || firstMachine) &&
-                                  !workspace ? (
+                                ) : connectingTo ? (
                                   // Loading, not empty: no folder, no call to action, until the projects arrive.
                                   <div className="mobile-connecting" role="status">
                                     <LoaderCircle className="size-ds-icon-lg animate-spin text-fg-secondary" />
-                                    <p>
-                                      Connecting to{" "}
-                                      {(
-                                        firstMachine ??
-                                        host.machines.find(
-                                          (machine) => machine.id === host.machineId,
-                                        )
-                                      )?.name ?? "your machine"}
-                                      …
-                                    </p>
+                                    <p>Connecting to {connectingTo}…</p>
                                   </div>
                                 ) : (
                                   <EmptyState

@@ -281,6 +281,8 @@ export const MobileActionSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("dismiss-keyboard") }),
 ]);
 export type MobileAction = z.infer<typeof MobileActionSchema>;
+/** The longest message the host reads from the page, as sent. */
+export const MAX_RENDERER_MESSAGE_CHARS = 5_000_000;
 export const MobileRendererMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("ready") }),
   z.object({
@@ -296,6 +298,14 @@ export const MobileRendererMessageSchema = z.discriminatedUnion("type", [
     }),
   }),
   z.object({ type: z.literal("protocol"), connectionId: id, message: ClientMessageSchema }),
+  // An unsent message, kept by the host because the page has no storage and can be restarted.
+  // A draft can carry files inline, so its only limit is the message's own.
+  z.object({
+    type: z.literal("draft"),
+    scope: id,
+    key: z.string().min(1).max(500),
+    value: z.string().max(MAX_RENDERER_MESSAGE_CHARS).nullable(),
+  }),
   z.object({
     type: z.literal("action"),
     scope: id,
@@ -307,6 +317,8 @@ export type MobileRendererMessage = z.infer<typeof MobileRendererMessageSchema>;
 export const MobileHostMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("state"), state: MobileStateSchema }),
   z.object({ type: z.literal("foreground"), scope: id }),
+  // Sent before the first state, so a restarted page has its drafts when it first draws.
+  z.object({ type: z.literal("drafts"), drafts: z.record(z.string(), z.string()) }),
   z.object({
     type: z.literal("native-event"),
     scope: id,
@@ -329,7 +341,7 @@ export type MobileHostMessage = z.infer<typeof MobileHostMessageSchema>;
 
 export function parseMobileRendererMessage(raw: unknown): MobileRendererMessage | null {
   try {
-    if (typeof raw === "string" && raw.length > 5_000_000) return null;
+    if (typeof raw === "string" && raw.length > MAX_RENDERER_MESSAGE_CHARS) return null;
     const parsed = MobileRendererMessageSchema.safeParse(
       typeof raw === "string" ? JSON.parse(raw) : raw,
     );
