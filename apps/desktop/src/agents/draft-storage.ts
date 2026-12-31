@@ -47,6 +47,12 @@ export interface DraftStorage {
   setItem(key: string, value: string): void;
   removeItem(key: string): void;
 }
+let storage: DraftStorage | null = null;
+/** Where drafts are kept: localStorage, unless the phone's host keeps them for a page without one. */
+export const draftStorage = (): DraftStorage => storage ?? localStorage;
+export function setDraftStorage(next: DraftStorage | null) {
+  storage = next;
+}
 export const draftStorageKey = (machineId: string, sessionId: string) =>
   `concors:agent-draft:${machineId}:${sessionId}`;
 /** The attachments a saved draft can keep: everything but uploads still under way or failed. */

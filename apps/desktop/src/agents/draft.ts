@@ -1,5 +1,6 @@
 import { createContext, useCallback, useSyncExternalStore, type SetStateAction } from "react";
 import {
+  draftStorage,
   draftStorageKey,
   readDraft,
   savedAttachments,
@@ -73,7 +74,7 @@ function save(store: DraftStore, id: string, storageKey: string | null, draft: D
   if (storageKey)
     try {
       const attempt = draft.attempt;
-      writeDraft(localStorage, storageKey, {
+      writeDraft(draftStorage(), storageKey, {
         version: 1,
         updatedAt: Date.now(),
         draft: {
@@ -95,7 +96,7 @@ export function seedAgentDraft(connection: object, machineId: string, id: string
   if (store.values.has(id)) return false;
   const key = draftStorageKey(machineId, id);
   try {
-    if (readDraft(localStorage, key)) return false;
+    if (readDraft(draftStorage(), key)) return false;
   } catch {
     // Same in-memory fallback as useAgentDraft.
   }
@@ -209,7 +210,7 @@ export function useAgentDraft(connection: object | null, id: string, machineId?:
   if (storageKey && !store.restored.has(storageKey)) {
     store.restored.add(storageKey);
     try {
-      const saved = readDraft(localStorage, storageKey);
+      const saved = readDraft(draftStorage(), storageKey);
       if (saved && !store.values.has(id)) store.values.set(id, restore(saved));
     } catch {
       /* Native webviews without storage retain the in-memory draft scope. */
