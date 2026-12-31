@@ -374,7 +374,8 @@ export function MobileTabStrip({
             <button
               type="button"
               data-tab-title
-              className="mobile-tap-target flex max-w-full items-center gap-ds-1 text-left"
+              // The chat runs behind this row, so the name stands on glass like the buttons.
+              className="mobile-tap-target mobile-glass flex max-w-full items-center gap-ds-1 px-ds-3 text-left"
               aria-haspopup="dialog"
               aria-description="Tab actions"
               onClick={() => openMenu(current.tab.id, current.pane.id)}
@@ -389,7 +390,7 @@ export function MobileTabStrip({
           <ChangesToggle
             sessionId={pane.sessionId}
             className={
-              changesAside
+              changesAside || newTabAlone
                 ? "mobile-tab-strip-new mobile-icon mobile-glass"
                 : "mobile-tab-strip-new"
             }
