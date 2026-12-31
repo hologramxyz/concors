@@ -21,21 +21,26 @@ export interface OpenFile {
  * A web page an agent attached, opened in a tab beside the project's files. It is held whole in
  * memory, since an attachment has no path in the project to read it back from.
  */
-export interface OpenPage {
+export interface PageToOpen {
+  kind?: "attachment";
   id: string;
-  scope: string;
   name: string;
   mime: string;
   /** The page, base64. */
   data: string;
 }
-export type PageToOpen = Omit<OpenPage, "scope">;
+export interface BrowserPage {
+  kind: "browser";
+  id: string;
+  name: string;
+}
+export type OpenPage = (PageToOpen | BrowserPage) & { scope: string };
 interface FilesState {
   directories: DirectoryCache;
   sidebar: FileSidebarState;
   files: OpenFile[];
   pages: OpenPage[];
-  openPage(scope: string, page: PageToOpen): void;
+  openPage(scope: string, page: PageToOpen | BrowserPage): void;
   closePage(page: OpenPage): void;
   active: Record<string, string | null>;
   open(project: WorkspaceProject, location: FileLocation): void;

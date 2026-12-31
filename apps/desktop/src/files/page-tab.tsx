@@ -4,9 +4,10 @@ import { Globe, X } from "lucide-react";
 import { useSave } from "@/agents/use-save";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { Button } from "@/components/ui/button";
-import { canFrameMcpApps, openMcpAppPage } from "@/tauri";
+import { browserTab, canFrameMcpApps, openMcpAppPage } from "@/tauri";
 import { canOpenPages, openDemo } from "@/tauri/open-page";
-import { useFiles, type OpenPage } from "./context";
+import { BrowserTab } from "./browser-tab";
+import { useFiles, type OpenPage, type PageToOpen } from "./context";
 import { FileTypeIcon } from "./file-type-icon";
 import { HTML_PREVIEW_POLICY, htmlArtifactPreview } from "./html-artifact-preview";
 import { useFilePrompts } from "./prompts";
@@ -33,7 +34,11 @@ export function PageTabLabel({ page }: { page: OpenPage }) {
           onClick={() => files.select(page.scope, page.id)}
           className="flex max-w-52 items-center gap-1.5 px-2 py-1 text-ui"
         >
-          <FileTypeIcon path={page.name} className="size-[18px]" />
+          {page.kind === "browser" ? (
+            <Globe className="size-ds-icon-md" />
+          ) : (
+            <FileTypeIcon path={page.name} className="size-[18px]" />
+          )}
           <span className="truncate">{page.name}</span>
         </button>
       </SidebarTooltip>
@@ -52,6 +57,11 @@ export function PageTabLabel({ page }: { page: OpenPage }) {
 }
 
 export function PageTab({ page }: { page: OpenPage }) {
+  if (page.kind === "browser") return browserTab && <BrowserTab command={browserTab} />;
+  return <AttachmentTab page={page} />;
+}
+
+function AttachmentTab({ page }: { page: PageToOpen }) {
   const prompts = useFilePrompts();
   const save = useSave({ name: page.name, mime: page.mime, data: page.data });
   const [opening, setOpening] = useState(false);

@@ -6,7 +6,7 @@ import { paneProfiles } from "./tab-profiles";
 import { useTerminalProfiles } from "@/terminal/profiles-context";
 import { Fragment, useContext, useRef, useState, type ReactNode } from "react";
 import { CompactLayoutContext } from "@/components/compact-layout";
-import { ChevronDown, History, Plus } from "lucide-react";
+import { ChevronDown, Globe, History, Plus } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import type { PaneProfile } from "@concors/protocol";
 import {
@@ -34,14 +34,15 @@ const TabStripHalves = ({ children }: { children: ReactNode }) => (
 const steady = "disabled:bg-action! disabled:text-on-action! disabled:opacity-40";
 
 /**
- * Every way to start a tab, as menu items: the ⌄ beside "+" and a project's own menu in the sidebar
- * both list these, so the two never offer different things.
+ * The tab strip and sidebar share chat and terminal actions. The native browser belongs
+ * to the project on screen, so only its tab strip can open one.
  */
 export function NewTabItems({
   disabled = false,
   resumeDisabled = disabled,
   shortcuts = true,
   onCreate,
+  onBrowser,
   onResume,
 }: {
   disabled?: boolean;
@@ -49,6 +50,7 @@ export function NewTabItems({
   /** Off for a project that is not on screen: the keys act on the one that is. */
   shortcuts?: boolean;
   onCreate: (profile: PaneProfile, terminalProfileId?: string) => void;
+  onBrowser?: (() => void) | undefined;
   onResume?: (() => void) | undefined;
 }) {
   const profiles = useTerminalProfiles();
@@ -69,6 +71,12 @@ export function NewTabItems({
           </Fragment>
         ),
       )}
+      {onBrowser && (
+        <DropdownMenuItem disabled={disabled} onSelect={onBrowser}>
+          <Globe className="size-ds-icon-md shrink-0" aria-hidden="true" />
+          <span>Browser</span>
+        </DropdownMenuItem>
+      )}
       {onResume && (
         <>
           <DropdownMenuSeparator />
@@ -86,6 +94,7 @@ export function NewTabItems({
 export function NewTabMenu({
   disabled,
   onCreate,
+  onBrowser,
   onResume,
   empty = false,
   keyboard = false,
@@ -94,6 +103,7 @@ export function NewTabMenu({
 }: {
   disabled: boolean;
   onCreate: (profile: PaneProfile, terminalProfileId?: string) => void;
+  onBrowser?: (() => void) | undefined;
   /** Offers the closed chats of this workspace next to the new ones. */
   onResume?: () => void;
   empty?: boolean;
@@ -191,6 +201,22 @@ export function NewTabMenu({
                       ))}
                   </RowMenuGroup>
                 ))}
+                {onBrowser && (
+                  <button
+                    type="button"
+                    className="mobile-select-option"
+                    disabled={disabled}
+                    onClick={() => {
+                      setOpen(false);
+                      onBrowser();
+                    }}
+                  >
+                    <span className="mobile-select-icon">
+                      <Globe aria-hidden="true" />
+                    </span>
+                    <span>Browser</span>
+                  </button>
+                )}
                 {onResume && (
                   <>
                     <RowMenuSeparator />
@@ -286,6 +312,13 @@ export function NewTabMenu({
                   menuTransfersFocus.current = true;
                   create(profile, terminalProfileId);
                 }}
+                onBrowser={
+                  onBrowser &&
+                  (() => {
+                    menuTransfersFocus.current = true;
+                    onBrowser();
+                  })
+                }
                 onResume={
                   onResume &&
                   (() => {
