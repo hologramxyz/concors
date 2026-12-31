@@ -68,30 +68,47 @@ const scope: TaskScope = {
   botSettings: fn(),
 };
 const visit = fn();
+const lastTurn = (turn: "running" | "ended"): TaskScope["actions"][number] => ({
+  id: ids.actionDone,
+  turnId: "turn",
+  machine: "mini",
+  project: "site",
+  status: "done",
+  completionStatus: turn === "ended" ? "interrupted" : null,
+  sessionId: "chat",
+  operation: { kind: "follow_up", sessionId: "chat", instruction: "Go on" },
+});
 
 function Element({
   task = {},
   viewer = false,
   asking = false,
   inThread = false,
+  turn,
 }: {
   task?: Partial<TeamTask>;
   viewer?: boolean;
   asking?: boolean;
   inThread?: boolean;
+  /** The task's last turn, seen from an app that is not connected to its machine. */
+  turn?: "running" | "ended";
 }) {
   return (
     <TeamContext value={{ ...state, user: viewer ? ids.sam : ids.you }}>
       <FleetContext
         value={{
-          sources: [source(asking)],
+          sources: turn ? [] : [source(asking)],
           focused: "mini",
           unavailable: [],
           visit,
           report: fn(),
         }}
       >
-        <BotTask task={{ ...base, ...task }} scope={scope} inThread={inThread} />
+        <BotTask
+          task={{ ...base, ...task }}
+          scope={turn ? { ...scope, actions: [lastTurn(turn)] } : scope}
+          inThread={inThread}
+        />
       </FleetContext>
     </TeamContext>
   );
@@ -155,7 +172,22 @@ export const States: Story = {
             }}
           />,
         ],
-        ["Stopped", <Element key="h" task={{ status: "stopped", progress: "Stopped by Pier." }} />],
+        [
+          "Stopping",
+          <Element
+            key="l"
+            turn="running"
+            task={{ status: "stopped", progress: "Stopped by Pier." }}
+          />,
+        ],
+        [
+          "Stopped",
+          <Element
+            key="h"
+            turn="ended"
+            task={{ status: "stopped", progress: "Stopped by Pier." }}
+          />,
+        ],
         [
           "Long name",
           <Element
@@ -179,6 +211,10 @@ export const States: Story = {
     await expect(cell("Needs you").getByText(question)).toBeVisible();
     await expect(cell("Needs you").getByRole("button", { name: "Reply" })).toBeVisible();
     await expect(cell("Someone else’s").queryByRole("button")).toBeNull();
+    // Stopped from a phone elsewhere: the turn it was on runs to its end, and the card says so.
+    await expect(cell("Stopping").getByRole("status")).toHaveTextContent("Stopping");
+    await expect(cell("Stopping").queryByText(/Stopped/)).toBeNull();
+    await expect(cell("Stopped").getByText("Stopped by Pier")).toBeVisible();
     // Nothing in the channel but the next step and Open.
     await expect(cell("Working").getAllByRole("button")).toHaveLength(1);
     const right = (name: string) =>

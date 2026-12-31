@@ -82,6 +82,7 @@ export function taskLook(
     machine = task.machineName ?? undefined,
     runnable = false,
     ownsBot = false,
+    finishing = false,
   }: {
     mine: boolean;
     /** The first name of whoever asked for it. */
@@ -92,6 +93,8 @@ export function taskLook(
     /** Whether this app can start what waits for approval. */
     runnable?: boolean;
     ownsBot?: boolean;
+    /** Whether a turn it was on when it was stopped or paused has not ended yet. */
+    finishing?: boolean;
   },
 ): TaskLook {
   const look = (
@@ -124,6 +127,14 @@ export function taskLook(
         : `${host}’s machine is offline. The task continues when it reconnects.`,
       ["machines"],
     );
+  // Stop and Pause reach the turn only from an app connected to its machine. From anywhere else it
+  // runs to its end, so nothing says it stopped until it has.
+  if (finishing && (task.status === "stopped" || task.status === "paused"))
+    return {
+      ...look(task.status, "Finishing what it was already doing"),
+      label: task.status === "stopped" ? "Stopping" : "Pausing",
+      actions: mine && task.status === "paused" ? ["resume"] : [],
+    };
   switch (task.status) {
     case "needs_input":
       // The answer has reached the chat and the server has not heard yet.

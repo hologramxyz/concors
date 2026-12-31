@@ -61,6 +61,22 @@ describe("how a task reads", () => {
     ])
       expect(taskLook(task(), { ...mine, agent }).actions).toEqual(["review"]);
   });
+  it("does not say work has stopped while its last turn still runs", () => {
+    const stopped = task({ status: "stopped", progress: "Stopped by Pier." });
+    expect(taskLook(stopped, { ...mine, finishing: true })).toMatchObject({
+      label: "Stopping",
+      line: "Finishing what it was already doing",
+      actions: [],
+    });
+    const paused = task({ status: "paused", progress: "Paused by Pier." });
+    expect(taskLook(paused, { ...mine, finishing: true })).toMatchObject({
+      label: "Pausing",
+      actions: ["resume"],
+    });
+    expect(taskLook(stopped, mine)).toMatchObject({ label: "Stopped", line: "Stopped by Pier" });
+    expect(taskLook(task(), { ...mine, finishing: true }).label).toBe("Working");
+  });
+
   it("keeps a paused task paused while its chat winds down", () => {
     const paused = task({ status: "paused", progress: "Paused by Pier at step 2 of 4." });
     expect(taskLook(paused, { ...mine, agent: asking({ question: "Go on?" }) })).toMatchObject({

@@ -101,6 +101,14 @@ export function BotTask({
     machine: source?.host.label ?? task.machineName ?? undefined,
     runnable: !!waiting && runsHere(waiting, machine, workspace, connection),
     ownsBot: view.bots.find((b) => b.id === task.botId)?.owner === user,
+    finishing:
+      (!agent || agent.status === "starting" || agent.status === "working") &&
+      scope.actions.some(
+        (a) =>
+          task.actions.includes(a.id) &&
+          (a.status === "claimed" || a.status === "done") &&
+          !a.completionStatus,
+      ),
   });
   const share = sharing?.shares.find(
     (s) => !s.revoked && !!s.actionId && task.actions.includes(s.actionId),
