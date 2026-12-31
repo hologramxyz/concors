@@ -495,6 +495,8 @@ function ChannelMembers({
     try {
       await api.teamCommand(teamId, { kind: "remove_bot", roomId: room.id, botId });
       await onAdded();
+      // A shorter list may lose its search field; a filter nobody can see must not outlive it.
+      search("");
     } catch (err) {
       setError(describeAuthError(err));
     } finally {
