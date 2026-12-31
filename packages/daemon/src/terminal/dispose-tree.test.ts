@@ -120,6 +120,19 @@ function consoleHosts(): number[] {
     .map(Number);
 }
 
+// Starting a PowerShell on every poll adds short-lived processes to the inventory
+// that cleanup is trying to read. A peer exiting mid-scan makes that scan inconclusive.
+// Signal zero only checks existence. Never treat a denied lookup as an exit.
+function stillRunning(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ESRCH") return false;
+    throw error;
+  }
+}
+
 // node-pty only closes a terminal's console while its shell is alive, so one whose shell exited by
 // itself used to keep its conhost.exe until the daemon ended.
 it.skipIf(process.platform !== "win32")(
@@ -189,7 +202,7 @@ it.skipIf(process.platform !== "win32")(
     writeFileSync(
       join(directory, "job.cjs"),
       `const fs = require("node:fs");
-fs.writeFileSync("running", "");
+fs.writeFileSync("running", String(process.pid));
 const until = Date.now() + 45000;
 setInterval(() => {
   if (fs.existsSync("stop") || Date.now() > until) process.exit();
@@ -217,20 +230,23 @@ setInterval(() => {
     const own = consoleHosts().filter((pid) => !before.includes(pid));
     try {
       expect(own).toHaveLength(1);
-      await expect.poll(() => existsSync(marker)).toBe(true);
+      await expect.poll(() => existsSync(marker) && !!readFileSync(marker, "utf8")).toBe(true);
+      const job = Number(readFileSync(marker, "utf8"));
       await expect.poll(() => runtime.info.status, { timeout: 15_000 }).toBe("exited");
       // Give the initial cleanup pass time to reach the console.
       await sleep(5_000);
+      expect(stillRunning(job)).toBe(true);
       expect(consoleHosts()).toContain(own[0]);
     } finally {
       writeFileSync(stop, "");
     }
     await expect
-      .poll(() => consoleHosts().filter((pid) => own.includes(pid)), {
+      .poll(() => own.filter(stillRunning), {
         timeout: 50_000,
         interval: 1_000,
       })
       .toEqual([]);
+    expect(consoleHosts().filter((pid) => own.includes(pid))).toEqual([]);
   },
   120_000,
 );
