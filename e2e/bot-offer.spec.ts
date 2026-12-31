@@ -119,6 +119,9 @@ test("the bot button offers the agent's next step and one click makes a bot that
       await page.getByRole("button", { name: "Send message", exact: true }).click({ trial: true });
     }
     await page.setViewportSize({ width: 1360, height: 850 });
+    // The reply box stays at the foot of the page: the bubble rises above it instead.
+    const box = await page.locator(".agent-composer-form").boundingBox();
+    expect(850 - ((box?.y ?? 0) + (box?.height ?? 0))).toBeLessThan(24);
     await reply.fill("");
     const create = offer.getByRole("button", { name: "Create bot", exact: true });
     // Keyboard order: Create bot, the X, then the bot button.

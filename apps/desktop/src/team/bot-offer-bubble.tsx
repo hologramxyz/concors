@@ -73,33 +73,41 @@ export function BotOfferBubble({
   const [taking, setTaking] = useState<BotOffer | null>(null);
   const made = useRef<{ id: string; send: (text: string) => Promise<void> } | null>(null);
   const offer = taking ?? botOffer(agent, brief, project);
-  // The bubble is wider than the margin beside a centred composer, so the page ends the composer
-  // above it (`--bot-offer-clearance`) rather than under it, where it would cover Send.
+  // The bubble is wider than the margin beside a centred composer. The composer stays at the foot
+  // of the page, so the bubble rises to sit above it, over the chat, rather than cover Send.
   const bubble = useRef<HTMLDivElement | null>(null);
-  const cleared = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => {
-    const panel = bubble.current?.closest("[data-bot-dock]")?.parentElement ?? null;
-    if (cleared.current && cleared.current !== panel) {
-      cleared.current.style.removeProperty("--bot-offer-clearance");
-      cleared.current.removeAttribute("data-bot-offer-open");
-    }
-    cleared.current = panel;
-    if (!panel || !bubble.current) return;
-    const rail = parseFloat(panel.style.getPropertyValue("--bot-rail-clearance")) || 0;
-    const style = getComputedStyle(bubble.current);
-    const height = bubble.current.offsetHeight + parseFloat(style.marginBottom);
-    const value = rail + height + "px";
-    if (panel.style.getPropertyValue("--bot-offer-clearance") !== value)
-      panel.style.setProperty("--bot-offer-clearance", value);
-    panel.setAttribute("data-bot-offer-open", "");
+    const node = bubble.current;
+    const dock = node?.closest("[data-bot-dock]");
+    const panel = dock?.parentElement;
+    const launcher = dock?.querySelector("[data-bot-launcher]");
+    if (!node || !panel || !launcher) return;
+    const docks = [...panel.querySelectorAll<HTMLElement>(".agent-composer-dock")];
+    const place = () => {
+      const left = node.getBoundingClientRect().left;
+      const foot = launcher.getBoundingClientRect().top;
+      let lift = 0;
+      for (const each of docks) {
+        const form = each.querySelector(".agent-composer-form")?.getBoundingClientRect();
+        if (!form?.width || form.right <= left) continue;
+        // What the chat asks of the person (an approval, a sign-in) sits on the composer.
+        const asks = each.closest(".agent-conversation")?.querySelector(".chat-prompts");
+        const asking = asks?.getBoundingClientRect();
+        const top = Math.min(
+          each.getBoundingClientRect().top,
+          asking?.height ? asking.top : Infinity,
+        );
+        lift = Math.max(lift, foot - top);
+      }
+      const value = lift > 0 ? lift + "px" : "";
+      if (node.style.marginBottom !== value) node.style.marginBottom = value;
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    for (const each of [panel, ...docks, ...panel.querySelectorAll(".chat-prompts")])
+      observer.observe(each);
+    return () => observer.disconnect();
   });
-  useLayoutEffect(
-    () => () => {
-      cleared.current?.style.removeProperty("--bot-offer-clearance");
-      cleared.current?.removeAttribute("data-bot-offer-open");
-    },
-    [],
-  );
   if (closed || !offer || (!state && !runtime.ready)) return null;
   const create = async () => {
     const profile = offeredBot(taken);
