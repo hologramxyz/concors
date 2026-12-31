@@ -46,9 +46,12 @@ it("lets the oldest draft go past the limit, and counts an edit as new", () => {
   expect(drafts.has("1")).toBe(false);
 });
 
-it("keeps a draft with a file inline, and lets older ones go to make room for it", () => {
+it("keeps what was typed elsewhere beside a draft with files inline, up to the size limit", () => {
   const drafts = new Map<string, string>();
-  keepDraft(drafts, "older", "x".repeat(KEPT_DRAFT_CHARS / 2));
-  keepDraft(drafts, "with file", "x".repeat(KEPT_DRAFT_CHARS));
-  expect([...drafts.keys()]).toEqual(["with file"]);
+  const large = "x".repeat(KEPT_DRAFT_CHARS / 4);
+  keepDraft(drafts, "typed", "unsent");
+  for (const key of ["a", "b", "c"]) keepDraft(drafts, key, large);
+  expect(drafts.get("typed")).toBe("unsent");
+  for (const key of ["d", "e"]) keepDraft(drafts, key, large);
+  expect([...drafts.keys()]).toEqual(["b", "c", "d", "e"]);
 });

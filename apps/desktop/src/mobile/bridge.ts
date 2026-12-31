@@ -1,6 +1,6 @@
 import { ApiError } from "@concors/api-client";
 import {
-  MAX_KEPT_DRAFT_CHARS,
+  MAX_RENDERER_MESSAGE_CHARS,
   MobileHostMessageSchema,
   type MobileAction,
   type MobileHostMessage,
@@ -40,9 +40,14 @@ const drafts = new Map<string, string>();
 const keepDraft = (key: string, value: string | null) => {
   if (value === null) drafts.delete(key);
   else drafts.set(key, value);
-  // One too large for the host to keep is forgotten there, so a restart never brings back an older one.
-  const kept = value !== null && value.length > MAX_KEPT_DRAFT_CHARS ? null : value;
-  if (state) sendHost({ type: "draft", scope: state.scope, key, value: kept });
+  if (!state) return;
+  const message = { type: "draft", scope: state.scope, key, value } as const;
+  // One too long for the host to read is forgotten there, so a restart never brings back an older one.
+  sendHost(
+    JSON.stringify(message).length > MAX_RENDERER_MESSAGE_CHARS
+      ? { ...message, value: null }
+      : message,
+  );
 };
 setDraftStorage({
   getItem: (key) => drafts.get(key) ?? null,

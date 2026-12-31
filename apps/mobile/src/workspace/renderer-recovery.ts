@@ -1,4 +1,4 @@
-import { MAX_KEPT_DRAFT_CHARS } from "@concors/client-core";
+import { MAX_RENDERER_MESSAGE_CHARS } from "@concors/client-core";
 
 /**
  * What to do when the project page's web process ends.
@@ -21,15 +21,16 @@ export function afterRendererFailure(restarts: readonly number[], now: number) {
 /**
  * The unsent messages the page asked the host to keep, so that a page started again still has them.
  * Kept in memory only: they are for a restart, not for the next launch. Past either limit the oldest
- * go, as a page that never clears its drafts must not grow the host without end. The size limit is
- * that of one draft, which can carry files inline, so the newest always fits.
+ * go, as a page that never clears its drafts must not grow the host without end. A draft can carry
+ * files inline, twice over while it is being sent, so the size limit leaves room for a few of the
+ * largest: one of those must not push out what was typed in other chats.
  */
 export const KEPT_DRAFTS = 200;
-export const KEPT_DRAFT_CHARS = MAX_KEPT_DRAFT_CHARS;
+export const KEPT_DRAFT_CHARS = 4 * MAX_RENDERER_MESSAGE_CHARS;
 
 export function keepDraft(drafts: Map<string, string>, key: string, value: string | null) {
   drafts.delete(key);
-  if (value === null || value.length > KEPT_DRAFT_CHARS) return;
+  if (value === null) return;
   drafts.set(key, value);
   let size = 0;
   for (const kept of drafts.values()) size += kept.length;
