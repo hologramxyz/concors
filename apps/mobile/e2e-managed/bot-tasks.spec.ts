@@ -87,7 +87,7 @@ test("a bot task fits the phone, and its thread answers without an @", async ({
     threadId: ids.work,
   });
   design.push(
-    mockMessage("skip", { userId: "e2e-user" }, "Skip the Linux packages", 1, ids.work),
+    mockMessage("skip", { userId: "e2e-user" }, "Skip the Linux packages", 2, ids.work),
     mockMessage("got", { botId: "scout" }, "Got it, passing that on.", 1, ids.work),
   );
   await expect(panel).toContainText("Got it, passing that on.", { timeout: 15000 });
