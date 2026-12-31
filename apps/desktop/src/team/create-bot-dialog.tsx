@@ -83,8 +83,13 @@ export function CreateBotDialog({
   // however the form reads.
   const linkScope = (user ?? "local") + ":" + (activeTeam?.id ?? "personal");
   const [made, setLink] = useState<SetupLink | null>(() => keptSetupLink(linkScope));
-  // Only where that bot can still be connected: otherwise the form starts as it always does.
-  const [again] = useState(() => (made && options.includes(made.provider) ? made : null));
+  // Only where that bot can still be connected, and where the form can show its access: Team
+  // Settings has no "Only me". Otherwise the form starts as it always does.
+  const [again] = useState(() =>
+    made && options.includes(made.provider) && (!!personalBot || made.access?.shared !== false)
+      ? made
+      : null,
+  );
   const [shared, setShared] = useState(again?.access?.shared ?? !personalBot);
   const [runner, setRunner] = useState<Runner>(() => {
     if (again) return again.provider;
