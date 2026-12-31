@@ -54,7 +54,10 @@ import { InlineError, InlineErrorForm } from "@/components/ui/inline-errors";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { CHARACTER_MIN, canDrawCharacter, useReducedMotion } from "./bot-character-support";
 import { BotSettingsInPane } from "./bot-settings-pane";
-import { BotSettingsFields, BotSettingsSubView } from "./bot-settings-panel";
+import { BotHeaderLayout } from "./bot-header";
+import { BotSettingsScroll, BotSettingsSubView } from "./bot-settings-panel";
+import { EvenTitleRows } from "@/views/even-title-rows";
+import { PageSection, SettingsCard } from "@/views/settings-primitives";
 import { twoPane, useStacked } from "./two-pane-dialog";
 import { paletteColor, resolveBotAppearance } from "./bot-palette";
 import { ProviderMark } from "./provider-mark";
@@ -290,14 +293,27 @@ function RestingFace({ face }: { face: FaceDefinition }) {
 
 function ChoiceGroup({
   title,
+  block,
   className,
   children,
 }: {
   title: string;
+  /** Under its title, the choices are a settings block of their own. */
+  block: boolean;
   className?: string;
   children: (group: string) => ReactNode;
 }) {
   const id = useId();
+  if (block)
+    return (
+      <PageSection title={title}>
+        <SettingsCard>
+          <div role="radiogroup" aria-label={title} className={cn("p-ds-4", className)}>
+            {children(`${id}-choice`)}
+          </div>
+        </SettingsCard>
+      </PageSection>
+    );
   return (
     <div role="radiogroup" aria-labelledby={`${id}-title`}>
       <div id={`${id}-title`} className="mb-ds-2 text-xs font-medium text-fg-secondary">
@@ -395,7 +411,7 @@ function useCharacterBoard(appearance: CharacterAppearance) {
 
 type Board = ReturnType<typeof useCharacterBoard>;
 
-/** Body, Color, Material and Face, each a row of choices that change the character at once. */
+/** Body, Color, Material and Face, each a group of choices that change the character at once. */
 function AppearanceChoices({
   appearance,
   board: { bodyPending, pendingStyle, shownBody },
@@ -407,21 +423,25 @@ function AppearanceChoices({
   appearance: CharacterAppearance;
   board: Board;
   stacked: boolean;
-  /** Each row of choices is one of a settings block's. */
+  /** Each group is a settings block, in a pane. */
   block?: boolean;
   disabled: boolean;
   onChoose: (patch: Partial<CharacterAppearance>) => void;
 }) {
-  const glyphSize = stacked ? 44 : 40;
+  const glyphSize = stacked && !block ? 44 : 40;
   const tileShape = defaultRegistry.bodies.get(shownBody) ?? supervisorBody;
   const materialLooks = useMemo(
     () => MATERIALS.map((material) => ({ ...appearance, body: shownBody, material: material.id })),
     [appearance, shownBody],
   );
-  const Rows = block ? BotSettingsFields : "div";
-  return (
-    <Rows {...(!block && { className: "flex flex-col gap-4" })}>
-      <ChoiceGroup title="Body" className={GLYPH_GRID}>
+  // In a pane every tile shows its size at rest, as in Add a bot's, so a selected one is no larger.
+  const tile = cn(TILE, block && "border-transparent bg-fill-hover hover:bg-fill-control");
+  const glyphGrid = block
+    ? cn("grid gap-ds-2", stacked ? "grid-cols-4" : "grid-cols-6")
+    : GLYPH_GRID;
+  const groups = (
+    <>
+      <ChoiceGroup title="Body" block={block} className={glyphGrid}>
         {(group) =>
           BODIES.map((body) => (
             <ChoiceOption
@@ -431,7 +451,7 @@ function AppearanceChoices({
               checked={appearance.body === body.id}
               disabled={disabled}
               onChoose={() => onChoose({ body: body.id })}
-              className={cn(TILE, "h-[56px]", GLYPH)}
+              className={cn(tile, "h-[56px]", GLYPH)}
             >
               <BodyGlyph shape={body} size={glyphSize} />
             </ChoiceOption>
@@ -440,7 +460,14 @@ function AppearanceChoices({
       </ChoiceGroup>
       <ChoiceGroup
         title="Color"
-        className={stacked ? "grid grid-cols-6 justify-items-center" : "flex justify-between px-1"}
+        block={block}
+        className={
+          block
+            ? "flex flex-wrap gap-ds-2"
+            : stacked
+              ? "grid grid-cols-6 justify-items-center"
+              : "flex justify-between px-1"
+        }
       >
         {(group) =>
           PALETTES.map((palette) => (
@@ -456,14 +483,21 @@ function AppearanceChoices({
               <span
                 aria-hidden="true"
                 data-swatch=""
-                className="size-[22px] rounded-[50%] ring-offset-2 ring-offset-popover peer-checked:ring-1 peer-checked:ring-focus peer-focus-visible:ring-1 peer-focus-visible:ring-focus"
+                className={cn(
+                  "size-[22px] rounded-[50%] ring-offset-2 ring-offset-popover peer-checked:ring-1 peer-checked:ring-focus peer-focus-visible:ring-1 peer-focus-visible:ring-focus",
+                  block && "ring-offset-surface-raised",
+                )}
                 style={{ background: paletteColor(palette.id) }}
               />
             </ChoiceOption>
           ))
         }
       </ChoiceGroup>
-      <ChoiceGroup title="Material" className="grid grid-cols-3 gap-1.5">
+      <ChoiceGroup
+        title="Material"
+        block={block}
+        className={cn("grid grid-cols-3", block ? "gap-ds-2" : "gap-1.5")}
+      >
         {(group) =>
           MATERIALS.map((material, index) => (
             <ChoiceOption
@@ -473,7 +507,7 @@ function AppearanceChoices({
               checked={appearance.material === material.id}
               disabled={disabled}
               onChoose={() => onChoose({ material: material.id })}
-              className={cn(TILE, "h-[68px]")}
+              className={cn(tile, "h-[68px]")}
             >
               <span
                 data-tile-pending={bodyPending ? "" : undefined}
@@ -502,7 +536,7 @@ function AppearanceChoices({
           ))
         }
       </ChoiceGroup>
-      <ChoiceGroup title="Face" className={GLYPH_GRID}>
+      <ChoiceGroup title="Face" block={block} className={glyphGrid}>
         {(group) =>
           FACES.map((face) => (
             <ChoiceOption
@@ -512,7 +546,7 @@ function AppearanceChoices({
               checked={appearance.face === face.id}
               disabled={disabled}
               onChoose={() => onChoose({ face: face.id })}
-              className={cn(TILE, "h-[56px]", GLYPH)}
+              className={cn(tile, "h-[56px]", GLYPH)}
             >
               <span
                 data-tile-pending={bodyPending ? "" : undefined}
@@ -525,7 +559,12 @@ function AppearanceChoices({
           ))
         }
       </ChoiceGroup>
-    </Rows>
+    </>
+  );
+  return block ? (
+    <EvenTitleRows value>{groups}</EvenTitleRows>
+  ) : (
+    <div className="flex flex-col gap-4">{groups}</div>
   );
 }
 
@@ -691,15 +730,27 @@ export function TeamBotCustomizeDialog({
         onBack={onClose}
       >
         <form id={form} className="flex min-h-0 flex-1 flex-col" onSubmit={submit}>
-          <div className="flex flex-col px-ds-5 pt-ds-5">{boardView}</div>
-          <EdgeFade scroller={choices} className="mt-ds-3 flex-1">
+          {/* The settings' own header, without what customizes it. Only the choices scroll. */}
+          <BotHeaderLayout name={botName}>
+            <div data-bot-board="">
+              <BoardCharacter
+                appearance={appearance}
+                board={board}
+                name={botName}
+                size={72}
+                fallbackSize={72}
+                className="inline-flex size-[72px] contain-layout"
+              />
+            </div>
+          </BotHeaderLayout>
+          <BotSettingsScroll scroller={choices} className="flex-1">
             <div
               ref={choices}
-              className="chat-scroll flex min-h-0 flex-1 flex-col gap-ds-5 overflow-y-auto overscroll-contain px-ds-5 pb-ds-5"
+              className="chat-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-ds-5 pb-ds-5"
             >
               {groups}
             </div>
-          </EdgeFade>
+          </BotSettingsScroll>
         </form>
       </BotSettingsSubView>
     );

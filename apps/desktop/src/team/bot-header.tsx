@@ -30,14 +30,23 @@ export function BotHeader({
     />
   );
   return (
-    <header className="flex shrink-0 flex-col items-center gap-ds-2 p-ds-5 text-center">
+    <BotHeaderLayout name={bot.name}>
       {onCustomize ? (
         <CustomizeAvatar onClick={onCustomize}>{avatar}</CustomizeAvatar>
       ) : (
         // On a line of text, as in the button, so the tabs stay put from bot to bot.
         <div>{avatar}</div>
       )}
-      <h3 className="max-w-full truncate text-lg font-medium">{bot.name}</h3>
+    </BotHeaderLayout>
+  );
+}
+
+/** A bot's avatar over its name, centred: the header, and the preview in Customize character. */
+export function BotHeaderLayout({ name, children }: { name: string; children: ReactNode }) {
+  return (
+    <header className="flex shrink-0 flex-col items-center gap-ds-2 p-ds-5 text-center">
+      {children}
+      <h3 className="max-w-full truncate text-lg font-medium">{name}</h3>
     </header>
   );
 }

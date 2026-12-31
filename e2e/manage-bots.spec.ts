@@ -686,7 +686,7 @@ test("everything a bot's settings open has one layout", async ({ page }) => {
     await expect(view.locator("[data-settings-card]").first()).toBeVisible();
     const back = await boxOf(view.getByRole("button", { name: "Back" }));
     expect((place ??= back)).toEqual(back);
-    const content = view.locator("[data-bot-board], :scope .chat-scroll > *").first();
+    const content = view.locator("[data-bot-board] > *, :scope .chat-scroll > *").first();
     expect(Math.round((await boxOf(content)).y - back.y - back.height)).toBe(gap);
     if (confirm) {
       const box = await boxOf(view.getByRole("button", { name: confirm, exact: true }));
@@ -710,4 +710,80 @@ test("everything a bot's settings open has one layout", async ({ page }) => {
   await dialog.getByRole("option", { name: "relay" }).click();
   await button("Share with teammates").click();
   await check("Share with teammates", "Save");
+});
+
+test("a character's choices are blocks under a preview that stays in view", async ({ page }) => {
+  await manageBots(page, { bots: [{ name: "scout" }, { name: "planner" }] });
+  await page.goto("/");
+  await openStudio(page);
+  await manageRow(page).click();
+  const dialog = page.getByRole("dialog", { name: "Manage bots" });
+  await opened(dialog);
+  const parts = async (header: Locator) => {
+    const top = await boxOf(header);
+    const name = await boxOf(header.getByRole("heading"));
+    return { x: name.x, y: name.y - top.y, height: top.height };
+  };
+  const tabs = await parts(dialog.locator("header:visible").last());
+  const block = await boxOf(dialog.locator("[data-settings-card]:visible").first());
+  await dialog.getByRole("button", { name: "Customize character", exact: true }).click();
+  const view = dialog.getByRole("region", { name: "Customize character", exact: true });
+  const preview = view.locator("header");
+  // The bot's header as over the tabs, without what opens this.
+  await expect(preview.getByRole("button")).toHaveCount(0);
+  expect(await parts(preview)).toEqual(tabs);
+  const place = await boxOf(preview);
+
+  const groups = view.locator("[data-page-section]");
+  await expect(groups.getByRole("heading")).toHaveText(["Body", "Color", "Material", "Face"]);
+  const spacing = await groups.evaluateAll((all) =>
+    all.map((group, at) => {
+      const [row, card] = ["[data-title-row]", "[data-settings-card]"].map((part) =>
+        group.querySelector(part)?.getBoundingClientRect(),
+      );
+      const before = all[at - 1]?.getBoundingClientRect().bottom;
+      return {
+        under: Math.round((card?.top ?? 0) - (row?.bottom ?? 0)),
+        apart: before && Math.round((row?.top ?? 0) - before),
+        left: card?.left,
+        width: card?.width,
+      };
+    }),
+  );
+  const edges = { under: 12, left: block.x, width: block.width };
+  expect(spacing).toEqual([
+    { ...edges, apart: undefined },
+    ...[1, 2, 3].map(() => ({ ...edges, apart: 32 })),
+  ]);
+
+  // Choosing moves nothing: every tile and swatch keeps its size and its place.
+  const choices = (name: string) =>
+    view
+      .getByRole("radiogroup", { name })
+      .locator("label")
+      .evaluateAll((all) =>
+        all.map((one) => {
+          const { x, y, width, height } = one.getBoundingClientRect();
+          return [x, y, width, height].map(Math.round);
+        }),
+      );
+  for (const [name, choice] of [
+    ["Body", "Clover"],
+    ["Color", "Violet"],
+  ] as const) {
+    const before = await choices(name);
+    expect(before).toHaveLength(12);
+    expect(new Set(before.map(([, , width, height]) => [width, height].join())).size).toBe(1);
+    await view.getByRole("radio", { name: choice }).check({ force: true });
+    expect(await choices(name)).toEqual(before);
+  }
+  const swatches = await choices("Color");
+  const steps = swatches.slice(1).map(([x = 0], at) => x - (swatches[at]?.[0] ?? 0));
+  expect(new Set(steps)).toEqual(new Set([30]));
+
+  await view.getByRole("radiogroup", { name: "Color" }).hover();
+  await page.mouse.wheel(0, 2000);
+  await expect(view.getByRole("radiogroup", { name: "Face" })).toBeInViewport({ ratio: 1 });
+  expect(await boxOf(preview)).toEqual(place);
+  await expect(view.locator("[data-edge-fade]")).toHaveAttribute("data-fade-end", "false");
 });

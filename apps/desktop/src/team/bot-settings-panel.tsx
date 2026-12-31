@@ -10,6 +10,7 @@ import {
 import { createPortal } from "react-dom";
 import { ArrowLeft, Settings } from "lucide-react";
 import { cn } from "cn";
+import { OverlayScrollbar } from "@/agents/overlay-scrollbar";
 import { Button } from "@/components/ui/button";
 import {
   DialogContent,
@@ -99,8 +100,32 @@ export function BotSettingsFade({
   if (!useContext(BotSettingsInPane)) return children;
   return (
     // A tab that is not showing takes its wrapper with it.
-    <EdgeFade scroller={scroller} className="flex-1 has-[>[data-state=inactive]]:hidden">
+    <BotSettingsScroll scroller={scroller} className="flex-1 has-[>[data-state=inactive]]:hidden">
       {children}
+    </BotSettingsScroll>
+  );
+}
+
+/**
+ * Around each scroller of a pane. Its scrollbar is drawn over the pane's edge and takes no width, so
+ * blocks have the same edges whether or not what they are in scrolls.
+ */
+export function BotSettingsScroll({
+  scroller,
+  className,
+  children,
+}: {
+  scroller: RefObject<HTMLElement | null>;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <EdgeFade
+      scroller={scroller}
+      className={cn("*:[scrollbar-width:none] *:[&::-webkit-scrollbar]:hidden", className)}
+    >
+      {children}
+      <OverlayScrollbar target={scroller} />
     </EdgeFade>
   );
 }
@@ -205,14 +230,14 @@ export function BotSettingsSubView({
         <h3 className="min-w-0 truncate font-medium">{title}</h3>
       </div>
       {scroll ? (
-        <EdgeFade scroller={scroller} className="flex-1">
+        <BotSettingsScroll scroller={scroller} className="flex-1">
           <div
             ref={scroller}
             className="chat-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain p-ds-5"
           >
             {children}
           </div>
-        </EdgeFade>
+        </BotSettingsScroll>
       ) : (
         children
       )}
