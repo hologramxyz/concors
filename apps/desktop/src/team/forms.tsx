@@ -831,7 +831,13 @@ export function ShareBotDialog({
         busy={busy}
         error={error}
         footer={
-          <Button type="submit" form={form} size="lg" disabled={busy}>
+          <Button
+            type="submit"
+            form={form}
+            size="lg"
+            disabled={busy}
+            className="disabled:bg-fill-control"
+          >
             Save
           </Button>
         }

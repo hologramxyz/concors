@@ -431,6 +431,12 @@ test("a bot is read first, and edited in the same place", async ({ page }) => {
   await expect(model).toHaveText("ModelDeepSeek V4.1 Flash");
   expect((await boxOf(model)).height).toBe(row.height);
   await expect(save).toBeDisabled();
+  // Disabled, it keeps its pill: Cancel's fill, which shows on the pane in light and in dark.
+  for (const colorScheme of ["dark", "light"] as const) {
+    await page.emulateMedia({ colorScheme });
+    const cancel = await button("Cancel").evaluate((el) => getComputedStyle(el).backgroundColor);
+    await expect(save).toHaveCSS("background-color", cancel);
+  }
   await role.fill("Plans the month");
   await expect(save).toBeEnabled();
   await role.fill("Plans the week");

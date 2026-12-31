@@ -72,7 +72,13 @@ export function BotInformation({
               >
                 Cancel
               </Button>
-              <Button type="submit" form={id} disabled={!changed || edit.busy}>
+              <Button
+                type="submit"
+                form={id}
+                disabled={!changed || edit.busy}
+                // The disabled fill is the pane's own colour in light.
+                className="disabled:bg-fill-control"
+              >
                 {edit.saving ? "Saving…" : "Save"}
               </Button>
             </>
@@ -130,7 +136,7 @@ export function BotInformation({
             )}
             {bot.instructions && (
               <Field group label="Responsibilities">
-                <p className="leading-relaxed wrap-anywhere whitespace-pre-wrap text-fg-secondary">
+                <p className="leading-relaxed wrap-anywhere whitespace-pre-wrap text-fg-primary">
                   {bot.instructions}
                 </p>
               </Field>
@@ -151,7 +157,7 @@ export function BotInformation({
 
 function Value({ children }: { children: ReactNode }) {
   return (
-    <div className="flex min-w-0 items-center gap-ds-2 wrap-anywhere text-fg-secondary">
+    <div className="flex min-w-0 items-center gap-ds-2 wrap-anywhere text-fg-primary">
       {children}
     </div>
   );
