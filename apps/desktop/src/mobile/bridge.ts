@@ -95,9 +95,12 @@ export class HostTimeoutError extends Error {
     super("Request timed out. Check its state before retrying.");
   }
 }
-/** Names a preview to the shared UI, which holds no machine access; never an address to open. */
+/**
+ * Names a preview to the shared UI, which holds no machine access; never an address to open. The
+ * name is in the fragment so the path stays free for the page a link names.
+ */
 export const embeddedPreviewUrl = (preview: ProcessPreview) =>
-  `https://preview.invalid/${preview.protocol}/${preview.port}`;
+  `https://preview.invalid/#${preview.protocol}/${preview.port}`;
 export async function hostAction(action: MobileAction): Promise<unknown> {
   if (
     ["sign-out", "delete-account", "switch-organization"].includes(action.kind) &&

@@ -1,4 +1,5 @@
-import { embeddedPreviewUrl, hostAction, HostTimeoutError } from "./bridge";
+import { hostAction, HostTimeoutError } from "./bridge";
+import { PREVIEW_PATH_MAX } from "@concors/client-core";
 import type { ProcessPreview } from "@concors/protocol";
 
 /**
@@ -10,6 +11,9 @@ export const LINK_FAILED_EVENT = "concors-link-failed";
 
 async function open(action: Parameters<typeof hostAction>[0]) {
   try {
+    // The host drops a message it cannot read without answering, which would look like a timeout.
+    if (action.kind === "open-preview" && (action.path?.length ?? 0) > PREVIEW_PATH_MAX)
+      throw new Error("This link is too long to open");
     await hostAction(action);
   } catch (cause) {
     // No answer in time is the person still reading the host's own question, not a refusal.
@@ -29,6 +33,6 @@ export async function openExternal(url: string) {
 export async function openPreview(preview: ProcessPreview, url: string) {
   // The host builds the signed-in address; the page a link named is all it is told of `url`.
   const { pathname, search } = new URL(url);
-  const page = pathname === new URL(embeddedPreviewUrl(preview)).pathname ? "" : pathname + search;
-  await open({ kind: "open-preview", preview, ...(page && page !== "/" && { path: page }) });
+  const path = pathname + search;
+  await open({ kind: "open-preview", preview, ...(path !== "/" && { path }) });
 }

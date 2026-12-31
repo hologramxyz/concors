@@ -26,6 +26,9 @@ const scope = z.object({ organizationId: id.optional() });
 const scoped = z.tuple([scope.optional()]);
 const empty = z.tuple([]);
 const page = z.number().int().positive().max(10000);
+/** The longest page of a preview a link may name; a longer one is refused where it is tapped. */
+export const PREVIEW_PATH_MAX = 2048;
+
 /** Deliberately no generic fetch, token access, sign-in, or connection-ticket RPC. */
 export const MobileApiCallSchema = z.discriminatedUnion("method", [
   z.object({ method: z.literal("teamHome"), args: empty }),
@@ -273,7 +276,7 @@ export const MobileActionSchema = z.discriminatedUnion("kind", [
     /** The page of the preview a link pointed at: a path and query only, never an address. */
     path: z
       .string()
-      .max(2048)
+      .max(PREVIEW_PATH_MAX)
       .regex(/^\/(?!\/)/)
       .optional(),
   }),
