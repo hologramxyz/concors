@@ -366,7 +366,19 @@ export function MobileTabStrip({
           )}
         </TabStrip>
         {titled && current && (
-          <h1 className="min-w-0 flex-1 truncate text-base font-medium">{current.label}</h1>
+          // The name is also the way to the tab's menu, which a held tab opens where tabs show.
+          <h1 className="min-w-0 flex-1 text-base font-medium">
+            <button
+              type="button"
+              data-tab-title
+              className="mobile-tap-target max-w-full truncate text-left"
+              aria-haspopup="dialog"
+              aria-description="Tab actions"
+              onClick={() => openMenu(current.tab.id, current.pane.id)}
+            >
+              {current.label}
+            </button>
+          </h1>
         )}
         {pane?.profile === "chat" && pane.sessionId && (
           <ChangesToggle

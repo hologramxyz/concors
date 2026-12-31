@@ -385,6 +385,12 @@ test("an unfolded iPhone Duo held upright puts the header's controls beside the 
   expect(name.x + name.width).toBeLessThanOrEqual(moved.x);
   expect((await header.boundingBox())?.height).toBe(pose.safe.top);
   await page.screenshot({ path: test.info().outputPath("duo-upright-collapsed.png") });
+  // With no tab to hold, the name opens the tab's menu.
+  await title.getByRole("button").click();
+  const menu = ui.getByRole("dialog");
+  await expect(menu.getByRole("menuitem", { name: "Close tab", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
   // The sidebar it opens again lists the tabs, and the title leaves with it.
   await ui.getByRole("button", { name: "Expand sidebar", exact: true }).click();
   await expect(title).toHaveCount(0);
