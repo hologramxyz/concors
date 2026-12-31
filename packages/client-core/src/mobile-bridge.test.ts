@@ -5,6 +5,7 @@ import {
   MobilePreferencesSchema,
   MobileStateSchema,
   parseMobileRendererMessage,
+  previewPageUrl,
 } from "./mobile-bridge.ts";
 describe("mobile host boundary", () => {
   it("limits bot automations to named per-room operations and bounded schedules", () => {
@@ -125,6 +126,22 @@ describe("mobile host boundary", () => {
       { port: 5173, protocol: "file" },
     ])
       expect(MobileActionSchema.safeParse({ kind: "open-preview", preview }).success).toBe(false);
+  });
+  it("carries the page a preview link named, as a path and never an address", () => {
+    const preview = { port: 5173, protocol: "http" };
+    expect(
+      MobileActionSchema.parse({ kind: "open-preview", preview, path: "/mockup.html?a=1" }),
+    ).toEqual({ kind: "open-preview", preview, path: "/mockup.html?a=1" });
+    for (const path of ["https://attacker.example/", "//attacker.example/", "mockup.html"])
+      expect(MobileActionSchema.safeParse({ kind: "open-preview", preview, path }).success).toBe(
+        false,
+      );
+    expect(
+      previewPageUrl("https://5173.m.concors.app/#access_token=t", "/mockup.html?a=1", "/login"),
+    ).toBe("https://5173.m.concors.app/mockup.html?a=1#access_token=t");
+    expect(
+      previewPageUrl("https://5173.m.concors.app/login#access_token=t", "/mockup.html", "/login"),
+    ).toBe("https://5173.m.concors.app/login#access_token=t&path=%2Fmockup.html");
   });
   it("validates arguments, sizes and supported device preferences", () => {
     expect(MobileApiCallSchema.safeParse({ method: "listMachines", args: [] }).success).toBe(true);

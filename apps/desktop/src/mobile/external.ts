@@ -1,4 +1,4 @@
-import { hostAction, HostTimeoutError } from "./bridge";
+import { embeddedPreviewUrl, hostAction, HostTimeoutError } from "./bridge";
 import type { ProcessPreview } from "@concors/protocol";
 
 /**
@@ -26,6 +26,9 @@ async function open(action: Parameters<typeof hostAction>[0]) {
 export async function openExternal(url: string) {
   await open({ kind: "open-url", url });
 }
-export async function openPreview(preview: ProcessPreview, _url: string) {
-  await open({ kind: "open-preview", preview });
+export async function openPreview(preview: ProcessPreview, url: string) {
+  // The host builds the signed-in address; the page a link named is all it is told of `url`.
+  const { pathname, search } = new URL(url);
+  const page = pathname === new URL(embeddedPreviewUrl(preview)).pathname ? "" : pathname + search;
+  await open({ kind: "open-preview", preview, ...(page && page !== "/" && { path: page }) });
 }

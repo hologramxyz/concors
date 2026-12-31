@@ -267,7 +267,16 @@ export const MobileActionSchema = z.discriminatedUnion("kind", [
     data: z.string().max(512 * 1024),
     last: z.boolean(),
   }),
-  z.object({ kind: z.literal("open-preview"), preview: ProcessPreviewSchema }),
+  z.object({
+    kind: z.literal("open-preview"),
+    preview: ProcessPreviewSchema,
+    /** The page of the preview a link pointed at: a path and query only, never an address. */
+    path: z
+      .string()
+      .max(2048)
+      .regex(/^\/(?!\/)/)
+      .optional(),
+  }),
   z.object({ kind: z.literal("clipboard"), text: z.string().max(1_000_000) }),
   /**
    * The phone's clipboard image, as a PNG data URL or null, and whether there is one. The web
@@ -339,3 +348,21 @@ export function parseMobileRendererMessage(raw: unknown): MobileRendererMessage 
   }
 }
 import { ShortcutOverridesSchema } from "./shortcuts.ts";
+
+/**
+ * A preview's address opened at `path`, the page a link named. A daemon that takes access out of
+ * the address first (its login page) is told the page in the fragment instead.
+ */
+export function previewPageUrl(previewUrl: string, path: string, loginPath: string): string {
+  const url = new URL(previewUrl);
+  const target = new URL(path, "http://preview");
+  if (url.pathname === loginPath) {
+    const fragment = new URLSearchParams(url.hash.slice(1));
+    fragment.set("path", target.pathname + target.search);
+    url.hash = fragment.toString();
+    return url.href;
+  }
+  url.pathname = target.pathname;
+  url.search = target.search;
+  return url.href;
+}

@@ -11,7 +11,7 @@ import {
   describeDaemonEndpoint,
   type WebSocketLike,
 } from "@concors/daemon-client";
-import type { ClientMessage } from "@concors/protocol";
+import type { ClientMessage, ProcessPreview } from "@concors/protocol";
 
 type NativeWindow = Window & {
   ReactNativeWebView?: { postMessage(raw: string): void };
@@ -95,6 +95,9 @@ export class HostTimeoutError extends Error {
     super("Request timed out. Check its state before retrying.");
   }
 }
+/** Names a preview to the shared UI, which holds no machine access; never an address to open. */
+export const embeddedPreviewUrl = (preview: ProcessPreview) =>
+  `https://preview.invalid/${preview.protocol}/${preview.port}`;
 export async function hostAction(action: MobileAction): Promise<unknown> {
   if (
     ["sign-out", "delete-account", "switch-organization"].includes(action.kind) &&
@@ -135,7 +138,7 @@ export function embeddedConnection(connectionId: () => string | null) {
       return new BridgeSocket(id);
     },
     // The native host resolves the authenticated address when it receives open-preview.
-    previewUrl: (preview) => `https://preview.invalid/${preview.protocol}/${preview.port}`,
+    previewUrl: embeddedPreviewUrl,
   });
 }
 class BridgeSocket implements WebSocketLike {
