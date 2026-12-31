@@ -17,7 +17,5 @@ export function canConnectBot(
 // Explore uses the dock's permissions and opens the same dialog in the current workspace.
 export interface AddBotAction {
   open: () => void;
-  /** Opens the list of bots, which also offers New bot. */
-  list: () => void;
   connects: boolean;
 }

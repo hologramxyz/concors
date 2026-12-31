@@ -441,10 +441,13 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
 
 test.describe("Empty bot launcher", () => {
   test.use({ deviceScaleFactor: 2, colorScheme: "dark", reducedMotion: "reduce" });
-  test("the default mark opens the empty bot directory", async ({ page }, testInfo) => {
+  test("with no bot yet the launcher says New bot and opens Add a bot", async ({
+    page,
+  }, testInfo) => {
     await signedIn(page);
     await page.goto("/");
-    const launcher = page.getByRole("button", { name: "Bots", exact: true });
+    const launcher = page.getByRole("button", { name: "New bot", exact: true });
+    await expect(launcher).toHaveText("New bot");
     const mark = launcher.locator("[data-bot-launcher-mark]");
     await expect(mark).toBeVisible();
     await mark.evaluate((image: HTMLImageElement) => image.decode());
@@ -457,20 +460,19 @@ test.describe("Empty bot launcher", () => {
       animations: "disabled",
     });
     await launcher.click();
-    await expect(page.getByText("No bots yet", { exact: true })).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Add a bot" })).toBeVisible();
+    await expect(page.getByText("No bots yet", { exact: true })).toHaveCount(0);
   });
 });
 
-test("the sidebar's Manage bots lists bots, and a new Custom bot takes a name and instructions", async ({
+test("the sidebar has no Manage bots, and a new Custom bot takes a name and instructions", async ({
   page,
 }, testInfo) => {
   await signedIn(page);
   await page.goto("/");
-  await page
-    .getByRole("navigation", { name: "Primary" })
-    .getByRole("button", { name: "Manage bots", exact: true })
-    .click();
-  await expect(page.getByText("No bots yet", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: "Manage bots" }),
+  ).toHaveCount(0);
   await page.getByRole("button", { name: "New bot", exact: true }).click();
   const dialog = page.locator("[data-new-bot]");
   await expect(dialog.getByRole("group", { name: "Templates" })).toBeVisible();

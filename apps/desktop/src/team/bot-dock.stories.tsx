@@ -390,26 +390,21 @@ export const ManyBots: StoryObj = {
 export const FirstBot: StoryObj = {
   render: () => <Example empty />,
   play: async ({ canvas, userEvent }) => {
-    // Use the bundled launcher mark until the first bot exists.
-    const launcher = canvas.getByRole("button", { name: /^Bots(: |$)/ });
+    // Until the first bot exists the launcher wears the bundled mark and says what it is for.
+    const launcher = canvas.getByRole("button", { name: "New bot" });
     await expect(launcher.querySelector("[data-bot-avatar]")).toBeNull();
     await expect(launcher.querySelector("[data-bot-launcher-mark]")).not.toBeNull();
+    await expect(launcher).toHaveTextContent("New bot");
+    // It has no list to open yet: it opens Add a bot itself.
     await userEvent.click(launcher);
-    await waitFor(() => expect(canvas.getByText("No bots yet")).toBeVisible());
-    // Signed out there is no Devin or Grok Bot to connect, so the offer does not name them.
-    await expect(canvas.getByText("Create your first bot.")).toBeVisible();
-    await expect(canvas.queryByText(/Devin|Grok/)).toBeNull();
-    // The first bot is offered once, in the middle of the panel, not also in its header.
-    await expect(canvas.getAllByRole("button", { name: "New bot" })).toHaveLength(1);
-    await expect(canvas.getByRole("button", { name: "New bot" })).toHaveTextContent("New bot");
-    await userEvent.click(canvas.getByRole("button", { name: "New bot" }));
     await waitFor(() => expect(screen.getByRole("dialog", { name: "Add a bot" })).toBeVisible(), {
       timeout: 5000,
     });
+    await expect(canvas.queryByText("No bots yet")).toBeNull();
     await expect(createPrivate).not.toHaveBeenCalled();
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull(), { timeout: 5000 });
-    await waitFor(() => expect(canvas.getByRole("button", { name: /^Bots(: |$)/ })).toBeVisible());
+    await waitFor(() => expect(canvas.getByRole("button", { name: "New bot" })).toBeVisible());
   },
 };
 
@@ -505,7 +500,6 @@ export const LocalOnly: StoryObj = {
   },
   play: async ({ canvas, userEvent }) => {
     createPrivate.mockClear();
-    await userEvent.click(canvas.getByRole("button", { name: /^Bots(: |$)/ }));
     await userEvent.click(canvas.getByRole("button", { name: "New bot" }));
     await waitFor(() => expect(screen.getByRole("dialog", { name: "Add a bot" })).toBeVisible(), {
       timeout: 5000,

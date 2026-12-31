@@ -102,7 +102,7 @@ export function useBotRuntime(personal: BotMachine | undefined, cloud = false) {
       ? "Update the machine daemon to use your own agent."
       : "Connect a machine to use your own agent."
     : failure || (!catalog ? "Loading agents…" : !installed.length ? noAgentHint(cloud) : "");
-  const create = async (profile: PersonalBotProfile) => {
+  const start = async (profile: PersonalBotProfile) => {
     if (!connected || !selected || !connection || !epoch || connection.workspace?.epoch !== epoch)
       throw new Error("Connect a machine and choose an available agent.");
     const { outcome } = await connection.requestAgent(
@@ -118,8 +118,20 @@ export function useBotRuntime(personal: BotMachine | undefined, cloud = false) {
     if (outcome.status === "error") throw new Error(outcome.message);
     const bot = outcome.conversation.agent.personalBot;
     if (!bot) throw new Error("Update the machine daemon to use personal bots.");
-    return bot.id;
+    const sessionId = outcome.conversation.agent.id;
+    return {
+      id: bot.id,
+      /** The bot's first message, on the machine that made it. */
+      send: async (text: string) => {
+        const sent = await connection.requestAgent(
+          { kind: "send", sessionId, text },
+          crypto.randomUUID(),
+        );
+        if (sent.outcome.status === "error") throw new Error(sent.outcome.message);
+      },
+    };
   };
+  const create = async (profile: PersonalBotProfile) => (await start(profile)).id;
   return {
     source,
     machine,
@@ -142,6 +154,7 @@ export function useBotRuntime(personal: BotMachine | undefined, cloud = false) {
     connected,
     ready: !status && !!selected,
     create,
+    start,
     bots,
   };
 }

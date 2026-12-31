@@ -6,11 +6,12 @@ function dockButton(page: Page, name: string) {
     .getByRole("button", { name, exact: true });
 }
 
-/** The launcher: named for the bots its faces show ("Bots: pm, engineer and 3 more"). */
+/**
+ * The launcher: named for the bots its faces show ("Bots: pm, engineer and 3 more"), or "New bot"
+ * on the desktop until the person has one.
+ */
 export function botLauncher(page: Page) {
-  return page.getByRole("complementary", { name: "Bot chats" }).getByRole("button", {
-    name: /^Bots(: |$)/,
-  });
+  return page.getByRole("complementary", { name: "Bot chats" }).locator("[data-bot-launcher]");
 }
 
 function newBotDialog(page: Page) {
@@ -21,9 +22,9 @@ function newBotDialog(page: Page) {
  * The Bots list: the launcher opens it. In a narrow pane, where a chat stands in for the launcher,
  * it is that chat's All bots.
  */
-export async function openBotList(page: Page) {
+export async function openBotList(page: Page, opened = false) {
   const dock = page.getByRole("complementary", { name: "Bot chats" });
-  await botLauncher(page).click();
+  if (!opened) await botLauncher(page).click();
   const list = dock.getByRole("searchbox", { name: "Search bots" }).or(dockButton(page, "New bot"));
   const all = dockButton(page, "All bots");
   await list.or(all).first().waitFor();
@@ -44,15 +45,29 @@ export async function openBotChat(page: Page, name: string) {
 }
 
 export async function newBot(page: Page) {
-  await openBotList(page);
-  await dockButton(page, "New bot").click();
   const dialog = newBotDialog(page);
+  await botLauncher(page).click();
+  // With no bot yet the desktop launcher opens Add a bot itself; otherwise the list offers it.
+  const close = dockButton(page, "Close bot chats");
+  await dialog.or(close).first().waitFor();
+  if (!(await dialog.isVisible())) {
+    await openBotList(page, true);
+    await dockButton(page, "New bot").click();
+  }
   await dialog.waitFor();
   return dialog;
 }
 
+/** "Who is it for" on the first screen: a team bot moves to Concors Cloud by itself. */
+export async function botAudience(page: Page, who: "Only me" | "My team") {
+  await newBotDialog(page)
+    .getByRole("radiogroup", { name: "Who is it for" })
+    .getByRole("radio", { name: who, exact: true })
+    .click();
+}
+
 export async function botSettings(page: Page) {
-  await newBotDialog(page).getByLabel("Bot settings", { exact: true }).click();
+  await newBotDialog(page).locator("[data-bot-settings-line]").click();
 }
 
 /** Template, or a bot that runs on its own service: the choice at the top of New bot. */
@@ -72,7 +87,7 @@ export async function botType(page: Page, type: "Template" | "Devin" | "Grok Bot
     await expect(
       dialog.getByRole("heading", { name: "Connect " + type, exact: true }),
     ).toBeVisible();
-    await expect(dialog.getByLabel("Bot settings", { exact: true })).toHaveCount(0);
+    await expect(dialog.locator("[data-bot-settings-line]")).toHaveCount(0);
   }
 }
 
