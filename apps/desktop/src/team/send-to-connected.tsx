@@ -13,7 +13,12 @@ import {
 import { Field, fieldStack } from "@/components/ui/form-field";
 import { Textarea } from "@/components/ui/textarea";
 import { useApiResource } from "@/data/api-resource";
-import { canSubmit, type ConnectedBot, type ExternalProvider } from "./external-provider";
+import {
+  canSubmit,
+  sendOutcome,
+  type ConnectedBot,
+  type ExternalProvider,
+} from "./external-provider";
 import { useShareAction } from "./use-share-action";
 
 // A connected bot cannot see the chat or the machine, so the form says what it does get.
@@ -21,6 +26,10 @@ const leaves = (provider: ExternalProvider, name: string) =>
   provider === "devin"
     ? `Only this text goes to ${name}. It works in Devin, not in this chat.`
     : `Only this text goes to ${name}. Its answer shows in its chat here.`;
+
+// How long the form waits for the bot's service to take a message: about 15 seconds.
+const WAITS = 20;
+const WAIT_MS = 750;
 
 /**
  * Gives a task to a connected bot (Devin, Grok). Such a bot cannot steer a chat on this machine,
@@ -47,19 +56,35 @@ export function SendToConnected({
   const [text, setText] = useState(title.slice(0, 4000));
   // A retry of the same text reuses its id, so a lost receipt cannot send it twice.
   const retry = useRef({ key: "", id: "" });
+  // What the bot's service said about the last send, when it did not take it.
+  const [note, setNote] = useState("");
   const status = room.data?.external;
   const blocked = !!room.data && !canSubmit(status);
   const submit = async () => {
     const body = text.trim();
     if (!body || blocked) return;
     if (body !== retry.current.key) retry.current = { key: body, id: crypto.randomUUID() };
-    await api.sendTeamMessage(team, roomId, {
-      id: retry.current.id,
-      text: body,
-      binding: null,
-      external: provider,
-    });
+    const { id } = retry.current;
+    setNote("");
+    await api.sendTeamMessage(team, roomId, { id, text: body, binding: null, external: provider });
+    // The server answers before the bot's service has the message, so wait for what it said.
+    let outcome: ReturnType<typeof sendOutcome> = "waiting";
+    for (let tries = 0; outcome === "waiting" && tries < WAITS; tries++) {
+      if (tries) await new Promise((resolve) => setTimeout(resolve, WAIT_MS));
+      outcome = sendOutcome(await api.teamRoom(team, roomId), id, bot.id);
+    }
     room.resource.invalidate();
+    if (outcome === "waiting") {
+      // Sending again asks about the same message, so it cannot go twice.
+      setNote(`${bot.name} hasn’t confirmed yet. Send again to check, or open its chat.`);
+      return;
+    }
+    if (outcome !== "sent") {
+      // The service did not take it, so the same text is a new message next time.
+      retry.current = { key: "", id: "" };
+      setNote(outcome.note);
+      return;
+    }
     sent();
     close();
   };
@@ -86,9 +111,11 @@ export function SendToConnected({
               onChange={(e) => setText(e.currentTarget.value)}
             />
           </Field>
-          {blocked && (
-            <p role="status" className="text-xs text-fg-secondary">
-              {status?.detail ?? `${bot.name} can’t take a message now. Open its chat to check it.`}
+          {(note || blocked) && (
+            <p role="status" className="text-xs wrap-anywhere text-fg-secondary">
+              {note ||
+                (status?.detail ??
+                  `${bot.name} can’t take a message now. Open its chat to check it.`)}
             </p>
           )}
           {error}

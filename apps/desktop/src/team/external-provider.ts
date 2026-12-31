@@ -72,6 +72,26 @@ export function introduction(
 export const canSubmit = (status: TeamRoomView["external"]) =>
   status?.state === "ready" || status?.state === "working";
 
+/**
+ * What became of a message sent to a connected bot. The server answers the send before the bot's
+ * service has taken the message, and posts the service's refusal in the chat as the bot's own
+ * message. So the chat is read back: still `sending` is "waiting", a message from the bot after
+ * ours that did not start work is its refusal (or a note that nothing more will be shown), and
+ * anything else was taken.
+ */
+export function sendOutcome(
+  room: Pick<TeamRoomView, "external" | "messages">,
+  id: string,
+  botId: string,
+): "waiting" | "sent" | { note: string } {
+  const state = room.external?.state;
+  if (state === "sending") return "waiting";
+  if (state === "working") return "sent";
+  const at = room.messages.findIndex((message) => message.id === id);
+  const note = at < 0 ? undefined : room.messages.slice(at + 1).find((m) => m.botId === botId);
+  return note?.text ? { note: note.text } : "sent";
+}
+
 /** A connected bot the person owns, with the private chat a message to it goes through. */
 export interface ConnectedBot {
   bot: TeamView["bots"][number];

@@ -5,6 +5,7 @@ import {
   externalConfig,
   introduction,
   replySteps,
+  sendOutcome,
   setupSteps,
 } from "./external-provider";
 
@@ -114,4 +115,25 @@ it("offers a task only the person's own connected bots that have a private chat"
     ["grok", "grok-bot", "dm-grok"],
   ]);
   expect(connectedBots(undefined, "me")).toEqual([]);
+});
+
+it("reads what became of a sent message from the bot's chat", () => {
+  const message = (id: string, botId: string | null, text = "") => ({ id, botId, text });
+  const room = (state: string, ...messages: ReturnType<typeof message>[]) =>
+    ({ external: { state }, messages }) as unknown as Parameters<typeof sendOutcome>[0];
+  const mine = message("m1", null, "Draft a launch checklist");
+  expect(sendOutcome(room("sending", mine), "m1", "grok")).toBe("waiting");
+  expect(sendOutcome(room("working", mine), "m1", "grok")).toBe("sent");
+  expect(sendOutcome(room("ready", mine), "m1", "grok")).toBe("sent");
+  // The service refused it: the server posts why as the bot's message and takes the request back.
+  const refused = message("m2", "grok", "The provider returned 404");
+  expect(sendOutcome(room("ready", mine, refused), "m1", "grok")).toEqual({
+    note: "The provider returned 404",
+  });
+  expect(sendOutcome(room("uncertain", mine, refused), "m1", "grok")).toEqual({
+    note: "The provider returned 404",
+  });
+  // An answer to an earlier message, or another bot's, says nothing about this one.
+  expect(sendOutcome(room("ready", refused, mine), "m1", "grok")).toBe("sent");
+  expect(sendOutcome(room("ready", mine, message("m2", "other", "Hi")), "m1", "grok")).toBe("sent");
 });

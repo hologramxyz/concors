@@ -13,6 +13,7 @@ import { HostJobsContext } from "@/team/host-jobs";
 import { HostSharesContext } from "@/team/sharing";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { api } from "@/auth/api";
+import { apiCache } from "@/data/api-resource";
 import { storyTeam, view } from "@/team/story-fixtures";
 import { TeamContext } from "@/team/state";
 import type { TaskOrigin } from "./task-labels";
@@ -534,7 +535,11 @@ const connectedBot = (n: number, name: string, mark: "devin" | "grok-bot") => ({
     bots: ["00000000-0000-4000-8000-0000000000c" + n],
   },
 });
-const connected = [connectedBot(1, "Devin", "devin"), connectedBot(2, "Grok Bot", "grok-bot")];
+const connected = [
+  connectedBot(1, "Devin", "devin"),
+  connectedBot(2, "Grok Bot", "grok-bot"),
+  connectedBot(3, "Old Grok", "grok-bot"),
+];
 const personalView = {
   ...view,
   bots: connected.map((c) => c.bot),
@@ -558,11 +563,18 @@ export const SendToConnectedBot: StoryObj = {
   ),
   play: async ({ userEvent }) => {
     const ready = { state: "ready", sessionUrl: null, detail: null } as const;
-    const read = spyOn(api, "teamRoom").mockResolvedValue({
-      external: ready,
-      messages: [],
-    } as unknown as Awaited<ReturnType<typeof api.teamRoom>>);
+    const lost = { ...ready, state: "disconnected" } as const;
+    const read = spyOn(api, "teamRoom").mockImplementation((_, id) =>
+      Promise.resolve({
+        external: id === connected[2]?.room.id ? lost : ready,
+        messages: [],
+      } as never),
+    );
     const sent = spyOn(api, "sendTeamMessage").mockResolvedValue({ id: "sent" });
+    // The chats may have been read before the stand-in above was in place.
+    apiCache().invalidate(
+      "connected-chats:" + personalSpace.id + ":" + connected.map((c) => c.room.id).join(","),
+    );
     try {
       const dialog = within(await screen.findByRole("dialog"));
       const owner = () => dialog.findByRole("button", { name: "Owner Codex" });
@@ -571,6 +583,7 @@ export const SendToConnectedBot: StoryObj = {
       await waitFor(() => expect(menu.getByText("Send to")).toBeVisible());
       // No machine here can run a bot job, so only the connected bots are offered.
       await expect(menu.queryByText("Assign to bot")).toBeNull();
+      // The third connected bot has lost its connection, so it is not offered.
       await expect(menu.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
         "Devin",
         "Grok Bot",
@@ -589,7 +602,24 @@ export const SendToConnectedBot: StoryObj = {
       const devin = within(await screen.findByRole("dialog", { name: "Send to Devin" }));
       const send = devin.getByRole("button", { name: "Send to Devin" });
       await waitFor(() => expect(send).toBeEnabled());
+      // Devin's service refuses the message: the server says so in the chat, as the bot. The form
+      // stays open with the reason and the text, and the next send is a new message.
+      read.mockImplementation(() => {
+        const id = sent.mock.calls.at(-1)?.[2].id;
+        const messages = [
+          { id, botId: null, text: "Campaign review" },
+          { id: "refusal", botId: connected[0]?.bot.id, text: "Devin returned 404." },
+        ];
+        return Promise.resolve({ external: ready, messages } as never);
+      });
       await userEvent.click(send);
+      await waitFor(() => expect(devin.getByText("Devin returned 404.")).toBeVisible());
+      await expect(devin.getByRole("textbox", { name: "Goal" })).toHaveValue("Campaign review");
+      const refused = sent.mock.calls.at(-1)?.[2].id;
+      read.mockResolvedValue({ external: ready, messages: [] } as never);
+      await userEvent.click(send);
+      await waitFor(() => expect(sent).toHaveBeenCalledTimes(2));
+      await expect(sent.mock.calls.at(-1)?.[2].id).not.toBe(refused);
       await waitFor(() =>
         expect(sent).toHaveBeenCalledWith(
           personalSpace.id,
