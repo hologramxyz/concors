@@ -69,6 +69,7 @@ export function SendToConnected({
     await api.sendTeamMessage(team, roomId, { id, text: body, binding: null, external: provider });
     // The server answers before the bot's service has the message, so wait for what it said.
     let outcome: ReturnType<typeof sendOutcome> = "waiting";
+    let unsure = false;
     for (let tries = 0; outcome === "waiting" && tries < WAITS; tries++) {
       if (tries) await new Promise((resolve) => setTimeout(resolve, WAIT_MS));
       const chat = await api.teamRoom(team, roomId);
@@ -81,6 +82,8 @@ export function SendToConnected({
               () => undefined,
             )
           : undefined;
+      // Without the list, a Grok Bot's message after ours may be its answer or a refusal.
+      unsure = provider === "grok-bot" && kept === undefined;
       outcome = sendOutcome(chat, id, bot.id, kept);
     }
     room.resource.invalidate();
@@ -90,8 +93,9 @@ export function SendToConnected({
       return;
     }
     if (outcome !== "sent") {
-      // The service did not take it, so the same text is a new message next time.
-      retry.current = { key: "", id: "" };
+      // The service did not take it, so the same text is a new message next time. When that is
+      // not certain the id is kept, so sending again cannot start the work twice.
+      if (!unsure) retry.current = { key: "", id: "" };
       setNote(outcome.note);
       return;
     }
