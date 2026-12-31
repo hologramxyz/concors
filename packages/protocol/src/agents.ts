@@ -339,10 +339,15 @@ export const AgentInfoSchema = z.object({
   /**
    * The account behind the chat reached a plan limit during its last turn, so the chat can offer
    * the machine's other subscriptions. It describes the account in use, so a new turn or an
-   * account switch clears it. `resetsAt` is ISO 8601 when the provider says.
+   * account switch clears it. `resetsAt` is ISO 8601 when the provider says. `continuesAt` is when
+   * the machine will carry a bot on by itself, set only for a bot whose turn the limit ended and
+   * whose reset time is known; cancelling clears it and leaves the limit.
    */
   limit: z
-    .object({ resetsAt: z.string().max(40).nullable() })
+    .object({
+      resetsAt: z.string().max(40).nullable(),
+      continuesAt: z.string().max(40).nullable().optional(),
+    })
     .nullable()
     .optional(),
   /**
@@ -588,6 +593,8 @@ export const AgentOperationSchema = z.discriminatedUnion("kind", [
     turnId: z.string().min(1),
   }),
   z.object({ kind: z.literal("queue-pause"), sessionId: Id, paused: z.boolean() }),
+  /** Keeps a bot the plan limit stopped from carrying on by itself once the limit resets. */
+  z.object({ kind: z.literal("cancel-limit-continue"), sessionId: Id }),
   z.object({
     kind: z.literal("provider-catalog"),
     sessionId: Id,

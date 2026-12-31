@@ -3,6 +3,7 @@ import type { AgentPlanUsage, ProviderStatus } from "@concors/protocol";
 import {
   busiestWindow,
   limitChoiceDetail,
+  limitContinueNotice,
   limitedAccount,
   limitHeadline,
   limitSwitchChoices,
@@ -149,4 +150,18 @@ it("finds the account in use, which is the one at its limit", () => {
     )?.id,
   ).toBe("claude");
   expect(limitedAccount([base], "codex")).toBeNull();
+});
+
+it("tells a bot's person it continues by itself only while the machine is waiting to", () => {
+  const now = Date.parse("2027-01-01T10:00:00.000Z");
+  const limit = { resetsAt: "2027-01-01T12:40:00.000Z", continuesAt: "2027-01-01T12:40:30.000Z" };
+  const bot = { provider: "claude", status: "failed" as const, limit };
+  expect(limitContinueNotice(bot, now)).toEqual({
+    headline: "This Claude account reached its usage limit, resets in 2h 40m",
+    detail: "The bot continues by itself then.",
+  });
+  // Cancelled, a regular chat's limit, or a bot already working again.
+  expect(limitContinueNotice({ ...bot, limit: { ...limit, continuesAt: null } }, now)).toBeNull();
+  expect(limitContinueNotice({ ...bot, limit: { resetsAt: limit.resetsAt } }, now)).toBeNull();
+  expect(limitContinueNotice({ ...bot, status: "working" }, now)).toBeNull();
 });

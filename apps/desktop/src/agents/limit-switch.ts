@@ -1,5 +1,5 @@
 import { undotted } from "@concors/client-core";
-import type { AgentPlanUsage, ProviderStatus } from "@concors/protocol";
+import type { AgentInfo, AgentPlanUsage, ProviderStatus } from "@concors/protocol";
 import { currentWindow, percentLabel, resetLabel } from "./usage-labels";
 
 /**
@@ -81,4 +81,20 @@ export function limitChoiceDetail(choice: {
     ? "Same sign-in as the account at its limit"
     : (usageGlance(choice.usage) ?? (choice.nickname === undefined ? null : "Usage not known"));
   return [origin, room].filter(Boolean).join(", ");
+}
+
+/**
+ * What a bot waiting for its plan limit to reset says. The machine carries it on by itself then
+ * (regular chats are not), and it runs on the person's own plan, so the notice is where to call
+ * that off. Nothing once the wait is over or cancelled.
+ */
+export function limitContinueNotice(
+  agent: Pick<AgentInfo, "engine" | "provider" | "status" | "limit">,
+  now = Date.now(),
+): { headline: string; detail: string } | null {
+  if (agent.status !== "failed" || !agent.limit?.continuesAt) return null;
+  return {
+    headline: limitHeadline(agent.engine ?? agent.provider, agent.limit.resetsAt, now),
+    detail: "The bot continues by itself then.",
+  };
 }
