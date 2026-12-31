@@ -701,7 +701,9 @@ export function TeamConversation({
   if (!room) return <p className="p-6 text-muted-foreground">This conversation is unavailable.</p>;
 
   // The task the open thread is about: pinned above it, and what a plain reply there is for.
-  const pinned = activeThreadId ? threadTask(tasks.values(), activeThreadId, replyTask) : undefined;
+  const pinned = activeThreadId
+    ? threadTask(tasks.values(), activeThreadId, replyTask ?? threadEntry?.under?.task)
+    : undefined;
   const replyBot =
     pinned &&
     view.bots.find((b) => b.id === pinned.botId && room.bots.includes(b.id) && !b.externalProvider);
@@ -774,7 +776,7 @@ export function TeamConversation({
       threadId &&
       replyBot &&
       !namesSomeone(text, room, view) &&
-      answerable?.pending.id === submitted.question
+      answerable?.pending.id === submitted.under?.question
         ? answerable
         : undefined;
     const info = home.data;
@@ -2141,7 +2143,12 @@ export function TeamConversation({
                 user={user}
                 onEditLast={() => editLast(activeReplies)}
                 draft={threadDraft}
-                onDraft={(text) => setThreadDraft(text, answerable?.pending.id)}
+                onDraft={(text) =>
+                  setThreadDraft(
+                    text,
+                    pinned && { task: pinned.id, question: answerable?.pending.id },
+                  )
+                }
                 pending={!!threadPending}
                 onSend={() => void sendMessage(activeParent.id)}
                 placeholder={replyBot ? "Reply to " + replyBot.name : "Reply…"}

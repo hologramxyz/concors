@@ -27,13 +27,14 @@ it("limits unread dots to the chosen activity per account even without storage",
   expect(isUnread(channel, seen, "alex")).toBe(true);
 });
 
-it("keeps the question a draft was started under", () => {
+it("keeps the task and the question a draft was started under", () => {
   const drafts = draftStore(null);
-  drafts.write("a", "No, ship", "first");
-  drafts.write("a", "No, ship it", "second");
-  expect(drafts.read("a")).toEqual({ text: "No, ship it", question: "first" });
+  const under = { task: "older", question: "first" };
+  drafts.write("a", "No, ship", under);
+  drafts.write("a", "No, ship it", { task: "newer", question: "second" });
+  expect(drafts.read("a")).toEqual({ text: "No, ship it", under });
   drafts.write("a", "");
-  drafts.write("a", "Skip Linux");
-  drafts.write("a", "Skip Linux too", "second");
-  expect(drafts.read("a")?.question).toBeUndefined();
+  drafts.write("a", "Skip Linux", { task: "older" });
+  drafts.write("a", "Skip Linux too", under);
+  expect(drafts.read("a")?.under).toEqual({ task: "older" });
 });
