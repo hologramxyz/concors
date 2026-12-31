@@ -1,6 +1,12 @@
 import { teamCommandSchema } from "@concors/api-client";
 import { expect, it } from "vitest";
-import { externalConfig, introduction, replySteps, setupSteps } from "./external-provider";
+import {
+  audience,
+  externalConfig,
+  introduction,
+  replySteps,
+  setupSteps,
+} from "./external-provider";
 
 function devinForm(organization: string) {
   const form = new FormData();
@@ -70,4 +76,25 @@ it("counts replies as ready only once a test reply arrives", () => {
     "Send a test message in this chat",
   ]);
   expect(replySteps("verified").map((step) => step.status)).toEqual(["done", "done", "done"]);
+});
+
+it("says who can message a connected bot, including the people in its channels", () => {
+  const paid = " It uses your provider account and costs no Concors credits.";
+  const mention = " Anyone in its channels can mention it there.";
+  const bot = { everyone: false, shared: 0, inChannel: false };
+  expect(audience(bot)).toBe("Only you can message this bot." + paid);
+  expect(audience({ ...bot, inChannel: true })).toBe(
+    "Only you can message this bot in a private chat." + mention + paid,
+  );
+  expect(audience({ ...bot, shared: 2 })).toBe(
+    "You and 2 teammates can message this bot, each in a private chat." + paid,
+  );
+  expect(audience({ ...bot, shared: 1, inChannel: true })).toBe(
+    "You and 1 teammate can message this bot, each in a private chat." + mention + paid,
+  );
+  expect(audience({ ...bot, everyone: true, inChannel: true })).toBe(
+    "Everyone in the team can message this bot, each in a private chat." + mention + paid,
+  );
+  // A teammate reads about their own chat, which a channel does not change.
+  expect(audience({ ...bot, lender: "Riley", inChannel: true })).toMatch(/^Shared by Riley\. /);
 });
