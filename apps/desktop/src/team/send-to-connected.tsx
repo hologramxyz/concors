@@ -127,7 +127,8 @@ export function SendToConnected({
               onChange={(e) => setText(e.currentTarget.value)}
             />
           </Field>
-          {(note || blocked) && (
+          {/* While a send waits for the service the chat is busy with it, which is not a fault. */}
+          {(note || (blocked && !busy)) && (
             <p role="status" className="text-xs wrap-anywhere text-fg-secondary">
               {note ||
                 (status?.detail ??
