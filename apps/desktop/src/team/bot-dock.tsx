@@ -87,6 +87,7 @@ import {
   railClearance,
   restoreRow,
   rowFade,
+  rowLift,
   rowPast,
   rowRest,
   rowRight,
@@ -520,6 +521,7 @@ function Dock(props: Props & { page: string }) {
   const gutterPanel = useRef<HTMLElement | null>(null);
   // Where a closing surface shrinks to: the launcher as it last was, hidden while the surface is open.
   const launcherBox = useRef<Box>({ width: 44, height: 44, radius: 22 });
+  const [railHeight, setRailHeight] = useState(parseFloat(primitive.size.touch));
   useLayoutEffect(() => {
     const panel = dock.current?.parentElement;
     const width = launcherRef.current?.offsetWidth;
@@ -582,8 +584,11 @@ function Dock(props: Props & { page: string }) {
   // Resizing a chat from its top or left edge, or the corner between: it stays in its corner by
   // the launcher and grows up and left. A pane that shrinks makes it smaller for as long as it
   // has to; the size chosen comes back with the room.
+  // The chats are anchored to the launcher as the Bots panel is: over it, on its right edge, and
+  // over the page's input where that is taller. A narrow pane's chat is in the rail's place.
   const clearance = useChatClearance(dock, available && !compact && windows.open.length > 0);
-  const chatPane = pane && { width: pane.width, height: pane.height - clearance };
+  const lift = layout.narrow ? clearance : rowLift(railHeight, open, clearance);
+  const chatPane = pane && { width: pane.width, height: pane.height - lift };
   const sizeOf = (key: string) => {
     const chosen = sized.get(key);
     return chosen && chatPane && !compact
@@ -943,6 +948,13 @@ function Dock(props: Props & { page: string }) {
     const railShown = !!rail?.checkVisibility();
     railWas.current =
       wide && rail && railShown ? reveal(rail, returned.current ? null : railWas.current) : null;
+    // The chats sit over the rail, however many faces tall it is now: the height it is going to,
+    // not the one it shows on the way. They slide to it from where they are.
+    const tall = railWas.current === null ? railHeight : Math.round(railWas.current);
+    if (tall !== railHeight) {
+      before.current = placesOf(chatRefs.current);
+      setRailHeight(tall);
+    }
     // The chat that collapsed, among the row put back with it, takes focus, scrolled into view.
     const collapsed =
       focusChat.current && pane && now.includes(focusChat.current)
@@ -1377,9 +1389,9 @@ function Dock(props: Props & { page: string }) {
     );
   const paneClass =
     "pointer-events-auto flex max-h-[min(720px,90dvh)] min-h-0 max-w-full flex-col overflow-hidden rounded-t-ds-lg border border-b-0 border-border-default bg-surface shadow-(--ds-shadow-floating) outline-none";
-  // The dock covers the pane under its header without taking a press: the row of chats along its
-  // foot, ending just left of the rail (or the panel, while it is open), and the rail or the panel
-  // in the bottom-right corner, over everything. In a narrow pane the chat takes the rail's place.
+  // The dock covers the pane under its header without taking a press: the rail or the panel in the
+  // bottom-right corner, over everything, and the row of chats over the rail, ending on its right
+  // edge (or along the foot, just left of the panel, while it is open). In a narrow pane the chat takes the rail's place.
   return (
     <aside
       ref={dock}
@@ -1411,7 +1423,7 @@ function Dock(props: Props & { page: string }) {
         // The cover stays off the room under the chats for their shadow, where nothing floats.
         style={
           {
-            bottom: clearance,
+            bottom: lift,
             right: layout.narrow ? railRight : rowRight(open),
             "--edge-cover-end": primitive.space[4],
           } as CSSProperties
