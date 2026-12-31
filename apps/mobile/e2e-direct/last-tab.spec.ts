@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { test, expect, WITH_STRIP } from "./fixtures";
+import { test, expect, openSidebar, openTab } from "./fixtures";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,8 +8,6 @@ import type { WorkspaceOperation } from "@concors/protocol";
 import { mobileDesktopSocket } from "../../../e2e/support/mobile-direct-ports.cjs";
 
 test("a launch reopens the last tab, and each project keeps its own last tab", async ({ page }) => {
-  // The strip is what this is about, and a phone has none: its tabs are the sidebar's.
-  await page.setViewportSize(WITH_STRIP);
   test.setTimeout(180_000);
   const directory = await mkdtemp(join(tmpdir(), "concors-mobile-last-tab-"));
   const desktop = new DaemonConnection({
@@ -71,15 +69,15 @@ test("a launch reopens the last tab, and each project keeps its own last tab", a
     await execute({ kind: "selection.set", projectId: alpha.projectId, tabId: alpha.firstTab });
 
     let ui = await launch(page);
-    // The strip's current tab, under the header.
+    // The current tab, which the strip still marks on a phone that hides it.
     const picker = () => ui.locator('.mobile-tab-strip [data-pane-choice][aria-pressed="true"]');
     const pick = async (value: string) => {
-      await ui.locator(`.mobile-tab-strip [data-pane-choice][data-value="${value}"]`).click();
+      await openTab(ui, value.split(":")[0] ?? "");
       await expect(picker()).toHaveAttribute("data-value", value);
     };
     // The sidebar's workspace rows only fold now, so a workspace is opened from search.
     const openWorkspace = async (name: string) => {
-      await ui.locator("#mobile-sidebar-toggle").click();
+      await openSidebar(ui);
       await ui.getByRole("button", { name: "Search project", exact: true }).click();
       await ui.getByRole("combobox", { name: "Search projects and tabs" }).fill(name);
       await ui.locator('[data-search-result="workspace"]', { hasText: name }).click();
