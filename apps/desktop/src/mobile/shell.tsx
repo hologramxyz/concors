@@ -509,8 +509,8 @@ function MobileWorkspaceContent({
     enabled: !sidebarOpen && (files.sidebar.open || !docked),
     protectInputs: true,
   });
-  // Under the finger, and until it has settled, the chat slides over the sidebar at its full
-  // width; it takes its place beside the sidebar only at rest, so a swipe reflows it once.
+  // Under the finger, and until it has settled, the chat slides over the sidebar at the width
+  // it had, and changes width only once let go: a swipe taken back never reflows it.
   const sliding = !docked || gesture.dragging || gesture.settle !== undefined;
   useEffect(() => {
     const swipe = (event: Event) => {
@@ -1281,6 +1281,7 @@ function MobileWorkspaceContent({
                             "--mobile-settle": gesture.settle,
                             "--mobile-workspace-reveal": Math.min(1, gesture.offset / 32),
                             left: sliding ? undefined : width,
+                            width: sliding && docked ? `calc(100% - ${width}px)` : undefined,
                             transform: sliding ? `translateX(${gesture.offset}px)` : undefined,
                             transition: gesture.dragging || !sliding ? "none" : undefined,
                           } as CSSProperties

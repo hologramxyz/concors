@@ -765,6 +765,14 @@ for (const [name, pose] of [
     const sidebar = await ui.locator(".mobile-sidebar").boundingBox();
     if (!sidebar) throw new Error("Missing sidebar");
     // Across the sidebar's own rows it closes, and Files stays shut.
+    // A swipe taken back leaves the chat as wide as it was, so nothing in it reflows.
+    await touch("touchStart", sidebar.width + 60, 500);
+    await touch("touchMove", sidebar.width + 24, 500);
+    expect((await ui.getByTestId("mobile-workspace").boundingBox())?.width).toBe(
+      pose.width - sidebar.width,
+    );
+    await touch("touchEnd", sidebar.width + 24, 500);
+    await expect(shell).toHaveAttribute("data-sidebar-docked", "true");
     await swipe(sidebar.width - 6, -1);
     await expect(shell).toHaveAttribute("data-sidebar-docked", "false");
     await expect(shell).toHaveAttribute("data-files-open", "false");
