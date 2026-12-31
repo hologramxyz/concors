@@ -1,3 +1,4 @@
+import { joinable } from "./addable-bots";
 import { ThreadPanel } from "./thread-panel";
 import { ThreadJobs } from "./thread-jobs";
 import { BotGreeting } from "./bot-greeting";
@@ -304,6 +305,8 @@ export function TeamConversation({
     [pending, setPending] = useState<Sending | null>(null),
     [threadPending, setThreadPending] = useState<Sending | null>(null),
     [error, setError] = useState(""),
+    // A failed reply is reported beside the box it was typed in, not under the channel's.
+    [threadError, setThreadError] = useState<{ threadId: string; text: string } | null>(null),
     [customizingBot, setCustomizingBot] = useState(false),
     [botSettingsOpen, setBotSettingsOpen] = useState(false),
     [channelSettings, setChannelSettings] = useState<"about" | "members" | "add" | null>(null),
@@ -722,8 +725,9 @@ export function TeamConversation({
     }
     if (externalBlocked || local?.disabled || !submitted?.text.trim() || busy) return;
     const { text } = submitted;
+    const fail = (text: string) => (threadId ? setThreadError({ threadId, text }) : setError(text));
     if (text.length > 4000) {
-      setError("Shorten your message to 4,000 characters before sending.");
+      fail("Shorten your message to 4,000 characters before sending.");
       return;
     }
     const botCount = local ? 0 : addressedBots(text, room, view);
@@ -749,7 +753,8 @@ export function TeamConversation({
       draft: submitted,
       threadId,
     });
-    setError("");
+    if (threadId) setThreadError(null);
+    else setError("");
     try {
       if (prompt) {
         await prompt.send(ref.current.id);
@@ -772,7 +777,7 @@ export function TeamConversation({
       if (bot) await thread.refresh();
       else void thread.refresh();
     } catch (e) {
-      setError(describeAuthError(e));
+      fail(describeAuthError(e));
       if (!local) void thread.refresh();
     } finally {
       setSending(null);
@@ -843,6 +848,12 @@ export function TeamConversation({
   const people = view.members.filter((m) => room.people.includes(m.id));
   const peer = people.find((p) => p.id !== user);
   const bots = view.bots.filter((b) => room.bots.includes(b.id));
+  const left = joinable(view, room, {
+    user,
+    externalChannels: home.data?.externalChannels,
+    solo: !!place.solo,
+  });
+  const canAdd = left.people.length + left.bots.length > 0;
   const activeParent = activeThreadId ? messageById.get(activeThreadId) : undefined;
   const activeReplies = activeThreadId ? (repliesByThread.get(activeThreadId) ?? []) : [];
 
@@ -1481,15 +1492,17 @@ export function TeamConversation({
                 </AvatarStack>
                 <span className="tabular-nums">{people.length + bots.length}</span>
               </Button>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Add people or bots"
-                title="Add people or bots"
-                onClick={() => setChannelSettings("add")}
-              >
-                <UserPlus className="size-ds-icon-sm" />
-              </Button>
+              {canAdd && (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Add people or bots"
+                  title="Add people or bots"
+                  onClick={() => setChannelSettings("add")}
+                >
+                  <UserPlus className="size-ds-icon-sm" />
+                </Button>
+              )}
               <Button
                 variant="ghost"
                 size="icon-sm"
@@ -2015,6 +2028,11 @@ export function TeamConversation({
                   user={user}
                   threadId={activeParent.id}
                 />
+              )}
+              {threadError?.threadId === activeParent.id && (
+                <p role="alert" className="mb-ds-2 text-xs text-status-danger">
+                  {threadError.text}
+                </p>
               )}
               <TeamComposer
                 teamId={teamId}
