@@ -1,7 +1,7 @@
 import { workspaceScope } from "./workspace-scope";
 import { TeamLogo } from "./team-profile";
 import { useFleet } from "@/machines/fleet-context";
-import { Check, ChevronsUpDown, Monitor, Settings2, UserRound, Users } from "lucide-react";
+import { Check, ChevronDown, Monitor, Settings2, UserRound, Users } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -18,7 +18,7 @@ export function WorkspaceSwitcher({
   machines: (id?: string) => void;
   resources: () => void;
 }) {
-  const { user, home, activeTeam, switchWorkspace, openSettings } = useTeam();
+  const { user, home, activeTeam, openSettings } = useTeam();
   const fleet = useFleet();
   const name = activeTeam?.name ?? "Personal";
 
@@ -34,22 +34,10 @@ export function WorkspaceSwitcher({
           <UserRound className="size-ds-icon-sm shrink-0" />
         )}
         <span className="truncate">{name}</span>
-        <ChevronsUpDown className="size-ds-icon-xs shrink-0 text-fg-secondary" />
+        <ChevronDown className="size-ds-icon-xs shrink-0 text-fg-secondary" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-72 max-w-[90vw]">
-        <DropdownMenuItem onSelect={() => switchWorkspace(null)}>
-          <UserRound />
-          Personal
-          {!activeTeam && <Check className="ml-auto" />}
-        </DropdownMenuItem>
-        {user &&
-          home.data?.teams.map((t) => (
-            <DropdownMenuItem key={t.id} onSelect={() => switchWorkspace(t.id)}>
-              <TeamLogo team={t} size={16} />
-              <span className="truncate">{t.name}</span>
-              {activeTeam?.id === t.id && <Check className="ml-auto" />}
-            </DropdownMenuItem>
-          ))}
+        <WorkspaceChoices />
         {!!home.data?.teams.length && (
           <p className="px-ds-2 py-ds-2 text-xs leading-relaxed text-fg-secondary">
             {workspaceScope}
@@ -66,6 +54,7 @@ export function WorkspaceSwitcher({
           <DropdownMenuItem key={m.id} onSelect={() => machines(m.id)}>
             <Monitor />
             <span className="truncate">{m.label}</span>
+            <span className="ml-auto shrink-0 ds-sidebar-meta text-fg-secondary">{m.status}</span>
           </DropdownMenuItem>
         ))}
         <DropdownMenuItem onSelect={() => machines()}>
@@ -78,5 +67,26 @@ export function WorkspaceSwitcher({
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+export function WorkspaceChoices() {
+  const { user, home, activeTeam, switchWorkspace } = useTeam();
+  return (
+    <>
+      <DropdownMenuItem onSelect={() => switchWorkspace(null)}>
+        <UserRound />
+        Personal
+        {!activeTeam && <Check className="ml-auto" />}
+      </DropdownMenuItem>
+      {user &&
+        home.data?.teams.map((t) => (
+          <DropdownMenuItem key={t.id} onSelect={() => switchWorkspace(t.id)}>
+            <TeamLogo team={t} size={16} />
+            <span className="truncate">{t.name}</span>
+            {activeTeam?.id === t.id && <Check className="ml-auto" />}
+          </DropdownMenuItem>
+        ))}
+    </>
   );
 }

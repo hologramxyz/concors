@@ -238,14 +238,13 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 
 ### Cloud VPS and test billing
 
-From the workspace’s machine menu, choose **Add a machine**, then **New machine**. Select the
-region and size, and save a
-card on Stripe’s hosted page. Return to Concors and choose **Pay … and create
-VPS** to charge the first month and provision the server. The Machines page
-shows provisioning progress and SSH access. **Connect a machine** is disabled
-and marked **Coming soon**. Subscriptions appear under
-**Settings → Account → VPS subscriptions**, including their price, status,
-and renewal date.
+Open **Settings → Machines**. As a guest, choose **See options** to compare renting a
+machine with connecting your own server, then sign in. If already signed in, choose
+**New machine → New VPS** or **Connect your own server**.
+
+For a new VPS, select the region and size, review the monthly price, and save a card
+on Stripe’s hosted page. Return to Concors to confirm the order. The Machines page
+shows provisioning progress and SSH access. Manage payments under **Settings → Billing**.
 
 The control-plane API must have OVH provisioning and Stripe test billing
 configured. Prices come from that API’s Stripe account. Set the server’s

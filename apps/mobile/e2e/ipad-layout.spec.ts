@@ -81,9 +81,12 @@ async function openDuo(page: Page, pose: DuoPose, turned?: DuoPose) {
     ({ pose, turned }) => {
       window.addEventListener("message", (event) => {
         const message = event.data?.concorsMobile;
-        if (window.parent !== window && message?.type === "state")
+        if (window.parent !== window && message?.type === "state") {
+          // Intermediate widths during a turn still have the landscape safe area.
+          const landscape = window.innerWidth > window.innerHeight;
           message.state.safeArea =
-            turned && window.innerWidth === turned.width ? turned.safe : pose.safe;
+            turned && landscape === turned.width > turned.height ? turned.safe : pose.safe;
+        }
       });
     },
     { pose, turned },
@@ -385,7 +388,10 @@ test("an unfolded iPhone Duo held upright puts the header's controls beside the 
   expect(name.x + name.width).toBeLessThanOrEqual(moved.x);
   expect((await header.boundingBox())?.height).toBe(pose.safe.top);
   await page.screenshot({ path: test.info().outputPath("duo-upright-collapsed.png") });
-  // With no tab to hold, the name opens the tab's menu.
+  // With no tab to hold, the name opens the tab's menu, and a chevron beside it says so.
+  const chevron = await title.locator("svg").boundingBox();
+  if (!chevron) throw new Error("Missing chevron");
+  expect(chevron.x + chevron.width).toBeLessThanOrEqual(moved.x);
   await title.getByRole("button").click();
   const menu = ui.getByRole("dialog");
   await expect(menu.getByRole("menuitem", { name: "Close tab", exact: true })).toBeVisible();
@@ -533,6 +539,7 @@ test("the tabs come back into the header at the one picked while the sidebar lis
   await shown();
   // A turn passes through sizes it does not keep, and the row follows it down to the last one.
   await page.setViewportSize({ width: 860, height: duo.unfoldedLandscape.height });
+  await expect(active).toBeVisible();
   await expect.poll(async () => (await strip.boundingBox())?.width).toBeLessThan(320);
   await shown();
 });

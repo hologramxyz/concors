@@ -10,7 +10,7 @@ import type { TaskOrigin } from "./task-labels";
 import { TaskCard } from "./task-card";
 import { TaskDialog } from "./task-dialog";
 import { reviewKey } from "./task-review";
-import type { PersonalTask } from "./work";
+import { groupForStage, type PersonalTask } from "./work";
 
 const meta: Meta = {
   title: "Personal/Task review",
@@ -156,7 +156,7 @@ const report = {
     agent,
     title: "Campaign review",
     project: "Marketing",
-    stage: "Ready for review" as const,
+    stage: "Done" as const,
   },
   brief: {
     sessionId: agent.id,
@@ -219,7 +219,7 @@ function TaskReview({ list, initial }: { list: boolean; initial?: Sample }) {
           {rows.map((sample, index) => (
             <section key={sample.task.agent.id} className="grid min-w-0 gap-ds-2">
               {(!list || sample.task.stage !== rows[index - 1]?.task.stage) && (
-                <h2 className="text-ui font-medium">{sample.task.stage}</h2>
+                <h2 className="text-ui font-medium">{groupForStage[sample.task.stage]}</h2>
               )}
               <TaskCard
                 task={sample.task}
@@ -273,12 +273,11 @@ export const Board: StoryObj = {
     await userEvent.click(canvas.getByRole("button", { name: /Expired channel invites/ }));
     const dialog = within(await screen.findByRole("dialog"));
     await expect(dialog.getByText("Expired links open a blank page.").tagName).toBe("STRONG");
-    await waitFor(() =>
-      expect(dialog.getByRole("radio", { name: /Handle expired invites/ })).toBeChecked(),
-    );
-    await userEvent.click(dialog.getByText("Add a regression test"));
+    await expect(
+      await dialog.findByRole("button", { name: "Handle expired invites" }),
+    ).toBeEnabled();
     await expect(canvas.getByRole("status", { hidden: true })).toBeEmptyDOMElement();
-    await userEvent.click(dialog.getByRole("button", { name: "Confirm" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Add a regression test" }));
     await waitFor(() =>
       expect(canvas.getByRole("status")).toHaveTextContent(
         "Write a failing test for an expired channel invite.",
@@ -326,16 +325,12 @@ export const Report: StoryObj = {
     await expect(dialog.getAllByRole("listitem")).toHaveLength(3);
     await expect(dialog.getByText("Correction needed.").tagName).toBe("STRONG");
     const draft = dialog.getByLabelText<HTMLTextAreaElement>("Message this session");
-    await userEvent.click(dialog.getByRole("button", { name: "Verify delivery" }));
-    await expect(draft).toHaveFocus();
-    await expect(draft.value).toContain("delivery records");
-    await userEvent.click(dialog.getByRole("button", { name: "Check the correction" }));
-    await expect(draft.value).toContain("Recheck the correction");
-    await userEvent.type(draft, " Include sources.");
-    await expect(dialog.getByRole("button", { name: "Verify delivery" })).toBeDisabled();
+    await expect(dialog.queryByRole("group", { name: "Next steps" })).toBeNull();
+    await expect(
+      dialog.queryByRole("button", { name: /Verify delivery|Check the correction/ }),
+    ).toBeNull();
+    await expect(draft).toHaveValue("");
     await expect(canvas.getByRole("status", { hidden: true })).toBeEmptyDOMElement();
-    await userEvent.clear(draft);
-    await expect(dialog.getByRole("button", { name: "Verify delivery" })).toBeEnabled();
   },
 };
 
@@ -369,13 +364,9 @@ export const InterruptedWithoutBrief: StoryObj = {
     await expect(dialog.queryByText("Last update")).toBeNull();
     await expect(dialog.getByText(agent.name)).toBeVisible();
     const draft = dialog.getByLabelText<HTMLTextAreaElement>("Message this session");
-    await userEvent.click(dialog.getByRole("button", { name: "Check progress" }));
-    await expect(draft).toHaveFocus();
-    await expect(draft.value).toContain("What was completed");
-    await userEvent.click(dialog.getByRole("button", { name: "Plan restart" }));
-    await expect(draft.value).toContain("where this task stopped");
-    await userEvent.type(draft, " Include risks.");
-    await expect(dialog.getByRole("button", { name: "Check progress" })).toBeDisabled();
+    await expect(dialog.queryByRole("button", { name: /Check progress|Plan restart/ })).toBeNull();
+    await expect(draft).toHaveValue("");
+    await userEvent.type(draft, "Resume from the last passing test.");
     await expect(canvas.getByRole("status", { hidden: true })).toBeEmptyDOMElement();
     const message = draft.value;
     await userEvent.click(dialog.getByRole("button", { name: "Send to session" }));
@@ -393,7 +384,7 @@ export const LongReview: StoryObj = {
           title: "Webhook event",
           project: "Cook",
           origin: { label: "agent-box", local: false, project: "Cook" },
-          stage: "Ready for review",
+          stage: "Done",
         },
         brief: {
           sessionId: agent.id,
@@ -432,7 +423,7 @@ export const LongReview: StoryObj = {
     await userEvent.click(dialog.getByRole("button", { name: "Show details" }));
     await expect(dialog.getAllByRole("listitem").length).toBeGreaterThan(10);
     await expect(element.offsetHeight).toBeLessThanOrEqual(Math.min(640, window.innerHeight * 0.8));
-    await expect(dialog.getByRole("button", { name: "Dismiss" })).toBeVisible();
+    await expect(dialog.queryByRole("button", { name: "Dismiss" })).toBeNull();
     await userEvent.click(dialog.getByRole("button", { name: "Show less" }));
     await expect(dialog.queryByRole("listitem")).toBeNull();
   },

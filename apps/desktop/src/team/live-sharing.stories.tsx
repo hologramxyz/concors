@@ -73,7 +73,6 @@ const publish = fn(() => Promise.resolve());
 const save = fn(() => Promise.resolve());
 const stop = fn(() => Promise.resolve());
 const fork = fn(() => Promise.resolve());
-const start = fn(() => Promise.resolve());
 const sharing: Sharing = {
   teamId: "studio",
   user: ids.you,
@@ -117,7 +116,6 @@ const sharing: Sharing = {
   save,
   stop,
   fork,
-  start,
 };
 
 function Header({ shared = false }) {
@@ -165,7 +163,18 @@ function Attachment() {
       {selected && (
         <AttachedChat chat={selected} disabled={false} remove={() => choose(undefined)} />
       )}
-      <AttachChat attachment={{ chats, selected, choose }} disabled={false} focus={fn()} />
+      <AttachChat
+        attachment={{
+          chats: [
+            ...chats,
+            { ...choice, sessionId: "api", title: "Plan migration", projectName: "Server" },
+          ],
+          selected,
+          choose,
+        }}
+        disabled={false}
+        focus={fn()}
+      />
     </div>
   );
 }
@@ -177,6 +186,11 @@ export const ShareFromChannel: StoryObj = {
     const picker = within(await screen.findByRole("dialog", { name: "Share a chat" }));
     await expect(picker.queryByText("Bot request")).toBeNull();
     await expect(picker.queryByText("Check release plan")).toBeNull();
+    const search = picker.getByRole("searchbox", { name: "Search chats and projects" });
+    await userEvent.type(search, "server");
+    await expect(picker.getByText("Plan migration")).toBeVisible();
+    await expect(picker.queryByText("Build website")).toBeNull();
+    await userEvent.clear(search);
     await userEvent.click(picker.getByRole("button", { name: /Build website/ }));
     await expect(canvas.getByText("Whole chat, live")).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Remove chat" }));
@@ -220,36 +234,45 @@ export const WatchAndFork: StoryObj = {
   },
 };
 
-export const StartFromThread: StoryObj = {
+export const SwitchMachine: StoryObj = {
   render: () => (
     <ShareDestination
-      sharing={sharing}
-      source={{
-        kind: "thread",
-        roomId: ids.design,
-        threadId: "thread",
-        channel: "design",
-        context: "Sam: Plan the launch.",
+      sharing={{
+        ...sharing,
+        destinations: [
+          ...sharing.destinations,
+          {
+            id: "remote",
+            name: "Build machine",
+            projects: [{ id: "other", name: "Docs", repository: "example/site" }],
+            agents: ["claude"],
+          },
+        ],
       }}
+      source={{ kind: "fork", share, turns }}
     />
   ),
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Create shared chat" }));
-    const picker = within(await screen.findByRole("dialog", { name: "Create shared chat" }));
-    const create = picker.getByRole("button", { name: "Create shared chat" });
-    await expect(create).toBeDisabled();
-    await userEvent.clear(picker.getByRole("textbox", { name: "Thread context" }));
-    await userEvent.type(
-      picker.getByRole("textbox", { name: "First message" }),
-      "Check the launch",
-    );
-    await userEvent.click(create);
-    await expect(start).toHaveBeenCalledWith(
-      ids.design,
-      "thread",
-      expect.objectContaining({ machineId: "local" }),
-      "",
-      "Check the launch",
+    await userEvent.click(canvas.getByRole("button", { name: "Fork" }));
+    const picker = within(await screen.findByRole("dialog", { name: "Fork chat" }));
+    const confirmFork = picker.getByRole("button", { name: "Fork" });
+    await userEvent.click(picker.getByRole("combobox", { name: "Agent" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Codex" }));
+    await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+    await expect(confirmFork).toBeEnabled();
+    await userEvent.click(picker.getByRole("combobox", { name: "Machine" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Build machine" }));
+    await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+    await expect(picker.getByRole("combobox", { name: "Project" })).toHaveTextContent("Docs");
+    await expect(confirmFork).toBeDisabled();
+    await userEvent.click(picker.getByRole("combobox", { name: "Agent" }));
+    await userEvent.click(await screen.findByRole("option", { name: /Claude/ }));
+    await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+    await userEvent.click(confirmFork);
+    await expect(fork).toHaveBeenCalledWith(
+      share,
+      { machineId: "remote", projectId: "other", agent: "claude" },
+      turns,
     );
   },
 };

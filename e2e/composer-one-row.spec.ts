@@ -1,3 +1,5 @@
+import { botLauncher } from "./support/bot-dock.ts";
+import { openMockTeam } from "./support/mock-team.ts";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -20,6 +22,8 @@ test("the composer keeps its controls and send button on one row at every width"
     await chooseProvider(page);
     const composer = page.getByRole("textbox", { name: "Message Codex" });
     await expect(composer).toBeEnabled();
+    // The account prompt moves the toolbar when it arrives. Let it settle before hovering.
+    await expect(page.getByRole("region", { name: "Codex account connection" })).toBeVisible();
     const effort = page.getByRole("button", { name: "Thinking effort", exact: true });
     const effortLabel = effort.locator("span");
     const modelLabel = page
@@ -202,6 +206,50 @@ test("the send button stays inside the composer in a pane of any width", async (
     // Controls went as the room did, but only once there was no room for them.
     expect(Math.min(...widths)).toBeLessThan(200);
     expect(narrowest.seen).toBeLessThan(5);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("project replies stay centered and clear of the Bots launcher across splits", async ({
+  page,
+}) => {
+  const directory = await mkdtemp(join(tmpdir(), "concors-composer-gutters-"));
+  try {
+    await openMockTeam(page, { design: [], scout: [] });
+    await page.setViewportSize({ width: 1000, height: 800 });
+    await seedProject(page, "Gutters", directory, {
+      initialPane: "default",
+      url: "ws://127.0.0.1:7429/ws",
+    });
+    await chooseProvider(page);
+    await page.getByRole("textbox", { name: "Message Codex" }).fill("Say hello");
+    await page.getByRole("button", { name: "Send message", exact: true }).click();
+    await expect(page.getByRole("log")).toContainText("Hello from");
+    const launcher = botLauncher(page);
+    await expect(launcher).toBeVisible();
+    const form = page.locator(".agent-composer-form:visible").first();
+    const placement = async () => {
+      const rail = await launcher.boundingBox();
+      if (!rail) return null;
+      return form.evaluate((el, rail) => {
+        const box = el.getBoundingClientRect();
+        const pane = el.closest(".agent-conversation")?.getBoundingClientRect();
+        if (!pane) return null;
+        return {
+          centered: Math.abs(box.left - pane.left - (pane.right - box.right)) < 1,
+          clear: box.right <= rail.x || box.bottom <= rail.y,
+          aboveLauncher: box.bottom <= rail.y,
+        };
+      }, rail);
+    };
+    await expect.poll(placement).toEqual({ centered: true, clear: true, aboveLauncher: true });
+    await page.setViewportSize({ width: 1745, height: 800 });
+    await expect.poll(placement).toEqual({ centered: true, clear: true, aboveLauncher: false });
+    await page.getByRole("button", { name: "Pane actions" }).click();
+    await page.getByRole("menuitem", { name: "Split horizontally" }).click();
+    await expect(page.locator(".agent-composer-form:visible")).toHaveCount(2);
+    await expect.poll(placement).toEqual({ centered: true, clear: true, aboveLauncher: false });
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

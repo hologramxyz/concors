@@ -1,7 +1,7 @@
 import { canConnectBot } from "./bot-connect";
 import { awaitKickoff, rememberGreeting } from "./greeting-memory";
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, Link, Lock, Plus, Users } from "lucide-react";
+import { Lock, Users } from "lucide-react";
 import { cn } from "cn";
 import { api } from "@/auth/api";
 import { apiCache } from "@/data/api-resource";
@@ -12,12 +12,14 @@ import { Field, fieldHelp, fieldStack } from "@/components/ui/form-field";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Select, SelectOption } from "@/components/ui/select";
 import { MachineScope } from "@/machines/fleet";
+import { LOCAL_HOST } from "@/workspace/machines";
 import { useFleet } from "@/machines/fleet-context";
 import { NewBotDialog, PersonAvatar } from "./avatars";
 import { botProfile } from "./bot-profile";
 import { AgentBotSetup, BotRuntimeChoice } from "./bot-runtime";
 import { runners, type Runner } from "./bot-runners";
 import {
+  connectionMode,
   externalConfig,
   markAppearance,
   type ConnectMode,
@@ -27,6 +29,7 @@ import { ExternalSetup } from "./external-setup";
 import { copyText } from "@/lib/clipboard";
 import { useTeam } from "./state";
 import { useBotRuntime, type BotMachine } from "./use-bot-runtime";
+import { workspaceBots } from "./agent-bots";
 import { useSubmit } from "./use-submit";
 
 function lastRunner(key: string, options: Runner[]) {
@@ -68,6 +71,8 @@ export function CreateBotDialog({
   if (personalBot) options.push("local");
   if (canConnect) options.push("grok-bot", "devin");
   const runtime = useBotRuntime(personalBot, options.includes("cloud"));
+  // Inside a sentence: "Runs even when this computer is off".
+  const machine = runtime.name === LOCAL_HOST.label ? "this computer" : runtime.name;
 
   // Only remember the runtime, never access, connection fields or credentials.
   const preference = "concors:bot-runner:" + (user ?? "local");
@@ -86,6 +91,7 @@ export function CreateBotDialog({
   const [everyone, setEveryone] = useState(false);
   const peers = data.data?.members.filter((m) => m.id !== user) ?? [];
   const external = runner === "devin" || runner === "grok-bot" ? runner : null;
+  const [lastProvider, setLastProvider] = useState<Runner>(external ?? "devin");
   // Devin and Grok Bot run on their own service, so they are not places a template bot runs:
   // they are picked as the kind of bot, and "Runs on" lists only where a template bot can run.
   const hosts = options.filter((id) => id === "cloud" || id === "local");
@@ -94,6 +100,7 @@ export function CreateBotDialog({
   if (!external && host !== runner) setHost(runner);
   const choose = (id: Runner) => {
     setPending(null);
+    if (id === "devin" || id === "grok-bot") setLastProvider(id);
     const connects = (id === "devin" || id === "grok-bot") && teamConnect;
     if (shared && id !== "cloud" && !connects) setPending(id);
     else if (!shared && id === "cloud" && !privateCloud) setPending("share");
@@ -176,15 +183,23 @@ export function CreateBotDialog({
     if (inTeam) go("room", room.id);
     else goSolo("room", room.id);
   };
-  // A connected bot has no settings row: its fields are always in view. A person's own toggle
-  // of a template bot's row wins from then on.
-  const [toggled, setExpanded] = useState<boolean | null>(null);
-  const expanded = toggled ?? !personalBot;
+  // The directory combines bots from every connected computer in this workspace.
+  // Changing the machine that will run this bot must not free up an existing handle.
+  const localBots = fleet
+    ? fleet.sources.flatMap((source) => workspaceBots(source.agents, activeTeam?.id))
+    : runtime.bots;
+  const taken = [
+    ...(soloData.resource.getSnapshot().data?.bots.map((b) => b.name) ?? []),
+    ...(data.data?.bots.map((b) => b.name) ?? []),
+    ...localBots.map((a) => a.personalBot.name),
+  ];
   // A connected bot wears its provider's mark; only a new bot has an avatar to choose.
   const look = external ? markAppearance(external) : appearance;
   const { busy, error, onSubmit } = useSubmit(async (form) => {
     if (!appearance || !canCreate) throw new Error("Check the bot settings and try again.");
     const profile = botProfile(form);
+    if (taken.some((name) => name.trim().toLowerCase() === profile.name))
+      throw new Error("A bot already has this name.");
     if (runner === "local") {
       const id = await runtime.create({ ...profile, appearance });
       rememberGreeting(id);
@@ -297,7 +312,11 @@ export function CreateBotDialog({
   }, [waitingId]);
 
   const RunnerIcon = runners[runner].icon;
-  const AccessIcon = shared ? Users : Lock;
+  const devinSession =
+    external === "devin" &&
+    !prompting &&
+    (!home.data?.externalReplies || connectionMode(drafts["devin"], selfConnect) === "session");
+
   const access = !shared
     ? "Only me"
     : external && everyone
@@ -307,11 +326,6 @@ export function CreateBotDialog({
         : external
           ? "Only me"
           : "Team channels";
-  const taken = [
-    ...(soloData.resource.getSnapshot().data?.bots.map((b) => b.name) ?? []),
-    ...(data.data?.bots.map((b) => b.name) ?? []),
-    ...runtime.bots.map((a) => a.personalBot.name),
-  ];
   // For a connected bot Access goes above the prompt or the webhook fields, not under them: the
   // fields fill the form, and a person in a team should see it without scrolling, in one place.
   const accessFields = (
@@ -397,31 +411,13 @@ export function CreateBotDialog({
   );
   const fields = (
     <fieldset disabled={busy} className={cn(fieldStack, "p-px pb-ds-3")}>
-      {!external && <BotRuntimeChoice runner={runner} options={hosts} onChange={choose} />}
-      {pending && (
-        <div role="status" className="grid gap-ds-2 rounded-ds-md bg-fill-control p-ds-3">
-          <p className={fieldHelp}>
-            {pending === "share"
-              ? "Sharing requires Concors Cloud. Each teammate uses their own bot credits."
-              : "Only you can use this option. Switching will remove teammate access."}
-          </p>
-          <div className="flex justify-end gap-ds-2">
-            <Button type="button" variant="ghost" onClick={() => setPending(null)}>
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              onClick={() => {
-                setRunner(pending === "share" ? "cloud" : pending);
-                setShared(pending === "share");
-                setPeople([]);
-                setPending(null);
-              }}
-            >
-              {pending === "share" ? "Use Concors Cloud" : "Switch to private"}
-            </Button>
-          </div>
-        </div>
+      {!external && (
+        <BotRuntimeChoice
+          runner={runner}
+          machine={runtime.name}
+          options={hosts}
+          onChange={choose}
+        />
       )}
       {external ? (
         <>
@@ -478,7 +474,7 @@ export function CreateBotDialog({
           <AgentBotSetup runtime={runtime} />
         </MachineScope>
       ) : model ? (
-        <p className={fieldHelp}>Runs even when your computer is off. Uses Concors credits.</p>
+        <p className={fieldHelp}>Runs even when {machine} is off. Uses Concors credits.</p>
       ) : (
         <EmptyState
           compact
@@ -492,11 +488,11 @@ export function CreateBotDialog({
   );
   return (
     <NewBotDialog
-      title="New bot"
+      title="Add a bot"
       description={
         external
           ? "Copy one prompt into your bot. You can rename it in chat."
-          : "Choose an avatar and a template. You can rename your bot in chat."
+          : "Choose a template and customize your avatar. You can rename your bot in chat."
       }
       taken={taken}
       external={external ? (external === "devin" ? "devin" : "grok") : undefined}
@@ -518,12 +514,38 @@ export function CreateBotDialog({
               }
             : undefined
       }
-      connects={canConnect}
+      confirmation={
+        pending && (
+          <div role="status" className="grid gap-ds-2 rounded-ds-md bg-fill-control p-ds-3">
+            <p className={fieldHelp}>
+              {pending === "share"
+                ? "Sharing requires Concors Cloud. Each teammate uses their own bot credits."
+                : "Only you can use this option. Switching will remove teammate access."}
+            </p>
+            <div className="flex justify-end gap-ds-2">
+              <Button type="button" variant="ghost" onClick={() => setPending(null)}>
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                onClick={() => {
+                  setRunner(pending === "share" ? "cloud" : pending);
+                  setShared(pending === "share");
+                  setPeople([]);
+                  setPending(null);
+                }}
+              >
+                {pending === "share" ? "Use Concors Cloud" : "Switch to private"}
+              </Button>
+            </div>
+          </div>
+        )
+      }
       kind={
         canConnect && (
           <SegmentedControl
             aria-label="Bot type"
-            className="mb-ds-4 grid w-full"
+            className="mb-ds-5 grid min-h-(--ds-size-control-lg) w-full [&_button]:px-ds-1"
             disabled={busy}
             value={external ? "connect" : "create"}
             onValueChange={(value) => {
@@ -532,18 +554,16 @@ export function CreateBotDialog({
               const back = shared && hosts.includes("cloud") ? "cloud" : (host ?? hosts[0]);
               // Pressing the side already chosen keeps the bot picked and what was typed for it.
               if ((value === "connect") === !!external) return;
-              choose(value === "create" ? (back ?? "cloud") : "devin");
+              choose(value === "create" ? (back ?? "cloud") : lastProvider);
             }}
             options={[
               {
                 value: "create" as const,
-                label: "Create a new bot",
-                icon: <Plus aria-hidden="true" />,
+                label: "Create on Concors",
               },
               {
                 value: "connect" as const,
-                label: "Connect your bot",
-                icon: <Link aria-hidden="true" />,
+                label: "Connect your bots",
               },
             ]}
           />
@@ -556,6 +576,22 @@ export function CreateBotDialog({
         summary: runners[id].description,
         selected: external === id,
       }))}
+      servicePreview={
+        external
+          ? {
+              description: devinSession
+                ? "Start a Devin session from this chat."
+                : external === "devin"
+                  ? "Each message starts a Devin automation."
+                  : "Each message runs your Grok Bot routine.",
+              hint: devinSession
+                ? "Devin bills your organization for the session."
+                : home.data?.externalReplies
+                  ? "To see answers in Concors, set up replies after connecting."
+                  : "Check Grok Bot for results and approvals.",
+            }
+          : undefined
+      }
       onProvider={(id) => choose(id as Runner)}
       busy={busy}
       error={error || linkError}
@@ -563,58 +599,34 @@ export function CreateBotDialog({
       onAppearance={setAppearance}
       onSubmit={onSubmit}
       onClose={onClose}
+      runtimeSummary={
+        <>
+          <RunnerIcon aria-hidden className="size-ds-icon-md shrink-0" />
+          <span className="min-w-0 wrap-anywhere text-fg-primary">
+            {runner === "cloud" ? "Concors Cloud" : runtime.name}
+            <small className="block text-xs text-fg-secondary">
+              {access}
+              {runner === "cloud"
+                ? model
+                  ? ". Uses Concors credits"
+                  : ". Cloud models unavailable"
+                : !runtime.ready && ". " + (runtime.status || "Choose an agent in Bot settings.")}
+            </small>
+          </span>
+        </>
+      }
       setup={
         external ? (
-          // Connecting has one thing to do, so nothing is folded away: the prompt, and in a team who
-          // can use the bot.
-          <div
-            ref={setSettings}
-            className="mt-ds-3"
-            onInput={(event) => readFields(event.currentTarget)}
-          >
+          <div ref={setSettings} onInput={(event) => readFields(event.currentTarget)}>
             {fields}
           </div>
         ) : (
-          <details
-            ref={setSettings}
-            open={expanded}
-            onToggle={(event) => {
-              const el = event.currentTarget;
-              // Starting open is not the person's doing: the dialog stays at its top.
-              if (el.open === expanded) return;
-              setExpanded(el.open);
-              if (el.open) el.scrollIntoView({ block: "nearest" });
-            }}
-            onInvalidCapture={() => setExpanded(true)}
-            onInput={(event) => readFields(event.currentTarget)}
-            className={cn("group/settings mt-ds-4 border-t border-border-default")}
-          >
-            <summary
-              aria-label="Bot settings"
-              className="flex cursor-pointer list-none items-center gap-ds-2 rounded-ds-sm py-ds-3 text-ui text-fg-secondary outline-none hover:text-fg-primary focus-visible:ring-1 focus-visible:ring-focus focus-visible:ring-inset [&::-webkit-details-marker]:hidden"
-            >
-              <AccessIcon className="size-ds-icon-sm shrink-0" />
-              <span className="shrink-0">{access}</span>
-              <RunnerIcon className="ml-auto size-ds-icon-sm shrink-0" />
-              <span className="min-w-0 text-right">
-                {runners[runner].label}
-                {runner === "local" || runner === "cloud" ? (
-                  <small className="block text-xs group-open/settings:hidden">
-                    {runner === "cloud"
-                      ? "Uses Concors credits"
-                      : "Uses your subscription or API key"}
-                  </small>
-                ) : null}
-                {runner === "local" && !runtime.ready && !expanded && (
-                  <small role="status" className="block text-xs">
-                    {runtime.status || "Choose an agent in Bot settings."}
-                  </small>
-                )}
-              </span>
-              <ChevronDown className="size-ds-icon-sm shrink-0 group-open/settings:rotate-180" />
-            </summary>
+          <>
             {fields}
-          </details>
+            <p className={fieldHelp}>
+              Switching between {machine} and Concors Cloud later requires a new bot.
+            </p>
+          </>
         )
       }
     />

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
-import { Plus } from "lucide-react";
+import { ChevronDown, Plus } from "lucide-react";
 import type { MobileTarget } from "@concors/client-core";
 import type { WorkspaceOperation, WorkspaceProject, WorkspaceTab } from "@concors/protocol";
 import { useAgents } from "@/agents/context";
@@ -371,12 +371,14 @@ export function MobileTabStrip({
             <button
               type="button"
               data-tab-title
-              className="mobile-tap-target max-w-full truncate text-left"
+              className="mobile-tap-target flex max-w-full items-center gap-ds-1 text-left"
               aria-haspopup="dialog"
               aria-description="Tab actions"
               onClick={() => openMenu(current.tab.id, current.pane.id)}
             >
-              {current.label}
+              <span className="min-w-0 truncate">{current.label}</span>
+              {/* Says the name opens a menu, as the page menu's does. */}
+              <ChevronDown aria-hidden className="size-ds-icon-xs shrink-0 text-fg-secondary" />
             </button>
           </h1>
         )}

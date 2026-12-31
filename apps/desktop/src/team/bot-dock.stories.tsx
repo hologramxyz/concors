@@ -390,10 +390,10 @@ export const ManyBots: StoryObj = {
 export const FirstBot: StoryObj = {
   render: () => <Example empty />,
   play: async ({ canvas, userEvent }) => {
-    // No faces to show yet, so the launcher keeps the generic bot icon.
+    // Use the bundled launcher mark until the first bot exists.
     const launcher = canvas.getByRole("button", { name: /^Bots(: |$)/ });
     await expect(launcher.querySelector("[data-bot-avatar]")).toBeNull();
-    await expect(launcher.querySelector("svg")).not.toBeNull();
+    await expect(launcher.querySelector("[data-bot-launcher-mark]")).not.toBeNull();
     await userEvent.click(launcher);
     await waitFor(() => expect(canvas.getByText("No bots yet")).toBeVisible());
     // Signed out there is no Devin or Grok Bot to connect, so the offer does not name them.
@@ -403,7 +403,7 @@ export const FirstBot: StoryObj = {
     await expect(canvas.getAllByRole("button", { name: "New bot" })).toHaveLength(1);
     await expect(canvas.getByRole("button", { name: "New bot" })).toHaveTextContent("New bot");
     await userEvent.click(canvas.getByRole("button", { name: "New bot" }));
-    await waitFor(() => expect(screen.getByRole("dialog", { name: "New bot" })).toBeVisible(), {
+    await waitFor(() => expect(screen.getByRole("dialog", { name: "Add a bot" })).toBeVisible(), {
       timeout: 5000,
     });
     await expect(createPrivate).not.toHaveBeenCalled();
@@ -507,7 +507,7 @@ export const LocalOnly: StoryObj = {
     createPrivate.mockClear();
     await userEvent.click(canvas.getByRole("button", { name: /^Bots(: |$)/ }));
     await userEvent.click(canvas.getByRole("button", { name: "New bot" }));
-    await waitFor(() => expect(screen.getByRole("dialog", { name: "New bot" })).toBeVisible(), {
+    await waitFor(() => expect(screen.getByRole("dialog", { name: "Add a bot" })).toBeVisible(), {
       timeout: 5000,
     });
     await expect(createPrivate).not.toHaveBeenCalled();

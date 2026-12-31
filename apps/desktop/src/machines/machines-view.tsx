@@ -4,10 +4,12 @@ import { MachineIconPicker } from "./machine-icon-picker";
 import type { DaemonUpdate, Machine } from "@concors/api-client";
 import { cn } from "cn";
 import {
+  Activity,
   CalendarX,
   Check,
   CircleAlert,
   ChevronDown,
+  ChevronRight,
   CircleArrowUp,
   Cloud,
   Copy,
@@ -74,11 +76,18 @@ import { describeMachinesError, useMachines } from "./use-machines.ts";
 import { useDeviceSsh, type DeviceSsh } from "./device-ssh.ts";
 import { PageSection, SettingsCard, SettingsSectionHeader } from "@/views/settings-primitives";
 import { Notice } from "@/components/ui/notice";
+import { Collapse } from "@/components/ui/collapse";
 import { Details } from "@/components/ui/details";
 
+import { MachineChoices, type CloudSetup } from "./guest-machines";
+
 export interface MachinesViewProps {
+  readonly initialSetup?: CloudSetup | null;
+  readonly onSetupOpened?: () => void;
   readonly auth: SignedInAuth;
+  readonly onOpenResources?: () => void;
   readonly onSelectLocal?: () => void;
+  readonly onOpenLocalFolder?: (() => void) | undefined;
   readonly localSelected?: boolean;
   readonly focusedMachineId?: string | null;
   /** The machine the app is connected to (`local` for this computer) and that connection. */
@@ -91,7 +100,7 @@ export interface MachinesViewProps {
    * that to the desktop app, as the App Store requires: no prices, plans or payment warnings.
    */
   readonly purchases?: boolean;
-  /** For a client without a machine switcher of its own (the phone): opens a machine. */
+  /** Opens the machine from Settings, using the client's normal switcher. */
   readonly onOpen?: (machine: Machine) => Promise<void>;
   /** Whether `onOpen` can reach this machine now. */
   readonly canOpen?: (machine: Machine) => boolean;
@@ -99,8 +108,12 @@ export interface MachinesViewProps {
 
 /** Cloud machines of the active organization: list, create, rename, cancel, and how to connect. */
 export function MachinesView({
+  initialSetup,
+  onSetupOpened,
   auth,
   onSelectLocal,
+  onOpenLocalFolder,
+  onOpenResources,
   localSelected = false,
   focusedMachineId,
   selectedMachineId,
@@ -114,7 +127,7 @@ export function MachinesView({
   const state = useMachines(organization?.id, { catalog: purchases });
   const ssh = useDeviceSsh(organization?.id);
   const billing = useBillingStatus(organization?.id ?? "", purchases);
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState(purchases && initialSetup === "rent");
   const [draft, setDraft] = useState<MachineDraft | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState<Machine | null>(null);
@@ -137,7 +150,11 @@ export function MachinesView({
   const [connecting, setConnecting] = useState<{
     machineId: string | null;
     command: string | null;
-  } | null>(null);
+  } | null>(purchases && initialSetup === "connect" ? { machineId: null, command: null } : null);
+  // Consume the guest’s choice once. The dialogs below wait for their organization and catalog.
+  useEffect(() => {
+    if (initialSetup) onSetupOpened?.();
+  }, [initialSetup, onSetupOpened]);
 
   useEffect(() => {
     if (focusedMachineId)
@@ -148,6 +165,13 @@ export function MachinesView({
 
   const machines = state.machines ?? [];
   const empty = state.machines !== null && machines.length === 0;
+  const showChoices = purchases && empty && !!onSelectLocal;
+  const localDetails = (
+    <LocalDetails
+      connection={localSelected ? connection : undefined}
+      onOpenResources={localSelected ? onOpenResources : undefined}
+    />
+  );
   // Every machine is its own subscription on the same card, so a failed payment puts all of the
   // ones still running at risk. `null` while the list is loading keeps the warning plural.
   const remove = (machine: Machine) => {
@@ -303,34 +327,45 @@ export function MachinesView({
       )}
 
       <div>
-        {onSelectLocal && (
-          <PageSection title="This computer">
-            <div
-              className="overflow-hidden rounded-xl border bg-card/40"
-              aria-label="Local machine"
-            >
-              <div className="flex flex-col items-start justify-between gap-4 p-5 md:flex-row md:items-center md:p-6">
-                <div className="flex min-w-0 items-center gap-3">
-                  <MachineIcon local className="size-6 text-muted-foreground" />
-                  <div className="min-w-0">
-                    <p className="flex flex-wrap items-center gap-2.5 text-ui">
-                      Your local files, terminals, and agents.
-                      {localSelected && <Badge variant="secondary">Current</Badge>}
-                    </p>
+        {showChoices ? (
+          <>
+            <MachineChoices
+              onOpenFolder={localSelected ? onOpenLocalFolder : undefined}
+              onSelectLocal={onSelectLocal}
+              canRent={!!state.catalog && !!organization}
+              canConnect={!!organization && (!!state.catalog || !state.loading)}
+              onContinue={(choice) => (choice === "rent" ? newVps() : connectServer())}
+            />
+            <SettingsCard className="mt-ds-group">{localDetails}</SettingsCard>
+          </>
+        ) : (
+          onSelectLocal && (
+            <PageSection title="This computer">
+              <div
+                className="overflow-hidden rounded-xl border bg-card/40"
+                aria-label="Local machine"
+              >
+                <div className="flex flex-col items-start justify-between gap-4 p-5 md:flex-row md:items-center md:p-6">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <MachineIcon local className="size-6 text-muted-foreground" />
+                    <div className="min-w-0">
+                      <p className="flex flex-wrap items-center gap-2.5 text-ui">
+                        Your local files, terminals, and agents.
+                        {localSelected && <Badge variant="secondary">Current</Badge>}
+                      </p>
+                    </div>
                   </div>
+                  <Button variant="outline" size="md" className="shrink-0" onClick={onSelectLocal}>
+                    {localSelected ? "Open project" : "Use this computer"}
+                  </Button>
                 </div>
-                <Button variant="outline" size="md" className="shrink-0" onClick={onSelectLocal}>
-                  {localSelected ? "Open project" : "Use this computer"}
-                </Button>
+                {localDetails}
               </div>
-              <AdvancedDetails>
-                <DaemonDetails connection={localSelected ? connection : undefined} />
-              </AdvancedDetails>
-            </div>
-          </PageSection>
+            </PageSection>
+          )
         )}
 
-        {purchases ? (
+        {showChoices ? null : purchases ? (
           <PageSection
             title="Cloud machines"
             action={
@@ -518,9 +553,9 @@ function MachineCard({
   const external = isExternal(machine);
   return (
     <div className="overflow-hidden rounded-xl border bg-card/40">
-      <div className="p-5 sm:p-6">
-        <div className="flex items-start justify-between gap-4">
-          <div className="min-w-0">
+      <div className="@container p-5 sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-ds-3">
+          <div className="min-w-0 basis-full @md:flex-1">
             <div className="flex flex-wrap items-center gap-2.5">
               <MachineIconPicker machine={machine} onSave={onIconChange} />
               <span
@@ -594,6 +629,17 @@ function MachineCard({
               )}
             </div>
           </div>
+          {purchases && onOpen && !undeployed && !isSettingUp(machine) && (
+            <Button
+              variant="outline"
+              size="md"
+              className="shrink-0"
+              onClick={onOpen}
+              disabled={opening}
+            >
+              Open project
+            </Button>
+          )}
           {!purchases ? (
             onOpen && (
               <Button
@@ -906,6 +952,50 @@ function DaemonUpdateNotice({
         </p>
       </div>
     </Notice>
+  );
+}
+
+function LocalDetails({
+  connection,
+  onOpenResources,
+}: {
+  connection: DaemonConnectionInfo | undefined;
+  onOpenResources: (() => void) | undefined;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const row =
+    "flex w-full cursor-pointer items-center gap-ds-3 px-ds-group py-ds-3 text-ui text-fg-secondary transition-colors duration-(--ds-motion-duration-fast) hover:bg-fill-hover hover:text-fg-primary focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-focus focus-visible:outline-none";
+  return (
+    <>
+      {onOpenResources && (
+        <button type="button" className={row} onClick={onOpenResources}>
+          <Activity className="size-ds-icon-md" aria-hidden />
+          Resources
+          <ChevronRight className="ml-auto size-ds-icon-md" aria-hidden />
+        </button>
+      )}
+      <button
+        type="button"
+        className={row}
+        aria-expanded={expanded}
+        onClick={() => setExpanded(!expanded)}
+      >
+        <Settings2 className="size-ds-icon-md" aria-hidden />
+        Advanced
+        <ChevronDown
+          aria-hidden
+          className={cn(
+            "ml-auto size-ds-icon-md transition-transform duration-(--ds-motion-duration-quick) ease-ds-move motion-reduce:transition-none",
+            expanded && "rotate-180",
+          )}
+        />
+      </button>
+      <Collapse open={expanded}>
+        <div className="px-ds-group pb-ds-group">
+          <DaemonDetails connection={connection} />
+        </div>
+      </Collapse>
+    </>
   );
 }
 

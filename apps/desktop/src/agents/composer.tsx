@@ -64,7 +64,8 @@ import { useComposerWheel } from "./composer-wheel";
 import { useTextareaAutosize } from "./use-textarea-autosize";
 import { FastModeToggle } from "./fast-mode-toggle";
 import { codexPermissionModes, effortName, hasComposerOptions } from "./composer-options";
-import { isNewChatStarting } from "./context";
+import { hasConversation } from "./provider-switch";
+import { isNewChatStarting, WelcomePromptContext } from "./context";
 import { AgentModePicker } from "./agent-mode-picker";
 import { findAgentModel } from "@concors/protocol";
 import { useAgentModelSelection } from "./use-model-selection";
@@ -88,6 +89,7 @@ import { SlashCommandMenu } from "./slash-menu";
 import { clipboardHasImage, readClipboardImage } from "@/tauri";
 import { useFileDrop } from "@/window/use-file-drop";
 import { ATTACHMENT_LIMIT_BYTES, fileBase64, fitImage, fitImageFile } from "./image-attachment";
+import { AttachmentCard } from "./attachment-card";
 import { ImageViewer } from "./attachment-preview";
 import { readDraggedFiles } from "@/files/dropped-files";
 import { useChatInsert } from "./chat-insert";
@@ -238,14 +240,15 @@ export function AgentComposer({
   const uploads = !!connection?.uploads;
   // Attachments still uploading, or stopped, hold the message back until they are sent or removed.
   const waiting = unsent(attachments);
-  // A new chat's CLI takes seconds to start. Typing goes on meanwhile, and Send waits for it.
-  const agentStarting = !agent.threadId && agent.status === "starting";
+  // A provider can publish its thread id before it finishes starting. Keep the first
+  // message pending until the agent is ready, even if the first snapshot already has an id.
+  const preparing = isNewChatStarting(agent);
+  const agentStarting = preparing || (!agent.threadId && agent.status === "starting");
   const failedUpload = attachments.find(
     (file): file is UploadAttachment => isUpload(file) && !!file.error,
   );
   // Decides how a message is delivered. What the composer shows follows `looksActive` instead.
   const active = ["starting", "working", "needs_input"].includes(agent.status);
-  const preparing = isNewChatStarting(agent);
   const looksActive = active && !preparing;
   // A message sent while its attachments upload waits for them. Its text is locked meanwhile, so
   // what goes is what was sent; removing a slow file still sends the rest sooner. "Don't send yet"
@@ -500,6 +503,29 @@ export function AgentComposer({
         canSteer(input.message, input.attachments.length),
     );
   };
+  const welcome = useContext(WelcomePromptContext);
+  const acceptWelcome = useEffectEvent(() => {
+    if (!welcome || !welcome.claim()) return;
+    if (
+      welcome.send &&
+      !hasConversation(agent) &&
+      !agent.turnId &&
+      (agentStarting || (agent.status === "idle" && agent.threadId)) &&
+      !busy &&
+      !attempt &&
+      !draft &&
+      !attachments.length &&
+      !attaching &&
+      !configuring
+    ) {
+      void followUp({ message: welcome.message, attachments: [] });
+    } else {
+      setDraft((prior) => (prior ? prior + "\n" + welcome.message : welcome.message));
+    }
+  });
+  useEffect(() => {
+    if (visible && connected && welcome?.sessionId === agent.id) acceptWelcome();
+  }, [visible, connected, welcome, agent.id]);
   useEffect(() => {
     if (!deferred || ((waiting || agentStarting || !connected) && !failedUpload)) return;
     // The uploads settled or the agent started outside React (the machine answered); the wait
@@ -1472,7 +1498,11 @@ export function AgentComposer({
           <Reveal show={attachments.length > 0 || reading > 0}>
             <div
               data-composer-attachments
-              className={`flex flex-wrap gap-2 pb-2 ${compact ? "px-2 pt-1" : "pt-[5px]"}`}
+              className={
+                compact
+                  ? "flex flex-wrap gap-2 px-2 pt-1 pb-2"
+                  : "flex flex-wrap gap-ds-2 overflow-y-auto pb-ds-2"
+              }
             >
               <RevealList inline>
                 {[
@@ -1494,7 +1524,7 @@ export function AgentComposer({
                       role="status"
                       aria-label="Reading attachment"
                       data-composer-attachment-reading
-                      className="flex size-12 shrink-0 items-center justify-center rounded-lg border bg-muted/50 text-muted-foreground"
+                      className="flex size-ds-12 shrink-0 items-center justify-center rounded-lg border bg-muted/50 text-muted-foreground"
                     >
                       <LoaderCircle className="size-ds-icon-sm animate-spin" aria-hidden="true" />
                     </div>
@@ -1845,11 +1875,15 @@ function AttachmentChip({
 }) {
   const upload = isUpload(file) ? file : null;
   const progress = useUploadProgress(upload?.id ?? "");
-  const image = isUpload(file)
-    ? filePreview(file.id)
-    : file.mime.startsWith("image/")
-      ? file
-      : null;
+  const [broken, setBroken] = useState<DraftAttachment | null>(null);
+  const image =
+    broken === file
+      ? null
+      : isUpload(file)
+        ? filePreview(file.id)
+        : file.mime.startsWith("image/")
+          ? file
+          : null;
   const state = !upload
     ? undefined
     : upload.upload
@@ -1859,10 +1893,30 @@ function AttachmentChip({
         : "uploading";
   const percent =
     upload && upload.size ? Math.min(100, Math.round((progress.received / upload.size) * 100)) : 0;
+  const card = !compact && !image;
   const label = upload?.error ? `${file.name}: ${upload.error}` : file.name;
+  const remove = (
+    <SidebarTooltip place="above" content="Remove">
+      <button
+        type="button"
+        aria-label={`Remove ${file.name}`}
+        disabled={disabled}
+        onClick={onRemove}
+        className={`flex shrink-0 items-center justify-center rounded-full focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-50 ${compact ? "mobile-attachment-remove absolute -top-1.5 -left-1.5 size-5 border bg-background text-foreground shadow-sm" : card ? "size-(--ds-size-control) text-muted-foreground hover:bg-fill-hover hover:text-foreground" : "absolute top-0 right-0 size-(--ds-size-control-sm) bg-background/80 text-foreground hover:bg-background"}`}
+      >
+        <X className="size-ds-icon-sm" />
+      </button>
+    </SidebarTooltip>
+  );
   return (
-    <div data-composer-attachment data-upload={state} className="group relative size-12 shrink-0">
-      <div className="relative size-full overflow-hidden rounded-lg border bg-muted/50">
+    <div
+      data-composer-attachment
+      data-upload={state}
+      className={`group relative shrink-0 ${compact ? "size-12" : card ? "h-ds-12 w-64 max-w-[100cqw]" : "h-ds-12 w-[calc(var(--ds-space-8)*2)]"}`}
+    >
+      <div
+        className={`relative size-full overflow-hidden rounded-lg bg-muted/50 ${card ? "flex items-center pr-ds-1" : "border"}`}
+      >
         {image ? (
           <ImageViewer
             file={image}
@@ -1879,10 +1933,13 @@ function AttachmentChip({
               <img
                 className="size-full object-cover"
                 alt={file.name}
+                onError={() => setBroken(file)}
                 src={`data:${image.mime};base64,${image.data}`}
               />
             </button>
           </ImageViewer>
+        ) : card ? (
+          <AttachmentCard file={file} error={upload?.error} />
         ) : (
           <SidebarTooltip place="above" content={label}>
             <div className="flex size-full flex-col items-center justify-center gap-0.5 px-1 text-muted-foreground">
@@ -1907,7 +1964,9 @@ function AttachmentChip({
           </div>
         )}
         {state === "failed" && (
-          <div className="absolute inset-0 flex items-center justify-center bg-background/80 text-destructive">
+          <div
+            className={`flex items-center justify-center text-destructive ${card ? "size-(--ds-size-control) shrink-0" : "absolute inset-0 bg-background/80"}`}
+          >
             {onRetry ? (
               <SidebarTooltip
                 place="above"
@@ -1932,18 +1991,9 @@ function AttachmentChip({
             )}
           </div>
         )}
+        {card && remove}
       </div>
-      <SidebarTooltip place="above" content="Remove">
-        <button
-          type="button"
-          aria-label={`Remove ${file.name}`}
-          disabled={disabled}
-          onClick={onRemove}
-          className={`mobile-attachment-remove absolute -top-1.5 -left-1.5 flex size-5 items-center justify-center rounded-full border bg-background text-foreground shadow-sm hover:bg-raised-opaque focus-visible:opacity-100 disabled:opacity-50 ${compact ? "" : "opacity-0 group-hover:opacity-100"}`}
-        >
-          <X className="size-ds-icon-xs" />
-        </button>
-      </SidebarTooltip>
+      {!card && remove}
     </div>
   );
 }

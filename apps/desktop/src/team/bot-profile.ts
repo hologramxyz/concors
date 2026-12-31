@@ -142,7 +142,8 @@ export function botProfile(form: FormData) {
 
 /** `base`, or `base-2`, `base-3`… when a bot already has that name. */
 export function freeBotName(base: string, taken: readonly string[]) {
-  const used = new Set(taken.map((name) => name.toLowerCase()));
+  base = base.trim().toLowerCase();
+  const used = new Set(taken.map((name) => name.trim().toLowerCase()));
   if (!used.has(base)) return base;
   for (let n = 2; ; n++) if (!used.has(`${base}-${n}`)) return `${base}-${n}`;
 }

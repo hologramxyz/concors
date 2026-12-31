@@ -49,7 +49,7 @@ export const Avatars: Story = {
   },
 };
 
-/** A code block as the chat draws it: mono 12px on a sunken fill, with its copy button. */
+/** A code block as the chat draws it: mono 12px on a raised fill, with its copy button. */
 export const CodeBlock: Story = {
   render: () => (
     <AgentMarkdown>
@@ -112,5 +112,51 @@ export const Links: Story = {
   play: async ({ canvas }) => {
     const link = canvas.getByRole("link", { name: "release notes" });
     await expect(getComputedStyle(link).textDecorationLine).toContain("underline");
+  },
+};
+
+/** A narrow reply still shows all three columns, and scrolling code keeps its controls. */
+export const ChatFormatting: Story = {
+  render: () => (
+    <div
+      className="max-h-64 overflow-y-auto"
+      data-example-scroll
+      tabIndex={0}
+      role="region"
+      aria-label="Example reply"
+    >
+      <AgentMarkdown>
+        {[
+          "| Option | What it does | Effect on requests |",
+          "| --- | --- | --- |",
+          "| Debounce | Waits until typing pauses before sending your query. | Skips requests while you type. |",
+          "",
+          "> Keep the original text.",
+          "",
+          "```diff",
+          "-old",
+          "+new",
+          "```",
+          "",
+          "```ts",
+          ...Array.from({ length: 24 }, (_, i) => `const value${i} = ${i};`),
+          "```",
+        ].join("\n")}
+      </AgentMarkdown>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const table = canvasElement.querySelector<HTMLElement>(".chat-table");
+    if (!table) throw new Error("Missing Markdown table");
+    await expect(table.scrollWidth).toBeLessThanOrEqual(table.clientWidth);
+    const scroll = canvasElement.querySelector<HTMLElement>("[data-example-scroll]");
+    const header = scroll?.querySelectorAll<HTMLElement>("[data-code-header]")[1];
+    if (!scroll || !header) throw new Error("Missing scrollable code example");
+    scroll.scrollTop = scroll.scrollHeight;
+    await expect(header.getBoundingClientRect().top).toBeCloseTo(
+      scroll.getBoundingClientRect().top,
+      0,
+    );
+    scroll.scrollTop = 0;
   },
 };

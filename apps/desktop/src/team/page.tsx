@@ -26,6 +26,7 @@ import { TeamHeader } from "./parts";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { manualBoardsEnabled, TeamBindingContext, useTeam } from "./state";
 
+import type { AddBotAction } from "./bot-connect";
 import { BotDock } from "./bot-dock";
 import { AgentBotPage } from "./agent-bot-page";
 import { PersonalSpace } from "./provider";
@@ -48,7 +49,12 @@ function useBinding(props: PageProps) {
 
 // The dock shares the active machine binding even outside the Teams route.
 export function WorkspaceBotDock(
-  props: PageProps & { returnHere?: (() => void) | undefined; onTeams?: boolean; page?: string },
+  props: PageProps & {
+    onAddBotChange?: (action: AddBotAction | null) => void;
+    returnHere?: (() => void) | undefined;
+    onTeams?: boolean;
+    page?: string;
+  },
 ) {
   const binding = useBinding(props);
   return (

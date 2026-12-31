@@ -48,8 +48,8 @@ describe("projectSetupDone", () => {
   it("resolves once the setup is done, and stops listening", async () => {
     const { connection, push, unsubscribe } = fakeConnection([setup("working")]);
     const done = projectSetupDone(connection, "s1");
-    push([setup("done")]);
-    await expect(done).resolves.toBeUndefined();
+    push([{ ...setup("done"), projectId: "existing" }]);
+    await expect(done).resolves.toBe("existing");
     expect(unsubscribe).toHaveBeenCalledTimes(1);
   });
 

@@ -105,6 +105,8 @@ describe("design tokens", () => {
       header: "48px",
       narrow: "640px",
       reading: "768px",
+      thread: "520px",
+      "thread-min": "360px",
       "space-control": "4px",
       "space-related": "8px",
       "space-group": "16px",

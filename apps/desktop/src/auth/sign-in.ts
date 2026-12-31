@@ -91,7 +91,7 @@ export async function signInWithBrowser(
  * fails, the page itself is the better place to find out.
  */
 export function useSignInOptions(api: ApiClient) {
-  const [configured, setConfigured] = useState(true);
+  const [configured, setConfigured] = useState<boolean | null>(null);
   const [apple, setApple] = useState(false);
   useEffect(() => {
     if (!isTauri()) return;
@@ -112,11 +112,16 @@ export function useSignInOptions(api: ApiClient) {
   if (!isTauri())
     return {
       apple: false,
+      configured: null,
       unavailable:
         "Signing in opens your browser, which only the Concors desktop app can do. Open the app to sign in.",
     };
   return {
     apple,
-    unavailable: configured ? null : "Sign-in is not set up on this Concors server yet.",
+    configured,
+    unavailable:
+      configured === false
+        ? "Sign-in is disabled on this server. You can still work on local projects."
+        : null,
   };
 }

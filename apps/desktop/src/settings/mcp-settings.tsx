@@ -1,3 +1,4 @@
+import { CompactLayoutContext } from "@/components/compact-layout";
 import { Field, fieldStack } from "@/components/ui/form-field";
 import { EmptyState } from "@/components/ui/empty-state";
 import { useContext, useEffect, useState } from "react";
@@ -23,7 +24,13 @@ import {
 import { ListRow } from "@/components/ui/list-row";
 import { PageSection, Section, SettingsCard } from "@/views/settings-primitives";
 import { mcpServerInput, secretKeys } from "./mcp-servers";
-import { directoryServer, hasDirectoryEntry, MCP_DIRECTORY } from "./mcp-directory";
+import { McpLogo } from "./mcp-logo";
+import {
+  directoryEntryForUrl,
+  directoryServer,
+  hasDirectoryEntry,
+  MCP_DIRECTORY,
+} from "./mcp-directory";
 import { Select, SelectOption } from "@/components/ui/select";
 
 /**
@@ -31,6 +38,7 @@ import { Select, SelectOption } from "@/components/ui/select";
  * machine: the page knows their names only, and a saved value left blank is kept.
  */
 export function McpSettings() {
+  const title = useContext(CompactLayoutContext) ? "MCP servers" : "Connected tools (MCP)";
   const connection = useContext(TerminalConnectionContext);
   const [state, setState] = useState(connection?.state);
   const [servers, setServers] = useState<McpServerSummary[] | null>(null);
@@ -79,7 +87,7 @@ export function McpSettings() {
       .filter((server) => server.name !== name)
       .map((server) => mcpServerInput(server));
   return (
-    <Section title="MCP servers">
+    <Section title={title}>
       {!supported ? (
         <EmptyState
           role="status"
@@ -111,6 +119,9 @@ export function McpSettings() {
             )}
             {servers?.map((server) => (
               <div key={server.name} className="flex items-start gap-3 p-4">
+                <McpLogo
+                  entry={server.type === "stdio" ? undefined : directoryEntryForUrl(server.url)}
+                />
                 <div className="min-w-0 flex-1">
                   <p className="flex items-center gap-2 text-sm font-medium">
                     {server.name}
@@ -172,7 +183,7 @@ export function McpSettings() {
         // Ready-made servers, so the common ones need no address looked up and typed in.
         <PageSection
           title="Discover"
-          description="Services that host their own MCP server. Add one, then sign in from a chat with /mcp."
+          description="Add a tool to this machine. In a supported chat, type /mcp to check its status and sign in if needed."
         >
           <ul aria-label="MCP servers to add" className="grid gap-ds-2 sm:grid-cols-2">
             {MCP_DIRECTORY.map((entry) => {
@@ -186,18 +197,15 @@ export function McpSettings() {
               return (
                 <li key={entry.name} className="min-w-0 rounded-ds-lg bg-surface-raised">
                   <ListRow
+                    leading={<McpLogo entry={entry} />}
                     className="h-full px-ds-4 py-ds-3 hover:bg-transparent"
-                    title={
-                      <>
-                        {entry.label}
-                        {!entry.signIn && (
-                          <span className="ml-ds-2 text-xs font-normal text-fg-secondary">
-                            No sign-in needed
-                          </span>
-                        )}
-                      </>
+                    title={entry.label}
+                    preview={
+                      <span className="block text-xs whitespace-normal">
+                        {entry.description}
+                        {!entry.signIn && " No sign-in needed"}
+                      </span>
                     }
-                    preview={<span className="text-xs">{entry.description}</span>}
                     actions={
                       added ? (
                         <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">

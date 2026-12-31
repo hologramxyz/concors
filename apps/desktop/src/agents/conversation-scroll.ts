@@ -5,6 +5,7 @@ import {
   HISTORY_WINDOW,
   type ConversationHistory,
 } from "./conversation-history";
+import { atHistoryEdge, useHistoryInput } from "./history-input";
 import { firstBelow } from "./message-geometry";
 import type { MessageEntry } from "./message-index";
 
@@ -121,7 +122,6 @@ export function useConversationScroll(
     };
     readingPositions.set(history, anchor.current);
   }, [history]);
-  const [manualPaging, setManualPaging] = useState(false);
   // Movement is toward one particular page boundary. A prepend can leave us in
   // the buffer (even at the top) when calls fold together. Neither its resize
   // nor the scroll event from restoring the anchor asks for another page.
@@ -159,13 +159,6 @@ export function useConversationScroll(
       return null;
     };
     const direction = edge();
-    // If a page added no height, further scrolling at that end is impossible.
-    // Keep the explicit paging controls available there, as on a short screen.
-    setManualPaging(
-      !direction &&
-        ((hasEarlier && viewport.scrollTop <= 1) ||
-          (hasNewer && viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop <= 1)),
-    );
     if (direction && direction !== loading)
       void load(
         direction,
@@ -184,6 +177,33 @@ export function useConversationScroll(
     history,
     load,
   ]);
+  // Prefetch never evicts a visible row. Scrolling past a hard stop explicitly
+  // requests the next window, including when all its rows fold into one header.
+  const historyInput = useHistoryInput((list, direction) => {
+    if (
+      !visible ||
+      !ready ||
+      loading ||
+      error ||
+      jumping.current ||
+      Math.abs(list.scrollTop - lastTop.current) > 1 ||
+      !atHistoryEdge(list, direction)
+    )
+      return;
+    const earlier = direction === "earlier";
+    const boundary = earlier ? first : last;
+    if (!boundary || !(earlier ? hasEarlier : hasNewer)) return;
+    const request = { direction, boundary };
+    travel.current = request;
+    void load(
+      direction,
+      () =>
+        scroll.current === list &&
+        !!list.clientHeight &&
+        travel.current === request &&
+        atHistoryEdge(list, direction),
+    );
+  });
   const onScroll = useCallback(() => {
     const viewport = scroll.current;
     if (!visible || !viewport?.clientHeight || jumping.current) return;
@@ -384,6 +404,6 @@ export function useConversationScroll(
     atBottom,
     latest,
     jumpToMessage,
-    manualPaging: manualPaging && !loading && !error,
+    historyInput,
   };
 }

@@ -4,7 +4,7 @@ An MCP server can attach an interactive card to a tool's result: the tool names 
 resource in `_meta.ui.resourceUri`, and a host that supports the
 [MCP Apps extension](https://github.com/modelcontextprotocol/ext-apps) (`io.modelcontextprotocol/ui`,
 stable 2026-01-26) shows that page beside the call. Claude, ChatGPT, Goose and VS Code render them;
-the Concors desktop app does too, for the machine-wide MCP servers set in Settings → MCP servers.
+the Concors desktop app does too, for the machine-wide MCP servers set in Settings → Connected tools (MCP).
 
 ## How it fits together
 
@@ -48,6 +48,6 @@ A stdio server runs twice while a card is open, once for the agent and once for 
 ## Trying it
 
 `packages/daemon/src/mcp-apps/testing/fixture-server.ts` is a stdio server with a counter card. Add it
-in Settings → MCP servers (command `node`, arguments
+in Settings → Connected tools (MCP) (command `node`, arguments
 `--disable-warning=ExperimentalWarning <path to fixture-server.ts>`), then ask an agent to call
 `show_counter`.

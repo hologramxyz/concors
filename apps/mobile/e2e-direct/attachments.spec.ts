@@ -120,11 +120,6 @@ test("mobile uploads more than three files, and files over 1 MB, through the nat
     await preview.getByRole("button", { name: "Close attachment", exact: true }).click();
     await expect(preview).toHaveCount(0);
 
-    // An image opens over the whole screen, not in a sheet, and fingers zoom it.
-    await sent.getByRole("button", { name: "Open banner.png", exact: true }).tap();
-    const viewer = ui.locator('[data-image-viewer="fullscreen"]');
-    await expect(viewer).toBeVisible();
-    await expect(ui.getByRole("dialog", { name: "banner.png", exact: true })).toBeVisible();
     const box = async (locator: {
       boundingBox(): Promise<{ x: number; y: number; width: number; height: number } | null>;
     }) => {
@@ -133,6 +128,23 @@ test("mobile uploads more than three files, and files over 1 MB, through the nat
       return found;
     };
     const screen = await box(page.locator('iframe[title="Concors project"]'));
+    // Pan back to the first attachment. A programmatic scroll while following the
+    // latest reply is undone by the chat before the tap can reach the thumbnail.
+    const touch = await page.context().newCDPSession(page);
+    const log = await box(ui.getByRole("log"));
+    for (const dy of [0, 25, 50, 75, 100]) {
+      await touch.send("Input.dispatchTouchEvent", {
+        type: dy === 0 ? "touchStart" : "touchMove",
+        touchPoints: [{ x: log.x + log.width / 2, y: log.y + log.height / 2 + dy, id: 0 }],
+      });
+    }
+    await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+
+    // An image opens over the whole screen, not in a sheet, and fingers zoom it.
+    await sent.getByRole("button", { name: "Open banner.png", exact: true }).tap();
+    const viewer = ui.locator('[data-image-viewer="fullscreen"]');
+    await expect(viewer).toBeVisible();
+    await expect(ui.getByRole("dialog", { name: "banner.png", exact: true })).toBeVisible();
     await expect
       .poll(async () => (await viewer.boundingBox())?.height)
       .toBeCloseTo(screen.height, 0);
@@ -150,7 +162,6 @@ test("mobile uploads more than three files, and files over 1 MB, through the nat
     await page.touchscreen.tap(centre.x, centre.y);
     await expect(image).toHaveAttribute("style", /scale\(1\)/);
     // Two fingers spreading from 60px to 180px apart triple it.
-    const touch = await page.context().newCDPSession(page);
     const fingers = (gap: number) => [
       { x: centre.x - gap / 2, y: centre.y, id: 0 },
       { x: centre.x + gap / 2, y: centre.y, id: 1 },

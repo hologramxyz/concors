@@ -203,13 +203,46 @@ export function groupTurnActivity(rows: readonly TimelineEntry[]): TimelineEntry
   return view;
 }
 
-export function activityFailureLabel(rows: readonly TimelineEntry[]): string | undefined {
-  const failures = rows.filter(
-    (item) => item.quiet && item.status === "failed" && item.approval !== DECLINED,
-  );
-  if (!failures.length) return undefined;
-  const noun = failures.every((item) => stepKind(item) === "command") ? "command" : "step";
-  return `${failures.length} ${noun}${failures.length === 1 ? "" : "s"} failed`;
+/** A successful answer alone does not resolve a failed tool call. Only match an exact
+ * command in the same working directory and turn. Display labels and truncated commands
+ * are ambiguous. Count one successful retry even after several attempts. */
+export function activityOutcome(rows: readonly TimelineEntry[]) {
+  const pending = new Map<string, number>();
+  let commands = 0;
+  let other = 0;
+  let recovered = 0;
+  for (const item of rows) {
+    if (!item.quiet || item.approval === DECLINED) continue;
+    const shell = item.presentation;
+    if (shell?.type !== "shell") {
+      if (item.status === "failed") other++;
+      continue;
+    }
+    if (item.status !== "failed" && (!pending.size || item.status !== "completed")) continue;
+    const command = shell.command;
+    const key =
+      command?.trim() && command !== "Command" && command.length < 16000
+        ? JSON.stringify([item.sessionId, item.turnId, shell.cwd, command])
+        : undefined;
+    if (item.status === "failed") {
+      commands++;
+      if (key) pending.set(key, (pending.get(key) ?? 0) + 1);
+    } else if (key) {
+      const attempts = pending.get(key);
+      if (!attempts || (exitCode(item) ?? 0) !== 0) continue;
+      commands -= attempts;
+      pending.delete(key);
+      recovered++;
+    }
+  }
+  const failures = other + commands;
+  const noun = other ? "step" : "command";
+  return {
+    failure: failures ? `${failures} ${noun}${failures === 1 ? "" : "s"} failed` : undefined,
+    recovery: recovered
+      ? `${recovered} ${recovered === 1 ? "retry" : "retries"} succeeded`
+      : undefined,
+  };
 }
 
 /** Whether every call in `rows` is a command and every one failed, so the failure says it all. */

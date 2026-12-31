@@ -25,6 +25,7 @@ export const mockMessage = (
 export async function openMockTeam(
   page: Page,
   messages: Record<"design" | "scout", ReturnType<typeof mockMessage>[]>,
+  visibility: "public" | "private" = "public",
 ) {
   await signedIn(page, "Riley Park", undefined, { teamPilot: true });
   await page.addInitScript(() => localStorage.setItem("concors.mobile-app-ios.dismissed", "true"));
@@ -37,7 +38,7 @@ export async function openMockTeam(
     rooms: [
       { id: "design", name: "design", kind: "channel", people, bots: ["scout"] },
       { id: "scout", name: "scout", kind: "dm", people: [user], bots: ["scout"] },
-    ].map((room) => ({ ...room, topic: "", description: "", visibility: "public", lastAt: at(1) })),
+    ].map((room) => ({ ...room, topic: "", description: "", visibility, lastAt: at(1) })),
     bots: [
       {
         id: "scout",

@@ -26,11 +26,23 @@ test("a regular account keeps personal artifacts without loading Teams, even wit
   await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
   const nav = page.getByRole("navigation", { name: "Settings" });
   await expect(nav).toBeVisible();
-  await expect(nav.getByRole("button", { name: /^(Team|Usage)$/ })).toHaveCount(0);
+  await expect(nav.getByRole("button", { name: /^(Team|Bot credits)$/ })).toHaveCount(0);
   expect(calls).toEqual([]);
 });
-test("an unfunded pilot admin can see Usage without checkout", async ({ page }) => {
+test("an unfunded pilot admin can see Bot credits without checkout", async ({ page }) => {
   await signedIn(page, undefined, undefined, { teamPilot: true });
+  await page.route("**/api/v1/billing?*", (route) =>
+    route.fulfill({
+      json: {
+        configured: true,
+        waived: true,
+        hasPaymentMethod: false,
+        card: null,
+        paymentFailedAt: null,
+        prices: [],
+      },
+    }),
+  );
   await page.route("**/api/v1/team/", (route) =>
     route.fulfill({
       json: {
@@ -50,11 +62,21 @@ test("an unfunded pilot admin can see Usage without checkout", async ({ page }) 
   await expect(page.getByRole("button", { name: /^(Supervisor|Overview)$/ })).toHaveCount(0);
   await page.getByRole("button", { name: /^Account:/ }).click();
   await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
-  await page.getByRole("button", { name: "Usage", exact: true }).click();
+  await page
+    .getByRole("region", { name: "Account & team" })
+    .getByRole("button", { name: "Billing & usage", exact: true })
+    .click();
   await expect(page.getByRole("region", { name: "Bot credits" })).toContainText(
     "You need $0.25 available per bot",
   );
+  await expect(page.getByRole("region", { name: "Payment method" })).toHaveCount(0);
+  await expect(page.getByText("No bot activity yet")).toBeHidden();
+  await page.getByText("Recent activity", { exact: true }).click();
   await expect(page.getByText("No bot activity yet")).toBeVisible();
+  await page.screenshot({
+    path: test.info().outputPath("bot-credits.png"),
+    animations: "disabled",
+  });
   await expect(page.getByRole("button", { name: /buy|add .*credits/i })).toHaveCount(0);
 });
 

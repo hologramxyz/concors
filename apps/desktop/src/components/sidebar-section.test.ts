@@ -7,7 +7,6 @@ const section = (props: Omit<Partial<Parameters<typeof SidebarSection>[0]>, "chi
   renderToStaticMarkup(
     createElement(SidebarSection, {
       title: "Done",
-      label: true,
       ...props,
       children: "Release editor",
     }),

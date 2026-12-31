@@ -70,6 +70,7 @@ describe("botProfile", () => {
 
 describe("freeBotName", () => {
   it("numbers a role picked again", () => {
+    expect(freeBotName("Engineer", [" engineer ", "ENGINEER-2"])).toBe("engineer-3");
     expect(freeBotName("writer", [])).toBe("writer");
     expect(freeBotName("writer", ["Writer", "writer-2"])).toBe("writer-3");
   });

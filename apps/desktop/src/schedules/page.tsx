@@ -2,6 +2,7 @@ import {
   ArrowUpRight,
   ChevronDown,
   Clock,
+  FolderOpen,
   Pause,
   Pencil,
   Play,
@@ -55,7 +56,9 @@ export function SchedulesPage({
   connected,
   connectionFailed,
   onOpenAgent,
+  onOpenFolder,
 }: {
+  onOpenFolder?: () => void;
   workspace: WorkspaceSnapshot | null;
   connected: boolean;
   connectionFailed: boolean;
@@ -164,10 +167,19 @@ export function SchedulesPage({
             !canCreate ? "Open a project folder to create your first schedule." : undefined
           }
           action={
-            <Button size="xl" disabled={!canCreate} onClick={() => setEditing("new")}>
-              <Plus />
-              New schedule
-            </Button>
+            canCreate ? (
+              <Button size="xl" onClick={() => setEditing("new")}>
+                <Plus />
+                New schedule
+              </Button>
+            ) : (
+              onOpenFolder && (
+                <Button size="xl" onClick={onOpenFolder}>
+                  <FolderOpen />
+                  Open folder
+                </Button>
+              )
+            )
           }
         />
       ) : (

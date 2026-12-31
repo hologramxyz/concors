@@ -60,17 +60,18 @@ test("a personal bot whose sign-in expired asks to sign in again on the phone", 
   const button = (name: string) => ui.getByRole("button", { name, exact: true });
   await ui.getByRole("button", { name: /^Bots(: |$)/ }).click();
   await button("New bot").click();
-  const dialog = ui.getByRole("dialog", { name: "New bot" });
+  const dialog = ui.locator("[data-new-bot]");
   await dialog.getByLabel("Bot settings", { exact: true }).click();
   const runtime = dialog.getByRole("combobox", { name: "Runs on", exact: true });
-  if (!(await runtime.textContent())?.includes("Your computer")) {
+  if (!(await runtime.textContent())?.includes("Second machine")) {
     await runtime.click();
-    await ui.getByRole("option", { name: "Your computer", exact: true }).click();
+    await ui.getByRole("option", { name: "Second machine", exact: true }).click();
   }
   await dialog.getByRole("combobox", { name: "Agent", exact: true }).click();
   await ui.getByRole("option", { name: "Codex", exact: true }).click();
-  await button("Use this avatar").click();
+  await button("Done").click();
   await button("Custom").click();
+  await dialog.getByRole("textbox", { name: "Name", exact: true }).fill("bot");
   await button("Create bot").click();
   await expect(ui.getByPlaceholder("Message @bot")).toBeVisible();
 

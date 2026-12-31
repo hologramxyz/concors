@@ -11,7 +11,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { SettingsView } from "@/views/settings-view";
-import { SETTINGS_NAV_GROUPS, type SettingsPage } from "@/settings/navigation";
+import { MOBILE_SETTINGS_NAV_GROUPS, type SettingsPage } from "@/settings/navigation";
 import { Section } from "@/views/settings-primitives";
 import { Button } from "@/components/ui/button";
 import { hostAction } from "./bridge";
@@ -81,7 +81,7 @@ export function SettingsDrawer({
           presentation="sheet"
           value={page}
           onValueChange={(value) => onPageChange(value as SettingsPage)}
-          groups={SETTINGS_NAV_GROUPS.map((group) => ({
+          groups={MOBILE_SETTINGS_NAV_GROUPS.map((group) => ({
             label: group.label,
             options: [
               ...group.items

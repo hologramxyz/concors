@@ -151,9 +151,20 @@ export function FleetProvider({
         : [];
     })
     .map((s) => ({ ...s, icon: machines?.find((m) => m.id === s.host.machineId)?.icon }));
+  // Keep the account's machines visible while a daemon is offline or its
+  // background connection has yet to publish its first snapshot.
   const unavailable = (machines ?? [])
-    .filter((m) => m.status !== "deleted" && !list.some((h) => h.machineId === m.id))
-    .map((m) => ({ id: m.id, label: m.name + " " + machineAvailability(m, fetchedAt ?? 0) }));
+    .filter((m) => m.status !== "deleted" && !sources.some((s) => s.host.machineId === m.id))
+    .map((m) => ({
+      id: m.id,
+      label: m.name,
+      icon: m.icon,
+      status: list.some((host) => host.machineId === m.id)
+        ? "Connecting…"
+        : machineAvailability(m, fetchedAt ?? 0) === "provisioning"
+          ? "Setting up"
+          : "Offline",
+    }));
   return (
     <FleetContext value={{ sources, focused, visit, report, unavailable }}>
       {list.map(

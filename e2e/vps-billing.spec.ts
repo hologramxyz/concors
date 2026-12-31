@@ -33,6 +33,7 @@ async function billingApi(
   page: Page,
   options: {
     card?: boolean;
+    teamPilot?: boolean;
     unpriced?: boolean;
     decline?: boolean;
     savedKey?: boolean;
@@ -44,7 +45,7 @@ async function billingApi(
     invoiceStatus?: string | null;
   } = {},
 ) {
-  await signedIn(page);
+  await signedIn(page, undefined, undefined, { teamPilot: options.teamPilot ?? false });
   const state = {
     card: options.card ?? false,
     complete: false,
@@ -236,8 +237,10 @@ async function openCreation(page: Page) {
       .getByRole("button", { name: "Machines", exact: true }),
   ).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await page.getByRole("button", { name: "New machine", exact: true }).first().click();
-  await page.getByRole("menuitem", { name: /^New VPS/ }).click();
+  await page.getByRole("button", { name: "See options", exact: true }).click();
+  const options = page.getByRole("dialog", { name: "Cloud machines" });
+  await expect(options.getByRole("radio", { name: /Rent a Concors machine/ })).toBeChecked();
+  await options.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "New VPS" })).toBeVisible();
   await page.getByRole("textbox", { name: "Name", exact: true }).fill("build-agent");
   await page.getByRole("button", { name: "Continue", exact: true }).click();
@@ -267,27 +270,32 @@ test("create a workspace VPS with a test card and keep billing out of Account", 
   await expect(page.getByRole("heading", { name: "build-agent" })).toBeVisible();
   await page.getByRole("button", { name: "Back to app", exact: true }).click();
   await page.getByRole("button", { name: "Workspace: Personal", exact: true }).click();
-  await expect(page.getByRole("menuitem", { name: /build-agent provisioning/i })).toBeVisible();
-  await page.getByRole("menuitem", { name: /build-agent provisioning/i }).click();
+  await expect(page.getByRole("menuitem", { name: /build-agent Setting up/i })).toBeVisible();
+  await page.getByRole("menuitem", { name: /build-agent Setting up/i }).click();
   await expect(page.locator("#cloud-machine-vps-1")).toBeVisible();
 
   await page
     .getByRole("navigation", { name: "Settings" })
-    .getByRole("button", { name: "Account", exact: true })
+    .getByRole("button", { name: "Concors account", exact: true })
     .click();
   await expect(page.getByRole("heading", { name: "VPS subscriptions" })).toHaveCount(0);
   await page
     .getByRole("navigation", { name: "Settings" })
-    .getByRole("button", { name: "Billing", exact: true })
+    .getByRole("button", { name: "Billing & usage", exact: true })
     .click();
   await expect(page.getByRole("main").getByRole("heading", { name: "Billing" })).toBeVisible();
-  await expect(page.getByRole("main")).toContainText("$6.99/month");
+  const cloud = page.getByRole("region", { name: "Cloud machines" });
+  await expect(cloud.getByText("build-agent", { exact: true })).toBeVisible();
+  await expect(
+    cloud.locator("[data-settings-row]").filter({ hasText: "build-agent" }),
+  ).toContainText("$6.99/month");
+  await expect(page.getByRole("region", { name: "Bot credits" })).toHaveCount(0);
   await expect(page.getByText("Stripe test mode", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Cancel build-agent|Delete/ })).toHaveCount(0);
 });
 
 test("badges share one size, with room above and below their text", async ({ page }) => {
-  await billingApi(page);
+  await billingApi(page, { ready: true });
   await page.route("**/api/v1/github/**", (route) =>
     route.fulfill({
       headers: {
@@ -373,10 +381,10 @@ test("badges share one size, with room above and below their text", async ({ pag
   await page.getByRole("button", { name: "Account: E2E User" }).click();
   await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
   const navigation = page.getByRole("navigation", { name: "Settings" });
-  await navigation.getByRole("button", { name: "Account", exact: true }).click();
+  await navigation.getByRole("button", { name: "Concors account", exact: true }).click();
   await measure("Personal", false);
   await measure("Connected", true);
-  await navigation.getByRole("button", { name: "Billing", exact: true }).click();
+  await navigation.getByRole("button", { name: "Billing & usage", exact: true }).click();
   await measure("No card yet", true);
   expect(paddings.size).toBe(1);
 });
@@ -395,8 +403,10 @@ test("missing Stripe prices cannot be mistaken for a free VPS", async ({ page })
   await page.goto("/");
   await page.getByRole("button", { name: "Workspace: Personal", exact: true }).click();
   await page.getByRole("menuitem", { name: "Manage machines", exact: true }).click();
-  await page.getByRole("button", { name: "New machine", exact: true }).first().click();
-  await page.getByRole("menuitem", { name: /^New VPS/ }).click();
+  await page.getByRole("button", { name: "See options", exact: true }).click();
+  const options = page.getByRole("dialog", { name: "Cloud machines" });
+  await expect(options.getByRole("radio", { name: /Rent a Concors machine/ })).toBeChecked();
+  await options.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(page.getByText("Unavailable", { exact: true }).first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Continue", exact: true })).toBeDisabled();
   await expect(page.getByText("Free", { exact: true })).toHaveCount(0);
@@ -438,7 +448,7 @@ test("machine views reuse fresh data and explicit refresh updates the switcher",
   state.created = true;
   await page.goto("/");
   await page.getByRole("button", { name: "Workspace: Personal", exact: true }).click();
-  await expect(page.getByRole("menuitem", { name: /build-agent provisioning/i })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: /build-agent Setting up/i })).toBeVisible();
   // The local daemon may or may not have finished connecting when the menu opens.
   await expect(page.getByRole("menuitem", { name: "Personal", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
@@ -446,18 +456,18 @@ test("machine views reuse fresh data and explicit refresh updates the switcher",
     state.requests.filter((request) => request.path.endsWith("/machines") && !request.body).length;
   const before = reads();
   await page.getByRole("button", { name: "Workspace: Personal", exact: true }).click();
-  await expect(page.getByRole("menuitem", { name: /build-agent provisioning/i })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: /build-agent Setting up/i })).toBeVisible();
   expect(reads()).toBe(before);
-  await page.getByRole("menuitem", { name: /build-agent provisioning/i }).click();
+  await page.getByRole("menuitem", { name: /build-agent Setting up/i }).click();
   await expect(page.getByRole("heading", { name: "build-agent", exact: true })).toBeVisible();
   // Settings reuses the current machine inventory.
   expect(reads()).toBe(before);
   state.created = false;
   await page.getByRole("button", { name: "Refresh", exact: true }).click();
-  await expect(page.getByText("No cloud machines yet", { exact: true })).toBeVisible();
+  await expect(page.getByText("Where should your agent work?", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Back to app", exact: true }).click();
   await page.getByRole("button", { name: "Workspace: Personal", exact: true }).click();
-  await expect(page.getByRole("menuitem", { name: /build-agent provisioning/i })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: /build-agent/i })).toHaveCount(0);
   expect(reads()).toBe(before + 1);
 });
 
@@ -658,12 +668,12 @@ test("billing and SSH keys stay visible when revisiting settings", async ({ page
   await page.getByRole("button", { name: "Account: E2E User" }).click();
   await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
   const navigation = page.getByRole("navigation", { name: "Settings" });
-  await navigation.getByRole("button", { name: "Billing", exact: true }).click();
+  await navigation.getByRole("button", { name: "Billing & usage", exact: true }).click();
   await expect(page.getByText("4242", { exact: false })).toBeVisible();
   await navigation.getByRole("button", { name: "SSH keys", exact: true }).click();
   await expect(page.getByText("build-agent access", { exact: true })).toBeVisible();
   const reads = state.requests.length;
-  await navigation.getByRole("button", { name: "Billing", exact: true }).click();
+  await navigation.getByRole("button", { name: "Billing & usage", exact: true }).click();
   await expect(page.getByText("4242", { exact: false })).toBeVisible();
   await expect(page.getByText("Loading billing…", { exact: true })).toHaveCount(0);
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
@@ -679,7 +689,7 @@ test("paid invoices use a readable green status badge", async ({ page }) => {
   await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
   await page
     .getByRole("navigation", { name: "Settings" })
-    .getByRole("button", { name: "Billing", exact: true })
+    .getByRole("button", { name: "Billing & usage", exact: true })
     .click();
 
   const paid = page.getByText("Paid", { exact: true });
@@ -729,27 +739,102 @@ test("billing prices never overlap their label, at any window width", async ({ p
   await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
   await page
     .getByRole("navigation", { name: "Settings" })
-    .getByRole("button", { name: "Billing", exact: true })
+    .getByRole("button", { name: "Billing & usage", exact: true })
     .click();
-  const row = page.locator("[data-settings-row]").filter({ hasText: "Prices" });
+  const row = page.getByRole("list", { name: "Monthly prices" });
+  await expect(row).toBeHidden();
+  await page.getByText("Compare monthly prices", { exact: true }).click();
+  await expect(row.getByRole("listitem")).toHaveCount(4);
   await expect(row).toContainText("/month");
   await expect(page.getByText("Per machine, per month.")).toHaveCount(0);
   for (const width of [1600, 1360, 1100, 900, 768, 700, 480, 390]) {
     await page.setViewportSize({ width, height: 850 });
     const overlap = await row.evaluate((node) => {
-      const label = node.querySelector(":scope > div:first-child")?.getBoundingClientRect();
-      if (!label) throw new Error("The Prices row has no label");
       const box = node.getBoundingClientRect();
-      const prices = [...node.querySelectorAll(":scope > div:last-child > span > span")].map((p) =>
-        p.getBoundingClientRect(),
-      );
-      return prices.some(
-        (p) =>
-          p.right > box.right + 0.5 ||
-          p.left < box.left - 0.5 ||
-          !(p.left >= label.right || p.top >= label.bottom),
-      );
+      return [...node.querySelectorAll("li")].some((item) => {
+        const label = item.firstElementChild?.getBoundingClientRect();
+        const price = item.lastElementChild?.getBoundingClientRect();
+        if (!label || !price) throw new Error("Missing size or price");
+        return (
+          price.right > box.right + 0.5 ||
+          price.left < box.left - 0.5 ||
+          !(price.left >= label.right || price.top >= label.bottom)
+        );
+      });
     });
     expect(overlap, `prices at ${width}px`).toBe(false);
   }
+});
+
+test("signed-in first use keeps local folders and Resources available before adding a machine", async ({
+  page,
+}, testInfo) => {
+  await billingApi(page);
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+  await openMachines(page);
+  const machines = page.getByRole("region", { name: "Machines", exact: true });
+  const options = machines.getByRole("button", { name: "See options" });
+  await expect(options).toBeEnabled();
+  await expect(machines.getByRole("button", { name: "Open folder" })).toBeEnabled();
+  await expect(machines.getByText(/Sign in/)).toHaveCount(0);
+  await page.screenshot({
+    path: testInfo.outputPath("machines-first-use.png"),
+    animations: "disabled",
+  });
+  await options.click();
+  const dialog = page.getByRole("dialog", { name: "Cloud machines" });
+  await expect(dialog.getByRole("button", { name: "Continue" })).toBeEnabled();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await machines.getByRole("button", { name: "Advanced" }).click();
+  await expect(machines.getByText("Daemon version", { exact: true })).toBeVisible();
+  await machines.getByRole("button", { name: "Resources" }).click();
+  await expect(page.getByRole("heading", { name: "Resources", level: 2 })).toBeVisible();
+});
+
+test("one billing destination combines bot credits with the active organization's machine charges", async ({
+  page,
+}, testInfo) => {
+  await billingApi(page, { teamPilot: true, ready: true, card: true });
+  await page.route("**/api/v1/team/", (route) =>
+    route.fulfill({
+      json: {
+        teams: [],
+        invitations: [],
+        models: [],
+        turnReserve: 250000,
+        micros: 8500000,
+        spent: 1250000,
+        held: 250000,
+        ledger: [
+          {
+            bot: "Engineer",
+            model: "gpt-5",
+            at: "2026-12-26T13:00:00Z",
+            status: "reserved",
+            cost: null,
+            charged: null,
+          },
+        ],
+      },
+    }),
+  );
+  await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+  await page.goto("/settings/billing");
+  const nav = page.getByRole("navigation", { name: "Settings" });
+  await expect(nav.getByRole("button", { name: "Billing & usage" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(nav.getByRole("button", { name: "Bot credits" })).toHaveCount(0);
+  const credits = page.getByRole("region", { name: "Bot credits" });
+  await expect(credits.getByText("$8.50", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Cloud machines" })).toContainText("build-agent");
+  await expect(page.getByRole("region", { name: "Payment method" })).toContainText("4242");
+  await page.screenshot({
+    path: testInfo.outputPath("billing-combined.png"),
+    animations: "disabled",
+  });
+  await expect(credits.getByText("@Engineer")).toBeHidden();
+  await credits.getByText("Recent activity").click();
+  await expect(credits.getByText("@Engineer")).toBeVisible();
 });

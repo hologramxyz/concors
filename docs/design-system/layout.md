@@ -25,7 +25,34 @@ gutters. Content is centred in the area left of any side panel.
 
 A conversation lines up with its composer: avatars start at the composer's left edge, and text, cards and
 your own bubbles end at its right one, in channels, direct messages, bot and agent chats, and threads. A
-row's fill under the pointer reaches past both.
+row's fill under the pointer reaches past both. Project replies keep equal side gutters even
+in a split. If the bot launcher would overlap the reply box, leave room below the box in
+the pane containing the launcher.
+
+## Desktop project sidebar
+
+Use the shared sidebar utilities in `styles.css`. Machine names open resources and can be
+reordered, so they have the same emphasis as the projects they contain.
+
+| Role                                         | Type          | Utility              |
+| -------------------------------------------- | ------------- | -------------------- |
+| Section heading such as Projects             | 12px semibold | `ds-sidebar-heading` |
+| Machine or project name                      | 14px medium   | `ds-sidebar-name`    |
+| Chat or session name                         | 14px regular  | `ds-sidebar-chat`    |
+| Connection status, age or pull request count | 12px regular  | `ds-sidebar-meta`    |
+
+Indent projects 16px under their machine. Omit the machine row when there is only one.
+Align chat titles with the project name and status icons with the project icon. Indent
+individual sessions 16px under an expanded split chat. Use 36px rows for machines, projects
+and chats. Keep the project's and its chats' hover and selection fills aligned, with actions
+at the right edge.
+Use secondary colour for supporting icons and metadata. Keep the phone drawer's touch layout.
+
+## Spacing utilities
+
+Numeric padding, margin, gap and space utilities use 4px per step. For example, `gap-2` and
+`gap-ds-2` both give 8px. Prefer the role names above for new layouts. Use half steps for tight
+control spacing. Widths, heights and icon sizes keep their own sizing rules.
 
 ## Side panels
 
@@ -41,7 +68,9 @@ A panel that opens beside a page or a pane (a thread, a sub-agent's details):
 - **Foot:** its composer is the same height, with the same space under it. A read-only panel's last
   line ends where the pane's composer does.
 - **Divider:** the split panes' line (`--ds-border-subtle`) between the two, the full height of the
-  content area. It is not a handle.
+  content area. For a desktop thread, drag the divider or use the arrow keys to resize. Double-click
+  to reset to 520px. The app remembers the chosen width and keeps room for the main chat.
+  The bot rail sits outside the thread, so the messages and reply keep equal 16px side gutters.
 
 Where there is no room for both, the panel covers the page or the pane and has no line. `SidePanel`
 (`components/ui/side-panel.tsx`) does this.
@@ -79,7 +108,7 @@ minimum and share the width inside the gutters.
 
 These would need a layout or behaviour change to take the tokens:
 
-- **Pull requests on a phone** (under 520 wide) keep their 9.75 edge. At 16 the Yours chip no longer
+- **Pull requests on a phone** use an 8px edge. At 16 the Yours chip no longer
   fits beside the state switch (`pull-requests.spec.ts`, "on a phone the pull request filters stay in
   reach").
 - **Page-level empty states** (Tasks "No matching tasks", Schedules and Webhooks "No … yet") stay

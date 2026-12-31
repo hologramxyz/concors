@@ -68,7 +68,9 @@ test("Enter steers the running turn, ⌘/Ctrl+Enter queues, and a queued follow-
 
     // Chosen in Settings, Enter queues instead and ⌘/Ctrl+Enter steers.
     await page.keyboard.press("Control+Shift+Slash");
-    await expect(page.getByRole("heading", { name: "Shortcuts", exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Keyboard shortcuts", exact: true }),
+    ).toBeVisible();
     await page.getByRole("button", { name: "Follow-ups", exact: true }).click();
     await page.getByRole("menuitem", { name: "Queue for after the turn" }).click();
     await expect(page.getByRole("button", { name: "Follow-ups", exact: true })).toHaveText(

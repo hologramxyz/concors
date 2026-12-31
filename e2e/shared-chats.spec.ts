@@ -192,6 +192,7 @@ test("shares a chat, watches and saves it, then keeps a fork private after revoc
   const fork = page.getByRole("dialog", { name: "Fork chat" });
   await expect(fork.getByRole("button", { name: "Fork" })).toBeEnabled();
   await screen("fork");
+  await fork.screenshot({ path: testInfo.outputPath("fork-picker.png"), animations: "disabled" });
   await fork.getByRole("button", { name: "Fork" }).click();
   await expect(composer).toHaveValue(/> Assistant\n> Hello from Codex/);
   await expect(composer).not.toHaveValue(/Double-check the migration/);
@@ -207,7 +208,12 @@ test("shares a chat, watches and saves it, then keeps a fork private after revoc
   expect(snapshots.size).toBe(0);
   await screen("stopped");
   await button("Share a chat").click();
+  await expect(option).toBeVisible();
   await screen("channel-picker");
+  await picker.screenshot({
+    path: testInfo.outputPath("share-picker.png"),
+    animations: "disabled",
+  });
   await option.click();
   await expect(page.getByText("Whole chat, live")).toBeVisible();
   await page.getByRole("textbox", { name: "Message", exact: true }).fill("Back for review");
@@ -218,18 +224,16 @@ test("shares a chat, watches and saves it, then keeps a fork private after revoc
   const post = page.getByRole("article").filter({ hasText: "Back for review" });
   await post.hover();
   await post.getByRole("button", { name: "Reply in thread" }).click();
-  await button("Create shared chat").click();
-  const dialog = page.getByRole("dialog", { name: "Create shared chat" });
-  await expect(dialog.getByLabel("Thread context")).toHaveValue(/Back for review/);
-  await dialog.getByLabel("First message").fill("Write a migration plan");
+  const thread = page.locator("[data-team-thread-panel]");
+  const reply = thread.getByRole("textbox", { name: "Thread reply" });
+  await expect(reply).toBeVisible();
+  await expect(thread.getByRole("button", { name: /create shared chat|new chat/i })).toHaveCount(0);
+  await expect(thread.getByRole("textbox")).toHaveCount(1);
   await screen("thread");
-  await dialog.getByRole("button", { name: "Create shared chat" }).click();
-  await expect.poll(() => shares.length).toBe(3);
-  expect(shares[2]?.threadId).toBe(shares[1]?.messageId);
-  expect(shares[2]?.sessionId).not.toBe(shares[1]?.sessionId);
-  await expect(button("Shared in #release")).toBeVisible();
-  await expect(page.getByRole("textbox", { name: /^Message / })).toHaveValue(
-    /Back for review[\s\S]+Write a migration plan/,
-  );
-  await expect.poll(() => snapshots.get(shares[2]?.id ?? "")?.turns).toEqual([]);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+  await thread.screenshot({ path: testInfo.outputPath("thread-dark.png"), animations: "disabled" });
+  await reply.fill("Looks good");
+  await expect(thread.getByRole("button", { name: "Send reply" })).toBeEnabled();
+  expect(shares).toHaveLength(2);
 });

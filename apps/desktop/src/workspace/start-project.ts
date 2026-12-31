@@ -30,10 +30,10 @@ export function projectSetupDone(
   connection: DaemonConnection,
   id: string,
   limit = SETUP_LIMIT_MS,
-): Promise<void> {
+): Promise<string> {
   return new Promise((resolve, reject) => {
     let ended = false;
-    const end = (error?: Error) => {
+    const end = (error?: Error, projectId = id) => {
       if (ended) return;
       ended = true;
       clearTimeout(timer);
@@ -43,7 +43,7 @@ export function projectSetupDone(
         stopState();
       });
       if (error) reject(error);
-      else resolve();
+      else resolve(projectId);
     };
     const timer = setTimeout(() => end(new Error("Could not start project setup")), limit);
     const stopState = connection.subscribe((state) => {
@@ -54,7 +54,7 @@ export function projectSetupDone(
     const stopSetups = connection.subscribeProjectSetups((setups) => {
       const setup = setups.find((item) => item.id === id);
       if (!setup || setup.status === "working") return;
-      if (setup.status === "done") end();
+      if (setup.status === "done") end(undefined, setup.projectId);
       else end(new Error(setup.progress.trim() || "Could not start project setup"));
     });
   });

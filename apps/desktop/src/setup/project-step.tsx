@@ -39,9 +39,7 @@ export function ProjectStep({
   const projects = ready?.workspace?.projects ?? [];
   const added = new Set(projects.map((project) => project.directory));
   const suggestions = useRecentFolders(ready).filter((folder) => !added.has(folder.directory));
-  const [checked, setChecked] = useState<ReadonlySet<string> | null>(null);
-  // The most recent folder starts ticked, so the main button already adds something useful.
-  const ticked = checked ?? new Set(suggestions.slice(0, 1).map((folder) => folder.directory));
+  const [ticked, setChecked] = useState<ReadonlySet<string>>(() => new Set());
   const chosen = suggestions.filter((folder) => ticked.has(folder.directory));
   const adding = useAddFolders();
   const [now] = useState(() => Date.now());
@@ -52,7 +50,8 @@ export function ProjectStep({
         onClick: () => void adding.add(chosen.map((folder) => folder.directory)),
       }
     : {
-        label: projects.length || !ready ? "Continue" : "Continue without a project",
+        label: "Continue",
+        disabled: adding.busy,
         onClick: onNext,
       };
   return (
@@ -61,8 +60,8 @@ export function ProjectStep({
       title={projects.length ? "Your projects" : "Add your first project"}
       description={
         suggestions.length
-          ? "These are folders where you already used Claude Code or Codex on this machine. Pick the ones your agents should work in, or bring another."
-          : "Agents work inside a project: a folder on this machine. Open one, clone a repository, or start an empty one."
+          ? "Choose any folders you want to add, or continue and add them later."
+          : "Open a folder, clone a repository, or start a project later."
       }
       banner={banner}
       primary={primary}
@@ -74,9 +73,13 @@ export function ProjectStep({
       ) : (
         <div className="space-y-4">
           {(projects.length > 0 || suggestions.length > 0) && (
-            <ul aria-label="Projects" className="divide-y rounded-xl border">
+            <ul aria-label="Projects" className="overflow-hidden rounded-ds-lg bg-fill-control">
               {projects.map((project) => (
-                <li key={project.id} className="flex items-center gap-3 px-4 py-3">
+                <li key={project.id} className="flex items-center gap-ds-3 px-ds-4 py-ds-3">
+                  <Check
+                    className="size-ds-icon-md shrink-0 text-status-success-mark"
+                    aria-hidden="true"
+                  />
                   <Folder
                     className="size-ds-icon-sm shrink-0 text-fg-secondary"
                     aria-hidden="true"
@@ -87,20 +90,14 @@ export function ProjectStep({
                       {project.directory}
                     </span>
                   </span>
-                  <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                    <Check
-                      className="size-ds-icon-xs text-status-success-mark"
-                      aria-hidden="true"
-                    />
-                    Added
-                  </span>
+                  <span className="text-xs text-fg-secondary">Added</span>
                 </li>
               ))}
               {suggestions.map((folder) => {
                 const on = ticked.has(folder.directory);
                 return (
                   <li key={folder.directory}>
-                    <label className="flex cursor-pointer items-center gap-3 px-4 py-3 hover:bg-muted/40">
+                    <label className="flex cursor-pointer items-center gap-ds-3 px-ds-4 py-ds-3 hover:bg-muted/40">
                       <Checkbox
                         checked={on}
                         disabled={adding.busy}
@@ -164,7 +161,10 @@ export function ProjectStep({
 
 /** Folders the machine's agent CLIs were used in, when its daemon can say. */
 function useRecentFolders(connection: DaemonConnection | null) {
-  const [folders, setFolders] = useState<RecentAgentFolder[]>([]);
+  const [recent, setRecent] = useState<{
+    connection: DaemonConnection;
+    folders: RecentAgentFolder[];
+  }>();
   const supported =
     connection?.state.status === "ready" &&
     !!connection.state.daemon.capabilities?.includes(RECENT_AGENT_FOLDERS_CAPABILITY);
@@ -174,7 +174,8 @@ function useRecentFolders(connection: DaemonConnection | null) {
     void connection
       .requestProvider({ kind: "recent-folders" }, crypto.randomUUID())
       .then((result) => {
-        if (current && result.outcome.status === "ok") setFolders(result.outcome.folders ?? []);
+        if (current && result.outcome.status === "ok")
+          setRecent({ connection, folders: result.outcome.folders ?? [] });
       })
       // Suggestions are a convenience: without them the step still offers every other way in.
       .catch(() => undefined);
@@ -182,7 +183,7 @@ function useRecentFolders(connection: DaemonConnection | null) {
       current = false;
     };
   }, [connection, supported]);
-  return folders;
+  return supported && recent?.connection === connection ? recent.folders : [];
 }
 
 /** Opens folders as workspaces the way Open folder does, waiting until each is set up. */
@@ -195,7 +196,8 @@ function useAddFolders() {
     if (!connection || !workspace) return;
     setBusy(true);
     setError(null);
-    const ids = new Set<string>();
+    const requests = directories.map((directory) => ({ directory, id: crypto.randomUUID() }));
+    const ids = new Set<string>(requests.map(({ id }) => id));
     let stop: () => void = () => undefined;
     const settled = new Promise<ProjectSetup[]>((resolve) => {
       stop = connection.subscribeProjectSetups((setups) => {
@@ -207,9 +209,7 @@ function useAddFolders() {
       });
     });
     try {
-      for (const directory of directories) {
-        const id = crypto.randomUUID();
-        ids.add(id);
+      for (const { directory, id } of requests) {
         const result = await connection.requestProject(
           { kind: "start", epoch: workspace.epoch, id, mode: "open", directory, repository: "" },
           crypto.randomUUID(),

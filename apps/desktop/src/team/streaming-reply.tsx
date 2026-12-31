@@ -5,7 +5,7 @@ import { api } from "@/auth/api";
 import type { Resource } from "@/data/resource-cache";
 import { BotAvatar } from "./avatars";
 import { BubbleLive, BubbleParts, BubbleWorking } from "./bot-bubbles";
-import { MentionText } from "./parts";
+import { MentionText, MessageAuthor } from "./parts";
 import { replyParts } from "./reply-parts";
 import { showEnd } from "./show-end";
 import { workingLabel } from "./working-label";
@@ -159,7 +159,12 @@ function ChannelReply({
       <div className="mt-3 flex items-start gap-ds-2 py-1">
         <BotAvatar name={bot?.name ?? "bot"} appearance={bot?.appearance} size={36} working />
         <div className="min-w-0 text-ui leading-[24px]">
-          <div className="font-semibold">{bot?.name}</div>
+          <div className="flex items-baseline gap-ds-2">
+            <MessageAuthor
+              author={{ kind: "bot", name: bot?.name ?? "Unknown bot" }}
+              className="font-bold"
+            />
+          </div>
           {text && view ? (
             <MentionText text={text} view={view} />
           ) : (
@@ -266,7 +271,7 @@ export function StreamingReply({
           )
         }
       >
-        {(written) => written && <AgentMarkdown>{written}</AgentMarkdown>}
+        {(written) => written && <AgentMarkdown streaming>{written}</AgentMarkdown>}
       </BubbleLive>
     );
   if (!text && !showWorking)

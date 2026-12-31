@@ -151,6 +151,14 @@ function SearchContent({
   const steadyInSave = useSteadyInSave();
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<SearchCategory>("all");
+  const searchLabel = compact
+    ? "Search projects and tabs"
+    : {
+        all: "Search projects, tabs, and commands",
+        workspaces: "Search projects",
+        tabs: "Search tabs",
+        commands: "Search commands",
+      }[category];
   const [limit, setLimit] = useState(30);
   const input = useRef<HTMLInputElement>(null);
   const fleet = useFleet();
@@ -173,6 +181,17 @@ function SearchContent({
           })),
     [props.projects, agents, fleet],
   );
+  // Same-name projects should be distinguishable before you hover or press Enter.
+  const duplicateProjects = useMemo(() => {
+    const seen = new Set<string>();
+    const duplicates = new Set<string>();
+    for (const entry of entries) {
+      if (entry.kind !== "workspace") continue;
+      if (seen.has(entry.title)) duplicates.add(entry.title);
+      seen.add(entry.title);
+    }
+    return duplicates;
+  }, [entries]);
   const results = useMemo(
     () => searchEntries(entries, query, category, props.activeProjectId),
     [entries, query, category, props.activeProjectId],
@@ -271,8 +290,8 @@ function SearchContent({
       <CommandInput
         ref={input}
         maxLength={200}
-        aria-label="Search projects and tabs"
-        placeholder="Search projects and tabs…"
+        aria-label={searchLabel}
+        placeholder={`${searchLabel}…`}
         value={query}
         onValueChange={(value) => {
           setQuery(value);
@@ -366,18 +385,25 @@ function SearchContent({
                           </span>
                         )}
                       </span>
-                      {(compact || entry.kind !== "workspace") && entry.detail !== entry.title && (
-                        <span
-                          className="block truncate text-xs text-muted-foreground"
-                          style={
-                            entry.kind === "workspace"
-                              ? { direction: "rtl", textAlign: "left" }
-                              : undefined
-                          }
-                        >
-                          <bdi dir="ltr">{entry.detail}</bdi>
-                        </span>
-                      )}
+                      {(compact ||
+                        entry.kind !== "workspace" ||
+                        duplicateProjects.has(entry.title)) &&
+                        entry.detail !== entry.title && (
+                          <span
+                            className="block truncate text-xs text-muted-foreground"
+                            style={
+                              entry.kind === "workspace"
+                                ? { direction: "rtl", textAlign: "left" }
+                                : undefined
+                            }
+                          >
+                            <bdi dir="ltr">
+                              {entry.kind === "workspace" && !compact
+                                ? homePath(entry.detail)
+                                : entry.detail}
+                            </bdi>
+                          </span>
+                        )}
                     </span>
                     {entry.kind === "closed-chat" && (
                       <span className="shrink-0 text-xs text-muted-foreground">Closed chat</span>

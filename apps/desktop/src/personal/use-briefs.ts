@@ -16,7 +16,9 @@ export function useBriefs(rows: readonly PersonalTask[]) {
   // Streaming tokens update the session revision constantly. Only changes to the turn or
   // its state should restart the read, otherwise long replies would keep delaying it.
   const key = rows
-    .map(({ agent, stage }) => [agent.id, agent.turnId, agent.status, stage].join(" "))
+    .map(({ agent, stage }) =>
+      [agent.id, agent.turnId, agent.status, stage === "Working"].join(" "),
+    )
     .sort()
     .join("\n");
   const currentRows = useEffectEvent(() => rows);

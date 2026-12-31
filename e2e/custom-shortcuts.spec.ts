@@ -13,7 +13,9 @@ async function openSettings(page: Page) {
   await page.goto("/");
   await expect(page.getByRole("button", { name: "Open project menu", exact: true })).toBeEnabled();
   await page.keyboard.press("Control+Shift+Slash");
-  await expect(page.getByRole("heading", { name: "Shortcuts", exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Keyboard shortcuts", exact: true }),
+  ).toBeVisible();
 }
 async function edit(page: Page, label: string) {
   await page.getByRole("button", { name: `Edit ${label} shortcuts`, exact: true }).click();

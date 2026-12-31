@@ -1414,11 +1414,6 @@ body {
   overflow-x: auto;
   touch-action: pan-x pan-y;
 }
-.mobile-pane .chat-markdown table {
-  display: block;
-  max-width: 100%;
-  overflow-x: auto;
-}
 .mobile-pane .chat-markdown img {
   max-width: 100%;
 }
@@ -2293,6 +2288,7 @@ body {
    below (Edge fade) and is gone from there up. A notice pushes the chat below it instead. */
 .mobile-main:not(:has(.mobile-notice)) .mobile-pane .chat-timeline-shell {
   --edge-inset-start: calc(var(--mobile-header-height) + var(--mobile-strip-height));
+  --agent-header-height: calc(var(--mobile-header-height) + var(--mobile-strip-height));
 }
 /* Glass to match the web header's controls, so it stays on web and Android beside them.
    Rows run the full width, so a narrower chat column would cost every message for one button. */

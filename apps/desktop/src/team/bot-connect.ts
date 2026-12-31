@@ -1,5 +1,5 @@
 /**
- * Whether New bot offers "Connect your bot" here. The dialog and the Bots panel both ask, so the
+ * Whether New bot offers "Connect your bots" here. The dialog and the Bots panel both ask, so the
  * panel never promises Devin or Grok Bot where the dialog only has templates (signed out, say).
  */
 export function canConnectBot(
@@ -12,4 +12,12 @@ export function canConnectBot(
   // A connected bot lives where it is created: Personal, or the team it can be shared in.
   const teamConnect = place.activeTeam && place.team && !!home?.externalSharing;
   return !!home?.externalBots && (place.personal ? !place.activeTeam || teamConnect : teamConnect);
+}
+
+// Explore uses the dock's permissions and opens the same dialog in the current workspace.
+export interface AddBotAction {
+  open: () => void;
+  /** Opens the list of bots, which also offers New bot. */
+  list: () => void;
+  connects: boolean;
 }

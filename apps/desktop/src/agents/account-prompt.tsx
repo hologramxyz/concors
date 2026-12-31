@@ -408,7 +408,7 @@ function AccountPrompt({
   return (
     <section
       aria-label={`${label} account connection`}
-      className={`account-prompt rounded-xl border bg-muted/50 text-sm ${compact ? "p-[11px]" : "ds-composer-pad"}`}
+      className={`account-prompt rounded-xl border bg-muted/50 text-sm ${compact ? "p-ds-3" : "ds-composer-pad"}`}
     >
       <div className="flex items-start justify-between gap-3">
         <div>
@@ -533,11 +533,17 @@ function AccountPrompt({
             </form>
           )}
           <div className="flex items-center justify-between gap-2">
-            <span role="status" className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <LoaderCircle className="size-ds-icon-xs animate-spin" />
-              Waiting for sign-in…
-            </span>
+            {(!challenge.input || busy) && (
+              <span
+                role="status"
+                className="flex items-center gap-1.5 text-xs text-muted-foreground"
+              >
+                <LoaderCircle className="size-ds-icon-xs animate-spin" />
+                {challenge.input ? "Working…" : "Waiting for sign-in…"}
+              </span>
+            )}
             <Button
+              className="ml-auto"
               variant="outline"
               disabled={busy}
               onClick={() => {

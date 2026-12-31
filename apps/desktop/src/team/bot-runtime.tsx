@@ -1,7 +1,8 @@
 import { Field } from "@/components/ui/form-field";
 import { Select, SelectOption } from "@/components/ui/select";
 import { runners, type Runner } from "./bot-runners";
-import { subscriptionEngine } from "@concors/protocol";
+import { machineAccount } from "@/agents/machine-account";
+import { UNNAMED_SUBSCRIPTION } from "@/agents/account-name";
 import { ProviderIcon } from "@/agents/provider-icon";
 import { ScheduleSelect } from "@/schedules/schedule-select";
 import type { useBotRuntime } from "./use-bot-runtime";
@@ -10,10 +11,13 @@ type Runtime = ReturnType<typeof useBotRuntime>;
 
 export function BotRuntimeChoice({
   runner,
+  machine,
   options,
   onChange,
 }: {
   runner: Runner;
+  /** The machine a bot on one's own agent runs on. */
+  machine: string;
   options: Runner[];
   onChange: (value: Runner) => void;
 }) {
@@ -26,7 +30,8 @@ export function BotRuntimeChoice({
         className="[&_small]:hidden"
       >
         {options.map((id) => {
-          const { icon: Icon, label, description } = runners[id];
+          const { icon: Icon, description } = runners[id];
+          const label = id === "local" ? machine : runners[id].label;
           return (
             <SelectOption key={id} value={id} aria-description={description} textValue={label}>
               <span className="flex items-center gap-ds-2">
@@ -53,10 +58,7 @@ export function AgentBotSetup({ runtime: r }: { runtime: Runtime }) {
         {r.status}
       </p>
     );
-  const engine = r.selected && subscriptionEngine(r.selected);
-  const account =
-    engine &&
-    r.catalog?.find((p) => p.active && p.subscription && subscriptionEngine(p) === engine);
+  const nickname = r.catalog && machineAccount(r.catalog, r.provider)?.subscription?.nickname;
   return (
     <div className="grid min-w-0 grid-cols-1 gap-ds-3 text-ui">
       <ScheduleSelect
@@ -76,11 +78,9 @@ export function AgentBotSetup({ runtime: r }: { runtime: Runtime }) {
         onChange={r.selectProvider}
       />
       <p className="text-xs text-fg-secondary">
-        Can read and direct your coding chats across projects on this machine. Uses{" "}
-        {account?.subscription?.nickname
-          ? "the active account (" + account.subscription.nickname + ")"
-          : "your active agent account"}
-        . Keep the machine online. Provider limits and charges apply. No Concors credits.
+        Uses {nickname && nickname !== UNNAMED_SUBSCRIPTION ? nickname : "your subscription"}. No
+        Concors credits. Can read and direct coding chats across projects while this machine is
+        online.
       </p>
     </div>
   );

@@ -1,6 +1,15 @@
 import { createContext, useContext } from "react";
 import type { AgentInfo } from "@concors/protocol";
 import { hasConversation } from "./provider-switch";
+/** In-memory handoff from first run to the new project's first chat only. */
+export interface WelcomePrompt {
+  paneId: string;
+  sessionId: string | null;
+  message: string;
+  send: boolean;
+  claim: () => boolean;
+}
+export const WelcomePromptContext = createContext<WelcomePrompt | null>(null);
 export const AgentsContext = createContext<AgentInfo[]>([]);
 // Clients with local selection explicitly navigate after their own start/switch action.
 export const AgentStartedContext = createContext<((sessionId: string) => void) | undefined>(
