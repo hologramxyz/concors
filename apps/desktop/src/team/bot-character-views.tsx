@@ -612,7 +612,8 @@ export function TeamBotCustomizeDialog({
       form={form}
       size={stacked ? "lg" : "xl"}
       disabled={!ready}
-      className={cn(compact && "w-full")}
+      // In a pane the disabled fill is the pane's own colour in light, as for Save.
+      className={cn(compact && "w-full", pane && "disabled:bg-fill-control")}
     >
       {pending ? "Saving…" : "Save character"}
     </Button>

@@ -448,10 +448,28 @@ test("a bot is read first, and edited in the same place", async ({ page }) => {
   expect((await boxOf(model)).height).toBe(row.height);
   await expect(save).toBeDisabled();
   // Disabled, it keeps its pill: Cancel's fill, which shows on the pane in light and in dark.
+  const fill = (of: Locator) => of.evaluate((el) => getComputedStyle(el).backgroundColor);
+  const settled = () =>
+    page.evaluate(() =>
+      Promise.all(
+        document
+          .getAnimations()
+          .filter((move) => move instanceof CSSTransition)
+          .map((move) => move.finished.catch(() => null)),
+      ).then(() => null),
+    );
+  const cancel = dialog.getByRole("button", { name: "Cancel", exact: true, includeHidden: true });
+  const filled = async (of: Locator) => {
+    await settled();
+    expect(await fill(of)).toBe(await fill(cancel));
+  };
   for (const colorScheme of ["dark", "light"] as const) {
     await page.emulateMedia({ colorScheme });
-    const cancel = await button("Cancel").evaluate((el) => getComputedStyle(el).backgroundColor);
-    await expect(save).toHaveCSS("background-color", cancel);
+    await filled(save);
+    await button("Customize character").click();
+    await expect(button("Save character")).toBeDisabled();
+    await filled(button("Save character"));
+    await button("Back").click();
   }
   await role.fill("Plans the month");
   await expect(save).toBeEnabled();
