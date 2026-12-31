@@ -1373,7 +1373,8 @@ function Dock(props: Props & { page: string; onChat: boolean }) {
             )
           : launcherClass,
         firstBot
-          ? "w-auto gap-ds-2 pr-ds-4 pl-ds-2 text-ui font-medium"
+          ? // In a window too narrow to give the label a gutter, the circle it was.
+            "w-(--ds-size-touch) gap-ds-2 text-ui font-medium sm:w-auto sm:pr-ds-4 sm:pl-ds-2"
           : pill
             ? compact
               ? "w-auto gap-ds-1 px-ds-2"
@@ -1407,7 +1408,7 @@ function Dock(props: Props & { page: string; onChat: boolean }) {
           draggable={false}
         />
       )}
-      {firstBot && "New bot"}
+      {firstBot && <span className="max-sm:hidden">New bot</span>}
       {overflow && (
         // Centred on the rounded end where its edge crosses 45 degrees, for a circle or a pill.
         // Spacing steps here are 3.25px (a 13px root): with the 1px glass rim on desktop and the
