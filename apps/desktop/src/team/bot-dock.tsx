@@ -534,10 +534,13 @@ function Dock(props: Props & { page: string; onChat: boolean }) {
     gutterPanel.current = panel;
     if (panel.style.getPropertyValue("--bot-launcher-width") !== width + "px")
       panel.style.setProperty("--bot-launcher-width", width + "px");
+    // With its "New bot" label it is wider than the margin beside a centred composer.
+    panel.toggleAttribute("data-bot-launcher-label", width > 2 * launcherBox.current.height);
   });
   useLayoutEffect(
     () => () => {
       gutterPanel.current?.style.removeProperty("--bot-launcher-width");
+      gutterPanel.current?.removeAttribute("data-bot-launcher-label");
     },
     [],
   );
