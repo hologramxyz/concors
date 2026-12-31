@@ -177,6 +177,26 @@ describe("mobile host boundary", () => {
     expect(sent({ token: "secret" }).data?.args[2]).toEqual(message);
     expect(sent({ external: "other" }).success).toBe(false);
   });
+  it("lets a phone control a bot task, and never pass on what its chat wrote", () => {
+    const uuid = "7b0c1c5e-3d7b-4f0e-9a51-6f1f6a1f3c11";
+    const parse = (method: string, ...args: unknown[]) =>
+      MobileApiCallSchema.safeParse({ method, args });
+    for (const kind of ["pause", "resume", "stop", "done"])
+      expect(parse("updateTeamTask", uuid, uuid, { kind }).success, kind).toBe(true);
+    const binding = { machine: "machine", daemonId: uuid };
+    expect(parse("updateTeamTask", uuid, uuid, { kind: "retry", binding }).success).toBe(true);
+    expect(parse("updateTeamTask", uuid, uuid, { kind: "delete" }).success).toBe(false);
+    const report = { machine: "machine", project: uuid, sessionId: uuid, state: "working" };
+    expect(
+      parse("teamActionProgress", uuid, { ...report, activity: "reading", note: "secret" }).data
+        ?.args[1],
+    ).toEqual({ ...report, activity: "reading" });
+    expect(parse("teamActionProgress", uuid, { ...report, activity: "cat .env" }).success).toBe(
+      false,
+    );
+    const answer = { id: uuid, text: "Yes", binding: null, answer: true };
+    expect(parse("sendTeamMessage", uuid, uuid, answer).data?.args[2]).toEqual(answer);
+  });
   it("lets a phone connect a bot from a copied prompt, for the named providers only", () => {
     const team = "7b0c1c5e-3d7b-4f0e-9a51-6f1f6a1f3c11";
     for (const call of [

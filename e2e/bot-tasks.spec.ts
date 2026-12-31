@@ -3,31 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "./signed-in";
 import { connect, startControlPlane } from "./support/control-plane";
-import { mockMessage, openMockTeam, openRoom } from "./support/mock-team";
+import { mockMessage, mockTask, openMockTeam, openRoom } from "./support/mock-team";
 import { seedProject } from "./support/projects";
-
-const now = new Date().toISOString();
-const task = {
-  id: "task",
-  origin: "mention",
-  messageId: "work",
-  threadId: "work",
-  botId: "scout",
-  hostId: "e2e-user",
-  turnId: "turn",
-  name: "Prepare a release checklist",
-  status: "working",
-  progress: "Reading files.",
-  waiting: null,
-  error: null,
-  offline: false,
-  activity: "reading",
-  step: { now: 2, total: 4 },
-  provider: "codex",
-  createdAt: now,
-  updatedAt: now,
-  actions: [],
-};
 
 test("a task is one message whose thread fits a narrow window and answers without an @", async ({
   page,
@@ -43,7 +20,7 @@ test("a task is one message whose thread fits a narrow window and answers withou
       scout: [],
     },
     "public",
-    [task],
+    [mockTask()],
   );
   await openRoom(page, "design");
   const log = page.getByRole("log").first();
