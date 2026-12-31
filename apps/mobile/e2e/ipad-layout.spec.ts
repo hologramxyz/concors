@@ -81,9 +81,12 @@ async function openDuo(page: Page, pose: DuoPose, turned?: DuoPose) {
     ({ pose, turned }) => {
       window.addEventListener("message", (event) => {
         const message = event.data?.concorsMobile;
-        if (window.parent !== window && message?.type === "state")
+        if (window.parent !== window && message?.type === "state") {
+          // Intermediate widths during a turn still have the landscape safe area.
+          const landscape = window.innerWidth > window.innerHeight;
           message.state.safeArea =
-            turned && window.innerWidth === turned.width ? turned.safe : pose.safe;
+            turned && landscape === turned.width > turned.height ? turned.safe : pose.safe;
+        }
       });
     },
     { pose, turned },
@@ -536,6 +539,7 @@ test("the tabs come back into the header at the one picked while the sidebar lis
   await shown();
   // A turn passes through sizes it does not keep, and the row follows it down to the last one.
   await page.setViewportSize({ width: 860, height: duo.unfoldedLandscape.height });
+  await expect(active).toBeVisible();
   await expect.poll(async () => (await strip.boundingBox())?.width).toBeLessThan(320);
   await shown();
 });
