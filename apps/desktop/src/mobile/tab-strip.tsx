@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
-import { Plus } from "lucide-react";
+import { ChevronDown, Plus } from "lucide-react";
 import type { MobileTarget } from "@concors/client-core";
 import type { WorkspaceOperation, WorkspaceProject, WorkspaceTab } from "@concors/protocol";
 import { useAgents } from "@/agents/context";
@@ -75,6 +75,7 @@ export function MobileTabStrip({
   onPlace,
   onNewTab,
   newTabAlone = false,
+  titled = false,
 }: {
   project: WorkspaceProject;
   tab: WorkspaceTab | null;
@@ -92,6 +93,8 @@ export function MobileTabStrip({
   onNewTab(): void;
   /** No tabs are shown beside New tab, so it is drawn as the header's other buttons are. */
   newTabAlone?: boolean;
+  /** With no tabs and no sidebar open to list them, the row names the tab on screen. */
+  titled?: boolean;
 }) {
   const list = useRef<HTMLDivElement>(null);
   // Stays mounted once its sheet has gone, for the rename, close or delete dialog it hands on to;
@@ -362,6 +365,23 @@ export function MobileTabStrip({
             ),
           )}
         </TabStrip>
+        {titled && current && (
+          // The name is also the way to the tab's menu, which a held tab opens where tabs show.
+          <h1 className="min-w-0 flex-1 text-base font-medium">
+            <button
+              type="button"
+              data-tab-title
+              className="mobile-tap-target flex max-w-full items-center gap-ds-1 text-left"
+              aria-haspopup="dialog"
+              aria-description="Tab actions"
+              onClick={() => openMenu(current.tab.id, current.pane.id)}
+            >
+              <span className="min-w-0 truncate">{current.label}</span>
+              {/* Says the name opens a menu, as the page menu's does. */}
+              <ChevronDown aria-hidden className="size-ds-icon-xs shrink-0 text-fg-secondary" />
+            </button>
+          </h1>
+        )}
         {pane?.profile === "chat" && pane.sessionId && (
           <ChangesToggle
             sessionId={pane.sessionId}

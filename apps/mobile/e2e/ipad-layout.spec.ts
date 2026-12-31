@@ -72,14 +72,25 @@ const duo = {
   foldedLandscape: { width: 678, height: 466, safe: { top: 0, bottom: 34, left: 0, right: 84 } },
 };
 
-async function openDuo(page: Page, pose: (typeof duo)[keyof typeof duo]) {
+type DuoPose = (typeof duo)[keyof typeof duo];
+
+/** `turned` is the pose a test turns the phone to, whose safe area the window then reports. */
+async function openDuo(page: Page, pose: DuoPose, turned?: DuoPose) {
   await page.setViewportSize({ width: pose.width, height: pose.height });
-  await page.addInitScript((safeArea) => {
-    window.addEventListener("message", (event) => {
-      const message = event.data?.concorsMobile;
-      if (window.parent !== window && message?.type === "state") message.state.safeArea = safeArea;
-    });
-  }, pose.safe);
+  await page.addInitScript(
+    ({ pose, turned }) => {
+      window.addEventListener("message", (event) => {
+        const message = event.data?.concorsMobile;
+        if (window.parent !== window && message?.type === "state") {
+          // Intermediate widths during a turn still have the landscape safe area.
+          const landscape = window.innerWidth > window.innerHeight;
+          message.state.safeArea =
+            turned && landscape === turned.width > turned.height ? turned.safe : pose.safe;
+        }
+      });
+    },
+    { pose, turned },
+  );
   const ui = await openDemoProject(page);
   await expect(ui.locator(".mobile-shell")).toBeVisible();
   return ui;
@@ -363,9 +374,32 @@ test("an unfolded iPhone Duo held upright puts the header's controls beside the 
     ui.locator(".mobile-sidebar [data-sidebar-row]").filter({ visible: true }).first(),
   ).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("duo-upright-header.png") });
-  // Collapsing the sidebar brings the tabs back into that row.
+  // Collapsing the sidebar leaves the tabs out of the row the clock shares: it names the tab on
+  // screen, in the room between the sidebar button and New tab, and is still one row.
   await ui.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
-  await expect(header.locator(".mobile-tab-strip [data-pane-choice]").first()).toBeVisible();
+  await expect(header.locator(".mobile-tab-strip [data-pane-choice]").first()).toBeHidden();
+  const title = header.getByRole("heading", { level: 1 });
+  await expect(title).toHaveText(/\S/);
+  const name = await title.boundingBox();
+  const toggle = await ui.locator("#mobile-sidebar-toggle").boundingBox();
+  const moved = await header.locator("[data-new-tab-trigger]").boundingBox();
+  if (!name || !toggle || !moved) throw new Error("Missing title");
+  expect(name.x).toBeGreaterThanOrEqual(toggle.x + toggle.width);
+  expect(name.x + name.width).toBeLessThanOrEqual(moved.x);
+  expect((await header.boundingBox())?.height).toBe(pose.safe.top);
+  await page.screenshot({ path: test.info().outputPath("duo-upright-collapsed.png") });
+  // With no tab to hold, the name opens the tab's menu, and a chevron beside it says so.
+  const chevron = await title.locator("svg").boundingBox();
+  if (!chevron) throw new Error("Missing chevron");
+  expect(chevron.x + chevron.width).toBeLessThanOrEqual(moved.x);
+  await title.getByRole("button").click();
+  const menu = ui.getByRole("dialog");
+  await expect(menu.getByRole("menuitem", { name: "Close tab", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  // The sidebar it opens again lists the tabs, and the title leaves with it.
+  await ui.getByRole("button", { name: "Expand sidebar", exact: true }).click();
+  await expect(title).toHaveCount(0);
 });
 
 // An unfolded phone picks its project in the docked sidebar, so the header keeps only the
@@ -373,7 +407,6 @@ test("an unfolded iPhone Duo held upright puts the header's controls beside the 
 for (const [name, pose, collapse] of [
   ["on its side", duo.unfoldedLandscape, false],
   ["on its side with the sidebar collapsed", duo.unfoldedLandscape, true],
-  ["upright with the sidebar collapsed", duo.unfoldedPortrait, true],
 ] as const)
   test(`an unfolded iPhone Duo ${name} has the tabs in the header's one row`, async ({ page }) => {
     const ui = await openDuo(page, pose);
@@ -420,13 +453,10 @@ for (const [name, pose, collapse] of [
 test("choosing the project in the sidebar from Tasks returns to the tab it was on", async ({
   page,
 }) => {
-  const ui = await openDuo(page, duo.unfoldedPortrait);
+  const ui = await openDuo(page, duo.unfoldedLandscape);
   const choices = ui.locator(".mobile-header .mobile-tab-strip [data-pane-choice]");
-  // The header shows its tabs once the sidebar is collapsed.
-  await ui.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
   await choices.nth(1).click();
   await expect(choices.nth(1)).toHaveAttribute("aria-pressed", "true");
-  await ui.locator("#mobile-sidebar-toggle").click();
   const sidebar = ui.locator(".mobile-sidebar");
   await sidebar.getByRole("button", { name: "Tasks", exact: true }).click();
   await expect(ui.locator(".mobile-header .mobile-tab-strip")).toHaveCount(0);
@@ -438,18 +468,19 @@ test("choosing the project in the sidebar from Tasks returns to the tab it was o
 // by that, so a page opened over the chat must not hand the project back to the terminal.
 test("choosing the project from Tasks returns to the chat a relaunch resumed", async ({ page }) => {
   let ui = await openDuo(page, duo.unfoldedPortrait);
-  const choices = () => ui.locator(".mobile-header .mobile-tab-strip [data-pane-choice]");
+  // Upright the sidebar lists the tabs: the split tab's chat, and the terminal beside it.
+  const chatRow = () => ui.locator(".mobile-sidebar [data-sidebar-session]");
+  const terminalRow = () => ui.locator(".mobile-sidebar [data-sidebar-pane]");
   const pane = () => ui.locator(".mobile-pane-column");
   const stored = () =>
     page.evaluate(() => localStorage.getItem("concors.mobile.last-target.v1") ?? "");
-  await ui.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
   // Visit the chat, then leave on the terminal: the chat is bookmarked, the terminal is last.
-  await choices().nth(1).click();
+  await terminalRow().click();
   await expect.poll(stored).toContain("paneId");
-  await choices().nth(0).click();
+  await chatRow().click();
   await expect.poll(stored).toContain("sessionId");
   const chat = await stored();
-  await choices().nth(1).click();
+  await terminalRow().click();
   await expect(pane()).toHaveAttribute("data-pane-profile", "shell");
   await expect.poll(stored).not.toBe(chat);
 
@@ -468,7 +499,7 @@ test("choosing the project from Tasks returns to the chat a relaunch resumed", a
 test("the tabs come back into the header at the one picked while the sidebar listed them", async ({
   page,
 }) => {
-  const ui = await openDuo(page, duo.unfoldedPortrait);
+  const ui = await openDuo(page, duo.unfoldedPortrait, duo.unfoldedLandscape);
   // New tabs open selected, each further along a strip the header is not showing.
   for (let added = 0; added < 7; added += 1) {
     await ui.getByRole("button", { name: "New tab", exact: true }).click();
@@ -480,9 +511,11 @@ test("the tabs come back into the header at the one picked while the sidebar lis
   }
   const rows = ui.locator(".mobile-sidebar [data-sidebar-row]").filter({ visible: true });
   await rows.nth((await rows.count()) - 3).click();
-  await ui.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
   const strip = ui.locator(".mobile-header .mobile-tab-strip .tab-strip");
   const active = strip.locator("[data-active-tab]");
+  await expect(active).toBeHidden();
+  // Turned on its side, the header has the row for them.
+  await page.setViewportSize(duo.unfoldedLandscape);
   await expect(active).toBeVisible();
   const shown = () =>
     expect
@@ -496,8 +529,8 @@ test("the tabs come back into the header at the one picked while the sidebar lis
       .toBe(true);
   await shown();
   expect(await strip.evaluate((list) => list.scrollLeft)).toBeGreaterThan(0);
-  // Turned on its side from beside the open sidebar, the row comes back the same way.
-  await ui.locator("#mobile-sidebar-toggle").click();
+  // Upright again and back, the row comes back the same way.
+  await page.setViewportSize(duo.unfoldedPortrait);
   await expect(active).toBeHidden();
   // The last tab, further along than the one the row last showed.
   await rows.last().click();
@@ -506,6 +539,7 @@ test("the tabs come back into the header at the one picked while the sidebar lis
   await shown();
   // A turn passes through sizes it does not keep, and the row follows it down to the last one.
   await page.setViewportSize({ width: 860, height: duo.unfoldedLandscape.height });
+  await expect(active).toBeVisible();
   await expect.poll(async () => (await strip.boundingBox())?.width).toBeLessThan(320);
   await shown();
 });
