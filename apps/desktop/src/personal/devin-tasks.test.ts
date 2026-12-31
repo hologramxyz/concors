@@ -150,5 +150,7 @@ it("titles a Grok task by what was asked, not the bots it was sent to", () => {
   expect(title("@atlas @acme/ui fails to build")).toBe("@acme/ui fails to build");
   expect(title("@acme/ui fails to build")).toBe("@acme/ui fails to build");
   expect(title("@atlas")).toBe("@atlas");
-  expect(title("@atlas @nova")).toBe("@nova");
+  expect(title("@atlas @nova")).toBe("@atlas @nova");
+  // A first line of mentions only, as the mention picker leaves it, keeps them.
+  expect(title("@atlas @nova ")).toBe("@atlas @nova");
 });
