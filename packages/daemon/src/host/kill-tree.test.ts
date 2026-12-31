@@ -156,7 +156,15 @@ it("requires a complete Windows console inventory and a fresh handle before endi
   expect(script.indexOf("[Console]::WriteLine('done')")).toBeGreaterThan(stop);
   const checks = script.slice(0, stop);
   expect(checks).toContain("$ErrorActionPreference = 'Stop'");
-  expect(checks).toContain("if ($handle -eq [IntPtr]::Zero) { return }");
+  // A process that cannot be opened only passes if it has gone or is older than every terminal.
+  const refused = checks.slice(
+    checks.indexOf("if ($handle -eq [IntPtr]::Zero) {"),
+    checks.indexOf("$console = [IntPtr]::Zero"),
+  );
+  expect(checks).toContain("$oldest = ($from | Measure-Object -Minimum).Minimum");
+  expect(refused).toContain("if (-not $closed.CreationDate) { return }");
+  expect(refused).toContain(".ToUniversalTime() -ge $oldest) { return }");
+  expect(refused.indexOf("-ge $oldest) { return }")).toBeLessThan(refused.indexOf("continue"));
   expect(checks).toContain("if ($status -ne 0) { return }");
   expect(checks).toContain("finally { [void][Concors.Native]::CloseHandle($handle)");
   expect(checks).toContain(

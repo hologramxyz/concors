@@ -170,12 +170,25 @@ Add-Type -Namespace Concors -Name Native -MemberDefinition @'
 '@
 # A child can hand its console to a grandchild and exit. Inventory the clients
 # in this Windows session before considering any host. Unknown means leave it.
+$epoch = [DateTime]::new(1970, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)
+$from = @(${times("since")})
+$until = @(${times("until")})
+$oldest = ($from | Measure-Object -Minimum).Minimum
 $session = [Diagnostics.Process]::GetCurrentProcess().SessionId
 $used = @{}
 foreach ($peer in [Diagnostics.Process]::GetProcesses()) {
   if ($peer.Id -eq 0 -or $peer.SessionId -ne $session) { continue }
   $handle = [Concors.Native]::OpenProcess(0x1000, $false, $peer.Id)
-  if ($handle -eq [IntPtr]::Zero) { return }
+  if ($handle -eq [IntPtr]::Zero) {
+    # Without admin rights every desktop session has processes that refuse this (winlogon,
+    # csrss, dwm), so stopping here would leave every console for good. One that has gone
+    # uses no console, and one older than every terminal here was not started in any of them.
+    foreach ($closed in ([wmisearcher]"SELECT CreationDate FROM Win32_Process WHERE ProcessId=$($peer.Id)").Get()) {
+      if (-not $closed.CreationDate) { return }
+      if ([Management.ManagementDateTimeConverter]::ToDateTime($closed.CreationDate).ToUniversalTime() -ge $oldest) { return }
+    }
+    continue
+  }
   try {
     $console = [IntPtr]::Zero
     # ProcessConsoleHostProcess returns a PID with two low flag bits.
@@ -184,9 +197,6 @@ foreach ($peer in [Diagnostics.Process]::GetProcesses()) {
     $used[[int]($console.ToInt64() -band -4)] = $true
   } finally { [void][Concors.Native]::CloseHandle($handle) }
 }
-$epoch = [DateTime]::new(1970, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)
-$from = @(${times("since")})
-$until = @(${times("until")})
 foreach ($process in ([wmisearcher]"SELECT ProcessId,CreationDate FROM Win32_Process WHERE Name='conhost.exe' AND ParentProcessId=${parent}").Get()) {
   $created = [Management.ManagementDateTimeConverter]::ToDateTime($process.CreationDate).ToUniversalTime()
   for ($index = 0; $index -lt $from.Count; $index++) {
