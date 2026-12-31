@@ -318,6 +318,8 @@ export function CreateBotDialog({
   // A team bot runs on Concors Cloud, so picking the team moves it there, and picking "Only me"
   // puts it back where it ran.
   const forTeam = (team: boolean) => {
+    // Pressing the choice already made keeps the teammates picked for it.
+    if (team === shared) return;
     setPending(null);
     setPeople([]);
     setShared(team);
