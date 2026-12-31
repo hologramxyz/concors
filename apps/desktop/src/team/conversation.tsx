@@ -1,3 +1,4 @@
+import { joinable } from "./addable-bots";
 import { ThreadPanel } from "./thread-panel";
 import { ThreadJobs } from "./thread-jobs";
 import { BotGreeting } from "./bot-greeting";
@@ -843,6 +844,12 @@ export function TeamConversation({
   const people = view.members.filter((m) => room.people.includes(m.id));
   const peer = people.find((p) => p.id !== user);
   const bots = view.bots.filter((b) => room.bots.includes(b.id));
+  const left = joinable(view, room, {
+    user,
+    externalChannels: home.data?.externalChannels,
+    solo: !!place.solo,
+  });
+  const canAdd = left.people.length + left.bots.length > 0;
   const activeParent = activeThreadId ? messageById.get(activeThreadId) : undefined;
   const activeReplies = activeThreadId ? (repliesByThread.get(activeThreadId) ?? []) : [];
 
@@ -1481,15 +1488,17 @@ export function TeamConversation({
                 </AvatarStack>
                 <span className="tabular-nums">{people.length + bots.length}</span>
               </Button>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Add people or bots"
-                title="Add people or bots"
-                onClick={() => setChannelSettings("add")}
-              >
-                <UserPlus className="size-ds-icon-sm" />
-              </Button>
+              {canAdd && (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Add people or bots"
+                  title="Add people or bots"
+                  onClick={() => setChannelSettings("add")}
+                >
+                  <UserPlus className="size-ds-icon-sm" />
+                </Button>
+              )}
               <Button
                 variant="ghost"
                 size="icon-sm"

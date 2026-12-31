@@ -23,7 +23,7 @@ import { ListGroup, ListRow } from "@/components/ui/list-row";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { BotAvatar, PersonAvatar } from "./avatars";
-import { addableBots } from "./addable-bots";
+import { joinable } from "./addable-bots";
 import { runners } from "./bot-runners";
 import { ModelLogo } from "./model-logo";
 import { shortModelName, useTeam, type ChannelNotif } from "./state";
@@ -428,10 +428,7 @@ function ChannelMembers({
     people: view.members.filter((m) => room.people.includes(m.id)),
     bots: view.bots.filter((b) => room.bots.includes(b.id)),
   };
-  const addable = {
-    people: solo ? [] : view.members.filter((m) => !room.people.includes(m.id)),
-    bots: addableBots(view, { user, externalChannels }).filter((b) => !room.bots.includes(b.id)),
-  };
+  const addable = joinable(view, room, { user, externalChannels, solo });
   const canAdd = addable.people.length + addable.bots.length > 0;
   const [wantsAdd, setAdding] = useState(startAdding);
   const adding = wantsAdd && canAdd;

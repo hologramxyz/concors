@@ -12,3 +12,16 @@ export const addableBots = (
   view.bots.filter(
     (b) => b.canDm && (!b.externalProvider || (!!me.externalChannels && b.owner === me.user)),
   );
+
+/**
+ * Who a channel can still take. The Members tab lists them and the header's add button shows only
+ * while there is someone, so neither offers an add that has nobody to pick.
+ */
+export const joinable = (
+  view: Pick<TeamView, "bots" | "members">,
+  room: { people: string[]; bots: string[] },
+  me: Parameters<typeof addableBots>[1] & { solo?: boolean | undefined },
+) => ({
+  people: me.solo ? [] : view.members.filter((m) => !room.people.includes(m.id)),
+  bots: addableBots(view, me).filter((b) => !room.bots.includes(b.id)),
+});
