@@ -21,8 +21,25 @@ const room = (people: string[], bots: string[]): TeamView["rooms"][number] => ({
   bots,
 });
 
-function Members({ data, tab = "members" }: { data: TeamView; tab?: "members" | "add" }) {
-  const team = storyTeam({ current: ids.design });
+function Members({
+  data,
+  tab = "members",
+  externalChannels = false,
+}: {
+  data: TeamView;
+  tab?: "members" | "add";
+  externalChannels?: boolean;
+}) {
+  const base = storyTeam({ current: ids.design });
+  const team = externalChannels
+    ? {
+        ...base,
+        home: {
+          ...base.home,
+          data: base.home.data && { ...base.home.data, externalChannels },
+        },
+      }
+    : base;
   return (
     <TeamContext.Provider value={{ ...team, data: { ...team.data, data } }}>
       <ChannelSettingsDialog
@@ -167,5 +184,56 @@ export const AddingFromHeader: Story = {
     await userEvent.click(panel.getByRole("tab", { name: "About" }));
     await userEvent.click(panel.getByRole("tab", { name: /Members/ }));
     await expect(panel.queryByRole("checkbox")).toBeNull();
+  },
+};
+
+const mine = {
+  ...bot,
+  id: uuid(400),
+  name: "grok",
+  role: "",
+  externalProvider: "grok-bot" as const,
+};
+const theirs = {
+  ...bot,
+  id: uuid(401),
+  name: "devin",
+  role: "",
+  owner: ids.sam,
+  externalProvider: "devin" as const,
+};
+const connected: TeamView = {
+  ...view,
+  bots: [bot, mine, theirs],
+  rooms: [room([ids.you, ids.sam], [bot.id, mine.id, theirs.id])],
+};
+
+/** A connected bot names its provider, and only its owner can take it out of the channel. */
+export const ConnectedBots: Story = {
+  render: () => <Members data={connected} externalChannels />,
+  play: async () => {
+    const panel = within(await dialog());
+    await waitFor(() => expect(panel.getByRole("region", { name: "Bots 3" })).toBeVisible());
+    await expect(panel.getByText("Grok Bot")).toBeVisible();
+    await expect(
+      panel.getByRole("button", { name: "Remove @grok from this channel" }),
+    ).toBeVisible();
+    await expect(panel.getAllByRole("button", { name: /^Remove @/ })).toHaveLength(1);
+  },
+};
+
+/** The owner is offered their connected bot; a teammate's is not on the list. */
+export const AddingConnectedBot: Story = {
+  render: () => (
+    <Members
+      data={{ ...connected, rooms: [room([ids.you, ids.sam], [bot.id])] }}
+      tab="add"
+      externalChannels
+    />
+  ),
+  play: async () => {
+    const panel = within(await dialog());
+    await waitFor(() => expect(panel.getByRole("checkbox", { name: /@grok/ })).toBeVisible());
+    await expect(panel.queryByRole("checkbox", { name: /@devin/ })).toBeNull();
   },
 };

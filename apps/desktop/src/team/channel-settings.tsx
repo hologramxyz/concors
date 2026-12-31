@@ -24,6 +24,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { BotAvatar, PersonAvatar } from "./avatars";
 import { addableBots } from "./addable-bots";
+import { runners } from "./bot-runners";
 import { ModelLogo } from "./model-logo";
 import { shortModelName, useTeam, type ChannelNotif } from "./state";
 
@@ -52,7 +53,7 @@ export function ChannelSettingsDialog({
   onNotif: (next: ChannelNotif) => void;
   onClose: () => void;
 }) {
-  const { user, data, team, place } = useTeam();
+  const { user, data, team, place, home } = useTeam();
   const canChangeVisibility = !place.solo && !!user && team?.owner === user;
   const [initial, setInitial] = useState(room);
   const [tab, setTab] = useState<"about" | "members">(
@@ -303,6 +304,7 @@ export function ChannelSettingsDialog({
               view={view}
               user={user}
               owner={team?.owner}
+              externalChannels={home.data?.externalChannels}
               solo={!!place.solo}
               startAdding={initialTab === "add"}
               onAdded={() => data.refresh()}
@@ -353,10 +355,13 @@ function PersonRow({
   );
 }
 
-function BotRow({ bot, leading }: { bot: Bot; leading?: ReactNode }) {
+function BotRow({ bot, leading, actions }: { bot: Bot; leading?: ReactNode; actions?: ReactNode }) {
+  // A connected bot's provider picks its model, so the row names the provider instead.
+  const Runner = bot.externalProvider && runners[bot.externalProvider].icon;
   return (
     <ListRow
       leading={leading}
+      actions={actions}
       avatar={<BotAvatar name={bot.name} appearance={bot.appearance} size={32} />}
       title={
         <span className="flex items-center gap-ds-2">
@@ -366,9 +371,20 @@ function BotRow({ bot, leading }: { bot: Bot; leading?: ReactNode }) {
       }
       preview={
         <span className="flex items-center gap-ds-1 text-xs">
-          <ModelLogo model={bot.model} size={12} />
+          {Runner ? (
+            <Runner className="size-ds-icon-xs" />
+          ) : (
+            <ModelLogo model={bot.model} size={12} />
+          )}
           <span className="truncate">
-            {[shortModelName(bot.model), bot.role].filter(Boolean).join("  ")}
+            {[
+              bot.externalProvider
+                ? runners[bot.externalProvider].label
+                : shortModelName(bot.model),
+              bot.role,
+            ]
+              .filter(Boolean)
+              .join("  ")}
           </span>
         </span>
       }
@@ -388,6 +404,7 @@ function ChannelMembers({
   user,
   owner,
   solo,
+  externalChannels,
   startAdding,
   onAdded,
 }: {
@@ -397,6 +414,7 @@ function ChannelMembers({
   user: string | null;
   owner: string | null | undefined;
   solo: boolean;
+  externalChannels: boolean | undefined;
   startAdding: boolean;
   onAdded: () => Promise<unknown>;
 }) {
@@ -412,7 +430,7 @@ function ChannelMembers({
   };
   const addable = {
     people: solo ? [] : view.members.filter((m) => !room.people.includes(m.id)),
-    bots: addableBots(view).filter((b) => !room.bots.includes(b.id)),
+    bots: addableBots(view, { user, externalChannels }).filter((b) => !room.bots.includes(b.id)),
   };
   const canAdd = addable.people.length + addable.bots.length > 0;
   const [wantsAdd, setAdding] = useState(startAdding);
@@ -463,6 +481,20 @@ function ChannelMembers({
       });
       await onAdded();
       leave(false);
+    } catch (err) {
+      setError(describeAuthError(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  // Only the owner of a connected bot put it here, and only they can take it out again.
+  const remove = async (botId: string) => {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await api.teamCommand(teamId, { kind: "remove_bot", roomId: room.id, botId });
+      await onAdded();
     } catch (err) {
       setError(describeAuthError(err));
     } finally {
@@ -556,7 +588,25 @@ function ChannelMembers({
                       <BotRow bot={b} leading={pick(b.id)} />
                     </label>
                   ) : (
-                    <BotRow bot={b} />
+                    <BotRow
+                      bot={b}
+                      actions={
+                        externalChannels &&
+                        b.externalProvider &&
+                        b.owner === user && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            disabled={busy}
+                            aria-label={`Remove @${b.name} from this channel`}
+                            onClick={() => void remove(b.id)}
+                          >
+                            Remove
+                          </Button>
+                        )
+                      }
+                    />
                   )}
                 </li>
               ))}
@@ -579,6 +629,11 @@ function ChannelMembers({
           />
         )}
       </div>
+      {!adding && error && (
+        <p role="alert" className="px-ds-6 pb-ds-4 text-ui text-status-danger">
+          {error}
+        </p>
+      )}
       {adding && (
         <DialogFooter className="mx-0 mb-0 items-center px-ds-6 pt-ds-2 pb-ds-6">
           {error && (
