@@ -534,13 +534,10 @@ function Dock(props: Props & { page: string; onChat: boolean }) {
     gutterPanel.current = panel;
     if (panel.style.getPropertyValue("--bot-launcher-width") !== width + "px")
       panel.style.setProperty("--bot-launcher-width", width + "px");
-    // With its "New bot" label it is wider than the margin beside a centred composer.
-    panel.toggleAttribute("data-bot-launcher-label", width > 2 * launcherBox.current.height);
   });
   useLayoutEffect(
     () => () => {
       gutterPanel.current?.style.removeProperty("--bot-launcher-width");
-      gutterPanel.current?.removeAttribute("data-bot-launcher-label");
     },
     [],
   );
@@ -1294,6 +1291,9 @@ function Dock(props: Props & { page: string; onChat: boolean }) {
     !user ||
     (settled(state.home) && (!solo || settled(soloData)) && (!activeTeam || settled(data)));
   const firstBot = !compact && canCreate && loaded && !entries.length;
+  // Reading width plus two of the labelled launcher's gutters (768 + 2 × 144): the composer keeps
+  // the foot of the page, so below that the label goes rather than the composer rising over it.
+  const labelled = firstBot && (panelWidth || Infinity) >= 1056;
   // The project chat on screen: what the launcher's offer is about.
   const selection = props.onChat ? props.workspace?.selection : undefined;
   const chatProject = props.workspace?.projects.find((p) => p.id === selection?.projectId);
@@ -1373,8 +1373,10 @@ function Dock(props: Props & { page: string; onChat: boolean }) {
             )
           : launcherClass,
         firstBot
-          ? // In a window too narrow to give the label a gutter, the circle it was.
-            "w-(--ds-size-touch) gap-ds-2 text-ui font-medium sm:w-auto sm:pr-ds-4 sm:pl-ds-2"
+          ? // In a page too narrow to give the label a gutter beside the composer, the circle it was.
+            labelled
+            ? "w-auto gap-ds-2 pr-ds-4 pl-ds-2 text-ui font-medium"
+            : "w-(--ds-size-touch)"
           : pill
             ? compact
               ? "w-auto gap-ds-1 px-ds-2"
@@ -1408,7 +1410,7 @@ function Dock(props: Props & { page: string; onChat: boolean }) {
           draggable={false}
         />
       )}
-      {firstBot && <span className="max-sm:hidden">New bot</span>}
+      {labelled && "New bot"}
       {overflow && (
         // Centred on the rounded end where its edge crosses 45 degrees, for a circle or a pill.
         // Spacing steps here are 3.25px (a 13px root): with the 1px glass rim on desktop and the
