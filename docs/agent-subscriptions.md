@@ -88,7 +88,9 @@ it, and at that time sends the bot "Continue from where you stopped." with the s
 last approved. The bot's chat says so above the composer, naming the time it continues rather
 than the reset before it, with a Cancel button (`cancel-limit-continue`), since the turn spends
 the person's own plan; cancelling clears `continuesAt` and leaves the limit, and so does removing
-the subscription in use. A reset that is unknown (Codex names none) or already past
+the subscription in use (a bot whose configuration has its own credential directory keeps
+waiting, since it never ran on that account). A carry-on that cannot be sent also clears
+`continuesAt`, so the chat shows the error instead of the wait. A reset that is unknown (Codex names none) or already past
 sets no time, so a provider that keeps refusing cannot make a loop. The wait survives a daemon
 restart, and ends with the limit: a message from the person or an account switch.
 

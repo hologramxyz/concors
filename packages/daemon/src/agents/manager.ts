@@ -924,7 +924,7 @@ export class AgentManager {
     if (op.kind !== "activate") {
       // Nobody chose the account a bot would carry on with, so its wait ends; the limit stays.
       for (const current of limited)
-        if (current.limit?.continuesAt)
+        if (current.limit?.continuesAt && !this.ownCredentials(current))
           this.update(current.id, {
             limit: { resetsAt: current.limit.resetsAt, continuesAt: null },
             updatedAt: current.updatedAt,
@@ -980,13 +980,12 @@ export class AgentManager {
   }
   /** Carries on a bot whose turn the limit ended, now that the limit has reset. */
   private continueAfterReset(stopped: AgentInfo): void {
-    if (stopped.status !== "failed" || !stopped.threadId || this.mutations.has(stopped.id)) {
-      this.update(stopped.id, {
-        limit: { resetsAt: stopped.limit?.resetsAt ?? null, continuesAt: null },
-        updatedAt: stopped.updatedAt,
-      });
-      return;
-    }
+    // The wait is over whatever comes of it: a send that fails shows its error, not the wait.
+    this.update(stopped.id, {
+      limit: { resetsAt: stopped.limit?.resetsAt ?? null, continuesAt: null },
+      updatedAt: stopped.updatedAt,
+    });
+    if (stopped.status !== "failed" || !stopped.threadId || this.mutations.has(stopped.id)) return;
     void this.request(
       {
         type: "agent.request",
@@ -1002,6 +1001,12 @@ export class AgentManager {
       (error) => this.fail(stopped.id, error),
     );
   }
+  /** A configuration with its own credential directory stays on its account whatever is active. */
+  private ownCredentials(info: AgentInfo): boolean {
+    const config = this.registry.config(info.provider);
+    const key = ProviderRegistry.credentialEnvKey(config);
+    return Boolean(key && config.env?.[key]);
+  }
   /**
    * Carries on a chat whose turn the limit ended, now that the machine runs on another account:
    * switching is how the person said to keep going, so they should not have to ask each chat again.
@@ -1011,10 +1016,7 @@ export class AgentManager {
     if (stopped.status !== "failed" || !stopped.threadId) return;
     // A bot's send carries the sharing its person approved; one made here would drop it.
     if (stopped.supervisor || stopped.personalBot) return;
-    // A configuration with its own credential directory stays on its account whatever is active.
-    const config = this.registry.config(stopped.provider);
-    const key = ProviderRegistry.credentialEnvKey(config);
-    if (key && config.env?.[key]) return;
+    if (this.ownCredentials(stopped)) return;
     const current = this.#store.agent(stopped.id);
     if (current.status !== "idle" || current.turnId !== stopped.turnId) return;
     void this.request({

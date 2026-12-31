@@ -3505,4 +3505,27 @@ it("carries a bot on by itself once its plan limit resets, unless its person can
   });
   expect(removed.outcome.status).toBe("ok");
   expect(agent().limit).toEqual({ resetsAt: expect.any(String), continuesAt: null });
+
+  // A carry-on that cannot be sent ends the wait and says why, instead of waiting for ever.
+  const original = AgentManager.prototype.request;
+  vi.spyOn(AgentManager.prototype, "request").mockImplementation(function (
+    this: AgentManager,
+    request,
+    owner,
+  ) {
+    if (
+      request.operation.kind === "send" &&
+      request.operation.text === "Continue from where you stopped."
+    )
+      return Promise.resolve({
+        type: "agent.result",
+        requestId: request.requestId,
+        outcome: { status: "error", message: "Reopen this chat to send messages." },
+      });
+    return original.call(this, request, owner);
+  });
+  await limited(botId, "hold five", 300);
+  await expect.poll(() => agent().error).toBe("Reopen this chat to send messages.");
+  expect(agent().limit).toEqual({ resetsAt: expect.any(String), continuesAt: null });
+  expect(agent().status).toBe("failed");
 });
