@@ -23,6 +23,11 @@ const OFFLINE_SILENCE_MS = 10_000;
 /** Renew access this long before the token expires, retrying on failure until it does. */
 const REFRESH_LEAD_MS = 2 * 60_000;
 const REFRESH_RETRY_MS = 30_000;
+/**
+ * The longest wait between attempts. A daemon on this computer is back within seconds of a restart
+ * and asking it costs nothing, so it is asked often; a remote attempt mints a token each time.
+ */
+const MAX_DELAY_MS = { local: 2_000, remote: 30_000 };
 
 /**
  * One selected host's lifetime. The same `DaemonConnection` is reused across reconnects so
@@ -44,6 +49,7 @@ export function connectHost(options: HostConnectionOptions) {
   let established = false;
   let quiet = false;
   const managed = options.machineId !== "local";
+  const maxDelay = MAX_DELAY_MS[options.endpoint.kind];
   const connection = new DaemonConnection(options);
 
   function report(state: ConnectionState) {
@@ -86,7 +92,7 @@ export function connectHost(options: HostConnectionOptions) {
     clearTimeout(timer);
     const immediate = authentication || fresh || stable;
     timer = setTimeout(() => void attempt(), immediate ? 0 : delay);
-    if (!immediate) delay = Math.min(delay * 2, 30_000);
+    if (!immediate) delay = Math.min(delay * 2, maxDelay);
   }
   async function attempt() {
     if (disposed || blocked) return;
