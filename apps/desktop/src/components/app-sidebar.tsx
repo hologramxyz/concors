@@ -282,7 +282,7 @@ export function AppSidebar(props: AppSidebarProps) {
                           {...rows.dropTarget(host.machineId)}
                           className={cn(
                             "rounded-(--ds-sidebar-row-radius)",
-                            multiple && "pb-ds-2 last:pb-0",
+                            multiple && "mb-0.5 last:mb-0",
                             rows.over === host.machineId && "ring-1 ring-focus",
                           )}
                         >
@@ -332,7 +332,16 @@ export function AppSidebar(props: AppSidebarProps) {
                             </div>
                           )}
                           <MachineFold open={!collapsed(host.machineId)}>
-                            <div className={multiple ? "pl-ds-4" : undefined}>
+                            {/* The gap after a machine belongs to its open project list, so folded and
+                                empty machines sit as close as any two rows. */}
+                            <div
+                              className={cn(
+                                multiple && "pl-ds-4",
+                                multiple &&
+                                  workspace?.projects.length &&
+                                  "pb-ds-2 [section:last-child_&]:pb-0",
+                              )}
+                            >
                               <WorkspaceTree
                                 workspace={workspace}
                                 canEdit={canEdit}
