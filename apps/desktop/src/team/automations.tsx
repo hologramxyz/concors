@@ -357,7 +357,7 @@ export function BotAutomations({ team, room, active }: Chat) {
   const cost = "Runs use your credits and need $0.25 available. They can’t access your machine.";
   const create = list.data && (
     <Button
-      size={list.data.items.length ? "md" : "xl"}
+      size={list.data.items.length || pane ? "md" : "xl"}
       variant={primary}
       disabled={busy}
       onClick={() => {
@@ -387,7 +387,8 @@ export function BotAutomations({ team, room, active }: Chat) {
       icon={<CalendarClock />}
       title="No automations yet"
       description="Run a prompt on a schedule or from a webhook."
-      action={create}
+      // In a pane it is in the title row, as over a list.
+      action={!pane && create}
     />
   );
   return (
@@ -435,10 +436,11 @@ export function BotAutomations({ team, room, active }: Chat) {
               Loading automations…
             </p>
           )}
-          {empty && (pane ? <SettingsCard>{none}</SettingsCard> : none)}
-          {!!list.data?.items.length && (
+          {empty && !pane && none}
+          {(!!list.data?.items.length || (empty && pane)) && (
             <PageSection title="Schedules and webhooks" action={create}>
               <SettingsCard>
+                {empty && none}
                 {list.data?.items.map((item) => {
                   const Icon = item.trigger.kind === "webhook" ? Webhook : Clock3;
                   const status =

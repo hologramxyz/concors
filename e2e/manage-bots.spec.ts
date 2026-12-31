@@ -586,6 +586,10 @@ test("every kind of bot's settings are spaced one way", async ({ page }) => {
   await dialog.getByRole("option", { name: "idle" }).click();
   await dialog.getByRole("tab", { name: "Automations" }).click();
   await expect(settings.getByText("No automations yet")).toBeVisible();
+  // Its title row is the filled tab's, with the one button that adds the first.
+  expect(await gaps()).toEqual([{ ...section, past: 0 }]);
+  expect(await starts()).toBe(start);
+  await expect(settings.getByRole("button", { name: "New automation" })).toHaveCount(1);
   expect(await note()).toEqual({ left: 0, under: 12, align: "start" });
   // A bot with two tabs has them where one with three does.
   await dialog.getByRole("option", { name: "triage" }).click();
