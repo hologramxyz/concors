@@ -671,6 +671,28 @@ export const SendToConnectedBot: StoryObj = {
         expect.anything(),
         expect.objectContaining({ external: "grok-bot" }),
       );
+
+      // The service does not answer in time: the server holds the request but cannot confirm
+      // delivery, so the form stays open and says so instead of closing.
+      await userEvent.click(await owner());
+      await userEvent.click(await screen.findByRole("menuitem", { name: "Grok Bot" }));
+      const slow = within(await screen.findByRole("dialog", { name: "Send to Grok Bot" }));
+      const sendSlow = slow.getByRole("button", { name: "Send to Grok Bot" });
+      await waitFor(() => expect(sendSlow).toBeEnabled());
+      const calls = sent.mock.calls.length;
+      read.mockImplementation(() => {
+        const id = sent.mock.calls.length > calls ? sent.mock.calls.at(-1)?.[2].id : "none";
+        const messages = [
+          { id, botId: null, text: "Campaign review" },
+          { id: "receipt", botId: grok, text: "Delivery is unconfirmed." },
+        ];
+        const external = id === "none" ? ready : { ...ready, state: "uncertain" };
+        return Promise.resolve({ external, messages } as never);
+      });
+      await userEvent.click(sendSlow);
+      await waitFor(() => expect(slow.getByText("Delivery is unconfirmed.")).toBeVisible());
+      await expect(slow.getByRole("textbox", { name: "Goal" })).toHaveValue("Campaign review");
+      await waitFor(() => expect(sendSlow).toBeDisabled());
     } finally {
       kept.mockRestore();
       read.mockRestore();

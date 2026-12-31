@@ -144,6 +144,14 @@ it("reads what became of a sent message from the bot's chat", () => {
   expect(sendOutcome(room("ready", mine), "m1", "grok", false)).toEqual({
     note: "The message was not taken. Open the chat to check it.",
   });
+  // The service did not answer in time: the request is held, but nothing confirms delivery.
+  const unconfirmed = message("m2", "grok", "Delivery is unconfirmed.");
+  expect(sendOutcome(room("uncertain", mine, unconfirmed), "m1", "grok", true)).toEqual({
+    note: "Delivery is unconfirmed.",
+  });
+  expect(sendOutcome(room("uncertain", mine), "m1", "grok", true)).toEqual({
+    note: "Delivery is unconfirmed. Open the chat to check it.",
+  });
   // An answer to an earlier message, or another bot's, says nothing about this one.
   expect(sendOutcome(room("ready", refused, mine), "m1", "grok")).toBe("sent");
   expect(sendOutcome(room("ready", mine, message("m2", "other", "Hi")), "m1", "grok")).toBe("sent");

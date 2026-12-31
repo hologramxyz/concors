@@ -82,8 +82,10 @@ export function SendToConnected({
               () => undefined,
             )
           : undefined;
-      // Without the list, a Grok Bot's message after ours may be its answer or a refusal.
-      unsure = provider === "grok-bot" && kept === undefined;
+      // A service that never answered may still have the message. And without the list, a Grok
+      // Bot's message after ours may be its answer or a refusal.
+      unsure =
+        chat.external?.state === "uncertain" || (provider === "grok-bot" && kept === undefined);
       outcome = sendOutcome(chat, id, bot.id, kept);
     }
     room.resource.invalidate();

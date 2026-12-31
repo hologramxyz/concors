@@ -89,6 +89,7 @@ export const takesTasks = (provider: ExternalProvider, status: TeamRoomView["ext
  * message. So the chat is read back: still `sending` is "waiting", and work that started was taken.
  * A Grok Bot answers in the same chat, so a message after ours may be its answer: `kept` says
  * whether the server still holds the request, which it drops when the service refuses it.
+ * `uncertain` is neither: the service did not answer, so the note says delivery is unconfirmed.
  */
 export function sendOutcome(
   room: Pick<TeamRoomView, "external" | "messages">,
@@ -98,9 +99,13 @@ export function sendOutcome(
 ): "waiting" | "sent" | { note: string } {
   const state = room.external?.state;
   if (state === "sending") return "waiting";
-  if (state === "working" || kept) return "sent";
   const at = room.messages.findIndex((message) => message.id === id);
   const note = at < 0 ? undefined : room.messages.slice(at + 1).find((m) => m.botId === botId);
+  // The service never said whether it took the message. The server will not send it again, and
+  // says so in the chat: that is not a delivery, though the request is still held.
+  if (state === "uncertain")
+    return { note: note?.text || "Delivery is unconfirmed. Open the chat to check it." };
+  if (state === "working" || kept) return "sent";
   if (note?.text) return { note: note.text };
   return kept === false
     ? { note: "The message was not taken. Open the chat to check it." }
