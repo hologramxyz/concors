@@ -94,34 +94,26 @@ test("native sidebar machine and account glass open the shared drawers", async (
   await account.getByRole("button", { name: "Close", exact: true }).click();
   await expect(ui.locator(".mobile-shell")).toHaveAttribute("data-sidebar-open", "true");
 });
-test("the native project button opens the Projects sheet, which goes to the chat tapped", async ({
+test("a phone has no native project button: the sidebar's rows pick the project and its chat", async ({
   page,
 }) => {
   const ui = await openNativeDemo(page, `?${SIDEBAR_TREE_FLAG}`);
-  const button = async () => {
-    const surface = (await snapshot(page))?.surfaces.find(
-      (item) => item.content.kind === "button" && item.content.label === "Project",
+  const labels = async () =>
+    (await snapshot(page))?.surfaces.flatMap((item) =>
+      item.content.kind === "button" ? [item.content.label] : [],
     );
-    return surface?.content.kind === "button" ? surface.content : null;
-  };
-  // iPhone draws the pill only: its own sheet has no nested rows, so the list is the web one.
-  await expect.poll(async () => (await button())?.title).toBe("Concors");
-  expect((await button())?.menu).toBeUndefined();
-  await event(page, "button", "Project", { kind: "press", control: "activate" });
-  const sheet = ui.getByRole("dialog", { name: "Projects", exact: true });
-  await expect(sheet).toBeVisible();
-  // A project's row unfolds it; a chat's row goes there.
-  await sheet.locator(`[data-workspace-choice="${treeIds.fork}"]`).click();
-  await expect(sheet).toBeVisible();
-  await sheet.locator(`[data-project="${treeIds.fork}"] [data-chat-choice]`).first().click();
-  await expect(sheet).toHaveCount(0);
+  await expect.poll(labels).toContain("Open sidebar");
+  expect(await labels()).not.toContain("Project");
+  await event(page, "button", "Open sidebar", { kind: "press", control: "activate" });
+  await ui
+    .locator(
+      `.mobile-sidebar [data-sidebar-row="tab:${treeIds.forkTab}"] button[data-sidebar-tab-id]`,
+    )
+    .click();
+  await expect(ui.locator(".mobile-shell")).toHaveAttribute("data-sidebar-open", "false");
   await expect(ui.locator('.mobile-tab-strip [data-pane-choice][aria-pressed="true"]')).toHaveText(
     "Try the new parser",
   );
-  // The last row opens the sidebar's "+" sheet.
-  await event(page, "button", "Project", { kind: "press", control: "activate" });
-  await sheet.getByRole("button", { name: "Open project", exact: true }).click();
-  await expect(ui.getByRole("dialog", { name: "Open project", exact: true })).toBeVisible();
 });
 test("native model pages distinguish provider navigation from a committed model choice", async ({
   page,
@@ -285,7 +277,7 @@ test("native surface bridge preserves navigation, drafts, settings, attachments 
   );
   const initial = await snapshot(page);
   if (!initial) throw new Error("No native snapshot");
-  expect(initial?.surfaces.filter((item) => item.content.kind === "button")).toHaveLength(3);
+  expect(initial?.surfaces.filter((item) => item.content.kind === "button")).toHaveLength(2);
   await event(page, "button", "Open sidebar", { kind: "press", control: "activate" });
   const sidebarSurfaces = async () =>
     (await snapshot(page))?.surfaces
@@ -417,8 +409,8 @@ test("native surface bridge preserves navigation, drafts, settings, attachments 
       (await snapshot(page))?.surfaces.some((item) => item.content.kind === "composer"),
     )
     .toBe(true);
-  await event(page, "button", "Project", { kind: "press", control: "activate" });
-  await expect(ui.getByRole("dialog", { name: "Projects", exact: true })).toBeVisible();
+  await ui.getByRole("button", { name: "Browse your messages", exact: true }).click();
+  await expect(ui.getByRole("dialog", { name: "Your messages", exact: true })).toBeVisible();
   await expect.poll(async () => (await snapshot(page))?.surfaces).toEqual([]);
   // A delayed event from the covered native header cannot act through the drawer.
   const frame = page.frames().find((item) => item !== page.mainFrame());
@@ -434,10 +426,8 @@ test("native surface bridge preserves navigation, drafts, settings, attachments 
     event: { kind: "press", control: "activate" },
   } satisfies MobileHostMessage);
   await expect(ui.locator(".mobile-files")).toHaveAttribute("data-open", "false");
-  await ui
-    .getByRole("dialog", { name: "Projects", exact: true })
-    .getByRole("button", { name: "Close", exact: true })
-    .click();
+  await page.keyboard.press("Escape");
+  await expect(ui.getByRole("dialog", { name: "Your messages", exact: true })).toHaveCount(0);
   await expect
     .poll(async () =>
       (await snapshot(page))?.surfaces.some((item) => item.content.kind === "composer"),

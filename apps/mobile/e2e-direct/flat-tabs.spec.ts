@@ -1,4 +1,4 @@
-import { test, expect } from "./fixtures";
+import { test, expect, WITH_STRIP } from "./fixtures";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,6 +10,8 @@ import { chooseProvider } from "../../../e2e/support/agents.ts";
 test("flat mobile tabs stay synced with desktop nested splits without flattening their saved layout", async ({
   page,
 }) => {
+  // The strip is what this is about, and a phone has none: its tabs are the sidebar's.
+  await page.setViewportSize(WITH_STRIP);
   test.setTimeout(180_000);
   const directory = await mkdtemp(join(tmpdir(), "concors-mobile-flat-tabs-"));
   const desktop = new DaemonConnection({

@@ -41,8 +41,7 @@ test("iPhone backgrounds fill the screen while controls respect notch and home i
         viewport: innerHeight,
         menu: rect("#mobile-sidebar-toggle"),
         files: rect("#mobile-files-toggle"),
-        tabs: rect(".mobile-header .mobile-picker"),
-        strip: rect(".mobile-tab-strip"),
+        messages: rect(".message-list-trigger"),
         sidebar: rect(".mobile-sidebar"),
         search: rect('[aria-label="Search project"]'),
         picker: rect(".mobile-sidebar-machine button"),
@@ -62,18 +61,16 @@ test("iPhone backgrounds fill the screen while controls respect notch and home i
   for (const control of [
     metrics.menu,
     metrics.files,
-    metrics.tabs,
+    metrics.messages,
     metrics.search,
     metrics.picker,
   ]) {
     expect(control.height).toBe(44);
     expect(control.y).toBe(metrics.menu.y);
   }
-  // The tab strip sits under the header's controls, 4px below them, within the side insets.
-  expect(metrics.strip.height).toBe(44);
-  expect(metrics.strip.y).toBe(metrics.menu.y + 48);
-  expect(metrics.strip.x).toBe(metrics.menu.x);
-  expect(metrics.strip.right).toBe(metrics.files.right);
+  // A phone has no project button or tab strip in its header: both are the sidebar's.
+  await expect(ui.locator(".mobile-header .mobile-picker")).toHaveCount(0);
+  await expect(ui.locator(".mobile-tab-strip [data-pane-choice]").first()).toBeHidden();
   await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
   await page.screenshot({ path: test.info().outputPath("iphone-safe-area-sidebar.png") });
   await ui.getByRole("button", { name: /^Account:/ }).click();
@@ -171,11 +168,11 @@ for (const native of [false, true]) {
     const trigger = ui.getByRole("button", { name: "Browse your messages", exact: true });
     await expect(trigger).toBeVisible();
     await expect(trigger).toHaveCSS("backdrop-filter", native ? "none" : /blur\(24px\)/);
-    // The chat scrolls under the header and is gone there: from the top of the status bar to the end
-    // of the tab strip under the header's controls. It fades out over the 32 below that.
+    // The chat scrolls under the header's one row of buttons and is gone at its foot: the status
+    // bar's 59 and the row's 68, less the 12 the fade's own mask takes.
     expect(
       await chat.evaluate((el) => getComputedStyle(el).getPropertyValue("--edge-inset-start")),
-    ).toBe("171px");
+    ).toBe("115px");
     await expect(chat).toHaveAttribute("data-edge-fade", "small");
     const log = ui.getByRole("log", { name: "Chat timeline" });
     await log.evaluate(
