@@ -92,7 +92,7 @@ const fetchJobs = () => api.hostJobs();
 const fetchShares = () => api.hostShares();
 /** What handing a chat to a bot reads: the person's bot jobs, and where each chat is shared, since
  *  the form says who else sees the bot's messages. Sharing itself stays on desktop, so the phone
- *  does not mount the desktop's SharingProvider, and stopping a share is refused by the API. */
+ *  does not mount the desktop's SharingProvider and offers no way to stop a share. */
 function HostIndexes({ children }: { children: ReactNode }) {
   const { home, user } = useTeam();
   const fleet = useFleet();
@@ -100,19 +100,7 @@ function HostIndexes({ children }: { children: ReactNode }) {
   const jobs = useHostIndex(enabled ? user : "", fetchJobs);
   const shares = useHostIndex(enabled ? user : "", fetchShares);
   return (
-    <HostSharesContext
-      value={
-        enabled
-          ? {
-              shares: shares.data,
-              stop: async (s) => {
-                await api.stopChatShare(s.teamId, s.id);
-                await shares.refresh();
-              },
-            }
-          : null
-      }
-    >
+    <HostSharesContext value={enabled ? { shares: shares.data } : null}>
       <HostJobsContext value={enabled ? jobs : null}>{children}</HostJobsContext>
     </HostSharesContext>
   );

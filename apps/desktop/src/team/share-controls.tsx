@@ -145,24 +145,28 @@ export function ChatVisibility({
                 {shared.map((s) => (
                   <div key={s.id} className="flex items-center justify-between gap-ds-2">
                     <span className="truncate">{s.label}</span>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      disabled={busy}
-                      onClick={() =>
-                        void run(async () => {
-                          await s.stop();
-                          setOpen(false);
-                        })
-                      }
-                    >
-                      Stop sharing
-                    </Button>
+                    {s.stop && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() =>
+                          void run(async () => {
+                            await s.stop?.();
+                            setOpen(false);
+                          })
+                        }
+                      >
+                        Stop sharing
+                      </Button>
+                    )}
                   </div>
                 ))}
-                <p className="text-xs text-fg-secondary">
-                  Stopping access leaves the channel message and any private forks in place.
-                </p>
+                {first.stop && (
+                  <p className="text-xs text-fg-secondary">
+                    Stopping access leaves the channel message and any private forks in place.
+                  </p>
+                )}
                 {error}
               </div>
             ) : (

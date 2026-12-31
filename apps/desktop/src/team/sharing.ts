@@ -8,7 +8,8 @@ export const useSharing = () => useContext(SharingContext);
 
 export const HostSharesContext = createContext<{
   shares: HostShare[] | null | undefined;
-  stop: (share: HostShare) => Promise<void>;
+  /** Absent where sharing cannot be managed, as on the phone: the audience is shown, not changed. */
+  stop?: (share: HostShare) => Promise<void>;
 } | null>(null);
 
 export function useAudience(machine: string | undefined, session: string | undefined) {
@@ -26,7 +27,7 @@ export function useAudience(machine: string | undefined, session: string | undef
                 sharing.channels.find((c) => c.id === s.roomId) ?? { name: s.channelName },
               )
             : s.teamName + " / " + s.channelName,
-        stop: () => host.stop(s),
+        stop: host.stop && (() => host.stop?.(s) ?? Promise.resolve()),
       }));
   }
   return (
