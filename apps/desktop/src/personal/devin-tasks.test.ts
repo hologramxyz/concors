@@ -141,3 +141,10 @@ it("rejects a Grok stage other than waiting or answered", () => {
   expect(grokTaskList.safeParse({ tasks: [asked] }).success).toBe(true);
   expect(grokTaskList.safeParse({ tasks: [{ ...asked, stage: "Needs you" }] }).success).toBe(false);
 });
+
+it("titles a Grok task by what was asked, not the bots it was sent to", () => {
+  const title = (text: string) => grokTasks([{ ...asked, title: text }], undefined)[0]?.title;
+  expect(title("@atlas @nova Draft the launch email")).toBe("Draft the launch email");
+  expect(title("Ask @atlas for the numbers")).toBe("Ask @atlas for the numbers");
+  expect(title("@atlas")).toBe("@atlas");
+});
