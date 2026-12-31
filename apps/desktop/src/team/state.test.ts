@@ -26,3 +26,14 @@ it("limits unread dots to the chosen activity per account even without storage",
   writeChannelNotif(channel.id, "all", "alex");
   expect(isUnread(channel, seen, "alex")).toBe(true);
 });
+
+it("keeps the question a draft was started under", () => {
+  const drafts = draftStore(null);
+  drafts.write("a", "No, ship", "first");
+  drafts.write("a", "No, ship it", "second");
+  expect(drafts.read("a")).toEqual({ text: "No, ship it", question: "first" });
+  drafts.write("a", "");
+  drafts.write("a", "Skip Linux");
+  drafts.write("a", "Skip Linux too", "second");
+  expect(drafts.read("a")?.question).toBeUndefined();
+});

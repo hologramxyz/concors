@@ -58,8 +58,8 @@ function readStars(user: string | null): string[] {
     return [];
   }
 }
-function draftStore(owner: string | null) {
-  const entries = new Map<string, { text: string }>();
+export function draftStore(owner: string | null) {
+  const entries = new Map<string, { text: string; question?: string | undefined }>();
   const listeners = new Set<() => void>();
   return {
     owner,
@@ -74,8 +74,11 @@ function draftStore(owner: string | null) {
         listeners.delete(notify);
       };
     },
-    write(key: string, text: string) {
-      if (text) entries.set(key, { text });
+    /** `question` is the one showing now. A draft keeps the one it was started under. */
+    write(key: string, text: string, question?: string) {
+      const started = entries.get(key);
+      if (text)
+        entries.set(key, { text, question: started?.text.trim() ? started.question : question });
       else entries.delete(key);
       for (const listener of listeners) listener();
     },
@@ -95,7 +98,7 @@ export function useTeamDraft(team: string, room: string, parent: string | null) 
   const entry = useSyncExternalStore(drafts.subscribe, () => drafts.read(key));
   return [
     entry,
-    (text: string) => drafts.write(key, text),
+    (text: string, question?: string) => drafts.write(key, text, question),
     (sent: { text: string }) => {
       if (drafts.read(key) === sent) drafts.write(key, "");
     },
