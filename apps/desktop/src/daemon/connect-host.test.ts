@@ -52,12 +52,14 @@ function setup({
   machineId = "machine/1",
   socketStatus,
   online = true,
+  url = "wss://machine.example/ws",
   token = (count: number) => `token-${count}`,
 }: {
   status?: number;
   machineId?: string;
   socketStatus?: number;
   online?: boolean;
+  url?: string;
   token?: (count: number) => string;
 } = {}) {
   vi.useFakeTimers();
@@ -79,7 +81,7 @@ function setup({
     onWorkspace = vi.fn();
   const session = connectHost({
     machineId,
-    endpoint: describeDaemonEndpoint("wss://machine.example/ws"),
+    endpoint: describeDaemonEndpoint(url),
     api: createApiClient({
       baseUrl: "https://api.example",
       tokenStore: memoryTokenStore("session"),
@@ -366,6 +368,24 @@ describe("managed host connection", () => {
     await flush();
     expect(t.fetch).not.toHaveBeenCalled();
     expect(t.webSocketFactory).toHaveBeenCalledWith("wss://machine.example/ws", undefined);
+  });
+  it("finds a daemon on this computer within seconds of its return, however long it was down", async () => {
+    const t = setup({ machineId: "local", url: "ws://127.0.0.1:7420/ws" });
+    await flush();
+    t.sockets[0]!.ready();
+    t.sockets[0]!.emit("close", { code: 1006, reason: "daemon stopped" });
+    // Refused attempts for a minute and more, as while the daemon restarts or updates.
+    const refuse = async (ms: number) => {
+      let refused = t.sockets.length - 1;
+      for (let elapsed = 0; elapsed < ms; elapsed += 100) {
+        while (refused < t.sockets.length) t.sockets[refused++]!.emit("error");
+        await vi.advanceTimersByTimeAsync(100);
+      }
+    };
+    await refuse(60_000);
+    const attempts = t.sockets.length;
+    await refuse(10_000);
+    expect(t.sockets.length - attempts).toBeGreaterThanOrEqual(4);
   });
   it("backs off API outages without opening an unauthenticated socket", async () => {
     const t = setup({ status: 503 });
