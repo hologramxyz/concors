@@ -418,7 +418,11 @@ function MobileWorkspaceContent({
   }, [strip]);
   // With the clock down the side, the buttons stand under it and there is no bar over the chat:
   // the tabs and New tab are the sidebar's.
-  const bare = sideClock(host?.safeArea?.right ?? 0);
+  const clockAside = sideClock(host?.safeArea?.right ?? 0);
+  // A phone has no column beside its clock: its buttons keep their one row under the status bar and
+  // the chat scrolls under them. The project and its tabs are the sidebar's there too.
+  const floating = dockedWidth === null && !clockAside;
+  const bare = clockAside || floating;
   const besideSidebar = docked && !files.sidebar.open ? dockedWidth : 0;
   const headerTabs = useHeaderTabs(unfolded, besideSidebar, host?.safeArea?.top ?? 0);
   const paneEntries = project ? projectPanes(project) : [];
@@ -1365,7 +1369,8 @@ function MobileWorkspaceContent({
                                 ? ""
                                 : undefined
                             }
-                            data-no-top-bar={bare && !page && project ? "" : undefined}
+                            data-no-top-bar={clockAside && !page && project ? "" : undefined}
+                            data-floating-buttons={floating && !page && project ? "" : undefined}
                             data-tabs-in-sidebar={
                               headerTabs.inSidebar && !page && project ? "" : undefined
                             }
