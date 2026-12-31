@@ -90,6 +90,9 @@ describe("what went wrong", () => {
       line: "Codex is signed out on Pier’s Mac mini. Sign in there, then try again.",
       actions: ["sign-in", "retry"],
     });
+    expect(stuck({ error: "signed_out" }, { ...mine, machine: "This computer" }).line).toContain(
+      "signed out on this computer.",
+    );
     expect(stuck({ error: "signed_out" }, other)).toMatchObject({
       line: "Codex is signed out. Pier needs to sign in.",
       actions: [],

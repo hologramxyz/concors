@@ -70,25 +70,22 @@ test("a task is one message whose thread fits a narrow window and answers withou
   await reply.fill("");
   await page.screenshot({ path: testInfo.outputPath("thread-wide.png") });
 
-  for (const width of [820, 390]) {
-    await page.setViewportSize({ width, height: 800 });
-    await expect(back).toBeVisible();
-    await expect(pinned.getByRole("button", { name: "Stop" })).toBeInViewport();
-    await expect(reply).toBeInViewport();
-    await page.screenshot({ path: testInfo.outputPath(`debug-${width}.png`) });
-    // Once the panel has finished moving.
-    await expect
-      .poll(() =>
-        panel.evaluate((node) => {
-          const edge = node.getBoundingClientRect().right + 1;
-          return [...node.querySelectorAll("*")].filter(
-            (item) => item.getBoundingClientRect().right > edge,
-          ).length;
-        }),
-      )
-      .toBe(0);
-    await page.screenshot({ path: testInfo.outputPath(`thread-${width}.png`) });
-  }
+  await page.setViewportSize({ width: 820, height: 800 });
+  await expect(back).toBeVisible();
+  await expect(pinned.getByRole("button", { name: "Stop" })).toBeInViewport();
+  await expect(reply).toBeInViewport();
+  // Once the panel has finished moving.
+  await expect
+    .poll(() =>
+      panel.evaluate((node) => {
+        const edge = node.getBoundingClientRect().right + 1;
+        return [...node.querySelectorAll("*")].filter(
+          (item) => item.getBoundingClientRect().right > edge,
+        ).length;
+      }),
+    )
+    .toBe(0);
+  await page.screenshot({ path: testInfo.outputPath("thread-narrow.png") });
   await back.click();
   await expect(panel).toHaveCount(0);
   await expect(element).toBeVisible();

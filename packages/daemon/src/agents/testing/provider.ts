@@ -46,7 +46,6 @@ const fileRequest = (text: string, cwd: string) => {
 /** Deterministic provider used only by integration tests and the acceptance-test server. */
 export class TestAgentProvider implements AgentProvider {
   static turns = 0;
-  static signedOutOnce = false;
   /** Like Codex, takes attachments mid-turn; a test turns it off for agents that cannot. */
   static steerAttachments = true;
   /** Per provider id, the folders `session/folders` reports, as a CLI's own history would. */
@@ -414,22 +413,24 @@ export class TestAgentProvider implements AgentProvider {
       );
       return { turn: { id: turnId, status: "inProgress", items: [] } };
     }
-    if (text === "signed-out-once") {
-      // The account is signed out for the first chat that asks, and back for the next.
+    if (text.startsWith("Try that again")) {
+      this.reply(this.turnId, "The nightly build passes again.");
+      return { turn: { id: this.turnId, status: "inProgress", items: [] } };
+    }
+    if (text === "signed-out") {
       const turnId = this.turnId;
-      const again = TestAgentProvider.signedOutOnce;
-      TestAgentProvider.signedOutOnce = !again;
-      setTimeout(() => {
-        if (again) return this.reply(turnId, "The nightly build passes again.");
-        this.emit("turn/completed", {
-          turn: {
-            id: turnId,
-            status: "failed",
-            items: [],
-            error: { message: "Not logged in. Please run codex login." },
-          },
-        });
-      }, 1500);
+      setTimeout(
+        () =>
+          this.emit("turn/completed", {
+            turn: {
+              id: turnId,
+              status: "failed",
+              items: [],
+              error: { message: "Not logged in. Please run codex login." },
+            },
+          }),
+        1500,
+      );
       return { turn: { id: turnId, status: "inProgress", items: [] } };
     }
     if (text === "primitive-usage-limit") {
