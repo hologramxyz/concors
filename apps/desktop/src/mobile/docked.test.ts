@@ -146,11 +146,14 @@ test("an unfolded phone's tabs share the header's row where the sidebar leaves t
   // On its side, sidebar open or collapsed.
   expect(tabsShareHeader(951, true, 256)).toBe(true);
   expect(tabsShareHeader(951, true, 0)).toBe(true);
-  // Upright: in the row once the sidebar is collapsed, left to the sidebar while it is open.
+  // Upright the clock's corner is in the row too: left to the sidebar, open or collapsed.
+  expect(tabsShareHeader(669, true, 0, 82)).toBe(false);
+  expect(tabsShareHeader(669, true, 256, 82)).toBe(false);
+  expect(tabsStayInSidebar(669, true, 256, 82)).toBe(true);
+  expect(tabsStayInSidebar(669, true, 0, 82)).toBe(true);
+  // A browser at that size has no clock in the row, which fits the tabs once the sidebar is away.
   expect(tabsShareHeader(669, true, 0)).toBe(true);
-  expect(tabsShareHeader(669, true, 256)).toBe(false);
   expect(tabsStayInSidebar(669, true, 256)).toBe(true);
-  expect(tabsStayInSidebar(669, true, 0)).toBe(false);
   expect(tabsStayInSidebar(951, true, 256)).toBe(false);
   // A phone and a tablet keep their project button and their tab row.
   expect(tabsShareHeader(466, false, 0)).toBe(false);

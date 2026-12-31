@@ -43,6 +43,15 @@ test("a machine that has stopped reporting in is Offline in Settings, on phone a
         await stale.scrollIntoViewIfNeeded();
         await phone.screenshot({ path: join(shots, `phone-${colorScheme}.png`) });
       }
+      // Nothing here can open an offline machine, so Advanced must not tell the person to.
+      await stale.getByText("Advanced", { exact: true }).click();
+      const hint = stale.getByText(
+        "Live connection details show once this machine is back online.",
+      );
+      await hint.or(stale.getByText(/Switch to this machine/)).scrollIntoViewIfNeeded();
+      if (shots) await phone.screenshot({ path: join(shots, `advanced-phone-${colorScheme}.png`) });
+      await expect.soft(hint).toBeVisible();
+      await expect.soft(stale.getByText(/Switch to this machine/)).toHaveCount(0);
     } finally {
       await context.close();
     }
@@ -69,6 +78,32 @@ test("a machine that has stopped reporting in is Offline in Settings, on phone a
         await stale.scrollIntoViewIfNeeded();
         await desktop.screenshot({ path: join(shots, `desktop-${colorScheme}.png`) });
       }
+      await stale.getByText("Advanced", { exact: true }).click();
+      const hint = stale.getByText(
+        "Live connection details show once this machine is back online.",
+      );
+      await hint.or(stale.getByText(/Switch to this machine/)).scrollIntoViewIfNeeded();
+      if (shots)
+        await desktop.screenshot({ path: join(shots, `advanced-desktop-${colorScheme}.png`) });
+      await expect.soft(hint).toBeVisible();
+      await expect.soft(stale.getByText(/Switch to this machine/)).toHaveCount(0);
+      // Cancelling beside an Offline badge must not say the machine keeps running.
+      await stale.getByRole("button", { name: "Cancel Offline machine", exact: true }).click();
+      const dialog = desktop.getByRole("dialog", { name: "Cancel Offline machine?" });
+      await expect(dialog).toBeVisible();
+      await expect(dialog).toHaveCSS("opacity", "1");
+      if (shots)
+        await desktop.screenshot({ path: join(shots, `cancel-desktop-${colorScheme}.png`) });
+      await expect.soft(dialog.getByText(/The machine is kept until/)).toBeVisible();
+      await expect.soft(dialog.getByText(/keeps running/)).toHaveCount(0);
+      await dialog.getByRole("button", { name: "Keep it", exact: true }).click();
+      await desktop
+        .locator("#cloud-machine-second-machine")
+        .getByRole("button", { name: "Cancel Second machine", exact: true })
+        .click();
+      const running = desktop.getByRole("dialog", { name: "Cancel Second machine?" });
+      await expect(running.getByText(/The machine keeps running until/)).toBeVisible();
+      await running.getByRole("button", { name: "Keep it", exact: true }).click();
     } finally {
       await wide.close();
     }
