@@ -1,6 +1,13 @@
 import { expect, it } from "vitest";
-import { devinSessions, type TeamView } from "@concors/api-client";
-import { devinBlockedLine, devinDoneInView, devinSummary, devinTasks } from "./devin-tasks";
+import { devinSessions, grokTasks as grokTaskList, type TeamView } from "@concors/api-client";
+import {
+  connectedTasks,
+  devinBlockedLine,
+  devinDoneInView,
+  devinSummary,
+  devinTasks,
+  grokTasks,
+} from "./devin-tasks";
 import { allValues, filterDevin, sectionsFor, taskChoices } from "./task-view";
 
 const session = {
@@ -68,7 +75,7 @@ it("keeps Devin-only sections visible without putting finished reports in Needs 
     [session, { ...session, id: "result", stage: "Ready for review" }],
     [],
   );
-  const choices = taskChoices([], true);
+  const choices = taskChoices([], ["Devin"]);
   const groups = sectionsFor([], choices, filters, { group: "Status", empty: false }, sessions);
   expect(groups.map((g) => [g.title, g.sessions[0]?.id])).toEqual([
     ["In progress", session.id],
@@ -89,4 +96,48 @@ it("filters Devin by agent and status and excludes it from machine-specific scop
   for (const field of ["Project", "Repository", "Machine", "Status", "Agent"]) {
     expect(filterDevin(sessions, { ...filters, [field]: "other" }, order)).toEqual([]);
   }
+});
+
+const asked = {
+  id: "message-a",
+  botId: "bot-2",
+  roomId: "room-a",
+  title: "Draft the launch post",
+  stage: "Working",
+  updatedAt: "2026-12-26T00:00:00.000Z",
+} as const;
+
+it("lists Grok tasks under their own agent, latest first beside Devin's", () => {
+  const bots = [{ id: "bot-2", name: "writer", appearance: null }] as unknown as TeamView["bots"];
+  const devin = devinTasks([session], bots);
+  const grok = grokTasks([asked, { ...asked, id: "message-b", stage: "Done" }], bots);
+  expect(grok.map((row) => [row.agent, row.owner?.name])).toEqual([
+    ["Grok Bot", "writer"],
+    ["Grok Bot", "writer"],
+  ]);
+  const rows = connectedTasks(devin, grok);
+  expect(rows.map((row) => row.id)).toEqual(["message-a", "message-b", session.id]);
+  expect(connectedTasks(devin, [])).toBe(devin);
+  const choices = taskChoices([], ["Devin", "Grok Bot"]);
+  expect(choices.Agent.map((option) => option.name)).toEqual(["Devin", "Grok Bot"]);
+  const order = { order: "Updated", reverse: false } as const;
+  expect(filterDevin(rows, { ...filters, Agent: "Grok Bot" }, order)).toEqual(grok);
+  expect(filterDevin(rows, { ...filters, Agent: "Devin" }, order)).toEqual(devin);
+  const byAgent = sectionsFor([], choices, filters, { group: "Agent", empty: false }, rows);
+  expect(byAgent.map((g) => [g.title, g.sessions.length])).toEqual([
+    ["Devin", 1],
+    ["Grok Bot", 2],
+  ]);
+  const byStatus = sectionsFor([], choices, filters, { group: "Status", empty: false }, rows);
+  expect(byStatus.map((g) => [g.title, g.sessions.map((s) => s.id)])).toEqual([
+    ["In progress", ["message-a", session.id]],
+    ["Completed", ["message-b"]],
+  ]);
+  const byMachine = sectionsFor([], choices, filters, { group: "Machine", empty: false }, rows);
+  expect(byMachine.map((g) => g.title)).toEqual(["Grok Bot", "Devin"]);
+});
+
+it("rejects a Grok stage other than waiting or answered", () => {
+  expect(grokTaskList.safeParse({ tasks: [asked] }).success).toBe(true);
+  expect(grokTaskList.safeParse({ tasks: [{ ...asked, stage: "Needs you" }] }).success).toBe(false);
 });
