@@ -684,6 +684,7 @@ export function TeamConversation({
   const openThread = (threadId: string | null) => {
     if (activeShare) sharing?.select(null);
     setTab("Messages");
+    setReplyTask(undefined);
     setActiveThreadId(threadId);
   };
   const jumpToMessage = (m: TeamMessage) => {
@@ -910,8 +911,8 @@ export function TeamConversation({
     ...cardProps,
     refresh: () => Promise.all([thread.refresh(), data.refresh()]),
     reply: (task) => {
-      setReplyTask(task.id);
       openThread(task.threadId);
+      setReplyTask(task.id);
       // A phone's thread opens without its keyboard. Reply asks for it.
       window.setTimeout(() => threadComposer.current?.focus({ preventScroll: true }), 50);
     },

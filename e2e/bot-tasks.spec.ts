@@ -71,46 +71,56 @@ test("a task is one message whose thread fits a narrow window and answers withou
 test("a reply names the task above it, and a task without a model opens its bot’s settings", async ({
   page,
 }, testInfo) => {
-  await openMockTeam(
-    page,
-    {
-      design: [
-        mockMessage("work", { botId: "scout" }, "Prepare a release checklist", 8),
-        mockMessage("notes", { botId: "scout" }, "Draft the notes", 7, "work"),
-        mockMessage("stuck", { botId: "scout" }, "Fix the nightly build", 6),
-      ],
-      scout: [],
-    },
-    "public",
-    [
-      mockTask({ status: "needs_input", waiting: null, progress: "Review the chat." }),
-      mockTask({
-        id: "notes",
-        messageId: "notes",
-        name: "Draft the notes",
-        createdAt: new Date().toISOString(),
-      }),
-      mockTask({
-        id: "stuck",
-        messageId: "stuck",
-        threadId: "stuck",
-        name: "Fix the nightly build",
-        status: "stuck",
-        error: "model_unavailable",
-        progress: "This model is unavailable. Choose another model in bot settings.",
-      }),
-    ],
-  );
+  const design = [
+    mockMessage("work", { botId: "scout" }, "Prepare a release checklist", 8),
+    mockMessage("notes", { botId: "scout" }, "Draft the notes", 7, "work"),
+    mockMessage("stuck", { botId: "scout" }, "Fix the nightly build", 6),
+  ];
+  const tasks = [
+    mockTask({ status: "needs_input", waiting: null, progress: "Review the chat." }),
+    mockTask({
+      id: "notes",
+      messageId: "notes",
+      name: "Draft the notes",
+      createdAt: new Date().toISOString(),
+    }),
+    mockTask({
+      id: "stuck",
+      messageId: "stuck",
+      threadId: "stuck",
+      name: "Fix the nightly build",
+      status: "stuck",
+      error: "model_unavailable",
+      progress: "This model is unavailable. Choose another model in bot settings.",
+    }),
+  ];
+  await openMockTeam(page, { design, scout: [] }, "public", tasks);
   await openRoom(page, "design");
   const log = page.getByRole("log").first();
   await log.locator("[data-team-thread-summary]").click();
   const panel = page.locator("[data-team-thread-panel]");
+  const reply = panel.getByLabel("Thread reply", { exact: true });
+  await reply.fill("Keep it short");
+  // Neither leaving the channel nor a newer task in the thread changes who the draft is for.
+  await openRoom(page, "scout");
+  design.push(mockMessage("third", { botId: "scout" }, "Check the links", 1, "work"));
+  tasks.push(
+    mockTask({
+      id: "third",
+      messageId: "third",
+      name: "Check the links",
+      createdAt: new Date(Date.now() + 60_000).toISOString(),
+    }),
+  );
+  await openRoom(page, "design");
+  await log.locator("[data-team-thread-summary]").click();
+  await expect(panel).toContainText("Check the links");
+  await expect(reply).toHaveValue("Keep it short");
   const sent = page.waitForRequest(
     (request) => request.method() === "POST" && request.url().endsWith("/rooms/design"),
   );
-  await panel.getByLabel("Thread reply", { exact: true }).fill("Keep it short");
   await panel.getByRole("button", { name: "Send reply" }).click();
-  // The one above the thread, which is the newer of the two.
+  // The newer of the two when it was written.
   expect((await sent).postDataJSON()).toMatchObject({ threadId: "notes" });
 
   await log.getByRole("button", { name: "Bot settings" }).click();

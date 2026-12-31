@@ -191,16 +191,16 @@ export function taskLook(
 }
 
 /**
- * The task a thread is about: the one still going, or else the latest. `selected` is the one a reply
- * was started under, or whose Reply was pressed, when a thread has several. The server's own rule.
+ * The task a thread is about: `selected`, which is the one a reply was started under or whose Reply
+ * was pressed. Otherwise the one still going, or else the latest. The server's own rule.
  */
 export function threadTask(tasks: Iterable<TeamTask>, threadId: string, selected?: string) {
   return [...tasks]
     .filter((task) => task.threadId === threadId)
     .sort(
       (a, b) =>
-        Number(taskEnded(a)) - Number(taskEnded(b)) ||
         Number(b.id === selected) - Number(a.id === selected) ||
+        Number(taskEnded(a)) - Number(taskEnded(b)) ||
         Date.parse(b.createdAt) - Date.parse(a.createdAt),
     )[0];
 }

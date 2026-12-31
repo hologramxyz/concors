@@ -136,5 +136,6 @@ it("is about the unfinished task in a thread before a later finished one", () =>
   const newer = task({ id: "newer", createdAt: "2027-01-02T00:00:00.000Z" });
   expect(threadTask([task(), newer], "message")?.id).toBe("newer");
   expect(threadTask([task(), newer], "message", "task")?.id).toBe("task");
+  expect(threadTask([done, newer], "message", "done")?.id).toBe("done");
   expect(threadTask([done], "other")).toBeUndefined();
 });
