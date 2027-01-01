@@ -2,6 +2,7 @@ import * as React from "react";
 import { draftStorageKey, writeDraft } from "./draft-storage";
 import { afterEach, expect, it, vi } from "vitest";
 import {
+  followSavedDraft,
   moveAgentDraft,
   seedAgentDraft,
   useAgentDraft as renderDraft,
@@ -223,4 +224,30 @@ it("shows a seeded draft in a composer that opened the chat under another scope 
   expect(seedAgentDraft(connection, "machine", "forked", "Shared chat reference")).toBe(true);
   expect(renderDraft(phone, "forked", "machine").draft).toBe("Shared chat reference");
   expect(renderDraft(phone, "typed", "machine").draft).toBe("mine");
+});
+
+it("clears a draft another window sent, and keeps what was typed here since", () => {
+  mockStorage();
+  const connection = {};
+  const saved = (message: string) =>
+    JSON.stringify({ version: 1, updatedAt: Date.now(), draft: { message, attachments: [] } });
+  for (const id of ["sent", "edited"])
+    writeDraft(localStorage, draftStorageKey("machine", id), {
+      version: 1,
+      updatedAt: Date.now(),
+      draft: { message: "Shared chat reference", attachments: [], queue: [] },
+      attempt: null,
+    });
+  expect(renderDraft(connection, "sent", "machine").draft).toBe("Shared chat reference");
+  renderDraft(connection, "edited", "machine").setDraft("Shared chat reference, and mine");
+  for (const id of ["sent", "edited"])
+    followSavedDraft(draftStorageKey("machine", id), saved("Shared chat reference"), saved(""));
+  expect(renderDraft(connection, "sent", "machine").draft).toBe("");
+  expect(renderDraft(connection, "edited", "machine").draft).toBe(
+    "Shared chat reference, and mine",
+  );
+  followSavedDraft(draftStorageKey("machine", "edited"), saved("Shared chat reference"), null);
+  expect(renderDraft(connection, "edited", "machine").draft).toBe(
+    "Shared chat reference, and mine",
+  );
 });
