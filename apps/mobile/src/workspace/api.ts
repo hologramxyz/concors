@@ -57,8 +57,6 @@ export function dispatchMobileApi(api: ApiClient, call: MobileApiCall) {
       return api.updateTeamTask(...call.args);
     case "teamActionProgress":
       return api.teamActionProgress(...call.args);
-    case "teamSessionCompletion":
-      return api.teamSessionCompletion(...call.args);
     case "getMachineCatalog":
       return api.getMachineCatalog();
     case "listMachines":
@@ -138,7 +136,6 @@ export function assertCompanionApiAllowed(call: MobileApiCall) {
       "teamAction",
       "updateTeamTask",
       "teamActionProgress",
-      "teamSessionCompletion",
       "listMachines",
       "getMachine",
       "renameMachine",
