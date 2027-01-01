@@ -131,12 +131,14 @@ test("every shared drawer pulls down to dismiss and restores its trigger", async
   const ui = await enter(page);
   const draft = ui.getByRole("textbox", { name: "Message Codex" });
   await draft.fill("Keep this draft while reviewing drawers");
-  for (const name of ["Agent and model", "Projects", "New tab"]) {
+  for (const name of ["Agent and model", "New tab"]) {
     if (name === "Agent and model") await ui.getByRole("button", { name, exact: true }).click();
-    else if (name === "Projects") await ui.getByRole("button", { name: /^Project: / }).click();
     else {
+      // A phone's New tab is in its project's menu in the sidebar.
       await ui.getByRole("log", { name: "Chat timeline" }).click({ position: { x: 180, y: 250 } });
-      await ui.getByRole("button", { name: "New tab", exact: true }).click();
+      await ui.locator("#mobile-sidebar-toggle").click();
+      await ui.getByRole("button", { name: "Actions for Concors", exact: true }).first().click();
+      await ui.getByRole("menuitem", { name: "New tab", exact: true }).click();
     }
     const drawer = ui.getByRole("dialog", { name, exact: true });
     await pull(page, drawer);

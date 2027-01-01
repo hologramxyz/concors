@@ -1,4 +1,4 @@
-import { test, expect } from "./fixtures";
+import { test, expect, openNewTab, openTab } from "./fixtures";
 import { mobileDesktopSocket } from "../../../e2e/support/mobile-direct-ports.cjs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -229,10 +229,7 @@ test("mobile connects without cloud login and shares real daemon chat, panes and
     // The strip's current tab, under the header.
     const picker = ui.locator('.mobile-tab-strip [data-pane-choice][aria-pressed="true"]');
     await expect(picker).toContainText("Renamed from desktop");
-    await ui
-      .getByRole("group", { name: "Tabs", exact: true })
-      .getByRole("button", { name: "New tab", exact: true })
-      .click();
+    await openNewTab(ui);
     await ui
       .getByRole("dialog", { name: "New tab", exact: true })
       .getByRole("button", { name: "Terminal", exact: true })
@@ -248,9 +245,7 @@ test("mobile connects without cloud login and shares real daemon chat, panes and
     expect(project().tabs.map((tab) => tab.name)).toEqual(["Renamed from desktop", "Tab 2"]);
     await expect.poll(() => desktop.terminals.length).toBe(1);
     const terminalId = desktop.terminals[0]?.id;
-    await ui
-      .locator(`.mobile-tab-strip [data-pane-choice][data-value="${tabId}:${paneId}"]`)
-      .click();
+    await openTab(ui, tabId);
     await expect(input).toBeEnabled();
     await input.fill("Unsent draft survives reconnect");
     await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();

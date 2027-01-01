@@ -2385,6 +2385,106 @@ body {
   padding-top: 0;
 }
 
+/* A phone has no bar over the chat either: the header's one row keeps the sidebar button at its
+   start and the project's buttons at its end, Changes among them, and the message button joins
+   them from the chat. The project and its tabs are the sidebar's (shell.tsx). The chat starts
+   under the row and fades out behind it as it scrolls (Edge fade). */
+.mobile-header[data-floating-buttons] .mobile-tab-strip,
+:root:has(.mobile-pane form[data-expanded="true"])
+  .mobile-header[data-floating-buttons]
+  .mobile-tab-strip {
+  justify-content: flex-end;
+  /* The message button sits where the tabs were: only Changes takes a tap here, typing or not. */
+  pointer-events: none;
+}
+@media (max-width: 360px) {
+  /* A narrow phone's row keeps the tighter spacing its other headers have. */
+  .mobile-header[data-floating-buttons] {
+    gap: 6px;
+    padding-right: 8px;
+  }
+}
+.mobile-header[data-floating-buttons] .mobile-tab-strip-new[aria-label="Changes"] {
+  pointer-events: auto;
+}
+.mobile-header[data-floating-buttons]
+  .mobile-tab-strip
+  > :not(.mobile-tab-strip-new[aria-label="Changes"]) {
+  display: none;
+}
+:root:has(.mobile-header[data-floating-buttons]) {
+  --mobile-floating-buttons: 1;
+}
+/* With the message button in the row, a question above the reply box may take the chat's room down
+   to the row itself. */
+@media (min-height: 321px) {
+  .mobile-main:has(> .mobile-header[data-floating-buttons]):not(:has(.mobile-notice))
+    .mobile-pane
+    .chat-timeline-shell {
+    min-height: var(--mobile-header-height);
+  }
+  .mobile-main:has(> .mobile-header[data-floating-buttons]):not(:has(.mobile-notice))
+    .mobile-pane
+    [aria-label="Agent conversation"]:has([data-native-composer="true"])
+    [data-chat-footer] {
+    max-height: calc(100% - var(--mobile-header-height));
+  }
+}
+:root:has(.mobile-header[data-floating-buttons] .mobile-tab-strip-new[aria-label="Changes"]) {
+  --mobile-floating-changes: 1;
+}
+:root:has(.mobile-header[data-floating-buttons] [data-bot-dock] > button) {
+  --mobile-floating-bot: 1;
+}
+.mobile-main:has(> .mobile-header[data-floating-buttons]):not(:has(.mobile-notice))
+  .mobile-pane
+  .message-list-trigger {
+  top: calc(var(--mobile-header-top) + 12px);
+  right: calc(
+    12px + 54px *
+      (
+        var(--mobile-floating-buttons, 0) + var(--mobile-floating-changes, 0) +
+          var(--mobile-floating-bot, 0)
+      )
+  );
+}
+.mobile-main:has(> .mobile-header[data-floating-buttons]):not(:has(.mobile-notice))
+  .mobile-pane
+  .chat-timeline-shell
+  [aria-label="Chat timeline"] {
+  padding-top: var(--mobile-header-height);
+  scroll-padding-top: var(--mobile-header-height);
+}
+
+/* Nothing shows between the buttons: the chat is gone from the row's foot up, and fades in over
+   the row's own gap rather than a band of its own under it. */
+.mobile-main:has(> .mobile-header[data-floating-buttons]):not(:has(.mobile-notice))
+  .mobile-pane
+  .chat-timeline-shell {
+  --edge-inset-start: calc(var(--mobile-header-height) - 12px);
+}
+
+.mobile-main:has(> .mobile-header[data-floating-buttons]):not(:has(.mobile-notice))
+  .mobile-pane
+  .chat-timeline-shell
+  .ds-edge-fade {
+  --edge-start: 12px !important;
+}
+
+.mobile-main:has(> .mobile-header[data-floating-buttons]):not(:has(.mobile-notice))
+  .mobile-pane
+  .chat-timeline-shell
+  .ds-edge-fade
+  > [data-edge-blur="start"] {
+  --edge-length: 12px !important;
+}
+
+/* The home indicator's inset is already under the reply box, so the footer keeps only a hairline
+   gap of its own, as on the Duo on its side. */
+.mobile-main:has(> .mobile-header[data-floating-buttons]) .mobile-pane [data-chat-footer] {
+  padding-bottom: 4px;
+}
+
 /* A folded phone held upright keeps its clock at the top of a strip down the right edge, and the
    safe area leaves that whole column out (docked.ts: clockStrip). The clock has only the top of it:
    the header's one row runs across above the clock, the project's buttons, message navigation and
