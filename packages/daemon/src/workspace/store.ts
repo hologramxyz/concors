@@ -1250,12 +1250,14 @@ export class WorkspaceStore {
             "INSERT INTO agent_queue_completions (id, session_id, delivery_id) VALUES (?, ?, ?)",
           )
           .run(request.requestId, info.id, queue.add.requestId);
-      if (queue?.remove && request.operation.kind === "queue-remove")
-        this.finishQueuedCompletion(queue.remove, info.id, { status: "interrupted" });
-      if (queue?.remove)
-        this.#db
+      if (queue?.remove) {
+        const { changes } = this.#db
           .prepare("DELETE FROM agent_queue WHERE id = ? AND session_id = ?")
           .run(queue.remove, info.id);
+        // One that was delivered meanwhile runs on, and its turn says how it ended.
+        if (changes && request.operation.kind === "queue-remove")
+          this.finishQueuedCompletion(queue.remove, info.id, { status: "interrupted" });
+      }
       if (queue?.resolution) this.saveAgentItem(queue.resolution);
       this.saveAgent(info);
       this.#db.exec("COMMIT");
