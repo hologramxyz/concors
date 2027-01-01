@@ -7,6 +7,7 @@ import { CompactLayoutContext } from "@/components/compact-layout";
 import { primitive } from "@/design-system/tokens";
 import { ShortcutProvider } from "@/shortcuts/provider";
 import { BotDock } from "./bot-dock";
+import { markAppearance, type ExternalProvider } from "./external-provider";
 import { TeamContext } from "./state";
 import { ids, storyTeam } from "./story-fixtures";
 
@@ -23,11 +24,14 @@ function Example({
   compact = false,
   empty = false,
   bots: only = names,
+  marks = {},
   row,
 }: {
   compact?: boolean;
   empty?: boolean;
   bots?: string[];
+  /** Connected bots, by name: each wears its provider's mark in place of a character. */
+  marks?: Record<string, ExternalProvider>;
   row?: number;
 }) {
   const state = storyTeam();
@@ -40,6 +44,7 @@ function Example({
         ...sample,
         id: name,
         name,
+        appearance: marks[name] ? markAppearance(marks[name]) : sample.appearance,
         canDm: name !== "Indexer",
       }));
   const rooms = bots.map(({ id, name }) => ({
@@ -371,6 +376,25 @@ export const TwoBots: StoryObj = {
     await expect(countOf(launcher)).toBeNull();
     await expectFits(launcher, 44);
   },
+};
+
+const connected = { "Grok Bot": "grok-bot", Devin: "devin" } as const;
+
+export const ConnectedBots: StoryObj = {
+  render: () => <Example bots={["Grok Bot", "Devin"]} marks={connected} />,
+  play: async ({ canvas }) => {
+    // A mark is drawn on the stack's circle, with no disc of its own to leave a ring inside it.
+    const launcher = canvas.getByRole("button", { name: /^Bots(: |$)/ });
+    const marks = [...launcher.querySelectorAll("[data-provider-mark]")];
+    await expect(marks).toHaveLength(2);
+    for (const mark of marks)
+      await expect(getComputedStyle(mark).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+    await expectFits(launcher, 44);
+  },
+};
+
+export const ConnectedBotBesideCharacter: StoryObj = {
+  render: () => <Example bots={["Scout", "Devin"]} marks={connected} />,
 };
 
 export const ManyBots: StoryObj = {

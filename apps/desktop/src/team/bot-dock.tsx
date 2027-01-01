@@ -1610,9 +1610,11 @@ function Dock(props: Props & { page: string }) {
 // where two meet and the pill's glass is untouched beside them. (A circle's quarter is just what the
 // overlap takes.) The negative margin keeps every size and place the circle's own, and it is
 // positioned so each stays over the one before it while they move. Hover moves nothing: the pill
-// takes the hover fill and each face plays its expression once (BotAvatar's glance).
+// takes the hover fill and each face plays its expression once (BotAvatar's glance). A connected
+// bot's mark is drawn straight on the circle: its own disc, smaller and a step lighter, would leave
+// the circle showing round it as a ring.
 const stackCircle =
-  "relative box-content flex size-(--ds-size-control) shrink-0 items-center justify-center rounded-full border-2 border-transparent bg-clip-padding -m-[2px]";
+  "relative box-content flex size-(--ds-size-control) shrink-0 items-center justify-center rounded-full border-2 border-transparent bg-clip-padding -m-[2px] [&_[data-provider-mark]]:bg-transparent";
 const rowCircle = "not-first:-ml-[calc(var(--ds-space-2)+2px)] not-first:border-l-(--glass-cover)";
 // The rail's circles also hold the gap the next one leaves in them, out of sight: while a new face
 // fades in over one that is moving, the gap goes with it (`moveFaces`).
