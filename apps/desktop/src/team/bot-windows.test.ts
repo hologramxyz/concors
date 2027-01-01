@@ -45,6 +45,10 @@ it("shows as many chats as fit side by side, the oldest going back to its icon",
   expect(dockLayout(88 + 1035).capacity).toBe(1);
   expect(dockLayout(88 + 1036).capacity).toBe(2);
   expect(dockLayout(88 + 1560).capacity).toBe(3);
+  // The Bots list, open, is 360 where the rail was 44: two chats need that much more.
+  expect(dockLayout(88 + 1036, true).capacity).toBe(1);
+  expect(dockLayout(88 + 1036 + 315, true).capacity).toBe(1);
+  expect(dockLayout(88 + 1036 + 316, true).capacity).toBe(2);
 });
 
 it("puts the newest chat at the right end, and scrolls by exactly what does not fit", () => {

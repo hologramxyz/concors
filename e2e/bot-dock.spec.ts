@@ -192,7 +192,8 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
   const launcherBox = await globalLauncher.boundingBox();
   if (!button || !launcherBox) throw new Error("Missing chat controls");
   expect(button.x + button.width).toBeLessThan(launcherBox.x);
-  // Without room to be centred clear of it, the reply box stays at the foot and ends beside it.
+  // Without room to be centred clear of it, the reply box ends beside it, or in a pane too narrow
+  // for that keeps its width above it.
   for (const size of [
     { width: 760, height: 640 },
     { width: 520, height: 850 },
@@ -202,7 +203,9 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
       .poll(async () => {
         const input = await send.boundingBox();
         const rail = await globalLauncher.boundingBox();
-        return input && rail && input.x + input.width <= rail.x;
+        return (
+          input && rail && (input.x + input.width <= rail.x || input.y + input.height <= rail.y)
+        );
       })
       .toBe(true);
   }
@@ -326,8 +329,9 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
   expect(left.x + left.width).toBeLessThan(right.x);
   await expect(draft).toHaveValue("Can you highlight the open items?");
   await page.screenshot({ path: testInfo.outputPath("two-bots-dark.png"), animations: "disabled" });
+  // With room for it, the panel opens beside the chats, which stay; their bots are not in it.
+  await page.setViewportSize({ width: 2000, height: 900 });
   await openAll();
-  // The panel opens beside the chats, which stay; their bots are not in it.
   await expect(pmWindow).toBeVisible();
   await expect(scribeWindow).toBeVisible();
   await expect(dock.getByRole("button", { name: "pm", exact: true })).toHaveCount(0);
@@ -335,6 +339,7 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
     path: testInfo.outputPath("bots-directory.png"),
     animations: "disabled",
   });
+  await page.setViewportSize({ width: 1600, height: 900 });
   await dock.getByRole("button", { name: "bot-9", exact: true }).click();
   const third = dock.getByRole("region", { name: "bot-9", exact: true });
   await expect(third).toBeVisible();

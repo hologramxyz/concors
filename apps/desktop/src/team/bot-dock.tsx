@@ -546,13 +546,15 @@ function Dock(props: Props & { page: string }) {
       const width = panel.clientWidth;
       setPanelWidth(width);
       setPane(panel.getBoundingClientRect());
-      setWindows((prev) => fitWindows(prev, dockLayout(width).capacity));
+      // The Bots list opens over the end of the row: a chat it leaves no room for goes back into
+      // its icon, the oldest first, rather than being cut off at the row's other end.
+      setWindows((prev) => fitWindows(prev, dockLayout(width, open).capacity));
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(panel);
     return () => observer.disconnect();
-  }, [compact, available]);
+  }, [compact, available, open]);
   useLayoutEffect(() => {
     const panel = dock.current?.parentElement;
     if (!panel || compact || !available) return;

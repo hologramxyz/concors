@@ -835,7 +835,11 @@ test("chats rise side by side beside the rail, slide for the panel, and the olde
   expect(Math.abs(a.y + a.height - (await foot()))).toBeLessThanOrEqual(1);
   expect(await railFaces()).not.toContain("pm");
   expect(await railFaces()).not.toContain("scribe");
-  // The panel: the row slides left to its edge, so it covers neither chat.
+  // The panel, in a window with room for both beside it: the row slides left to its edge, so it
+  // covers neither chat.
+  await page.setViewportSize({ width: 1800, height: 900 });
+  await settled();
+  const [wideA, wideB] = [await box("pm"), await box("scribe")];
   await launcher.click();
   const search = dock.getByRole("searchbox", { name: "Search bots" });
   await expect(search).toBeVisible();
@@ -844,12 +848,14 @@ test("chats rise side by side beside the rail, slide for the panel, and the olde
   if (!panel) throw new Error("No panel");
   const slid = await box("scribe");
   expect(Math.abs(slid.x + slid.width + 12 - panel.x)).toBeLessThanOrEqual(1);
-  expect((await box("pm")).x).toBeLessThan(a.x);
+  expect((await box("pm")).x).toBeLessThan(wideA.x);
   // Closing the panel puts the row back.
   await page.keyboard.press("Escape");
   await expect(search).toHaveCount(0);
   await settled();
-  expect(await box("scribe")).toEqual(b);
+  expect(await box("scribe")).toEqual(wideB);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await settled();
   // One more than fit: the oldest goes back to its icon, and the row neither scrolls nor fades.
   await open("research");
   await expect(chat("pm")).toBeHidden();
@@ -866,7 +872,7 @@ test("chats rise side by side beside the rail, slide for the panel, and the olde
   expect(Math.abs(scribe.x + scribe.width + 12 - research.x)).toBeLessThanOrEqual(1);
   expect(Math.abs(research.x + research.width + 12 - rail.x)).toBeLessThanOrEqual(1);
   // A window with room for all five shows them all.
-  await page.setViewportSize({ width: 3200, height: 900 });
+  await page.setViewportSize({ width: 3600, height: 900 });
   for (const name of ["pm", "notes", "ops"]) await open(name);
   // Every bot open: the rail is the plain launcher, for the panel and New bot, and the panel says
   // they are all open, not that there are none.
@@ -1091,7 +1097,8 @@ test("a list reopened while it closes keeps its opacity, and a closing chat its 
 
 test("with reduced motion the row swaps without moving", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.setViewportSize({ width: 1440, height: 900 });
+  // Wide enough for two chats beside the open panel.
+  await page.setViewportSize({ width: 1800, height: 900 });
   await team(page, ["pm", "scribe", "research"]);
   const dock = page.getByRole("complementary", { name: "Bot chats" });
   const launcher = page.getByRole("button", { name: /^Bots(: |$)/ });
@@ -1450,9 +1457,7 @@ test("the Bots list's search takes focus with the app's own field focus", async 
   expect(style.boxShadow).toBe("none");
 });
 
-test("no chat rests cut a few pixels past the row's left edge, nor its shadow", async ({
-  page,
-}) => {
+test("no chat is cut at the row's left edge by the Bots list, nor its shadow", async ({ page }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 1440, height: 900 });
   await team(page, ["pm", "scribe", "research"]);
@@ -1460,7 +1465,6 @@ test("no chat rests cut a few pixels past the row's left edge, nor its shadow", 
   await go("Tasks");
   for (const name of ["pm", "scribe"]) await open(name);
   const row = dock.locator("[data-bot-row]");
-  const fade = row.locator("xpath=..");
   // How far the oldest chat is past the edge, and what is left between the newest and the end.
   const at = async () => {
     const [first, last, edge] = [
@@ -1481,45 +1485,29 @@ test("no chat rests cut a few pixels past the row's left edge, nor its shadow", 
   const width = async () => (await chat("pm").boundingBox())?.width ?? 0;
   // The pane both chats fit in beside the panel, to the pixel: margin, row, gap, panel, margin.
   const fits = Math.ceil(aside + 2 * (await width()) + 12 + 16 + 12 + 360 + 16);
+  await page.setViewportSize({ width: fits + 20, height: 900 });
   await launcher.click();
   await settled();
-  for (const [over, past] of [
-    [-20, 0],
-    [0, 0],
-    [4, 0],
-    [7, 0],
-    [12, 48],
-    [30, 48],
-    [47, 48],
-    [70, 70],
-  ] as const) {
+  // With room for both beside the list, both stay. A pixel short, the older goes back to its icon:
+  // none is cut off, and the row has nothing to scroll to.
+  for (const over of [-20, 0]) {
     await page.setViewportSize({ width: fits - over, height: 900 });
-    await expect
-      .poll(async () => {
-        const now = await at();
-        return past ? Math.abs(now.past - past) <= 1.5 : now.past <= 1;
-      })
-      .toBe(true);
     await settled();
+    await expect(chat("pm")).toBeVisible();
     const now = await at();
-    // The newest is all there, and the two are as far apart as ever.
+    expect(now.past).toBeLessThanOrEqual(1);
     expect(now.spare).toBeGreaterThanOrEqual(-1);
     expect(Math.abs(now.apart - 12)).toBeLessThanOrEqual(1);
-    await expect(fade).toHaveAttribute("data-fade-start", String(past > 0));
-    if (past)
-      expect(await fade.evaluate((element) => element.style.getPropertyValue("--edge-start"))).toBe(
-        "48px",
-      );
   }
-  // A swipe that stops with a few pixels cut goes on until the oldest is whole, or clear.
-  const box = await chat("scribe").boundingBox();
-  if (!box) throw new Error("No chat");
-  await page.mouse.move(box.x + box.width / 2, box.y + 20);
-  await page.mouse.wheel(-60, 0);
-  await expect.poll(async () => Math.abs((await at()).past)).toBeLessThanOrEqual(1);
-  await page.waitForTimeout(400);
-  await page.mouse.wheel(32, 0);
-  await expect.poll(async () => Math.abs((await at()).past - 48)).toBeLessThanOrEqual(1);
+  await page.setViewportSize({ width: fits - 1, height: 900 });
+  await expect(chat("pm")).toBeHidden();
+  await settled();
+  await expect(chat("scribe")).toBeVisible();
+  expect(await row.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
+  const [last, end] = [await chat("scribe").boundingBox(), await row.boundingBox()];
+  if (!last || !end) throw new Error("No row");
+  expect(last.x).toBeGreaterThanOrEqual(end.x);
+  expect(end.x + end.width - last.x - last.width).toBeGreaterThanOrEqual(-1);
   // The shadow under the chats is gone by the edge: the strip there is the page's own.
   const edge = await row.boundingBox();
   if (!edge) throw new Error("No row");

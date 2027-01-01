@@ -91,11 +91,12 @@ export function inGap(
 // The parent is the workspace pane, which can resize independently of the app window. Too narrow
 // for one chat at its minimum over the rail, the dock is as it always was there: one surface at a
 // time, a chat in the rail's place with its way back to the list.
-export function dockLayout(pane: number) {
-  const row = rowWidth(pane, false);
-  const narrow = row < floatMin.width;
+export function dockLayout(pane: number, panelOpen = false) {
+  const narrow = rowWidth(pane, false) < floatMin.width;
   // As many chats as fit side by side at their own width: one more puts the oldest back in its
-  // icon rather than off the row's end.
+  // icon rather than off the row's end. The Bots list, wider than the rail it opens from, takes
+  // its width from the row while it is open.
+  const row = rowWidth(pane, panelOpen);
   return {
     narrow,
     capacity: narrow ? 1 : Math.max(1, Math.floor((row + gap) / (floatWidth + gap))),
