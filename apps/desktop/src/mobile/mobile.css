@@ -2616,6 +2616,16 @@ body {
       )
   );
 }
+/* Combined branch only: who has the chat is as wide as it says ("Shared", a bot's status), so the
+   message button cannot count its way past it: it stands after the sidebar button instead. */
+.mobile-main:has(> .mobile-header[data-floating-buttons] [data-chat-access] button):not(
+    :has(.mobile-notice)
+  )
+  .mobile-pane
+  .message-list-trigger {
+  right: auto;
+  left: calc(max(12px, var(--mobile-safe-left)) + 54px);
+}
 .mobile-main:has(> .mobile-header[data-floating-buttons]):not(:has(.mobile-notice))
   .mobile-pane
   .chat-timeline-shell
