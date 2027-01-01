@@ -45,6 +45,8 @@ interface DraftStore {
   restored: Set<string>;
 }
 const stores = new WeakMap<object, DraftStore>();
+/** Every draft scope in this window, so a seeded draft reaches the one a composer reads. */
+const scopes = new Set<WeakRef<DraftStore>>();
 const disconnected = {};
 function storeFor(connection: object | null): DraftStore {
   const key = connection ?? disconnected;
@@ -52,6 +54,7 @@ function storeFor(connection: object | null): DraftStore {
   if (!cached) {
     cached = { values: new Map(), listeners: new Map(), restored: new Set() };
     stores.set(key, cached);
+    scopes.add(new WeakRef(cached));
   }
   return cached;
 }
@@ -101,6 +104,16 @@ export function seedAgentDraft(connection: object, machineId: string, id: string
   }
   save(store, id, key, { ...empty, message });
   notify(store, id);
+  // The phone's composer keeps its drafts under the machine, not the connection, and may have
+  // shown the new chat, finding nothing saved yet, before this draft was written.
+  for (const ref of scopes) {
+    const other = ref.deref();
+    if (!other) scopes.delete(ref);
+    else if (other !== store && !other.values.has(id)) {
+      other.values.set(id, { ...empty, message });
+      notify(other, id);
+    }
+  }
   return true;
 }
 
