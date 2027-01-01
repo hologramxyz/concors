@@ -33,9 +33,7 @@ it("anchors the row of chats over the rail, or left of the panel while it is ope
   expect(rowRight(false)).toBe(16);
   // Over the 44 rail by the 12 gap, or over a taller input; beside the panel only the input counts.
   expect(rowLift(44, false)).toBe(56);
-  expect(rowLift(44, false, 120)).toBe(120);
   expect(rowLift(44, true)).toBe(0);
-  expect(rowLift(44, true, 120)).toBe(120);
   expect(rowRight(true)).toBe(388);
   expect(rowWidth(1200, false)).toBe(1168);
   expect(rowWidth(1200, true)).toBe(796);

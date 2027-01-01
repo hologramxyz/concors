@@ -601,6 +601,8 @@ test("a floating chat resizes from its top and left, stays in its corner and res
   page,
 }) => {
   test.setTimeout(120_000);
+  // Tall enough that a chat at its own height has room above it to be pulled taller.
+  await page.setViewportSize({ width: 1360, height: 1100 });
   await team(page, ["pm", "scribe"]);
   const dock = page.getByRole("complementary", { name: "Bot chats" });
   await page.getByRole("button", { name: /^Bots(: |$)/ }).click();
@@ -696,7 +698,7 @@ test("a floating chat resizes from its top and left, stays in its corner and res
       );
     })
     .toBe(true);
-  await page.setViewportSize({ width: 1360, height: 850 });
+  await page.setViewportSize({ width: 1360, height: 1100 });
   await expect.poll(async () => JSON.stringify(await box())).toBe(JSON.stringify(chosen));
   // A double-click on the header puts it back to its own size.
   const again = await header.boundingBox();
@@ -855,7 +857,7 @@ test("chats open in a row over the rail, slide for the panel and scroll past its
   let now = await scroll();
   expect(now.max).toBeGreaterThan(0);
   expect(Math.abs(now.left - now.max)).toBeLessThan(1);
-  expect(Math.abs(now.width - (4 * 384 + 3 * 12))).toBeLessThanOrEqual(1);
+  expect(Math.abs(now.width - (4 * 512 + 3 * 12))).toBeLessThanOrEqual(1);
   const newest = await box("notes");
   expect(Math.abs(newest.x + newest.width - (rail.x + rail.width))).toBeLessThanOrEqual(1);
   await expect(fade).toHaveAttribute("data-fade-start", "true");
@@ -894,7 +896,7 @@ test("chats open in a row over the rail, slide for the panel and scroll past its
   await page.keyboard.press("Escape");
   await settled();
   // Closing A, scrolled into view, puts it back in the rail, and the rest close up the gap.
-  await page.mouse.move(newest.x + 64, newest.y + 220);
+  await page.mouse.move(newest.x + 44, newest.y + 220);
   for (let step = 0; step < 6; step++) {
     await page.mouse.wheel(-600, 0);
     await page.waitForTimeout(100);
@@ -908,7 +910,7 @@ test("chats open in a row over the rail, slide for the panel and scroll past its
   expect(await railFaces()).toContain("pm");
   const [scribe, research] = [await box("scribe"), await box("research")];
   expect(Math.abs(scribe.x + scribe.width + 12 - research.x)).toBeLessThanOrEqual(1);
-  expect((await scroll()).width).toBeCloseTo(3 * 384 + 2 * 12, 0);
+  expect((await scroll()).width).toBeCloseTo(3 * 512 + 2 * 12, 0);
   // The search field stays while the list gets shorter, by how many bots there are.
   await launcher.click();
   await expect(search).toBeVisible();
@@ -957,6 +959,9 @@ test("the row's edge covers the page behind it, over a chat taller than the rest
   page,
 }) => {
   test.setTimeout(120_000);
+  // Tall enough that a chat at its own height has room above it to be pulled taller, and wide
+  // enough that the oldest of three still shows a part to pull it by.
+  await page.setViewportSize({ width: 1500, height: 1100 });
   await team(page, ["pm", "scribe", "research"]);
   await page.getByRole("button", { name: "Tasks", exact: true }).click();
   const dock = page.getByRole("complementary", { name: "Bot chats" });
@@ -1019,6 +1024,8 @@ test("Collapse puts the floating row back as it was, in order and at its sizes",
   page,
 }) => {
   test.setTimeout(120_000);
+  // Wide enough for all three chats, one of them widened, with none past the row's edge.
+  await page.setViewportSize({ width: 2000, height: 850 });
   await team(page, ["pm", "scribe", "research", "notes"]);
   await page.getByRole("button", { name: "Tasks", exact: true }).click();
   const dock = page.getByRole("complementary", { name: "Bot chats" });
@@ -1328,7 +1335,7 @@ test("each page keeps its own floating chats, back in order, size and place", as
 
 test("the page never moves for floating chats or the Bots list", async ({ page }) => {
   test.setTimeout(120_000);
-  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.setViewportSize({ width: 1600, height: 800 });
   await team(page, ["pm", "scribe", "research"], "Studio", "pilot", messages, ["launch"]);
   const { dock, launcher, chat, settled, go } = dockOf(page);
   const row = dock.locator("[data-bot-row]");
@@ -1383,10 +1390,11 @@ test("the page never moves for floating chats or the Bots list", async ({ page }
       await expect(chat(name)).toBeVisible();
       await settled();
       expect(await at()).toEqual(rest);
-      const input = await composer.boundingBox();
+      // The chat is in the corner over its button, whatever input is behind it.
+      const rail = await launcher.boundingBox();
       const floating = await chat(name).boundingBox();
-      if (!floating || !input) throw new Error("Chat or composer missing");
-      expect(floating.y + floating.height).toBeLessThanOrEqual(input.y);
+      if (!floating || !rail) throw new Error("Chat or launcher missing");
+      expect(Math.round(rail.y - (floating.y + floating.height))).toBe(12);
       // Two are there in full, with no fade; a third goes past the page's left edge.
       await expect(row.locator("..")).toHaveAttribute(
         "data-fade-start",
@@ -1556,33 +1564,6 @@ test("no chat rests cut a few pixels past the row's left edge, nor its shadow", 
   await dock.evaluate((element) => (element.style.visibility = "hidden"));
   const bare = await strip();
   expect(shadowed.equals(bare)).toBe(true);
-});
-
-test("a floating chat leaves the thread reply box usable as the draft grows", async ({ page }) => {
-  test.setTimeout(120_000);
-  await page.setViewportSize({ width: 1280, height: 840 });
-  await team(page, ["pm", "scribe"], "Studio", "pilot", messages, ["launch"]);
-  const { chat, open, go } = dockOf(page);
-  await go(/launch/);
-  const last = page.locator("[data-team-message]").last();
-  await last.hover();
-  await last.getByRole("button", { name: "Reply in thread" }).click();
-  const reply = page.getByRole("textbox", { name: "Thread reply" });
-  await expect(reply).toBeVisible();
-  await open("scribe");
-  const form = reply.locator("xpath=ancestor::form");
-  for (const text of ["One line", "A longer draft\nwith more\nthan one line"]) {
-    await reply.click();
-    await reply.fill(text);
-    await expect
-      .poll(async () => {
-        const box = await chat("scribe").boundingBox();
-        const input = await form.boundingBox();
-        return box && input && box.y + box.height <= input.y;
-      })
-      .toBe(true);
-    await expect(reply).toBeFocused();
-  }
 });
 
 test("a chat stays over the rail as a closed chat's face grows it", async ({ page }) => {

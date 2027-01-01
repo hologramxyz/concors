@@ -36,7 +36,6 @@ import { BotAvatarButton } from "./bot-customize";
 import { ConversationDialog } from "./forms";
 import { api } from "@/auth/api";
 import { botRoom, ensureBotRoom } from "./bot-room";
-import { useChatClearance } from "./chat-clearance";
 import { ChatSizeButton } from "./chat-size-button";
 import {
   arrive,
@@ -584,10 +583,9 @@ function Dock(props: Props & { page: string }) {
   // Resizing a chat from its top or left edge, or the corner between: it stays in its corner by
   // the launcher and grows up and left. A pane that shrinks makes it smaller for as long as it
   // has to; the size chosen comes back with the room.
-  // The chats are anchored to the launcher as the Bots panel is: over it, on its right edge, and
-  // over the page's input where that is taller. A narrow pane's chat is in the rail's place.
-  const clearance = useChatClearance(dock, available && !compact && windows.open.length > 0);
-  const lift = layout.narrow ? clearance : rowLift(railHeight, open, clearance);
+  // The chats are anchored to the launcher as the Bots panel is: over it, on its right edge. They
+  // cover the page's input behind them until closed. A narrow pane's chat is in the rail's place.
+  const lift = layout.narrow ? 0 : rowLift(railHeight, open);
   const chatPane = pane && { width: pane.width, height: pane.height - lift };
   const sizeOf = (key: string) => {
     const chosen = sized.get(key);
@@ -1458,15 +1456,15 @@ function Dock(props: Props & { page: string }) {
                       hideChat(current);
                     }
                   }}
-                  // Floats like the bot list, its corners and gap matching the launcher's, at a size that
-                  // keeps the page header and the first rows behind it readable.
+                  // Floats like the bot list, its corners and gap matching the launcher's, two thirds of
+                  // the reading width: room to read a reply as in a full chat. Never over the page header.
                   // Resized, it keeps the person's size in its corner, as much of it as the pane has
                   // room for (narrower, the dock's row shrinks it, down to the minimum).
                   data-sized={sizeOf(current.key) ? "" : undefined}
                   style={sizeStyle(sizeOf(current.key), chatPane, layout.narrow)}
                   className={cn(
                     paneClass,
-                    "relative mb-ds-4 h-[min(720px,60dvh)] w-[calc(var(--ds-layout-reading)/2)] shrink-0 rounded-b-ds-lg border-b",
+                    "relative mb-ds-4 h-[min(720px,90dvh)] w-[calc(var(--ds-layout-reading)*2/3)] shrink-0 rounded-b-ds-lg border-b",
                   )}
                 >
                   {/* Pointer only: the chat works the same at its own size. */}

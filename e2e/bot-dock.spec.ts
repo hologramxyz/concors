@@ -254,8 +254,8 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
       .getByText("The launch checklist is ready for review."),
   ).toBeVisible();
   const pmWindow = dock.getByRole("region", { name: "pm", exact: true });
-  // 60% of an 850-high window, so the page header and the first rows stay readable behind it.
-  await expect(pmWindow).toHaveCSS("height", "510px");
+  // As tall as an 850-high window has room for over the launcher, under the page header.
+  await expect(pmWindow).toHaveCSS("height", "600.25px");
   // The panel went back into the rail, which stays in the corner, and the chat opened right over
   // it, on its right edge.
   await expect(all).toBeVisible();
@@ -275,7 +275,7 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
   expect(Math.round((chatBox?.y ?? 0) + (chatBox?.height ?? 0))).toBe(
     Math.round((railBox?.y ?? 0) - 12),
   );
-  await expect(pmWindow).toHaveCSS("width", "384px");
+  await expect(pmWindow).toHaveCSS("width", "512px");
   // The reply is drawn a bubble per paragraph; the third is its longest.
   const reply = dock.locator("[data-team-message] [data-bot-bubble]").nth(2);
   // The desktop conversation's 70% cap would squeeze long replies inside the dock.
@@ -313,8 +313,8 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
   const scribeWindow = dock.getByRole("region", { name: "scribe", exact: true });
   const secondDraft = scribeWindow.getByPlaceholder("Message @scribe");
   await secondDraft.fill("Draft a release note.");
-  await expect(scribeWindow).toHaveCSS("width", "384px");
-  await expect(pmWindow).toHaveCSS("width", "384px");
+  await expect(scribeWindow).toHaveCSS("width", "512px");
+  await expect(pmWindow).toHaveCSS("width", "512px");
   // Once they have slid into place.
   await expect
     .poll(() => dock.evaluate((element) => element.getAnimations({ subtree: true }).length))
