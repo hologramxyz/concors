@@ -16,6 +16,8 @@ describe("endedBotWork", () => {
     expect(endedBotWork([job], [chat], [], "maya", "mac")).toEqual({
       remove: [{ kind: "queue-remove", sessionId: "chat", id: "bot-1" }],
       interrupt: [],
+      resume: [],
+      forget: [],
     });
   });
 
@@ -34,6 +36,15 @@ describe("endedBotWork", () => {
     expect(endedBotWork([paused], [{ ...chat, queue: [old] }], [], "maya", "mac").remove).toEqual([
       { kind: "queue-remove", sessionId: "chat", id: "bot-1" },
     ]);
+    // A note cut short is a new note, not the start of the old one.
+    const longer = { ...queued("bot-1"), text: text("New note and more") };
+    expect(
+      endedBotWork([paused], [{ ...chat, queue: [longer] }], [], "maya", "mac").remove,
+    ).toHaveLength(1);
+    const typed = { ...queued("bot-1"), text: text("New note\nDone when Version matches") };
+    expect(endedBotWork([paused], [{ ...chat, queue: [typed] }], [], "maya", "mac").remove).toEqual(
+      [],
+    );
     const current = { ...queued("bot-1"), text: text("New note") };
     expect(
       endedBotWork([paused], [{ ...chat, queue: [current] }], [], "maya", "mac").remove,
@@ -45,11 +56,34 @@ describe("endedBotWork", () => {
     expect(endedBotWork([changed], [running], delivered, "maya", "mac").interrupt).toEqual([]);
     const asking = { ...running, status: "needs_input" as const };
     expect(endedBotWork([changed], [asking], delivered, "maya", "mac").interrupt).toEqual([
-      { id: "bot-1", sessionId: "chat", turnId: "turn" },
+      { id: "bot-1", sessionId: "chat", turnId: "turn", noteChanged: true },
     ]);
+    // A queue the host had already paused is theirs to resume.
+    expect(
+      endedBotWork([changed], [{ ...asking, queuePaused: true }], delivered, "maya", "mac")
+        .interrupt,
+    ).toEqual([{ id: "bot-1", sessionId: "chat", turnId: "turn" }]);
     // A plain pause keeps its approval.
     const held = { ...paused, progress: "The host took over." };
     expect(endedBotWork([held], [asking], delivered, "maya", "mac").interrupt).toEqual([]);
+  });
+
+  it("resumes on hand back only a queue that a changed note paused", () => {
+    const working = { ...job, status: "working" as const, shared: true };
+    const stopped = { id: "chat", status: "interrupted" as const, queue: [], queuePaused: true };
+    const look = (
+      j: Parameters<typeof endedBotWork>[0][number],
+      c: typeof stopped,
+      ids: string[],
+    ) => endedBotWork([j], [c], [], "maya", "mac", new Set(ids));
+    expect(look(working, stopped, ["chat"]).resume).toEqual(["chat"]);
+    // Paused by the host, or before the note changed: not this app's to resume.
+    expect(look(working, stopped, []).resume).toEqual([]);
+    // Not until the bot is handed back.
+    const paused = { ...working, status: "paused" as const };
+    expect(look(paused, stopped, ["chat"])).toMatchObject({ resume: [], forget: [] });
+    // The host resumed it meanwhile, so a pause after that is their own.
+    expect(look(paused, { ...stopped, queuePaused: false }, ["chat"]).forget).toEqual(["chat"]);
   });
 
   it("leaves other hosts, machines and chats alone", () => {
@@ -86,6 +120,8 @@ describe("clearEndedBotWork", () => {
   const work = {
     remove: [{ kind: "queue-remove" as const, sessionId: "chat", id: "bot-1" }],
     interrupt: [{ id: "bot-2", sessionId: "chat", turnId: "turn" }],
+    resume: [],
+    forget: [],
   };
   it("removes, then interrupts a turn the machine says is unfinished", async () => {
     const request = vi.fn(async (_operation: unknown) => ({ status: "ok" }));
@@ -96,9 +132,26 @@ describe("clearEndedBotWork", () => {
       { kind: "interrupt", sessionId: "chat", turnId: "turn" },
     ]);
   });
+  it("remembers the queue a changed note paused and resumes it once", async () => {
+    const request = vi.fn(async (_operation: unknown) => ({ status: "ok" }));
+    const noteChanged = new Set<string>();
+    const interrupt = [{ ...work.interrupt[0]!, noteChanged: true as const }];
+    await clearEndedBotWork({ ...work, remove: [], interrupt }, request, noteChanged);
+    expect([...noteChanged]).toEqual(["chat"]);
+    request.mockClear();
+    await clearEndedBotWork(
+      { remove: [], interrupt: [], resume: ["chat"], forget: [] },
+      request,
+      noteChanged,
+    );
+    expect(request.mock.calls.map(([op]) => op)).toEqual([
+      { kind: "queue-pause", sessionId: "chat", paused: false },
+    ]);
+    expect(noteChanged.size).toBe(0);
+  });
   it("leaves the running turn when the bot's has already finished", async () => {
     const request = vi.fn(async () => ({ status: "ok", queuedCompletion: { status: "done" } }));
-    await clearEndedBotWork({ remove: [], interrupt: work.interrupt }, request);
+    await clearEndedBotWork({ ...work, remove: [] }, request);
     expect(request).toHaveBeenCalledTimes(1);
   });
 });

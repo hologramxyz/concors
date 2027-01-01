@@ -30,6 +30,9 @@ type Index = Awaited<ReturnType<typeof api.chatShares>>;
 interface Props {
   children: ReactNode;
 }
+/** Chats whose queue was paused by ending a turn for a changed note, until handed back. */
+const noteChanged = new Set<string>();
+
 export function SharingProvider({ children }: Props) {
   const { home, activeTeam, user, solo, soloData } = useTeam();
   const fleet = useFleet();
@@ -57,11 +60,13 @@ export function SharingProvider({ children }: Props) {
         deliveredTo(user, machineId),
         user,
         machineId,
+        noteChanged,
       );
-      if (work.remove.length || work.interrupt.length)
+      if (Object.values(work).some((list) => list.length))
         void clearEndedBotWork(
           work,
           async (operation) => (await c.requestAgent(operation, crypto.randomUUID())).outcome,
+          noteChanged,
         );
     }
   }, [ended, fleet, user]);
