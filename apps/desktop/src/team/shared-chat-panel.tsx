@@ -174,7 +174,7 @@ export function SharedChatPanel({
           const el = e.currentTarget;
           follow.current = el.scrollHeight - el.clientHeight - el.scrollTop < 56;
         }}
-        className="chat-scroll selectable min-h-0 flex-1 space-y-ds-4 overflow-y-auto pt-ds-group pr-[var(--bot-dock-gutter,var(--ds-layout-gutter))] pb-ds-group pl-ds-gutter"
+        className="chat-scroll selectable min-h-0 flex-1 space-y-ds-4 overflow-y-auto pt-ds-group pr-ds-gutter pb-ds-group pl-ds-gutter"
       >
         {!hasContent && !running && (
           <EmptyState

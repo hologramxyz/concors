@@ -148,8 +148,14 @@ export async function signedIn(
     userId?: string;
     teamPilot?: boolean;
     email?: string;
+    /** Where the bots sit. The app opens them top right; the specs written for the corner stay there. */
+    botPlacement?: "top" | "float";
   } = {},
 ): Promise<void> {
+  await page.addInitScript((placement) => {
+    if (!localStorage.getItem("concors.bot-placement"))
+      localStorage.setItem("concors.bot-placement", placement);
+  }, options.botPlacement ?? "float");
   if (!options.freshSetup) await skipSetup(page);
   // Workspace-focused specs open the workspace deep link; a link a spec opens itself is left as it is.
   if (!options.freshSetup)

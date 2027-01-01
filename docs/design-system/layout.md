@@ -26,8 +26,11 @@ gutters. Content is centred in the area left of any side panel.
 A conversation lines up with its composer: avatars start at the composer's left edge, and text, cards and
 your own bubbles end at its right one, in channels, direct messages, bot and agent chats, and threads. A
 row's fill under the pointer reaches past both. Project replies keep equal side gutters even
-in a split. If the bot launcher would overlap the reply box, leave room below the box in
-the pane containing the launcher.
+in a split. A reply box stays at the foot of its pane wherever the bots are (Appearance, Bot
+placement): with the bots in the bottom right corner, a box the launcher would cover ends beside
+it, and nothing else on the page makes room. Along the top right, a bot's chat is a sidebar the
+full height of the page, 512px wide; the page makes room for it, or is covered by it when under
+560px would be left.
 
 ## Desktop project sidebar
 
@@ -70,7 +73,6 @@ A panel that opens beside a page or a pane (a thread, a sub-agent's details):
 - **Divider:** the split panes' line (`--ds-border-subtle`) between the two, the full height of the
   content area. For a desktop thread, drag the divider or use the arrow keys to resize. Double-click
   to reset to 520px. The app remembers the chosen width and keeps room for the main chat.
-  The bot rail sits outside the thread, so the messages and reply keep equal 16px side gutters.
 
 Where there is no room for both, the panel covers the page or the pane and has no line. `SidePanel`
 (`components/ui/side-panel.tsx`) does this.
