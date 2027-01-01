@@ -256,8 +256,8 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
   const pmWindow = dock.getByRole("region", { name: "pm", exact: true });
   // 60% of an 850-high window, so the page header and the first rows stay readable behind it.
   await expect(pmWindow).toHaveCSS("height", "510px");
-  // The panel went back into the rail, which stays in the corner, and the chat opened just left
-  // of it, bottom-aligned with it.
+  // The panel went back into the rail, which stays in the corner, and the chat opened right over
+  // it, on its right edge.
   await expect(all).toBeVisible();
   await expect
     .poll(() =>
@@ -270,10 +270,10 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
     Math.round(anchor.x + anchor.width),
   );
   expect(Math.round((chatBox?.x ?? 0) + (chatBox?.width ?? 0))).toBe(
-    Math.round((railBox?.x ?? 0) - 12),
+    Math.round((railBox?.x ?? 0) + (railBox?.width ?? 0)),
   );
   expect(Math.round((chatBox?.y ?? 0) + (chatBox?.height ?? 0))).toBe(
-    Math.round(anchor.y + anchor.height),
+    Math.round((railBox?.y ?? 0) - 12),
   );
   await expect(pmWindow).toHaveCSS("width", "384px");
   // The reply is drawn a bubble per paragraph; the third is its longest.
@@ -365,7 +365,11 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
     .poll(async () => {
       const narrowRail = await all.boundingBox();
       const thirdBox = await third.boundingBox();
-      return Math.abs((thirdBox?.x ?? 0) + (thirdBox?.width ?? 0) - ((narrowRail?.x ?? 0) - 12));
+      return Math.abs(
+        (thirdBox?.x ?? 0) +
+          (thirdBox?.width ?? 0) -
+          ((narrowRail?.x ?? 0) + (narrowRail?.width ?? 0)),
+      );
     })
     .toBeLessThanOrEqual(1);
 
