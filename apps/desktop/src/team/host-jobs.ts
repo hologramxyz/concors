@@ -28,7 +28,7 @@ export function useAssignment(agent: AgentInfo, explicitMachine?: string) {
   return { index, machine, active, latest: active ?? matches?.[0] };
 }
 
-/** What the phone loads for the signed-in person. Their bot jobs do not wait for chat sharing: a
+/** What a client loads for the signed-in person. Their bot jobs do not wait for chat sharing: a
  *  stuck bot is answered from its task card, in a team that shares no chats too. */
 export function hostIndexes(
   flags: { sessionJobs?: boolean | undefined; chatShares?: boolean | undefined } | null | undefined,
