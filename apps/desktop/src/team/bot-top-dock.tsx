@@ -21,9 +21,9 @@ import { rememberWayBack, setFloatable, took, useFloatRequest } from "./bot-floa
 import {
   pinLimit,
   pinnedKeys,
+  pinsAfter,
   sidebarDocks,
   sidebarWidth,
-  togglePin,
   useBotPins,
 } from "./bot-placement";
 import { useLoadPreviews } from "./bot-previews";
@@ -330,12 +330,13 @@ export function TopDock({
                     full: pinned.length >= pinLimit,
                     // Pins of bots not in this list (another team's) are kept.
                     toggle: (key) =>
-                      setPins([
-                        ...togglePin(pinned, key),
-                        ...(chosen ?? []).filter(
-                          (other) => !entries.some((entry) => entry.key === other),
+                      setPins(
+                        pinsAfter(
+                          chosen,
+                          listed.map((entry) => entry.key),
+                          key,
                         ),
-                      ]),
+                      ),
                   }
             }
             footer={

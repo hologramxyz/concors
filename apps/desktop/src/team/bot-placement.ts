@@ -77,6 +77,17 @@ export function togglePin(pinned: string[], key: string) {
   return pinned.length < pinLimit ? [...pinned, key] : pinned;
 }
 
+/**
+ * What is saved once `key` is pinned or unpinned among the bots `keys` of the list on screen. Pins
+ * of bots that list does not show (another team's, or the one whose chat fills the page) are kept.
+ */
+export function pinsAfter(chosen: string[] | null, keys: string[], key: string) {
+  return [
+    ...togglePin(pinnedKeys(keys, chosen), key),
+    ...(chosen ?? []).filter((other) => !keys.includes(other)),
+  ];
+}
+
 export function useBotPins() {
   const chosen = parsePins(useSyncExternalStore(subscribe, () => read(BOT_PINS_KEY)));
   return { chosen, setPins: (next: string[]) => write(BOT_PINS_KEY, JSON.stringify(next)) };
