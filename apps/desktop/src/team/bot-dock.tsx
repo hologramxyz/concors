@@ -750,12 +750,36 @@ function Dock(props: Props & { page: string }) {
     if (!open || compact) return;
     // The press that opened the directory landed on the launcher before this listened.
     inside.current = false;
-    const down = () => {
-      if (dismissesDirectory({ type: "pointerdown", inside: inside.current })) dismissOutside();
+    // A press on a chat beside it waits for the release, and for the click that follows: the row
+    // slides as the panel goes, which would take the button pressed from under the pointer.
+    let pending: (() => void) | null = null;
+    const down = (event: PointerEvent) => {
+      const outside = dismissesDirectory({ type: "pointerdown", inside: inside.current });
       inside.current = false;
+      if (!outside) return;
+      const target = event.target;
+      const onChat =
+        target instanceof Node &&
+        [...chatRefs.current.values()].some((chat) => chat.contains(target));
+      if (!onChat) return dismissOutside();
+      pending?.();
+      const up = () => {
+        pending?.();
+        setTimeout(dismissOutside);
+      };
+      pending = () => {
+        window.removeEventListener("pointerup", up);
+        window.removeEventListener("pointercancel", up);
+        pending = null;
+      };
+      window.addEventListener("pointerup", up);
+      window.addEventListener("pointercancel", up);
     };
     document.addEventListener("pointerdown", down);
-    return () => document.removeEventListener("pointerdown", down);
+    return () => {
+      document.removeEventListener("pointerdown", down);
+      pending?.();
+    };
   }, [open, compact]);
   // How far the row's chats are too wide for it. Read from the page, so a chat being resized counts
   // as it is drawn.

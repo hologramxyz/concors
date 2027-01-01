@@ -1586,3 +1586,27 @@ test("a chat stays over the rail as a closed chat's face grows it", async ({ pag
     await expect.poll(gap).toBe(12);
   }
 });
+
+test("a held press on a chat's close button closes it while the Bots list is open", async ({
+  page,
+}) => {
+  await team(page, ["pm", "scribe", "research"]);
+  const { dock, chat, open, go, launcher, settled } = dockOf(page);
+  await go("Tasks");
+  await open("pm");
+  await launcher.click();
+  const list = dock.getByRole("button", { name: "scribe", exact: true });
+  await expect(list).toBeVisible();
+  await settled();
+  // The list goes with the press, and the row slides as it does. A quick click is over before
+  // the row has moved; a press held as a hand holds it is not.
+  const x = chat("pm").getByRole("button", { name: "Close bot chats" });
+  const box = await x.boundingBox();
+  if (!box) throw new Error("Close button missing");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(400);
+  await page.mouse.up();
+  await expect(chat("pm")).toBeHidden();
+  await expect(list).toBeHidden();
+});
