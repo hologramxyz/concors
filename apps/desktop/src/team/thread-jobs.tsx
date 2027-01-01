@@ -44,11 +44,14 @@ interface SessionTarget {
 export function NewRequest({
   scope,
   bots,
+  initial,
   close,
   refresh,
 }: {
   scope: Scope | SessionTarget;
   bots: Bot[];
+  /** The bot already chosen on the way here, so the form opens on it. */
+  initial?: string | undefined;
   close: () => void;
   refresh: () => void;
 }) {
@@ -57,7 +60,7 @@ export function NewRequest({
   const fleet = useFleet();
   const providers = useProviders(target ? null : fleet);
   const { run, busy, error } = useShareAction();
-  const [botId, pick] = useState(bots[0]?.id);
+  const [botId, pick] = useState(initial ?? bots[0]?.id);
   const [machineId, selectMachine] = useState<string>();
   const [projectId, selectProject] = useState<string>();
   const [provider, selectProvider] = useState<string>();
