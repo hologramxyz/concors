@@ -153,7 +153,7 @@ export function proxyPreviewHttp(
       response.setHeader("vary", "Accept, Sec-Fetch-Dest");
       if (error.code === "ECONNREFUSED" && wantsPreviewPage(request)) {
         const restartable = await canRestart();
-        if (!response.destroyed) servePreviewStopped(response, restartable);
+        if (!response.destroyed) servePreviewStopped(response, target, restartable);
       } else {
         response
           .writeHead(502, { "content-type": "text/plain; charset=utf-8" })
@@ -182,7 +182,45 @@ function wantsPreviewPage(request: IncomingMessage): boolean {
   );
 }
 
-function servePreviewStopped(response: ServerResponse, restartable: boolean): void {
+export type PreviewFailureReason =
+  "unregistered" | "folder" | "command" | "exited" | "port" | "protocol" | "machine";
+
+const ASK_AGENT = "Ask the agent in Concors to start the preview again.";
+
+/**
+ * What the stopped page says when Restart did not bring the preview back. Each cause names what
+ * the person can do about it; only an unknown one falls back to the general sentence.
+ */
+export function previewFailureMessage(
+  target: PreviewTarget,
+  reason?: PreviewFailureReason,
+  detail?: string,
+): string {
+  switch (reason) {
+    case "unregistered":
+      return `The command that started this preview is no longer saved. ${ASK_AGENT}`;
+    case "folder":
+      return `The project folder this preview ran from is gone. ${ASK_AGENT}`;
+    case "command":
+      return `The command that starts this preview was not found on the machine. ${ASK_AGENT}`;
+    case "exited":
+      return `The preview stopped while starting${detail ? `: ${detail}${/[.!?…]$/.test(detail) ? "" : "."}` : "."} Ask the agent in Concors to fix it and start the preview again.`;
+    case "port":
+      return `Port ${target.port} is not answering. Try again in a moment.`;
+    case "protocol":
+      return `This preview was started over ${target.protocol === "https" ? "http" : "https"}. Open its link again from Concors.`;
+    case "machine":
+      return "Concors is still starting on this machine. Try again in a moment.";
+    default:
+      return `Could not start the preview. Try again, or ask the agent in Concors to start it.`;
+  }
+}
+
+function servePreviewStopped(
+  response: ServerResponse,
+  target: PreviewTarget,
+  restartable: boolean,
+): void {
   const nonce = randomBytes(16).toString("base64");
   response.writeHead(503, {
     "content-type": "text/html; charset=utf-8",
@@ -202,7 +240,7 @@ function servePreviewStopped(response: ServerResponse, restartable: boolean): vo
 </style>
 <main>
   <h1>Preview stopped</h1>
-  <p role="status">${restartable ? "Restart the preview server to open this page again." : "Start the preview server on your Concors machine, then reload this page."}</p>
+  <p role="status">${restartable ? "Restart the preview server to open this page again." : `Nothing is running on port ${target.port}. Ask the agent in Concors to start the preview again, then reload this page.`}</p>
   ${
     restartable
       ? `<button type="button">Restart</button>
@@ -213,6 +251,7 @@ function servePreviewStopped(response: ServerResponse, restartable: boolean): vo
       button.disabled = true;
       status.textContent = 'Starting preview…';
       let signal;
+      let message = ${JSON.stringify(previewFailureMessage(target))};
       try {
         signal = AbortSignal.timeout(60_000);
         const options = {method: 'POST', signal};
@@ -221,7 +260,9 @@ function servePreviewStopped(response: ServerResponse, restartable: boolean): vo
           status.textContent = 'Still starting preview…';
           response = await fetch('${PREVIEW_RESTART_PATH}?wait=1', options);
         }
-        if (response.status === 204) {
+        // Whatever answers on the port now is the page to show, and when nothing does, the
+        // reloaded page says so without offering a restart that cannot work.
+        if (response.status === 204 || response.status === 404) {
           location.reload();
           return;
         }
@@ -229,10 +270,14 @@ function servePreviewStopped(response: ServerResponse, restartable: boolean): vo
           status.textContent = 'Preview access expired. Open the link again from Concors.';
           return;
         }
-      } catch {}
-      status.textContent = signal?.aborted
-        ? 'The preview took too long to start. Try again or start it from Concors.'
-        : 'Could not start the preview. Try again or start it from Concors.';
+        message = (await response.json()).message || message;
+      } catch (error) {
+        if (signal?.aborted)
+          message = 'The preview took too long to start. Try again, or ask the agent in Concors to start it.';
+        else if (error instanceof TypeError)
+          message = 'Could not reach your Concors machine. Check your connection, then try again.';
+      }
+      status.textContent = message;
       button.disabled = false;
     });
   </script>`
