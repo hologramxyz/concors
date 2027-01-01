@@ -612,9 +612,14 @@ it("answers approvals once across clients, tracks input/failure and ignores late
         sessionId: id,
         pendingId: approval.id,
         decision: "decline",
+        surface: "bot",
       })
     ).outcome.status,
   ).toBe("ok");
+  // Every client learns what the answer was and where it was given, not only that it went.
+  await expect
+    .poll(() => a.agents[0]?.answered)
+    .toMatchObject([{ id: approval.id, decision: "decline", surface: "bot" }]);
   expect(
     (
       await action(a, {
@@ -625,6 +630,7 @@ it("answers approvals once across clients, tracks input/failure and ignores late
       })
     ).outcome.status,
   ).toBe("error");
+  expect(b.agents[0]?.answered).toHaveLength(1);
   await expect.poll(() => a.agents[0]?.status).toBe("done");
   const old = a.agents[0]!.turnId!;
   await action(a, { kind: "send", sessionId: id, text: "hold" });

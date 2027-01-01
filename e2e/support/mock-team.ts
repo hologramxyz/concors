@@ -56,6 +56,8 @@ export async function mockTeam(
   tasks?: object[],
   /** The phone checks that a team and its rooms have the server's kind of ID. */
   ids = { team: "northwind", design: "design", scout: "scout" },
+  /** Features the control plane turns on for the team, as its home reports them. */
+  features: Record<string, boolean> = {},
 ) {
   const people = [user, "sam"];
   const view = {
@@ -107,6 +109,7 @@ export async function mockTeam(
           spent: 0,
           held: 0,
           ledger: [],
+          ...features,
         },
       });
     if (path.endsWith("/team/" + ids.team)) return route.fulfill({ headers, json: view });
@@ -133,10 +136,11 @@ export async function openMockTeam(
   messages: Record<"design" | "scout", ReturnType<typeof mockMessage>[]>,
   visibility: "public" | "private" = "public",
   tasks?: object[],
+  features: Record<string, boolean> = {},
 ) {
   await signedIn(page, "Riley Park", undefined, { teamPilot: true });
   await page.addInitScript(() => localStorage.setItem("concors.mobile-app-ios.dismissed", "true"));
-  await mockTeam(page, messages, visibility, tasks);
+  await mockTeam(page, messages, visibility, tasks, undefined, features);
   await page.goto("/");
   const personal = page.getByRole("button", { name: "Workspace: Personal" });
   await personal.click();
