@@ -89,33 +89,57 @@ function save(store: DraftStore, id: string, storageKey: string | null, draft: D
       /* Storage may be unavailable in a native webview. */
     }
 }
-/** The text a save took out of the reply box to send or queue, if that is what the save did. */
-const sentMessage = (oldValue: string | null, raw: string | null) => {
+interface Sent {
+  message: string;
+  files: string;
+}
+const files = (attachments: unknown) =>
+  Array.isArray(attachments) ? attachments.map((a) => String(a?.id)).join("\n") : "";
+const input = (value: { message?: unknown; attachments?: unknown } | undefined): Sent | null =>
+  typeof value?.message === "string" && value.message
+    ? { message: value.message, files: files(value.attachments) }
+    : null;
+/** The draft a save shows as sent or queued from the reply box, if that is what the save did. A send counts
+ * once the machine took it: a refused one goes back into the sender's box, so nothing was sent twice. */
+const sentDraft = (oldValue: string | null, raw: string | null): Sent | null => {
   try {
+    const before = oldValue ? JSON.parse(oldValue) : null;
     const saved = raw ? JSON.parse(raw) : null;
+    const attempt = before?.attempt;
+    if (attempt && !saved?.attempt) {
+      const sent = (attempt.source ?? "composer") === "composer" ? input(attempt.draft) : null;
+      const refused =
+        saved?.draft?.message === sent?.message ||
+        (saved?.draft?.recovered?.length ?? 0) > (before.draft?.recovered?.length ?? 0);
+      return refused ? null : sent;
+    }
     if (!saved || saved.draft?.message) return null;
-    const sent: unknown = saved.attempt?.draft?.message;
-    if (typeof sent === "string" && sent && (saved.attempt.source ?? "composer") === "composer")
-      return sent;
-    const before: unknown = oldValue ? JSON.parse(oldValue)?.draft?.message : "";
-    const queued: unknown = saved.draft?.queue?.at?.(-1)?.message;
-    return typeof before === "string" && before && queued === before ? before : null;
+    const typed = input(before?.draft);
+    const queued = input(saved.draft?.queue?.at?.(-1));
+    return typed && queued?.message === typed.message && queued.files === typed.files
+      ? typed
+      : null;
   } catch {
     return null;
   }
 };
-/** Another window of this person sent or queued a draft. A window still showing that same text drops it, so
- * it is not left to send twice. Typing there never reaches this window: each keeps its own box. */
+/** Another window of this person sent or queued a draft. A window still showing that same text and files
+ * drops it, so it is not left to send twice. Typing there never reaches this window: each keeps its own box. */
 export function followSentDraft(key: string | null, oldValue: string | null, raw: string | null) {
   if (!key?.startsWith("concors:agent-draft:")) return;
   const id = key.slice(key.lastIndexOf(":") + 1);
-  const sent = sentMessage(oldValue, raw);
+  const sent = sentDraft(oldValue, raw);
   if (!sent) return;
   for (const ref of scopes) {
     const store = ref.deref();
     const mine = store?.values.get(id);
     if (!store) scopes.delete(ref);
-    else if (mine && mine.message === sent && !mine.attempt) {
+    else if (
+      mine &&
+      !mine.attempt &&
+      mine.message === sent.message &&
+      files(mine.attachments) === sent.files
+    ) {
       const next = { ...mine, message: "", attachments: [] };
       if (isEmpty(next)) store.values.delete(id);
       else store.values.set(id, next);
