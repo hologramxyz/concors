@@ -213,7 +213,7 @@ export function SessionAssignment({
       : latest && heldByQueue(latest, agent)
         ? "waiting"
         : latest?.status;
-  const label = status ? (current?.name ?? "Bot") + " · " + jobLabels[status] : "Assign to bot";
+  const label = status ? (current?.name ?? "Bot") + " " + jobLabels[status] : "Assign to bot";
   const shared = audience?.length
     ? "New messages also appear in " + audience.map((s) => s.label).join(", ") + "."
     : "The chat stays private.";
@@ -251,7 +251,7 @@ export function SessionAssignment({
               ) : status ? (
                 <>
                   {current?.name ?? "Bot"}
-                  <span className="font-normal text-fg-secondary"> · {jobLabels[status]}</span>
+                  <span className="font-normal text-fg-secondary"> {jobLabels[status]}</span>
                 </>
               ) : (
                 "Assign to bot"
@@ -288,14 +288,14 @@ export function SessionAssignment({
         >
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Bot assignment</DialogTitle>
+              <DialogTitle>{current?.name ?? "Bot"} in this chat</DialogTitle>
               <DialogDescription>
                 Replying in the chat pauses future bot steps. A running step can still finish.
               </DialogDescription>
             </DialogHeader>
             <DialogBody>
               <JobProgress inSession job={latest} bot={current} refresh={refresh} />
-              {!active && available && (
+              {owner && !active && available && (
                 <Button onClick={() => setOpen("request")}>Assign again</Button>
               )}
             </DialogBody>

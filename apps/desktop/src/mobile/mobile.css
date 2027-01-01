@@ -2626,6 +2626,11 @@ body {
   right: auto;
   left: calc(max(12px, var(--mobile-safe-left)) + 54px);
 }
+/* Combined branch only: a bot at work shows its face and no words here ("Needs you" is as wide as
+   the room between the message button and Changes); its name and status stay in the label. */
+.mobile-header[data-floating-buttons] [data-chat-access] [data-bot-work] > .truncate {
+  display: none;
+}
 .mobile-main:has(> .mobile-header[data-floating-buttons]):not(:has(.mobile-notice))
   .mobile-pane
   .chat-timeline-shell
