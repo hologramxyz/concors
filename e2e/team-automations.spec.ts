@@ -226,7 +226,7 @@ test("a shared bot does not expose owner controls", async ({ page }) => {
   await expect(button("Customize character")).toHaveCount(0);
   await expect(button("Edit bot")).toHaveCount(0);
   await page.getByRole("tab", { name: "Access" }).click();
-  await expect(button("Manage access")).toHaveCount(0);
+  await expect(page.getByRole("combobox", { name: "Direct messages" })).toHaveCount(0);
   await expect(button("Add to channel")).toHaveCount(0);
-  await expect(page.getByRole("tabpanel").getByText("Maya")).toBeVisible();
+  await expect(page.getByRole("tabpanel").getByText("Shared with you")).toBeVisible();
 });

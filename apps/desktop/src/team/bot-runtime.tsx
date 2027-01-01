@@ -1,5 +1,9 @@
-import { Field } from "@/components/ui/form-field";
-import { Select, SelectOption } from "@/components/ui/select";
+import { cn } from "cn";
+import { Radio } from "@/components/ui/choice";
+import { fieldHelp } from "@/components/ui/form-field";
+import { optionCard } from "@/components/ui/option-card";
+import { SectionLabel } from "@/components/ui/section-label";
+import { LOCAL_HOST } from "@/workspace/machines";
 import { runners, type Runner } from "./bot-runners";
 import { machineAccount } from "@/agents/machine-account";
 import { UNNAMED_SUBSCRIPTION } from "@/agents/account-name";
@@ -22,32 +26,39 @@ export function BotRuntimeChoice({
   onChange: (value: Runner) => void;
 }) {
   return (
-    <Field label="Runs on">
-      <Select
-        aria-label="Runs on"
-        value={runner}
-        onValueChange={(v) => onChange(v as Runner)}
-        className="[&_small]:hidden"
-      >
-        {options.map((id) => {
-          const { icon: Icon, description } = runners[id];
-          const label = id === "local" ? machine : runners[id].label;
-          return (
-            <SelectOption key={id} value={id} aria-description={description} textValue={label}>
-              <span className="flex items-center gap-ds-2">
-                <Icon className="size-ds-icon-sm shrink-0" />
-                <span>
-                  {label}
-                  <small aria-hidden="true" className="block text-xs text-fg-secondary">
-                    {description}
-                  </small>
-                </span>
+    <div role="radiogroup" aria-label="Runs on" className="grid grid-cols-1 gap-ds-2">
+      <SectionLabel className="!px-0">Runs on</SectionLabel>
+      {options.map((id) => {
+        const { icon: Icon, label, description } = runners[id];
+        return (
+          <label
+            key={id}
+            className={cn(
+              "flex cursor-pointer items-center gap-ds-3 rounded-ds-md p-ds-3",
+              optionCard(runner === id),
+            )}
+          >
+            <Icon aria-hidden className="size-ds-icon-sm shrink-0" />
+            <span className="flex min-w-0 flex-1 flex-col text-ui">
+              <span className="font-medium wrap-anywhere text-fg-primary">
+                {id === "local" ? machine : label}
               </span>
-            </SelectOption>
-          );
-        })}
-      </Select>
-    </Field>
+              <span className={fieldHelp}>
+                {id === "local"
+                  ? `Online while ${machine === LOCAL_HOST.label ? "this computer" : machine} is on. Uses your agent subscription or API key.`
+                  : description}
+              </span>
+            </span>
+            <Radio
+              name="runs-on"
+              aria-label={id === "local" ? machine : label}
+              checked={runner === id}
+              onChange={() => onChange(id)}
+            />
+          </label>
+        );
+      })}
+    </div>
   );
 }
 

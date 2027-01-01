@@ -113,12 +113,10 @@ test("the phone provisions a private space once for a first bot and its channel"
   await button("New bot").click();
   const dialog = ui.locator("[data-new-bot]");
   await dialog.getByLabel("Bot settings", { exact: true }).click();
-  const runtime = dialog.getByRole("combobox", { name: "Runs on" });
-  await runtime.click();
-  await ui.getByRole("option", { name: "Second machine", exact: true }).click();
-  await expect(runtime).toContainText("Second machine");
-  await runtime.click();
-  await ui.getByRole("option", { name: "Concors Cloud", exact: true }).click();
+  const local = dialog.getByRole("radio", { name: "Second machine", exact: true });
+  await local.click();
+  await expect(local).toBeChecked();
+  await dialog.getByRole("radio", { name: "Concors Cloud", exact: true }).click();
   await button("Done").click();
   await button("Reviewer").click();
   await expect(button("Edit avatar")).toBeVisible();

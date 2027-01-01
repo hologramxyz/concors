@@ -31,6 +31,7 @@ import { runners, type Runner } from "./bot-runners";
 import { ModelLogo } from "./model-logo";
 import { useSubmit } from "./use-submit";
 import { shortModelName, useTeam } from "./state";
+import { BotSharing } from "./who-has-access";
 import { Checkbox } from "@/components/ui/choice";
 
 const value = (f: FormData, key: string) => String(f.get(key) ?? "").trim();
@@ -781,57 +782,18 @@ export function TeamSettings() {
   );
 }
 
-export function ShareBotDialog({
-  bot,
-  onClose,
-}: {
-  bot: TeamView["bots"][number];
-  onClose: () => void;
-}) {
-  const { user, team, data } = useTeam();
-  const { busy, error, onSubmit } = useSubmit(async (form) => {
-    if (!team) return;
-    await api.teamCommand(team.id, {
-      kind: "share",
-      botId: bot.id,
-      people: values(form, "people"),
-      ...(bot.externalProvider ? { everyone: form.has("everyone") } : {}),
-    });
-    await data.refresh();
-    onClose();
-  });
-  if (!team || !data.data || bot.owner !== user) return null;
-  const people = data.data.members.filter((member) => member.id !== user);
+function ShareBotDialog({ bot, onClose }: { bot: Bot; onClose: () => void }) {
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-md">
-        <form className="grid grid-cols-1 gap-4" onSubmit={onSubmit}>
-          <DialogHeader>
-            <DialogTitle className="truncate">Who can message @{bot.name}</DialogTitle>
-            <DialogDescription>
-              {bot.externalProvider
-                ? "Everyone in the team, or only the people you pick, can message it, each in a private chat. Their messages use your provider account."
-                : "Anyone in a channel with it can mention it there. These people can also message it directly."}
-            </DialogDescription>
-          </DialogHeader>
-          {bot.externalProvider && (
-            <Choice name="everyone" value="on" checked={!!bot.sharedWithTeam}>
-              <Users className="size-ds-icon-sm" />
-              Everyone in {team.name}
-            </Choice>
-          )}
-          <Picker people={people} selected={bot.sharedWith} />
-          {error && (
-            <p role="alert" className="text-ui text-status-danger">
-              {error}
-            </p>
-          )}
-          <DialogFooter>
-            <Button type="submit" disabled={busy}>
-              Save
-            </Button>
-          </DialogFooter>
-        </form>
+        <DialogHeader>
+          <DialogTitle className="truncate">@{bot.name}</DialogTitle>
+          <DialogDescription className="sr-only">Choose who can use this bot.</DialogDescription>
+        </DialogHeader>
+        <BotSharing bot={bot} />
+        <Button size="xl" onClick={onClose}>
+          Done
+        </Button>
       </DialogContent>
     </Dialog>
   );

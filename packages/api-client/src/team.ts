@@ -29,6 +29,8 @@ export const teamHome = z.object({
   devinSessions: z.boolean().optional(),
   // Connected bots can live in a team and be shared with teammates.
   externalSharing: z.boolean().optional(),
+  // Every kind of bot can be opened to the whole team. Older servers refuse it for managed bots.
+  teamSharing: z.boolean().optional(),
   // The owner can copy a prompt that lets their bot connect itself.
   externalSetup: z.boolean().optional(),
   // The owner can copy a prompt that lets a connected bot add its own reply connector.
@@ -218,7 +220,7 @@ export const teamView = z.object({
       model: z.string(),
       appearance: z.record(z.string(), z.unknown()).nullable().default(null),
       sharedWith: id.array(),
-      /** A connected bot its owner opened to everyone in the team. */
+      /** Its owner opened the bot to everyone in the team, people who join later included. */
       sharedWithTeam: z.boolean().optional(),
       canDm: z.boolean(),
       externalProvider: z.enum(["devin", "grok-bot"]).optional(),
@@ -420,6 +422,7 @@ export const teamCommandSchema = z.discriminatedUnion("kind", [
     instructions: responsibilities,
     appearance: z.record(z.string(), z.unknown()).nullable().optional(),
     people,
+    everyone: z.boolean().optional(),
   }),
   z.object({
     kind: z.literal("configure_bot"),

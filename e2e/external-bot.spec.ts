@@ -151,11 +151,9 @@ for (const mode of ["devin", "grok-bot", "devin-automation"] as const) {
       const dialog = await newBot(page);
       // A template bot chooses where it runs; Devin and Grok Bot run on their own service.
       await botSettings(page);
-      const runsOn = dialog.getByRole("combobox", { name: "Runs on", exact: true });
-      await runsOn.click();
-      await expect(page.getByRole("option", { name: "This computer" })).toBeVisible();
-      await expect(page.getByRole("option", { name: /Devin|Grok Bot/ })).toHaveCount(0);
-      await page.keyboard.press("Escape");
+      const runsOn = dialog.getByRole("radiogroup", { name: "Runs on", exact: true });
+      await expect(runsOn.getByRole("radio", { name: "This computer" })).toBeVisible();
+      await expect(runsOn.getByRole("radio", { name: /Devin|Grok Bot/ })).toHaveCount(0);
       await dialog.getByRole("button", { name: "Done", exact: true }).click();
       await botType(page, devin ? "Devin" : "Grok Bot");
       await expect(runsOn).toHaveCount(0);
@@ -415,7 +413,7 @@ test("a team Grok Bot is shared with picked teammates or the whole team and only
                 model: "",
                 canDm: true,
                 sharedWith: owner === actor ? [mate] : [],
-                sharedWithTeam: commands.some((c) => c.kind === "share" && c.everyone),
+                sharedWithTeam: !!commands.findLast((c) => c.kind === "share")?.everyone,
                 externalProvider: "grok-bot",
               },
             ]
@@ -433,8 +431,8 @@ test("a team Grok Bot is shared with picked teammates or the whole team and only
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   const dialog = await newBot(page);
   await botType(page, "Grok Bot");
-  await botChoice(page, "Access", "Share with teammates");
-  await expect(dialog.getByText(/Each person gets a private chat/)).toBeVisible();
+  await botChoice(page, "Direct messages", "Specific people");
+  await expect(dialog.getByText("Messages use your provider account.")).toBeVisible();
   await dialog.getByRole("checkbox", { name: "Riley" }).check();
   await page.getByLabel("Routine webhook").fill("https://api.grok.com/routines/test");
   await page.getByLabel("Webhook key").fill("test-fixture");
@@ -445,17 +443,19 @@ test("a team Grok Bot is shared with picked teammates or the whole team and only
   expect(connect?.path).toContain(team);
   await button("Bot settings").click();
   const settings = page.getByRole("dialog");
-  await expect(settings.getByText(/You and 1 teammate can message this bot/)).toBeVisible();
-  await expect(settings.getByRole("button", { name: "Share with teammates" })).toBeVisible();
+  const access = settings.getByRole("region", { name: "Who has access" });
+  const direct = access.getByRole("combobox", { name: "Direct messages" });
+  await expect(direct).toHaveText("Specific people");
+  await expect(access.getByText("1 of 1 teammates")).toBeVisible();
+  // Its private chats can be closed, but a channel's people can always mention it there.
+  await expect(access.getByText("Anyone in the channel")).toBeVisible();
   await expect(settings.getByRole("button", { name: "Disconnect" })).toBeVisible();
   // The whole team is a standing choice, so it also covers people who join later.
-  await settings.getByRole("button", { name: "Share with teammates" }).click();
-  const share = page.getByRole("dialog").filter({ hasText: "Who can message @grok" });
-  await share.getByRole("checkbox", { name: "Everyone in Northwind" }).check();
-  await share.getByRole("button", { name: "Save" }).click();
-  await expect(share).toHaveCount(0);
-  expect(commands.find((c) => c.kind === "share")).toMatchObject({ everyone: true });
-  await expect(settings.getByText(/Everyone in the team can message this bot/)).toBeVisible();
+  await direct.click();
+  await page.getByRole("option", { name: "Everyone in Northwind" }).click();
+  await expect(access.getByRole("status")).toHaveText("Saved");
+  expect(commands.findLast((c) => c.kind === "share")).toMatchObject({ everyone: true });
+  await expect(access.getByText("Includes people who join later")).toBeVisible();
 
   owner = mate;
   await page.reload();
@@ -465,7 +465,7 @@ test("a team Grok Bot is shared with picked teammates or the whole team and only
   await expect(settings.getByText(/Shared by Riley/)).toBeVisible();
   await expect(settings.getByRole("button", { name: "Disconnect" })).toHaveCount(0);
   await expect(settings.getByRole("button", { name: "Create reply key" })).toHaveCount(0);
-  await expect(settings.getByRole("button", { name: "Share with teammates" })).toHaveCount(0);
+  await expect(direct).toHaveCount(0);
   // Copy for a teammate names the owner's account and never asks for an owner-only step.
   await expect(
     page.getByText(/Each message goes to Riley’s Grok Bot routine/).first(),

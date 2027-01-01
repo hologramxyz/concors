@@ -1,22 +1,20 @@
 import { canConnectBot } from "./bot-connect";
 import { awaitKickoff, rememberGreeting } from "./greeting-memory";
 import { useEffect, useRef, useState } from "react";
-import { Lock, Users } from "lucide-react";
 import { cn } from "cn";
 import { api } from "@/auth/api";
 import { apiCache } from "@/data/api-resource";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/choice";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Field, fieldHelp, fieldStack } from "@/components/ui/form-field";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Select, SelectOption } from "@/components/ui/select";
 import { MachineScope } from "@/machines/fleet";
-import { LOCAL_HOST } from "@/workspace/machines";
 import { useFleet } from "@/machines/fleet-context";
-import { NewBotDialog, PersonAvatar } from "./avatars";
+import { NewBotDialog } from "./avatars";
 import { botProfile } from "./bot-profile";
 import { AgentBotSetup, BotRuntimeChoice } from "./bot-runtime";
+import type { Access, Who } from "./bot-sharing";
 import { runners, type Runner } from "./bot-runners";
 import {
   connectionMode,
@@ -31,6 +29,7 @@ import { useTeam } from "./state";
 import { useBotRuntime, type BotMachine } from "./use-bot-runtime";
 import { workspaceBots } from "./agent-bots";
 import { useSubmit } from "./use-submit";
+import { WhoHasAccess } from "./who-has-access";
 
 function lastRunner(key: string, options: Runner[]) {
   try {
@@ -71,12 +70,9 @@ export function CreateBotDialog({
   if (personalBot) options.push("local");
   if (canConnect) options.push("grok-bot", "devin");
   const runtime = useBotRuntime(personalBot, options.includes("cloud"));
-  // Inside a sentence: "Runs even when this computer is off".
-  const machine = runtime.name === LOCAL_HOST.label ? "this computer" : runtime.name;
 
   // Only remember the runtime, never access, connection fields or credentials.
   const preference = "concors:bot-runner:" + (user ?? "local");
-  const [shared, setShared] = useState(!personalBot);
   const [runner, setRunner] = useState<Runner>(() => {
     if (!personalBot) return "cloud";
     const saved = lastRunner(preference, options);
@@ -85,12 +81,29 @@ export function CreateBotDialog({
     // catalog loads, even if no usable agent is installed.
     return runtime.connected || !privateCloud ? "local" : "cloud";
   });
-  const [pending, setPending] = useState<Runner | "share" | null>(null);
-  const [appearance, setAppearance] = useState<Record<string, unknown> | null>(null);
-  const [people, setPeople] = useState<string[]>([]);
-  const [everyone, setEveryone] = useState(false);
-  const peers = data.data?.members.filter((m) => m.id !== user) ?? [];
   const external = runner === "devin" || runner === "grok-bot" ? runner : null;
+  // Team settings makes team bots, which start open to the team. Everywhere else a bot starts private.
+  const [access, setAccess] = useState<Access>({
+    who: personalBot ? "me" : "everyone",
+    people: [],
+  });
+  const teamWide = !!(external ? home.data?.externalSharing : home.data?.teamSharing);
+  // An older server cannot open every bot to the team, so its people are picked there.
+  const who: Who = access.who === "everyone" && !teamWide ? "people" : access.who;
+  const shared = !personalBot || who !== "me";
+  /** A choice waiting for a yes: another place to run, or sharing, which needs Concors Cloud. */
+  const [pending, setPending] = useState<Runner | "share" | null>(null);
+  const [sharing, setSharing] = useState<Who>("everyone");
+  const askToShare = (next: Who) => {
+    setSharing(next);
+    setPending("share");
+  };
+  const [appearance, setAppearance] = useState<Record<string, unknown> | null>(null);
+  const peers = data.data?.members.filter((m) => m.id !== user) ?? [];
+  const sharedWith =
+    who === "everyone"
+      ? { people: [], everyone: true }
+      : { people: who === "people" ? access.people : [] };
   const [lastProvider, setLastProvider] = useState<Runner>(external ?? "devin");
   // Devin and Grok Bot run on their own service, so they are not places a template bot runs:
   // they are picked as the kind of bot, and "Runs on" lists only where a template bot can run.
@@ -103,7 +116,7 @@ export function CreateBotDialog({
     if (id === "devin" || id === "grok-bot") setLastProvider(id);
     const connects = (id === "devin" || id === "grok-bot") && teamConnect;
     if (shared && id !== "cloud" && !connects) setPending(id);
-    else if (!shared && id === "cloud" && !privateCloud) setPending("share");
+    else if (!shared && id === "cloud" && !privateCloud) askToShare("everyone");
     else setRunner(id);
   };
   const canCreate =
@@ -226,7 +239,7 @@ export function CreateBotDialog({
         provider: external,
         name: profile.name,
         appearance: look,
-        ...(shared ? (everyone ? { people: [], everyone: true } : { people }) : {}),
+        ...(shared ? sharedWith : {}),
       });
       // The prompt stays on screen to copy by hand if the clipboard is refused.
       const copied = await copyText(made.prompt).then(
@@ -265,7 +278,7 @@ export function CreateBotDialog({
             name: profile.name,
             appearance: look,
             connection: externalConfig(external, form),
-            ...(shared ? (everyone ? { people: [], everyone: true } : { people }) : {}),
+            ...(shared ? sharedWith : {}),
           }
         : {
             kind: "bot",
@@ -273,7 +286,7 @@ export function CreateBotDialog({
             model: model ?? "",
             ...profile,
             appearance,
-            people: shared ? people : [],
+            ...sharedWith,
           },
     );
     await openChat(space, inTeam, bot.id, profile.name);
@@ -317,97 +330,48 @@ export function CreateBotDialog({
     !prompting &&
     (!home.data?.externalReplies || connectionMode(drafts["devin"], selfConnect) === "session");
 
-  const access = !shared
-    ? "Only me"
-    : external && everyone
-      ? "Everyone in the team"
-      : people.length
-        ? people.length + (people.length === 1 ? " teammate" : " teammates")
-        : external
-          ? "Only me"
-          : "Team channels";
-  // For a connected bot Access goes above the prompt or the webhook fields, not under them: the
+  const count = access.people.length;
+  const accessSummary =
+    !shared || (who === "me" && external)
+      ? "Only me"
+      : who === "everyone"
+        ? "Everyone in " + team?.name
+        : who === "people" && count
+          ? count + (count === 1 ? " teammate" : " teammates")
+          : external
+            ? "Only me"
+            : "Team channels";
+  // A bot made in the team can join its channels, whoever can message it directly.
+  const inTeam = shared || (!!external && teamConnect);
+  // For a connected bot access goes above the prompt or the webhook fields, not under them: the
   // fields fill the form, and a person in a team should see it without scrolling, in one place.
-  const accessFields = (
-    <>
-      {(canShare || (!!external && teamConnect)) && personalBot && (
-        <Field label="Access">
-          <Select
-            aria-label="Access"
-            value={shared ? "team" : "private"}
-            onValueChange={(v) => {
-              setPending(null);
-              if (v === "team" && runner !== "cloud" && !(external && teamConnect))
-                setPending("share");
-              else {
-                setShared(v === "team");
-                setPeople([]);
-                if (v === "private" && runner === "cloud" && !privateCloud) setRunner("local");
-              }
-            }}
-          >
-            <SelectOption value="private">
-              <span className="flex items-center gap-ds-2">
-                <Lock className="size-ds-icon-sm" />
-                Only me
-              </span>
-            </SelectOption>
-            <SelectOption value="team">
-              <span className="flex items-center gap-ds-2">
-                <Users className="size-ds-icon-sm" />
-                Share with teammates
-              </span>
-            </SelectOption>
-          </Select>
-        </Field>
-      )}
-      {shared && team && (
-        <div role="group" aria-label="Teammates" className="grid gap-ds-2">
-          <p className={fieldHelp}>
-            {external
-              ? "Share with everyone in the team, or pick people. Each person gets a private chat. Their messages use your provider account."
-              : "Anyone in a " +
-                team.name +
-                " channel can mention this bot once added. Choose who can also message it directly. Each person uses their own credits."}
-          </p>
-          {external && (
-            <label className="flex min-w-0 cursor-pointer items-center gap-ds-2 rounded-ds-md p-ds-2 text-ui hover:bg-fill-hover">
-              <Users className="size-ds-icon-sm" />
-              <span className="truncate">Everyone in {team.name}</span>
-              <Checkbox
-                className="ml-auto"
-                name="everyone"
-                checked={everyone}
-                onChange={(e) => setEveryone(e.target.checked)}
-              />
-            </label>
-          )}
-          {!(external && everyone) &&
-            peers.map((person) => (
-              <label
-                key={person.id}
-                className="flex min-w-0 cursor-pointer items-center gap-ds-2 rounded-ds-md p-ds-2 text-ui hover:bg-fill-hover"
-              >
-                <PersonAvatar id={person.id} name={person.name} image={person.image} size={20} />
-                <span className="truncate">{person.name}</span>
-                <Checkbox
-                  className="ml-auto"
-                  name="people"
-                  value={person.id}
-                  checked={people.includes(person.id)}
-                  onChange={(e) =>
-                    setPeople(
-                      e.target.checked
-                        ? [...people, person.id]
-                        : people.filter((id) => id !== person.id),
-                    )
-                  }
-                />
-              </label>
-            ))}
-        </div>
-      )}
-    </>
+  const accessFields = team && (canShare || (!!external && teamConnect)) && (
+    <WhoHasAccess
+      channels={inTeam ? "team" : runner === "local" ? "none" : "own"}
+      choose={{
+        team: team.name,
+        access: { ...access, who },
+        peers,
+        everyone: teamWide,
+        onChange: (next) => {
+          setPending(null);
+          if (next.who !== "me" && runner !== "cloud" && !(external && teamConnect))
+            askToShare(next.who);
+          else {
+            setAccess(next);
+            if (next.who === "me" && personalBot && runner === "cloud" && !privateCloud)
+              setRunner("local");
+          }
+        },
+      }}
+      note={
+        !inTeam
+          ? undefined
+          : external
+            ? "Messages use your provider account. No Concors credits."
+            : "Each person uses their own credits."
+      }
+    />
   );
   const fields = (
     <fieldset disabled={busy} className={cn(fieldStack, "p-px pb-ds-3")}>
@@ -473,9 +437,7 @@ export function CreateBotDialog({
           )}
           <AgentBotSetup runtime={runtime} />
         </MachineScope>
-      ) : model ? (
-        <p className={fieldHelp}>Runs even when {machine} is off. Uses Concors credits.</p>
-      ) : (
+      ) : model ? null : (
         <EmptyState
           compact
           role="status"
@@ -530,8 +492,7 @@ export function CreateBotDialog({
                 type="button"
                 onClick={() => {
                   setRunner(pending === "share" ? "cloud" : pending);
-                  setShared(pending === "share");
-                  setPeople([]);
+                  setAccess({ who: pending === "share" ? sharing : "me", people: [] });
                   setPending(null);
                 }}
               >
@@ -605,7 +566,7 @@ export function CreateBotDialog({
           <span className="min-w-0 wrap-anywhere text-fg-primary">
             {runner === "cloud" ? "Concors Cloud" : runtime.name}
             <small className="block text-xs text-fg-secondary">
-              {access}
+              {accessSummary}
               {runner === "cloud"
                 ? model
                   ? ". Uses Concors credits"
@@ -621,12 +582,7 @@ export function CreateBotDialog({
             {fields}
           </div>
         ) : (
-          <>
-            {fields}
-            <p className={fieldHelp}>
-              Switching between {machine} and Concors Cloud later requires a new bot.
-            </p>
-          </>
+          fields
         )
       }
     />

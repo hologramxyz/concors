@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
-import { expect, waitFor, within } from "storybook/test";
+import { expect, within } from "storybook/test";
 import { fieldHelp, fieldStack } from "@/components/ui/form-field";
 import { BotRuntimeChoice } from "./bot-runtime";
 import { type Runner } from "./bot-runners";
@@ -40,17 +40,12 @@ export const Providers: StoryObj = {
   render: () => <ProviderPicker />,
   play: async ({ canvasElement, userEvent }) => {
     const page = within(canvasElement);
-    const select = page.getByRole("combobox", { name: "Runs on" });
-    await expect(select).toHaveTextContent("Devin");
+    const devin = page.getByRole("radio", { name: "Devin" });
+    await expect(devin).toBeChecked();
     await expect(page.getByLabelText("Devin API key")).toBeDisabled();
-    await userEvent.click(select);
-    const listbox = await within(canvasElement.ownerDocument.body).findByRole("listbox");
-    await userEvent.click(within(listbox).getByRole("option", { name: "Grok Bot" }));
+    await userEvent.click(page.getByRole("radio", { name: "Grok Bot" }));
     await expect(page.getByLabelText("Webhook key")).toBeDisabled();
-    // Radix marks the menu closed before its exit animation returns the form
-    // to the accessibility tree. Wait for this specific portal to unmount.
-    await waitFor(() => expect(listbox.isConnected).toBe(false), { timeout: 5000 });
-    await expect(page.getByRole("combobox", { name: "Runs on" })).toHaveTextContent("Grok Bot");
+    await expect(devin).not.toBeChecked();
   },
 };
 
