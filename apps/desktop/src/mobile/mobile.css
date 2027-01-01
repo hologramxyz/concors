@@ -1795,6 +1795,23 @@ body {
 .mobile-composer-primary button {
   border-radius: var(--mobile-round-radius);
 }
+/* A teammate's reply box in a shared chat: the chat's own collapsed box, with nothing to attach. */
+.mobile-pane [data-steer-composer] {
+  font-size: 16px;
+  line-height: 24px;
+  min-height: 44px;
+  max-height: 128px;
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+.mobile-composer:has([data-steer-composer]) .mobile-composer-primary button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+}
 .mobile-composer-primary button svg {
   display: block;
 }

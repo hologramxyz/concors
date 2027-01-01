@@ -131,7 +131,11 @@ function SteerComposer({ sharing, share }: { sharing: Sharing; share: ChatShare 
   };
   return (
     <form
-      className="dock-aware-steer grid gap-ds-2 px-ds-gutter pb-ds-group"
+      className={
+        phone
+          ? "grid gap-ds-2 px-3 pb-3"
+          : "dock-aware-steer grid gap-ds-2 px-ds-gutter pb-ds-group"
+      }
       onSubmit={(e) => {
         e.preventDefault();
         send();
@@ -155,7 +159,8 @@ function SteerComposer({ sharing, share }: { sharing: Sharing; share: ChatShare 
           <textarea
             {...field}
             rows={1}
-            className="agent-composer-input block field-sizing-content max-h-48 min-w-0 flex-1 resize-none bg-transparent px-3 py-2 outline-none"
+            data-steer-composer
+            className="agent-composer-input block field-sizing-content min-w-0 flex-1 resize-none bg-transparent px-3 outline-none"
           />
         ) : (
           <Textarea {...field} className="max-h-48 min-w-0 flex-1 resize-none" />
@@ -166,9 +171,9 @@ function SteerComposer({ sharing, share }: { sharing: Sharing; share: ChatShare 
               type="submit"
               aria-label="Send"
               disabled={busy || !text.trim()}
-              className="flex size-11 items-center justify-center rounded-lg bg-primary text-primary-foreground disabled:bg-surface-disabled disabled:text-fg-disabled"
+              className="rounded-lg bg-primary text-primary-foreground disabled:bg-surface-disabled disabled:text-fg-disabled"
             >
-              <ArrowUp className="size-ds-icon-md" />
+              <ArrowUp className="size-ds-icon-sm" />
             </button>
           </span>
         ) : (
