@@ -2006,7 +2006,8 @@ export function TeamConversation({
                 onClick={() => showEnd(threadEnd.current)}
               />
             </div>
-            <div className="px-ds-4 pb-ds-group">
+            {/* In the page's corner its Send stays clear of the bots there, as the page's does. */}
+            <div className="pr-[max(var(--bot-rail-inset,0px),var(--ds-space-4))] pb-ds-group pl-ds-4">
               {!bot && (
                 <TypingIndicator
                   typing={thread.data?.typing}
