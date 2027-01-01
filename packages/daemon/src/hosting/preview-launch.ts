@@ -203,10 +203,25 @@ class PreviewLauncher {
   async #failure(port: number): Promise<PreviewLaunchResult> {
     const reason = this.#ended.get(port);
     if (reason !== "exited") return reason ? failed(reason) : { status: 503 };
-    const log = await readFile(join(this.#directory, "preview-launches", `${port}.log`), "utf8")
-      .then((text) => text.slice(-4096))
-      .catch(() => "");
-    return failed("exited", 503, lastLogLine(log));
+    return failed("exited", 503, lastLogLine(await this.#logTail(port)));
+  }
+
+  /** Only the end of the log is read: a preview that ran for weeks can have written gigabytes. */
+  async #logTail(port: number): Promise<string> {
+    const file = await open(join(this.#directory, "preview-launches", `${port}.log`), "r").catch(
+      () => null,
+    );
+    if (!file) return "";
+    try {
+      const { size } = await file.stat();
+      const tail = Buffer.alloc(Math.min(size, 4096));
+      const { bytesRead } = await file.read(tail, 0, tail.length, size - tail.length);
+      return tail.toString("utf8", 0, bytesRead);
+    } catch {
+      return "";
+    } finally {
+      await file.close();
+    }
   }
 
   #run(target: PreviewTarget, run: () => Promise<PreviewLaunchResult>) {
