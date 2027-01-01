@@ -129,7 +129,12 @@ export function TaskCard({
       {projectPill}
       {owner}
       {status}
-      {showMachine && (origin ? <TaskMachine origin={origin} /> : machineName)}
+      {showMachine &&
+        (origin ? (
+          <TaskMachine origin={origin} />
+        ) : (
+          <span data-task-machine="">{machineName}</span>
+        ))}
     </span>
   );
   const workingSince = stage === "Working" && agent.status === "working" && agent.turnStartedAt;
@@ -242,6 +247,7 @@ export function TaskCard({
   return (
     <article
       data-session-card=""
+      data-task-board=""
       className={cn(taskCardClass({ list: false }), "flex flex-col gap-ds-2 p-ds-3 text-ui")}
     >
       <button
