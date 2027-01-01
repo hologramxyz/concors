@@ -1737,7 +1737,7 @@ function revealIn(element: HTMLElement) {
 }
 
 /** Show the actual request once, even when its summary was cut short by the provider. */
-function CommandPreview({ command, lead }: { command: string; lead: string }) {
+export function CommandPreview({ command, lead }: { command: string; lead: string }) {
   const [open, setOpen] = useState(false);
   const [clipped, setClipped] = useState(false);
   const id = useId();

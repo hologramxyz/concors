@@ -131,7 +131,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 10
+    "uses": 13
   },
   {
     "name": "AtSign",
@@ -297,7 +297,7 @@
       "text-on-action",
       "text-status-success-mark"
     ],
-    "uses": 48
+    "uses": 49
   },
   {
     "name": "CheckCircle2",
@@ -401,7 +401,7 @@
       "text-status-danger-mark",
       "text-status-warning-mark"
     ],
-    "uses": 10
+    "uses": 11
   },
   {
     "name": "CircleArrowUp",
@@ -465,12 +465,14 @@
   {
     "name": "CircleOff",
     "sizes": [
-      "12"
+      "12",
+      "inherits"
     ],
     "colors": [
+      "inherits",
       "text-fg-secondary"
     ],
-    "uses": 3
+    "uses": 5
   },
   {
     "name": "CircleX",
@@ -813,7 +815,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 16
+    "uses": 17
   },
   {
     "name": "FolderInput",
@@ -1025,7 +1027,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 3
+    "uses": 4
   },
   {
     "name": "Italic",
@@ -1172,7 +1174,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 38
+    "uses": 39
   },
   {
     "name": "LocateFixed",
@@ -1196,7 +1198,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 15
+    "uses": 17
   },
   {
     "name": "LogIn",
@@ -1294,7 +1296,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 18
+    "uses": 20
   },
   {
     "name": "MessageSquarePlus",
@@ -1701,12 +1703,13 @@
   {
     "name": "ShieldAlert",
     "sizes": [
+      "12",
       "inherits"
     ],
     "colors": [
       "inherits"
     ],
-    "uses": 1
+    "uses": 2
   },
   {
     "name": "ShieldCheck",
