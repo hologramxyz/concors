@@ -394,6 +394,15 @@ test("a closed iPhone Duo held upright puts the chat's buttons in the strip unde
   await expect(ui.locator(".mobile-header [data-pane-choice]").first()).toBeHidden();
   expect((await box(".mobile-header")).height).toBe(0);
   expect((await box('.mobile-pane [aria-label="Chat timeline"]')).y).toBe(0);
+  // Nothing stands over the chat's top there, so it has no fade: the text is whole to the edge.
+  const fade = ui.locator(".mobile-pane .chat-timeline-shell .ds-edge-fade");
+  expect(
+    await fade.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return [style.getPropertyValue("--edge-inset-start"), style.getPropertyValue("--edge-start")];
+    }),
+  ).toEqual(["0px", "0px"]);
+  await expect(fade.locator('> [data-edge-blur="start"]')).toBeHidden();
   // The sidebar's button, files, changes and message navigation stand in the strip, one under the
   // other, below the clock.
   const strip = [
@@ -755,6 +764,23 @@ for (const [name, pose] of [["upright", duo.unfoldedPortrait]] as const)
     await ui.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
     await expect(ui.locator(".mobile-sidebar")).toHaveAttribute("aria-hidden", "true");
     await expect.poll(() => chatStart(ui)).toEqual({ gap: 28, covered: false });
+    // Scrolled up, the chat runs behind the row to the screen's edge and only dims on the way, so
+    // what it passes behind stands on glass: the tab's name, Changes and New tab.
+    expect(
+      await ui.locator(".mobile-pane .chat-timeline-shell .ds-edge-fade").evaluate((element) => {
+        const style = getComputedStyle(element);
+        return [
+          style.getPropertyValue("--edge-inset-start"),
+          style.getPropertyValue("--edge-start"),
+        ];
+      }),
+    ).toEqual([`${-pose.safe.top}px`, `${2 * pose.safe.top}px`]);
+    for (const control of [
+      ui.locator(".mobile-header [data-tab-title]"),
+      ui.locator('.mobile-header .mobile-tab-strip-new[aria-label="Changes"]'),
+      ui.locator(".mobile-header [data-new-tab-trigger]"),
+    ])
+      await expect(control).toHaveClass(/mobile-glass/);
   });
 
 for (const [name, pose] of [
@@ -821,7 +847,8 @@ test("a phone has no bar over its chat: one row of buttons, and the chat starts 
     end = button.x + button.width;
   }
   expect(end).toBeLessThanOrEqual(phone.width - 12);
-  // The chat starts at the row's foot, and scrolled up nothing of it shows between the buttons.
+  // The chat starts at the row's foot, and scrolled up it runs behind the buttons to the screen's
+  // edge: only the upper half of the fade's curve is on screen, so it dims on the way up.
   const timeline = ui.locator('.mobile-pane [aria-label="Chat timeline"]');
   expect(await timeline.evaluate((list) => parseFloat(getComputedStyle(list).paddingTop))).toBe(
     phone.safe.top + 68,
@@ -832,7 +859,7 @@ test("a phone has no bar over its chat: one row of buttons, and the chat starts 
       const style = getComputedStyle(element);
       return [style.getPropertyValue("--edge-inset-start"), style.getPropertyValue("--edge-start")];
     }),
-  ).toEqual(["115px", "12px"]);
+  ).toEqual([`${-(phone.safe.top + 68)}px`, `${2 * (phone.safe.top + 68)}px`]);
   // Under the reply box is the home indicator's 34pt and the footer's 4.
   const under = await ui
     .locator(".mobile-pane form")
