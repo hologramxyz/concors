@@ -27,6 +27,11 @@ it("shows the reservation for an empty bot draft and skips human DMs", () => {
   expect(money(249999)).toBe("$0.249999");
 });
 
+it("does not reserve managed credits for a connected bot mentioned in a channel", () => {
+  const bots = [{ id: "one", name: "chief", externalProvider: "grok-bot" as const }, view.bots[1]!];
+  expect(addressedBots("@chief @sam", room, { ...view, bots, members: [] })).toBe(1);
+});
+
 it("does not reserve managed credits for a private external bot", () => {
   const dm = { ...room, kind: "dm" as const, bots: ["one"] };
   for (const externalProvider of ["devin", "grok-bot"] as const) {
