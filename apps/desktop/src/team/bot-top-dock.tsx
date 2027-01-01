@@ -308,13 +308,18 @@ export function TopDock({
             onCreate={canCreate ? onCreate : undefined}
             connects={connects}
             openChat={(entry) => {
-              if (!managing) return void openChat(entry as TopEntry);
+              // A connected bot (Devin, Grok Bot) has no settings of its own: its owner renames it
+              // from its chat's header.
+              if (!managing || !(entry as TopEntry).settings)
+                return void openChat(entry as TopEntry);
               setEditing({ key: entry.key, what: "settings" });
             }}
             locked={
               managing
                 ? (entry) =>
-                    (entry as TopEntry).settings ? undefined : "Only its owner can change this bot"
+                    (entry as TopEntry).settings || (entry as TopEntry).rename
+                      ? undefined
+                      : "Only its owner can change this bot"
                 : undefined
             }
             pins={
