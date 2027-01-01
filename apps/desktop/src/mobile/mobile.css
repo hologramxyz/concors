@@ -2466,27 +2466,58 @@ body {
   scroll-padding-top: var(--mobile-header-height);
 }
 
-/* Nothing shows between the buttons: the chat is gone from the row's foot up, and fades in over
-   the row's own gap rather than a band of its own under it. */
-.mobile-main:has(> .mobile-header[data-floating-buttons]):not(:has(.mobile-notice))
+/* The chat runs up behind the buttons, to the screen's top edge, as a system chat does: nothing of
+   it is cut at the row's foot. Only the upper half of the fade's curve is on screen (Edge fade,
+   begun a header's height above the edge): the text is whole at the row's foot, still readable
+   between the buttons and dimmer behind the clock, where it also blurs. The same holds for an
+   unfolded phone held upright, whose row shares the status bar. */
+.mobile-main:has(> .mobile-header:is([data-floating-buttons], [data-tabs-in-sidebar])):not(
+    :has(.mobile-notice)
+  )
   .mobile-pane
   .chat-timeline-shell {
-  --edge-inset-start: calc(var(--mobile-header-height) - 12px);
+  --edge-inset-start: calc(-1 * var(--mobile-header-height));
 }
 
-.mobile-main:has(> .mobile-header[data-floating-buttons]):not(:has(.mobile-notice))
+.mobile-main:has(> .mobile-header:is([data-floating-buttons], [data-tabs-in-sidebar])):not(
+    :has(.mobile-notice)
+  )
   .mobile-pane
   .chat-timeline-shell
   .ds-edge-fade {
-  --edge-start: 12px !important;
+  --edge-start: calc(2 * var(--mobile-header-height)) !important;
 }
 
-.mobile-main:has(> .mobile-header[data-floating-buttons]):not(:has(.mobile-notice))
+.mobile-main:has(> .mobile-header:is([data-floating-buttons], [data-tabs-in-sidebar])):not(
+    :has(.mobile-notice)
+  )
   .mobile-pane
   .chat-timeline-shell
   .ds-edge-fade
   > [data-edge-blur="start"] {
-  --edge-length: 12px !important;
+  --edge-length: calc(var(--mobile-header-height) / 2) !important;
+  top: 0;
+}
+
+/* With the clock down the side nothing stands over the chat's top, so nothing fades there: the
+   text is whole to the screen's edge. */
+:root[data-clock-strip]
+  .mobile-main:not(:has(.mobile-notice))
+  .mobile-pane
+  .chat-timeline-shell
+  .ds-edge-fade {
+  --edge-start: 0px !important;
+}
+:root[data-clock-strip]
+  .mobile-main:not(:has(.mobile-notice))
+  .mobile-pane
+  .chat-timeline-shell
+  .ds-edge-fade
+  > [data-edge-blur="start"] {
+  display: none;
+}
+:root[data-clock-strip] .mobile-main:not(:has(.mobile-notice)) .mobile-pane .chat-timeline-shell {
+  --edge-inset-start: 0px;
 }
 
 /* The home indicator's inset is already under the reply box, so the footer keeps only a hairline
