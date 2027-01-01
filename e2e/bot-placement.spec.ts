@@ -243,14 +243,18 @@ test("bots sit top right: pinned faces, the list behind +N, and a chat in a pinn
   await page.screenshot({ path: testInfo.outputPath("float-third.png"), animations: "disabled" });
 });
 
-test("with no bots, one icon top right opens the list that offers the first", async ({
+test("with no bots, one New bot button top right opens the list that offers the first", async ({
   page,
 }, testInfo) => {
   await signedIn(page, "Maya", undefined, { teamPilot: true, botPlacement: "top" });
   await studio(page, []);
   const bar = page.getByRole("group", { name: "Bots", exact: true });
   await expect(bar.getByRole("button")).toHaveCount(1);
-  await bar.getByRole("button", { name: "New bot", exact: true }).click();
+  const first = bar.getByRole("button", { name: "New bot", exact: true });
+  // Alone, the icon carries its words.
+  await expect(first).toHaveText("New bot");
+  await page.screenshot({ path: testInfo.outputPath("top-empty-bar.png"), animations: "disabled" });
+  await first.click();
   const list = page.getByRole("dialog", { name: "Bots", exact: true });
   await expect(list.getByText("No bots yet", { exact: true })).toBeVisible();
   await expect(list.getByRole("button", { name: "Manage bots" })).toHaveCount(0);
