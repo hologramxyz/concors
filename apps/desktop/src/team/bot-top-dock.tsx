@@ -215,9 +215,10 @@ export function TopDock({
 
   const setList = (next: boolean) => {
     setOpen(next);
+    // However it was closed, the list opens on the bots, not on managing them.
+    setManaging(false);
     if (!next) {
       opening.current = false;
-      setManaging(false);
       fail("");
     }
   };

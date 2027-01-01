@@ -63,12 +63,17 @@ export function parsePins(stored: string | null): string[] | null {
   }
 }
 
+// What is saved for a bot the person unpinned: the list it is in is one they have chosen for.
+const off = (key: string) => "!" + key;
+
 /**
  * The bots along the top right, of `keys` in the Bots list's order: the ones pinned that are still
- * there, at most `pinLimit`. Until the person pins or unpins one, the first of the list.
+ * there, at most `pinLimit`. In a list the person has neither pinned nor unpinned a bot of (another
+ * team's, say), the first of the list.
  */
 export function pinnedKeys(keys: string[], chosen: string[] | null) {
-  return (chosen ? keys.filter((key) => chosen.includes(key)) : keys).slice(0, pinLimit);
+  const decided = chosen?.some((saved) => keys.some((key) => saved === key || saved === off(key)));
+  return (decided ? keys.filter((key) => chosen?.includes(key)) : keys).slice(0, pinLimit);
 }
 
 /** `key` pinned or unpinned among `pinned`. A fourth pin is refused: one comes off first. */
@@ -78,13 +83,19 @@ export function togglePin(pinned: string[], key: string) {
 }
 
 /**
- * What is saved once `key` is pinned or unpinned among the bots `keys` of the list on screen. Pins
- * of bots that list does not show (another team's, or the one whose chat fills the page) are kept.
+ * What is saved once `key` is pinned or unpinned among the bots `keys` of the list on screen. The
+ * other faces stay where they were: the ones shown by default are now pinned. Pins of bots that
+ * list does not show (another team's, or the one whose chat fills the page) are kept.
  */
 export function pinsAfter(chosen: string[] | null, keys: string[], key: string) {
+  const before = pinnedKeys(keys, chosen);
+  const after = togglePin(before, key);
   return [
-    ...togglePin(pinnedKeys(keys, chosen), key),
-    ...(chosen ?? []).filter((other) => !keys.includes(other)),
+    ...after,
+    ...before.filter((pinned) => !after.includes(pinned)).map(off),
+    ...(chosen ?? []).filter(
+      (saved) => !before.includes(saved) && saved !== key && saved !== off(key),
+    ),
   ];
 }
 
