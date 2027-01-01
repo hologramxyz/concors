@@ -341,6 +341,8 @@ test("a Tasks board card keeps its dismiss button in the corner and its labels a
   };
   const cardBox = await box(card);
   const dismiss = await box(card.getByRole("button", { name: /^Dismiss task/ }));
+  const icon = await box(card.getByRole("button", { name: /^Dismiss task/ }).locator("svg"));
+  expect(icon.width).toBeGreaterThan(12);
   expect(dismiss.y).toBeCloseTo(cardBox.y, 0);
   expect(dismiss.x + dismiss.width).toBeCloseTo(cardBox.x + cardBox.width, 0);
   // A tap on the title opens the task, so the title starts below the dismiss button.

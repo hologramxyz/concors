@@ -98,7 +98,7 @@ body {
 }
 /* Whatever the card starts with, labels or its title, keeps clear of the button: a tap beside
    it opens the task, and one line of labels is shorter than the button. */
-[data-task-board]:has(> .mobile-hit-area) > button > :first-child {
+[data-task-board]:has(> .mobile-hit-area) > button:not(.mobile-hit-area) > :first-child {
   min-height: 32px;
   padding-right: 32px;
 }
