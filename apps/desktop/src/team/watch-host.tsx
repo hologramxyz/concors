@@ -119,27 +119,22 @@ function PublishSession({
         for (const message of pending ?? []) {
           if (closed) break;
           if (delivered.current.includes(message.id)) continue;
-          const sent = await connection
-            .requestAgent(
-              {
-                kind: "queue-add",
-                sessionId,
-                text: steerText(
-                  people.current?.find((p) => p.id === message.userId)?.name,
-                  message.text,
-                ),
-              },
-              // The message's own ID: a phone and a desktop open on the same chat both fetch it
-              // before either has acknowledged it, and the machine takes one request ID once.
-              message.id,
-            )
-            .catch((error: unknown) => {
-              // Another device queued it under a different name for its sender: it is in, and
-              // refusing it here for good would hold back every message behind it.
-              if (error instanceof Error && /already used/i.test(error.message)) return null;
-              throw error;
-            });
-          if (sent?.outcome.status === "error") break;
+          const sent = await connection.requestAgent(
+            {
+              kind: "queue-add",
+              sessionId,
+              text: steerText(
+                people.current?.find((p) => p.id === message.userId)?.name,
+                message.text,
+              ),
+            },
+            // The message's own ID: a phone and a desktop open on the same chat both fetch it
+            // before either has acknowledged it, and the machine takes one request ID once.
+            message.id,
+          );
+          // Another device queued it under a different name for its sender: it is in, and
+          // refusing it here for good would hold back every message behind it.
+          if (sent.outcome.status === "error" && !/already used/i.test(sent.outcome.message)) break;
           delivered.current = [...delivered.current.slice(-99), message.id];
         }
       } catch (error) {
