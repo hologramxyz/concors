@@ -2570,12 +2570,14 @@ body {
     padding-right: 8px;
   }
 }
-.mobile-header[data-floating-buttons] .mobile-tab-strip-new[aria-label="Changes"] {
+.mobile-header[data-floating-buttons] .mobile-tab-strip-new[aria-label="Changes"],
+.mobile-header[data-floating-buttons] .mobile-tab-strip > [data-chat-access] {
   pointer-events: auto;
 }
+/* Combined branch only: who has the chat stays in the row, as phone sharing puts it in the strip. */
 .mobile-header[data-floating-buttons]
   .mobile-tab-strip
-  > :not(.mobile-tab-strip-new[aria-label="Changes"]) {
+  > :not(.mobile-tab-strip-new[aria-label="Changes"], [data-chat-access]) {
   display: none;
 }
 :root:has(.mobile-header[data-floating-buttons]) {
