@@ -95,9 +95,12 @@ export function DevinTaskCard({
             {time}
           </span>
         </button>
-        {/* A chat's row ends in its dismiss button, wider on a phone. The same box here keeps the
-            columns in line. */}
-        <span aria-hidden className="mobile-tap-target size-(--ds-size-control-sm) shrink-0" />
+        {/* A chat's row ends in its dismiss button. The same box here keeps the columns in line.
+            On a phone that box is a touch target wide and the title needs the room more. */}
+        <span
+          aria-hidden
+          className="mobile-tap-target size-(--ds-size-control-sm) shrink-0 max-sm:hidden"
+        />
       </article>
     );
   return (
