@@ -36,6 +36,7 @@ import { isFileLink, localPreviewLink, previewLinkUrl } from "./preview-links";
 import { remarkFileMentions } from "./file-mentions";
 import { remarkHideBrowserComplete, remarkHideIncompleteLink } from "./browser-complete-markers";
 import { AttachmentPreview, InlineImage } from "./attachment-preview";
+import { InlineAttachment } from "./inline-media";
 import { messageImageIndex } from "./message-images";
 import { QUOTE_COPY_SOURCE, quotedSource } from "./markdown-quote";
 import { linkedSession } from "./linked-session";
@@ -273,12 +274,22 @@ function MarkdownLink({ children: content, href, node: _node, ...props }: LinkPr
     const index = item?.attachments?.findIndex(({ source }) => source === href) ?? -1;
     const attachment = item?.attachments?.[index];
     if (item?.kind === "assistant" && attachment)
-      return (
-        <AttachmentPreview item={item} attachment={attachment} index={index} label={content} />
-      );
-    return (
-      <span title={item?.status === "running" ? "Saving attachment…" : "Attachment unavailable"}>
+      return <InlineAttachment item={item} attachment={attachment} index={index} label={content} />;
+    // Still being written: the space its media will take, so the reply does not jump when the
+    // file is saved. A finished reply without the file says so beside the link's words.
+    return item?.status === "running" ? (
+      <span
+        data-inline-media="saving"
+        role="status"
+        title="Saving attachment…"
+        className="my-2 flex h-40 w-full max-w-md animate-pulse items-end rounded-lg border bg-muted/60 p-ds-3 text-sm text-muted-foreground motion-reduce:animate-none"
+      >
         {content}
+      </span>
+    ) : (
+      <span title="Attachment unavailable">
+        {content}
+        <span className="ml-ds-2 text-sm text-muted-foreground">Attachment unavailable</span>
       </span>
     );
   }

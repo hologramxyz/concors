@@ -992,6 +992,26 @@ export class TestAgentProvider implements AgentProvider {
           },
         });
       }
+      if (text.includes("media-reply")) {
+        // Everything a reply can show in place: two pages, a picture, a video, a file Concors
+        // cannot show, and a link whose file was never written.
+        this.emit("item/completed", {
+          item: {
+            id: `media-${this.turnId}`,
+            type: "agentMessage",
+            text: [
+              "The launch report is ready, with the poster and a short clip.",
+              "[Launch report](attachment:report.html)",
+              "[Launch poster](attachment:poster.png)",
+              "[Launch clip](attachment:clip.webm)",
+              "The raw numbers are in a second page and an archive.",
+              "[Numbers](attachment:numbers.html)",
+              "[Field kit](attachment:field-kit.zip)",
+              ...(text.includes("media-reply-missing") ? ["[Teaser](attachment:teaser.webm)"] : []),
+            ].join("\n\n"),
+          },
+        });
+      }
       if (text.includes("generate-image")) {
         // Codex's image generation sends the picture inline and names the file it saved, which
         // sits outside the project and may have spaces in its path.

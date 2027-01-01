@@ -5,7 +5,7 @@ import { test, expect, signedIn } from "./signed-in.ts";
 import { seedProject } from "./support/projects.ts";
 import { chooseProvider } from "./support/agents.ts";
 
-test("saved agent links download, and open an HTML page with working scripts in a tab, after source removal", async ({
+test("saved agent files download in one press, and an HTML page runs in the reply and opens with working scripts in a tab, after source removal", async ({
   page,
 }) => {
   const directory = await mkdtemp(join(tmpdir(), "concors-deliverables-"));
@@ -50,20 +50,28 @@ test("saved agent links download, and open an HTML page with working scripts in 
       .getByRole("textbox", { name: "Message Codex" })
       .fill("Publish the demo and download");
     await page.getByRole("button", { name: "Send message", exact: true }).click();
-    await expect(log.getByRole("button", { name: "Try the demo" })).toBeVisible();
+    await expect(log.getByRole("button", { name: "Open Try the demo" })).toBeVisible();
 
     await Promise.all(["prototype.zip", "demo.html"].map((file) => rm(join(directory, file))));
     await page.reload();
 
-    await log.getByRole("button", { name: "Download prototype" }).click();
-    const dialog = page.getByRole("dialog", { name: "prototype.zip" });
+    // Concors cannot show an archive, so its chip saves it in one press, with no dialog between.
     const [download] = await Promise.all([
       page.waitForEvent("download"),
-      dialog.getByRole("button", { name: "Download prototype.zip" }).click(),
+      log.getByRole("button", { name: "Download prototype.zip" }).click(),
     ]);
     expect(download.suggestedFilename()).toBe("prototype.zip");
     expect(await readFile(await download.path())).toEqual(archive);
-    await dialog.getByRole("button", { name: "Close attachment" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    // The page already runs in the reply, from the saved file.
+    const inline = log.frameLocator('iframe[title="Try the demo"]');
+    await expect(
+      inline
+        .frameLocator('iframe[title="Interactive demo"]')
+        .getByRole("heading", { name: "Pricing prototype ✓" }),
+    ).toBeVisible();
+    await expect(log.getByRole("status")).toContainText("tried to load files from the internet");
 
     // The demo's own download sits beside it, and downloads without opening the demo.
     let popups = 0;
@@ -78,7 +86,7 @@ test("saved agent links download, and open an HTML page with working scripts in 
     expect(popups).toBe(0);
 
     // One click opens the demo in a tab of the project, with no dialog and no browser window.
-    await log.getByRole("button", { name: "Try the demo" }).click();
+    await log.getByRole("button", { name: "Open Try the demo" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     expect(popups).toBe(0);
     const tab = page.getByRole("region", { name: "Page demo.html" });
@@ -133,7 +141,7 @@ test("saved agent links download, and open an HTML page with working scripts in 
     expect(await readFile(await tabDownload.path(), "utf8")).toBe(demo);
     await page.getByRole("button", { name: "Close demo.html page" }).click();
     await expect(tab).toHaveCount(0);
-    await expect(log.getByRole("button", { name: "Try the demo" })).toBeVisible();
+    await expect(log.getByRole("button", { name: "Open Try the demo" })).toBeVisible();
 
     // Exercise the desktop delivery path too. Stand in for the native host, returning
     // exactly the document and policy the app hands to mcp_app_open.
@@ -163,7 +171,7 @@ test("saved agent links download, and open an HTML page with working scripts in 
         convertFileSrc: (id: string, scheme: string) => `http://${scheme}.localhost/${id}`,
       };
     });
-    await log.getByRole("button", { name: "Try the demo" }).click();
+    await log.getByRole("button", { name: "Open Try the demo" }).click();
     await expect(tab.locator("iframe")).toHaveAttribute("src", "http://mcpapp.localhost/preview");
     await verifyPreview(false);
     expect(served?.csp).toContain("default-src 'none'");
