@@ -26,6 +26,12 @@ export interface EndedBotWork {
   interrupt: { id: string; sessionId: string; turnId: string }[];
 }
 
+/** Whether a queued instruction carries this note, so a note cut short does not match its old self. */
+function underNote(text: string, goal: string) {
+  const note = botInstruction(text)?.note;
+  return note === undefined || note === goal || note.startsWith(goal + "\nDone when ");
+}
+
 export function endedBotWork(
   jobs: Job[],
   chats: Chat[],
@@ -44,9 +50,7 @@ export function endedBotWork(
     for (const chat of chats) {
       if (!job.sessions?.includes(chat.id)) continue;
       const queued = (chat.queue ?? []).filter(
-        (q) =>
-          job.actions.includes(q.id) &&
-          !(reworded && botInstruction(q.text)?.note.startsWith(goal) !== false),
+        (q) => job.actions.includes(q.id) && !(reworded && underNote(q.text, goal)),
       );
       for (const q of queued)
         work.remove.push({ kind: "queue-remove", sessionId: chat.id, id: q.id });

@@ -34,6 +34,15 @@ describe("endedBotWork", () => {
     expect(endedBotWork([paused], [{ ...chat, queue: [old] }], [], "maya", "mac").remove).toEqual([
       { kind: "queue-remove", sessionId: "chat", id: "bot-1" },
     ]);
+    // A note cut short is a new note, not the start of the old one.
+    const longer = { ...queued("bot-1"), text: text("New note and more") };
+    expect(
+      endedBotWork([paused], [{ ...chat, queue: [longer] }], [], "maya", "mac").remove,
+    ).toHaveLength(1);
+    const typed = { ...queued("bot-1"), text: text("New note\nDone when Version matches") };
+    expect(endedBotWork([paused], [{ ...chat, queue: [typed] }], [], "maya", "mac").remove).toEqual(
+      [],
+    );
     const current = { ...queued("bot-1"), text: text("New note") };
     expect(
       endedBotWork([paused], [{ ...chat, queue: [current] }], [], "maya", "mac").remove,
