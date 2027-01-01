@@ -195,7 +195,7 @@ export function PageFrame({
         srcDoc={served ? undefined : html}
         sandbox={DEMO_SANDBOX}
         referrerPolicy="no-referrer"
-        className={`w-full border-0 bg-white [color-scheme:light] ${inline ? "block h-64" : "min-h-0 flex-1"}`}
+        className={`w-full border-0 bg-white [color-scheme:light] ${inline ? "block h-96" : "min-h-0 flex-1"}`}
       />
     </>
   );

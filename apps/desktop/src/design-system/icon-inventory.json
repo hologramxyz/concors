@@ -659,7 +659,6 @@
   {
     "name": "Download",
     "sizes": [
-      "12",
       "14",
       "inherits"
     ],

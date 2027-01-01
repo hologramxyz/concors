@@ -175,11 +175,7 @@ it("opens the kept copy of a named file the chat cannot open itself", () => {
   const html = render([
     { name: "report.md", mime: "application/octet-stream", source: "file:/tmp/out/report.md" },
   ]);
-  // Kept without a type, it cannot be shown, so its link saves it with no dialog between.
-  expect(html).toMatch(
-    /<button[^>]*aria-label="Download report\.md"[^>]*>\/tmp\/out\/report\.md<\/button>/,
-  );
-  expect(html).not.toContain('aria-haspopup="dialog"');
+  expect(html).toMatch(/<button[^>]*aria-haspopup="dialog"[^>]*>\/tmp\/out\/report\.md<\/button>/);
   expect(html).not.toMatch(/<button[^>]*>(<code[^>]*>)?notes\.md/);
 });
 

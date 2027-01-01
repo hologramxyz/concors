@@ -19,7 +19,6 @@ import { Button } from "@/components/ui/button";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { openDemo, pageTabs } from "@/tauri/open-page";
 import { PageTabContext } from "@/files/context";
-import { attachmentKind, imageMime } from "./attachment-kind";
 import { cachedAttachment, isPreviewableImage, loadAttachment } from "./attachment-cache";
 import { MAX_ZOOM, MIN_ZOOM, stepZoom } from "@/files/zoom";
 import { ZoomableImage } from "@/files/zoomable-image";
@@ -80,9 +79,7 @@ function useAttachmentImage(item: AgentItem, index: number) {
       current = false;
     };
   }, [connection, item.sessionId, item.id, index, value]);
-  const mime = value && imageMime(value);
-  const file = value && mime && mime !== value.mime ? { ...value, mime } : value;
-  return { file, source: file && `data:${file.mime};base64,${file.data}`, error };
+  return { file: value, source: value && `data:${value.mime};base64,${value.data}`, error };
 }
 
 /**
@@ -203,7 +200,6 @@ export function InlineImage({ item, index, alt }: { item: AgentItem; index: numb
         className={`my-2 flex h-40 w-full max-w-md items-center justify-center rounded-lg border bg-muted/60 text-muted-foreground ${error ? "" : "animate-pulse"}`}
       >
         {error && <ImageOff className="size-ds-icon-md" aria-hidden="true" />}
-        {error && <span className="sr-only">{error}</span>}
       </span>
     );
   return (
@@ -297,8 +293,6 @@ export function AttachmentPreview({
   onDone?: () => void;
 }) {
   const htmlPreview = item.kind === "assistant" && attachment.mime === "text/html";
-  // Nothing to show for it, so pressing it saves it: a dialog would only say to download it.
-  const direct = !htmlPreview && attachmentKind(attachment) === "file";
   const connection = useContext(TerminalConnectionContext);
   // In a project's chat, a page opens in a tab there; anywhere else, in the browser.
   const openTab = useContext(PageTabContext);
@@ -317,7 +311,7 @@ export function AttachmentPreview({
   // A demo opens on click, so its download sits beside it in the message rather than in a dialog.
   const save = useSave(
     value,
-    htmlPreview || direct
+    htmlPreview
       ? {
           name: attachment.name,
           // Not kept: only an opened demo is, once it could be read.
@@ -402,7 +396,6 @@ export function AttachmentPreview({
     // After this render, as the click it stands in for would have been.
     queueMicrotask(() => {
       if (htmlPreview) return void showDemo();
-      if (direct) return void save.save().then(onDone);
       setOpen(true);
       void show();
     });
@@ -425,15 +418,7 @@ export function AttachmentPreview({
             "aria-controls": undefined,
             "aria-busy": opening || undefined,
           })}
-          {...(direct && {
-            "aria-haspopup": undefined,
-            "aria-label": `Download ${attachment.name}`,
-          })}
           onClick={(event) => {
-            if (direct) {
-              event.preventDefault();
-              return void save.save();
-            }
             if (!htmlPreview) return void show();
             event.preventDefault();
             void showDemo();
@@ -472,7 +457,7 @@ export function AttachmentPreview({
           </DialogDescription>
         </DialogHeader>
         <DialogBody>
-          {htmlPreview || direct ? (
+          {htmlPreview ? (
             <p role="alert">{error ?? save.error}</p>
           ) : error ? (
             <p role="alert">{error}</p>
@@ -535,8 +520,10 @@ export function AttachmentPreview({
             </div>
           ) : text !== null ? (
             <pre className="text-sm break-words whitespace-pre-wrap">{text}</pre>
-          ) : null}
-          {save.error && !htmlPreview && !direct && (
+          ) : (
+            <p className="text-sm">Download this attachment to open it.</p>
+          )}
+          {save.error && !htmlPreview && (
             <p role="alert" className="mt-3 text-sm text-destructive">
               {save.error}
             </p>

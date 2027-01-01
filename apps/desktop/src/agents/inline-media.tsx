@@ -4,12 +4,13 @@ import type { AgentAttachment, AgentItem } from "@concors/protocol";
 
 import { Button } from "@/components/ui/button";
 import { PageTabContext } from "@/files/context";
-import { canFrameMcpApps } from "@/tauri";
+import { canFrameMcpApps, saveAttachment } from "@/tauri";
 import { openDemo, pageTabs } from "@/tauri/open-page";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { loadAttachment } from "./attachment-cache";
 import { attachmentKind, firstPageIndex } from "./attachment-kind";
 import { AttachmentPreview, InlineImage } from "./attachment-preview";
+import { downloadName } from "./download-name";
 import { demoDocument, staticDemo } from "./static-demo";
 import { useMediaSource } from "./use-media-source";
 import { useSave } from "./use-save";
@@ -74,7 +75,13 @@ export function InlineAttachment({ label, ...shown }: Shown & { label: ReactNode
   const { item, attachment, index } = shown;
   const kind = attachmentKind(attachment);
   const title = text(label).trim() || attachment.name;
-  if (kind === "image") return <InlineImage item={item} index={index} alt={title} />;
+  if (kind === "image")
+    return (
+      // Reading size, like the video: the page is the widest thing in a reply.
+      <span data-inline-image className="block max-w-md">
+        <InlineImage item={item} index={index} alt={title} />
+      </span>
+    );
   if (kind === "video" || kind === "audio")
     return <InlineMedia {...shown} video={kind === "video"} />;
   if (kind === "page")
@@ -103,6 +110,8 @@ function InlineMedia({ video, ...shown }: Shown & { video: boolean }) {
           {problem && <ImageOff className="size-ds-icon-md" aria-hidden="true" />}
         </span>
         {problem && <Problem name={attachment.name}>{problem}</Problem>}
+        {/* A clip that cannot play here can still be saved and played elsewhere. */}
+        {failed && <FileChip {...shown} />}
       </>
     );
   return video ? (
@@ -188,7 +197,10 @@ function PageCard({ title, live, ...shown }: Shown & { title: string; live: bool
   const problem =
     failure ?? save.error ?? error ?? (file && !html ? "The page could not open." : null);
   return (
-    <span data-inline-page={live ? "live" : "row"} className={`${MEDIA} bg-surface-raised`}>
+    <span
+      data-inline-page={live ? "live" : "row"}
+      className={`${MEDIA.replace("max-w-md", "max-w-full")} bg-surface-raised`}
+    >
       <span className="flex items-center gap-ds-2 py-ds-1 pr-ds-2 pl-ds-3">
         <FileCode className="size-ds-icon-sm shrink-0 text-muted-foreground" aria-hidden="true" />
         <span className="min-w-0 flex-1 truncate text-ui font-medium" title={attachment.name}>
@@ -230,7 +242,7 @@ function PageLoading({ title }: { title: string }) {
     <span
       role="status"
       aria-label={`Loading ${title}`}
-      className="block h-64 animate-pulse bg-muted/60 motion-reduce:animate-none"
+      className="block h-96 animate-pulse bg-muted/60 motion-reduce:animate-none"
     />
   );
 }
@@ -239,48 +251,50 @@ function PageLoading({ title }: { title: string }) {
 function FileChip(shown: Shown) {
   const { attachment } = shown;
   const { load } = useAttachment(shown, false);
-  const save = useSave(null, {
-    name: attachment.name,
-    load,
-    className: "",
-    onError: () => undefined,
-  });
+  const [state, setState] = useState<"idle" | "saving" | "saved">("idle");
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (state !== "saved") return;
+    const timer = setTimeout(() => setState("idle"), 2000);
+    return () => clearTimeout(timer);
+  }, [state]);
+  const save = async () => {
+    if (state === "saving") return;
+    setState("saving");
+    setError(null);
+    try {
+      const file = await load();
+      await saveAttachment({ ...file, name: downloadName(file.name, file.mime) });
+      setState("saved");
+    } catch (cause) {
+      setState("idle");
+      setError(cause instanceof Error ? cause.message : String(cause));
+    }
+  };
   return (
     <>
-      <FileChipButton name={attachment.name} save={save} />
-      {save.error && <Problem name={attachment.name}>{save.error}</Problem>}
+      <button
+        type="button"
+        data-file-chip
+        aria-label={`Download ${attachment.name}`}
+        aria-busy={state === "saving" || undefined}
+        onClick={() => void save()}
+        className="my-1 inline-flex max-w-full items-center gap-2 rounded-md border px-2.5 py-2 align-middle text-sm hover:bg-muted focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none aria-busy:cursor-progress"
+      >
+        <File className="size-ds-icon-sm shrink-0" aria-hidden="true" />
+        <span className="truncate">{attachment.name}</span>
+        {state === "saving" ? (
+          <LoaderCircle
+            className="size-ds-icon-sm shrink-0 animate-spin text-muted-foreground motion-reduce:animate-none"
+            aria-hidden="true"
+          />
+        ) : state === "saved" ? (
+          <Check className="size-ds-icon-sm shrink-0 text-muted-foreground" aria-hidden="true" />
+        ) : (
+          <Download className="size-ds-icon-sm shrink-0 text-muted-foreground" aria-hidden="true" />
+        )}
+      </button>
+      {error && <Problem name={attachment.name}>{error}</Problem>}
     </>
-  );
-}
-
-export function FileChipButton({
-  name,
-  save,
-}: {
-  name: string;
-  save: Pick<ReturnType<typeof useSave>, "save" | "state">;
-}) {
-  return (
-    <button
-      type="button"
-      data-file-chip
-      aria-label={`Download ${name}`}
-      aria-busy={save.state === "saving" || undefined}
-      onClick={() => void save.save()}
-      className="my-1 inline-flex max-w-full items-center gap-2 rounded-md border px-2.5 py-2 align-middle text-sm hover:bg-muted focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none aria-busy:cursor-progress"
-    >
-      <File className="size-ds-icon-sm shrink-0" aria-hidden="true" />
-      <span className="truncate">{name}</span>
-      {save.state === "saving" ? (
-        <LoaderCircle
-          className="size-ds-icon-xs shrink-0 animate-spin text-muted-foreground motion-reduce:animate-none"
-          aria-hidden="true"
-        />
-      ) : save.state === "saved" ? (
-        <Check className="size-ds-icon-xs shrink-0 text-muted-foreground" aria-hidden="true" />
-      ) : (
-        <Download className="size-ds-icon-xs shrink-0 text-muted-foreground" aria-hidden="true" />
-      )}
-    </button>
   );
 }

@@ -57,8 +57,9 @@ test("a page, a picture and a video an agent made show in its reply, on a comput
     await expect.poll(() => video.evaluate((node: HTMLVideoElement) => node.videoWidth)).toBe(480);
 
     // Scrolling up by hand stops the chat following its newest message.
-    await log.hover();
-    await page.mouse.wheel(0, -2000);
+    // The pointer stays off the media: a wheel over the page's frame scrolls the page, not the chat.
+    await log.hover({ position: { x: 8, y: 8 } });
+    await page.mouse.wheel(0, -4000);
     await frame.getByRole("button", { name: "Show week 2" }).click();
     await expect(frame.getByText("Week 2: 1,284 sign-ups")).toBeVisible();
 
@@ -68,7 +69,20 @@ test("a page, a picture and a video an agent made show in its reply, on a comput
     // A file that was never written says so beside its words.
     await expect(log.getByText("Attachment unavailable")).toBeVisible();
     await expect(log.getByRole("link")).toHaveCount(0);
+    // The page is the widest thing in the reply; the picture and the video share a reading size.
+    const widths = await Promise.all(
+      [log.locator("[data-inline-page=live]"), picture, video].map(async (media) => {
+        const box = await media.boundingBox();
+        if (!box) throw new Error("Media did not render");
+        return box.width;
+      }),
+    );
+    expect(widths[0]).toBeGreaterThan(widths[1] ?? Infinity);
+    expect(widths[1]).toBe(widths[2]);
     await shot("agent-media-desktop-light");
+    await video.scrollIntoViewIfNeeded();
+    await shot("agent-media-desktop-light-2");
+    await log.locator("[data-inline-page=live]").scrollIntoViewIfNeeded();
     await page.emulateMedia({ colorScheme: "dark" });
     await shot("agent-media-desktop-dark");
     await page.emulateMedia({ colorScheme: "light" });
@@ -125,8 +139,12 @@ test("a page, a picture and a video an agent made show in its reply, on a comput
       expect(box.x + box.width).toBeLessThanOrEqual(390);
       expect(box.width).toBeGreaterThan(280);
     }
-    await log.locator("[data-inline-page=live]").scrollIntoViewIfNeeded();
+    await log.hover({ position: { x: 8, y: 8 } });
+    await page.mouse.wheel(0, -4000);
     await shot("agent-media-phone-light");
+    await video.scrollIntoViewIfNeeded();
+    await shot("agent-media-phone-light-2");
+    await page.mouse.wheel(0, -4000);
     await page.emulateMedia({ colorScheme: "dark" });
     await shot("agent-media-phone-dark");
   } finally {

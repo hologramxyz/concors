@@ -983,6 +983,15 @@ export class TestAgentProvider implements AgentProvider {
           },
         });
       }
+      if (text.includes("file-mentions")) {
+        this.emit("item/completed", {
+          item: {
+            id: `file-mentions-${this.turnId}`,
+            type: "agentMessage",
+            text: "Files are in notes:\n\n- notes/plan.md\n- `src/main.ts`\n- todo.md\n- notes/shot.png\n- notes/big.log\n\nBuilt on Node.js; the shot is /tmp/concors-shot.png.",
+          },
+        });
+      }
       if (text.includes("media-reply")) {
         // Everything a reply can show in place: two pages, a picture, a video, a file Concors
         // cannot show, and a link whose file was never written.
@@ -1000,15 +1009,6 @@ export class TestAgentProvider implements AgentProvider {
               "[Field kit](attachment:field-kit.zip)",
               ...(text.includes("media-reply-missing") ? ["[Teaser](attachment:teaser.webm)"] : []),
             ].join("\n\n"),
-          },
-        });
-      }
-      if (text.includes("file-mentions")) {
-        this.emit("item/completed", {
-          item: {
-            id: `file-mentions-${this.turnId}`,
-            type: "agentMessage",
-            text: "Files are in notes:\n\n- notes/plan.md\n- `src/main.ts`\n- todo.md\n- notes/shot.png\n- notes/big.log\n\nBuilt on Node.js; the shot is /tmp/concors-shot.png.",
           },
         });
       }
