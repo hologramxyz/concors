@@ -38,6 +38,7 @@ import {
   type MaterialStatus,
   type RigFrame,
 } from "@concors/supervisor-character";
+import { HIDE_NATIVE_SCROLLBAR } from "@/agents/overlay-scrollbar";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { Button } from "@/components/ui/button";
 import {
@@ -1001,6 +1002,10 @@ function SampleChat({ template }: { template: Template }) {
  * Text that is edited where it stands: it looks like the text of the other templates, and only the
  * caret says it is being typed. An unseen copy of the text sizes it, so it stays centred and grows
  * by the line. The pencil hangs outside, so it does not push the text off centre.
+ *
+ * The copy is a little wider than its text. A one-line field as wide as its text has no room for
+ * the caret after the last letter, and WebKit scrolls the first letter out of view to show it. The
+ * lines keep the same padding, so they break where the copy does.
  */
 function EditableText({
   text,
@@ -1015,7 +1020,7 @@ function EditableText({
     <div className={cn("group/edit relative grid max-w-full min-w-0", className)}>
       <span
         aria-hidden="true"
-        className="invisible max-h-30 min-w-ds-2 overflow-hidden wrap-anywhere whitespace-pre-wrap [grid-area:1/1]"
+        className="invisible max-h-30 min-w-ds-2 overflow-hidden px-ds-1 wrap-anywhere whitespace-pre-wrap [grid-area:1/1]"
       >
         {text.endsWith("\n") ? text + " " : text}
       </span>
@@ -1270,7 +1275,8 @@ export function NewBotStudio({
                 <textarea
                   aria-label="Instructions"
                   name="instructions"
-                  className={editable}
+                  // A scrollbar would take its width from the words and wrap them out of view.
+                  className={cn(editable, "px-ds-1", HIDE_NATIVE_SCROLLBAR)}
                   value={customInstructions}
                   onChange={(event) => setCustomInstructions(event.currentTarget.value)}
                   placeholder={INSTRUCTIONS_HINT}
