@@ -1,7 +1,12 @@
 import * as React from "react";
 import { draftStorageKey, writeDraft } from "./draft-storage";
 import { afterEach, expect, it, vi } from "vitest";
-import { moveAgentDraft, useAgentDraft as renderDraft, type ComposerAttempt } from "./draft";
+import {
+  moveAgentDraft,
+  seedAgentDraft,
+  useAgentDraft as renderDraft,
+  type ComposerAttempt,
+} from "./draft";
 
 vi.mock("react", async (importOriginal) => ({
   ...(await importOriginal<typeof React>()),
@@ -205,4 +210,17 @@ it("draining a local queue never takes the draft from the field", () => {
   expect(read().draft).toBe("Still editing");
   read().finishSend("accepted");
   expect(read()).toMatchObject({ draft: "Still editing", queue: [] });
+});
+
+it("shows a seeded draft in a composer that opened the chat under another scope first", () => {
+  mockStorage();
+  // The phone keeps drafts under the machine, and showed the new chat before its draft was saved.
+  const connection = {},
+    phone = {};
+  expect(renderDraft(phone, "forked", "machine").draft).toBe("");
+  const typed = renderDraft(phone, "typed", "machine");
+  typed.setDraft("mine");
+  expect(seedAgentDraft(connection, "machine", "forked", "Shared chat reference")).toBe(true);
+  expect(renderDraft(phone, "forked", "machine").draft).toBe("Shared chat reference");
+  expect(renderDraft(phone, "typed", "machine").draft).toBe("mine");
 });
