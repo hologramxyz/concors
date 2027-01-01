@@ -214,6 +214,18 @@ test("share a chat with a teammate and a bot from a phone, and steer it from ano
       timeout: 45000,
     });
 
+    // Forking it opens a private chat with the shared history in its composer. The phone keeps
+    // drafts under the machine, not the connection the fork writes its draft through.
+    await theirs.getByRole("button", { name: "Fork", exact: true }).last().click();
+    const fork = theirs.getByRole("dialog", { name: "Fork chat" });
+    await fork.getByRole("combobox", { name: "Project" }).click();
+    await theirs.getByRole("option", { name: "Website" }).click();
+    await fork.getByRole("button", { name: "Fork" }).click();
+    await expect(theirs.getByRole("textbox", { name: "Message Codex" })).toHaveValue(
+      /> Assistant\n> Hello from Codex/,
+    );
+    await other.screenshot({ path: info.outputPath("viewer-fork.png") });
+
     // A bot gets the chat the same way, and its work is run from the chat's header.
     await access.click();
     await sheet.getByRole("searchbox", { name: "Add people, bots or channels" }).fill("rev");
