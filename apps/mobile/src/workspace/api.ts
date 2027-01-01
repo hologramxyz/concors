@@ -31,6 +31,28 @@ export function dispatchMobileApi(api: ApiClient, call: MobileApiCall) {
       return api.teamKanban(...call.args);
     case "devinSessions":
       return api.devinSessions(...call.args);
+    case "hostJobs":
+      return api.hostJobs();
+    case "hostShares":
+      return api.hostShares();
+    case "chatShares":
+      return api.chatShares(...call.args);
+    case "shareChat":
+      return api.shareChat(...call.args);
+    case "stopChatShare":
+      return api.stopChatShare(...call.args);
+    case "setShareAccess":
+      return api.setShareAccess(...call.args);
+    case "steerChat":
+      return api.steerChat(...call.args);
+    case "watchChat":
+      return api.watchChat(...call.args);
+    case "publishChatSnapshot":
+      return api.publishChatSnapshot(...call.args);
+    case "updateBotJob":
+      return api.updateBotJob(...call.args);
+    case "teamSessionCompletion":
+      return api.teamSessionCompletion(...call.args);
     case "teamAutomations":
       return api.teamAutomations(...call.args);
     case "changeTeamAutomation":
@@ -107,6 +129,17 @@ export function assertCompanionApiAllowed(call: MobileApiCall) {
       "issueBotReplyKey",
       "teamKanban",
       "devinSessions",
+      "hostJobs",
+      "hostShares",
+      "chatShares",
+      "shareChat",
+      "stopChatShare",
+      "setShareAccess",
+      "steerChat",
+      "watchChat",
+      "publishChatSnapshot",
+      "updateBotJob",
+      "teamSessionCompletion",
       "teamAutomations",
       "changeTeamAutomation",
       "teamRoom",
