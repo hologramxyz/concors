@@ -56,5 +56,5 @@ export function demoDocument(data: string): string {
 
 /** Run the demo in an opaque-origin frame, never in the Concors web app or the wrapper page. */
 export function staticDemo(data: string): string {
-  return `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${DEMO_POLICY}; frame-src data:"><title>Concors demo</title><style>html,body{height:100%;margin:0}body{display:flex;flex-direction:column}iframe{flex:1;width:100%;border:0;display:block}</style>${RELAY}<iframe title="Interactive demo" sandbox="${DEMO_SANDBOX}" referrerpolicy="no-referrer" src="${demoDataUrl(data)}"></iframe>`;
+  return `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${DEMO_POLICY}; frame-src data:"><title>Concors demo</title><style>html,body{height:100%;margin:0}@media (prefers-color-scheme:dark){#n{background:#1a1a1a;color:#a0a0a0!important;border-color:#3c3c3c!important}}body{display:flex;flex-direction:column}iframe{flex:1;width:100%;border:0;display:block}</style>${RELAY}<iframe title="Interactive demo" sandbox="${DEMO_SANDBOX}" referrerpolicy="no-referrer" src="${demoDataUrl(data)}"></iframe>`;
 }

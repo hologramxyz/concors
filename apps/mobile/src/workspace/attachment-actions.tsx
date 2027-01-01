@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Modal } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
-import { Button, Notice } from "../ui";
+import { Button, Notice, useTheme } from "../ui";
 import { PAGE_BLOCKED, PAGE_BLOCKED_NOTICE } from "./page-blocked";
 
 export async function saveAttachment(name: string, data: string) {
@@ -17,9 +17,10 @@ export async function saveAttachment(name: string, data: string) {
 /** An attached page in a separate view, apart from the workspace and its message bridge. */
 export function AttachmentDemo({ html, close }: { html: string; close: () => void }) {
   const [blocked, setBlocked] = useState(false);
+  const theme = useTheme();
   return (
     <Modal onRequestClose={close} presentationStyle="pageSheet">
-      <SafeAreaView style={{ flex: 1 }}>
+      <SafeAreaView style={{ flex: 1, backgroundColor: theme.background }}>
         <Button onPress={close}>Close preview</Button>
         {blocked && <Notice>{PAGE_BLOCKED_NOTICE}</Notice>}
         <WebView
@@ -27,6 +28,7 @@ export function AttachmentDemo({ html, close }: { html: string; close: () => voi
           onMessage={({ nativeEvent }) => {
             if (nativeEvent.data === PAGE_BLOCKED) setBlocked(true);
           }}
+          style={{ backgroundColor: "white" }}
           source={{ html }}
           incognito
           originWhitelist={["*"]}

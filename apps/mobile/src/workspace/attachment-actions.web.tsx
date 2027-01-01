@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Button, useTheme } from "../ui";
 import { PAGE_BLOCKED, PAGE_BLOCKED_NOTICE } from "./page-blocked";
 
 export async function saveAttachment(name: string, data: string) {
@@ -24,6 +25,7 @@ export function framedPage(html: string): string {
 }
 
 export function AttachmentDemo({ html, close }: { html: string; close: () => void }) {
+  const theme = useTheme();
   const frame = useRef<HTMLIFrameElement>(null);
   const [blocked, setBlocked] = useState(false);
   useEffect(() => {
@@ -44,12 +46,10 @@ export function AttachmentDemo({ html, close }: { html: string; close: () => voi
         zIndex: 100,
         display: "flex",
         flexDirection: "column",
-        backgroundColor: "white",
+        backgroundColor: theme.background,
       }}
     >
-      <button style={{ minHeight: 44 }} onClick={close}>
-        Close preview
-      </button>
+      <Button onPress={close}>Close preview</Button>
       {blocked && (
         <p
           role="status"
@@ -58,7 +58,7 @@ export function AttachmentDemo({ html, close }: { html: string; close: () => voi
             padding: "8px 12px",
             fontFamily: "system-ui, sans-serif",
             fontSize: 13,
-            color: "#555",
+            color: theme.muted,
           }}
         >
           {PAGE_BLOCKED_NOTICE}
@@ -69,7 +69,8 @@ export function AttachmentDemo({ html, close }: { html: string; close: () => voi
         title="HTML preview"
         sandbox="allow-scripts allow-forms"
         referrerPolicy="no-referrer"
-        style={{ flex: 1, border: 0 }}
+        // The page brings its own colours, and one without any expects a white sheet.
+        style={{ flex: 1, border: 0, backgroundColor: "white", colorScheme: "light" }}
         srcDoc={framedPage(html)}
       />
     </div>
