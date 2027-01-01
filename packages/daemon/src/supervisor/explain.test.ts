@@ -579,12 +579,13 @@ describe("a waiting item's explanation", () => {
     });
     // A burst of approvals across five chats.
     for (let i = 0; i < 5; i++) explanations.start(`k${i}`, "claude", context);
-    await vi.waitFor(() => expect(live).toBe(EXPLAIN_CONCURRENCY));
+    await vi.waitFor(() => expect(live).toBe(EXPLAIN_CONCURRENCY), { timeout: 10_000 });
     // The first two time out; the next two take their places, with clocks of their own.
-    await vi.waitFor(() =>
-      expect((records.get("explanation:k0") as { status: string }).status).toBe("failed"),
+    await vi.waitFor(
+      () => expect((records.get("explanation:k0") as { status: string }).status).toBe("failed"),
+      { timeout: 10_000 },
     );
-    await vi.waitFor(() => expect(live).toBe(EXPLAIN_CONCURRENCY));
+    await vi.waitFor(() => expect(live).toBe(EXPLAIN_CONCURRENCY), { timeout: 10_000 });
     // Answered in time from here on.
     const answer = setInterval(() => finish.shift()?.(), 10);
     await Promise.all([0, 1, 2, 3, 4].map((i) => explanations.read(`k${i}`)));

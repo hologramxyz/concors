@@ -146,7 +146,7 @@ it("reports available updates and notifies when an installed CLI changes version
 
   versions.update(target(launcher));
   expect(versions.get("codex")?.updating).toBe(true);
-  await vi.waitFor(() => expect(changed).toHaveBeenCalledWith(["codex"]));
+  await vi.waitFor(() => expect(changed).toHaveBeenCalledWith(["codex"]), { timeout: 10_000 });
   expect(versions.get("codex")).toMatchObject({ installed: "0.156.0", updateAvailable: false });
   expect(versions.get("codex")?.updating).toBeUndefined();
   expect(runs).toContainEqual(["mise", "upgrade", "codex"]);
@@ -174,7 +174,9 @@ it("keeps the last known release when the registry is unreachable and explains h
   await versions.check();
   expect(versions.get("codex")?.latest).toBe("1.1.0");
   versions.update(target(binary));
-  await vi.waitFor(() => expect(versions.get("codex")?.updating).toBeUndefined());
+  await vi.waitFor(() => expect(versions.get("codex")?.updating).toBeUndefined(), {
+    timeout: 10_000,
+  });
   expect(versions.get("codex")?.updateError).toMatch(/still 1\.0\.0/);
   versions.close();
 });

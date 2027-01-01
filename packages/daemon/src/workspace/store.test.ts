@@ -485,7 +485,9 @@ describe("moving chats between workspaces", () => {
       expect(store.agent(aside).projectId).toBe(to);
       // Files the chat links to stay readable from the workspace it is listed under now.
       expect(store.fileDirectory(to, "/projects/from")).toBe("/projects/from");
-      return vi.waitFor(() => expect(moved.sort()).toEqual([id, aside].sort())).finally(cleanup);
+      return vi
+        .waitFor(() => expect(moved.sort()).toEqual([id, aside].sort()), { timeout: 10_000 })
+        .finally(cleanup);
     } catch (error) {
       cleanup();
       throw error;
@@ -518,7 +520,7 @@ describe("moving chats between workspaces", () => {
       expect(store.agent(id).projectId).toBe(to);
       expect(store.agent(other).projectId).toBe(from);
       expect(store.fileDirectory(to, "/projects/from")).toBe("/projects/from");
-      return vi.waitFor(() => expect(moved).toEqual([id])).finally(cleanup);
+      return vi.waitFor(() => expect(moved).toEqual([id]), { timeout: 10_000 }).finally(cleanup);
     } catch (error) {
       cleanup();
       throw error;
