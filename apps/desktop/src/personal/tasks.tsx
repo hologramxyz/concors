@@ -454,7 +454,7 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
                       type="button"
                       aria-expanded={!folded}
                       onClick={() => collapse({ ...collapsed, [foldKey]: !folded })}
-                      className="flex h-(--ds-size-control-lg) w-full items-center gap-ds-2 rounded-ds-md bg-fill-control px-ds-3 outline-none hover:bg-fill-active focus-visible:ring-1 focus-visible:ring-focus pointer-coarse:h-(--ds-size-touch)"
+                      className="flex h-(--ds-size-control-lg) w-full items-center gap-ds-2 rounded-ds-md px-ds-3 outline-none hover:bg-fill-control focus-visible:ring-1 focus-visible:ring-focus pointer-coarse:h-(--ds-size-touch)"
                     >
                       {heading}
                       <ChevronDown
