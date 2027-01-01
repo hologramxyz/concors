@@ -201,7 +201,8 @@ function Card({
       },
     },
     agents: stopped ? chats.map((c) => ({ ...c, pending: [], status: "interrupted" })) : chats,
-    canEdit: !readOnly,
+    // As in the app: nothing on a machine can be changed while its connection is down.
+    canEdit: !readOnly && !offline,
   } as unknown as Source;
   const home = state.home.data;
   if (!home) throw new Error("Missing team home fixture");
@@ -450,6 +451,7 @@ export const Offline: Story = {
   play: async ({ canvas }) => {
     const request = within(await card(canvas));
     await expect(request.getByText("Offline. Reconnect to answer.")).toBeVisible();
+    await expect(request.queryByText(/not answer for it/)).toBeNull();
     await expect(request.getByRole("button", { name: "Allow once" })).toBeDisabled();
     await expect(request.getByRole("button", { name: "Decline" })).toBeDisabled();
   },

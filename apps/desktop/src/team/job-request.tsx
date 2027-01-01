@@ -203,19 +203,19 @@ function OpenRequest({
           onRespond={send}
         />
       )}
-      {!canEdit ? null : failure ? (
+      {offline ? (
+        <Line icon={<CircleOff aria-hidden />}>Offline. Reconnect to answer.</Line>
+      ) : !canEdit ? null : failure ? (
         <Line tone="danger" icon={<CircleAlert aria-hidden />}>
           {notSent(failure, offline)}
         </Line>
-      ) : offline ? (
-        <Line icon={<CircleOff aria-hidden />}>Offline. Reconnect to answer.</Line>
       ) : (
         nudged &&
         kind !== "chat" && (
           <Line icon={<Info aria-hidden />}>Still waiting. Choose an answer below.</Line>
         )
       )}
-      {!canEdit ? (
+      {!canEdit && !offline ? (
         <Line icon={<Lock aria-hidden />}>You can read this chat but not answer for it</Line>
       ) : kind === "chat" ? (
         <div className={`${foot} justify-end`}>
