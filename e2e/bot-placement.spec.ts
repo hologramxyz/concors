@@ -8,7 +8,7 @@ const team = { id: "pilot", name: "Studio", owner: user };
 const lastAt = "2026-12-19T12:00:00.000Z";
 
 // A team with these bots, each with its own chat; the first has a message in it.
-async function studio(page: Page, names: string[]) {
+async function studio(page: Page, names: string[], some: Record<string, object> = {}) {
   const bots = names.map((name) => ({
     id: name,
     name,
@@ -16,6 +16,7 @@ async function studio(page: Page, names: string[]) {
     model: "fixture",
     sharedWith: [],
     canDm: true,
+    ...some[name],
   }));
   const rooms = bots.map((bot, index) => ({
     id: `${bot.id}-chat`,
@@ -236,4 +237,34 @@ test("with no bots, one icon top right opens the list that offers the first", as
   await page.screenshot({ path: testInfo.outputPath("top-empty.png"), animations: "disabled" });
   await list.getByRole("button", { name: "New bot", exact: true }).click();
   await expect(page.locator("[data-new-bot]")).toBeVisible();
+});
+
+test("Manage bots opens a connected bot's chat for its owner, and leaves others' bots alone", async ({
+  page,
+}) => {
+  await signedIn(page, "Maya", undefined, { teamPilot: true, botPlacement: "top" });
+  await studio(page, ["orchestrator", "devin", "guest"], {
+    devin: { externalProvider: "devin" },
+    guest: { owner: "someone-else" },
+  });
+  const bar = page.getByRole("group", { name: "Bots", exact: true });
+  const manage = async () => {
+    await bar.locator("[data-bot-more]").click();
+    await page
+      .getByRole("dialog", { name: "Bots", exact: true })
+      .getByRole("button", { name: "Manage bots", exact: true })
+      .click();
+    return page.getByRole("dialog", { name: "Manage bots", exact: true });
+  };
+  const managing = await manage();
+  await expect(managing.getByRole("button", { name: "guest", exact: true })).toBeDisabled();
+  // A connected bot has no settings: its owner renames it from its chat, which opens.
+  await managing.getByRole("button", { name: "devin", exact: true }).click();
+  const chat = page.getByRole("region", { name: "devin", exact: true });
+  await expect(chat).toBeVisible();
+  // Chosen again while its chat is open, the chat stays.
+  await bar.locator("[data-bot-more]").click();
+  await managing.getByRole("button", { name: "devin", exact: true }).click();
+  await expect(managing).toBeHidden();
+  await expect(chat).toBeVisible();
 });

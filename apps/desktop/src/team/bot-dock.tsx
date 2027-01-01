@@ -319,16 +319,18 @@ function useBotRoster(props: Props): ChatEntry[] {
           unread: !!room && isUnread(room, seen, user),
           lastActive: Date.parse(room?.lastAt ?? "") || 0,
           ...(bot.externalProvider
-            ? {
-                rename: (
-                  <ManagedBotRename
-                    bot={bot}
-                    teamId={team.id}
-                    user={user}
-                    refresh={resource.refresh}
-                  />
-                ),
-              }
+            ? bot.owner === user
+              ? {
+                  rename: (
+                    <ManagedBotRename
+                      bot={bot}
+                      teamId={team.id}
+                      user={user}
+                      refresh={resource.refresh}
+                    />
+                  ),
+                }
+              : {}
             : bot.owner === user
               ? {
                   settings: room

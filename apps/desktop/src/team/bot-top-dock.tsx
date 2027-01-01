@@ -310,9 +310,11 @@ export function TopDock({
             openChat={(entry) => {
               // A connected bot (Devin, Grok Bot) has no settings of its own: its owner renames it
               // from its chat's header.
-              if (!managing || !(entry as TopEntry).settings)
-                return void openChat(entry as TopEntry);
-              setEditing({ key: entry.key, what: "settings" });
+              if ((entry as TopEntry).settings && managing)
+                return setEditing({ key: entry.key, what: "settings" });
+              // Managing, a chat already open stays open: a second click is not a way to close it.
+              if (managing && entry.key === current?.key) return setOpen(false);
+              void openChat(entry as TopEntry);
             }}
             locked={
               managing
