@@ -948,32 +948,72 @@ test("the keyboard does not fold an unfolded iPhone Duo's panes away", async ({ 
   await expect(ui.locator("#mobile-sidebar-toggle")).toHaveAccessibleName("Collapse sidebar");
 });
 
-test("a swipe across the docked sidebar does not open Files", async ({ page }) => {
-  const ui = await openDuo(page, duo.unfoldedLandscape);
-  const frame = await page.locator('iframe[title="Concors project"]').boundingBox();
-  if (!frame) throw new Error("Missing project frame");
-  const client = await page.context().newCDPSession(page);
-  const touch = (type: "touchStart" | "touchMove" | "touchEnd", x: number, y: number) =>
-    client.send("Input.dispatchTouchEvent", {
-      type,
-      touchPoints: type === "touchEnd" ? [] : [{ x: frame.x + x, y: frame.y + y }],
-    });
-  // Commit by distance even on a slow runner. A shorter gesture depends on velocity
-  // and could pass the sidebar check without exercising the guard.
-  const distance = Math.floor(duo.unfoldedLandscape.width / 4) + 4;
-  const swipeLeft = async (from: number, y = 500) => {
-    await touch("touchStart", from, y);
-    for (const x of [40, 100, 160, distance]) await touch("touchMove", from - x, y);
-    await touch("touchEnd", from - distance, y);
-  };
-  const sidebar = await ui.locator(".mobile-sidebar").boundingBox();
-  if (!sidebar) throw new Error("Missing sidebar");
-  await swipeLeft(sidebar.width - 6);
-  await expect(ui.locator(".mobile-shell")).toHaveAttribute("data-files-open", "false");
-  // The same swipe across the chat still opens it.
-  const chat = await ui.locator(".chat-scroll").first().boundingBox();
-  if (!chat) throw new Error("Missing chat");
-  // Across its messages: the question on the composer has buttons, which keep a touch to themselves.
-  await swipeLeft(chat.x - frame.x + chat.width - 32, chat.y - frame.y + chat.height - 48);
-  await expect(ui.locator(".mobile-shell")).toHaveAttribute("data-files-open", "true");
-});
+for (const [name, pose] of [
+  ["on its side", duo.unfoldedLandscape],
+  ["upright", duo.unfoldedPortrait],
+] as const) {
+  test(`swipes collapse and expand the docked sidebar of an unfolded iPhone Duo ${name}`, async ({
+    page,
+  }) => {
+    const ui = await openDuo(page, pose);
+    const frame = await page.locator('iframe[title="Concors project"]').boundingBox();
+    if (!frame) throw new Error("Missing project frame");
+    const client = await page.context().newCDPSession(page);
+    const touch = (type: "touchStart" | "touchMove" | "touchEnd", x: number, y: number) =>
+      client.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: type === "touchEnd" ? [] : [{ x: frame.x + x, y: frame.y + y }],
+      });
+    // Commit by distance even on a slow runner. A shorter gesture depends on velocity
+    // and could pass the sidebar check without exercising the guard.
+    const distance = Math.floor(pose.width / 4) + 4;
+    const swipe = async (from: number, direction: 1 | -1, y = 500) => {
+      await touch("touchStart", from, y);
+      for (const x of [40, 100, 160, distance]) await touch("touchMove", from + direction * x, y);
+      await touch("touchEnd", from + direction * distance, y);
+    };
+    const shell = ui.locator(".mobile-shell");
+    const toggle = ui.locator("#mobile-sidebar-toggle");
+    const sidebar = await ui.locator(".mobile-sidebar").boundingBox();
+    if (!sidebar) throw new Error("Missing sidebar");
+    // Across the sidebar's own rows it closes, and Files stays shut.
+    // A swipe taken back leaves the chat as wide as it was, so nothing in it reflows.
+    await touch("touchStart", sidebar.width + 60, 500);
+    await touch("touchMove", sidebar.width + 24, 500);
+    expect((await ui.getByTestId("mobile-workspace").boundingBox())?.width).toBe(
+      pose.width - sidebar.width,
+    );
+    await touch("touchEnd", sidebar.width + 24, 500);
+    await expect(shell).toHaveAttribute("data-sidebar-docked", "true");
+    await swipe(sidebar.width - 6, -1);
+    await expect(shell).toHaveAttribute("data-sidebar-docked", "false");
+    await expect(shell).toHaveAttribute("data-files-open", "false");
+    await expect(toggle).toHaveAccessibleName("Expand sidebar");
+    await expect
+      .poll(async () => (await ui.getByTestId("mobile-workspace").boundingBox())?.x)
+      .toBe(frame.x);
+    // Across its messages: the question on the composer has buttons, which keep a touch to themselves.
+    const across = async (direction: 1 | -1) => {
+      const chat = await ui.locator(".chat-scroll").first().boundingBox();
+      if (!chat) throw new Error("Missing chat");
+      await swipe(
+        chat.x - frame.x + (direction === 1 ? 32 : chat.width - 32),
+        direction,
+        chat.y - frame.y + chat.height - 48,
+      );
+    };
+    await across(1);
+    await expect(shell).toHaveAttribute("data-sidebar-docked", "true");
+    await expect(toggle).toHaveAccessibleName("Collapse sidebar");
+    // Settled, the chat stands beside the sidebar again rather than over it.
+    await expect
+      .poll(async () => (await ui.getByTestId("mobile-workspace").boundingBox())?.width)
+      .toBe(pose.width - sidebar.width);
+    // The panels are one strip: left across the chat closes the sidebar first, then opens Files.
+    await across(-1);
+    await expect(shell).toHaveAttribute("data-sidebar-docked", "false");
+    await expect(shell).toHaveAttribute("data-files-open", "false");
+    await across(-1);
+    await expect(shell).toHaveAttribute("data-files-open", "true");
+  });
+}
