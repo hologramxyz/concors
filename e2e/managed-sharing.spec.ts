@@ -259,7 +259,10 @@ test("a teammate watches a live coding chat, forks privately and loses access on
       await button(page, "Only you").click();
       const form = page.getByRole("dialog", { name: "Chat access" });
       await form.getByRole("searchbox", { name: "Add people, bots or channels" }).fill("rev");
-      await form.getByRole("group", { name: "Bots" }).getByRole("button", { name: "reviewer" }).click();
+      await form
+        .getByRole("group", { name: "Bots" })
+        .getByRole("button", { name: "reviewer" })
+        .click();
       await form.getByRole("combobox", { name: "Access for reviewer" }).click();
       await page.getByRole("option", { name: "Can steer" }).click();
       await form

@@ -2,17 +2,9 @@ import { AgentProviderIdSchema } from "@concors/protocol";
 import { MessageSquare } from "lucide-react";
 import { ProviderIcon } from "@/agents/provider-icon";
 import { SidebarItem } from "@/components/ui/sidebar-item";
-import type { ChatShare } from "@concors/api-client";
+import { sharedWithMe } from "./share-choices";
 import { useSharing } from "./sharing";
 import { useTeam } from "./state";
-
-/** Chats other people gave this person, with read or steer access. A chat posted to a
- * channel stays in that channel: only a chat given to the person by name belongs here. */
-export function sharedWithMe(shares: readonly ChatShare[], user: string) {
-  return shares.filter(
-    (s) => !s.revoked && s.hostId !== user && s.to?.kind === "person" && s.to.id === user,
-  );
-}
 
 /** Other people's chats sit under Projects beside this person's own. */
 export function SharedWithMe() {

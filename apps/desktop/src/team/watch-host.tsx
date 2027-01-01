@@ -5,6 +5,7 @@ import type { WatchTarget } from "@concors/protocol";
 import { api } from "@/auth/api";
 import { useFleet } from "@/machines/fleet-context";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
+import { steerText } from "./share-choices";
 import { useTeam } from "./state";
 
 import { canWatch, forbidden, supportsActivity } from "./watch-state";
@@ -61,11 +62,6 @@ export function WatchPublisher({
   });
 }
 
-/** The coding agent sees who is speaking, since the chat's owner is no longer the only voice. */
-export function steerText(name: string | undefined, text: string) {
-  return (name ?? "A teammate") + " (shared chat): " + text;
-}
-
 function PublishSession({
   connection,
   activity,
@@ -87,7 +83,9 @@ function PublishSession({
   names: readonly { id: string; name: string }[] | undefined;
 }) {
   const people = useRef(names);
-  people.current = names;
+  useEffect(() => {
+    people.current = names;
+  }, [names]);
   // Ids this app already queued. They are reported with the next snapshot, so a message
   // the server repeats after a failed report is never sent into the chat twice.
   const delivered = useRef<string[]>([]);
