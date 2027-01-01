@@ -59,9 +59,15 @@ test("unsent drafts survive a page reload, each in its own chat", async ({ page 
     let ui = await launch(page);
     const input = () => ui.getByRole("textbox", { name: "Message Codex" });
     const open = async (value: string) => {
-      // The strip hides while the composer is expanded; a tap outside collapses it.
-      await ui.getByRole("log", { name: "Chat timeline" }).click();
-      await ui.locator(`.mobile-tab-strip [data-pane-choice][data-value="${value}"]`).click();
+      // By its row in the sidebar: a phone may have no tab strip to tap.
+      const shell = ui.locator(".mobile-shell");
+      if ((await shell.getAttribute("data-sidebar-open")) !== "true") {
+        // Native chrome draws this button itself and hides the page's, which still answers a click.
+        await ui.locator("#mobile-sidebar-toggle").dispatchEvent("click");
+        await expect(shell).toHaveAttribute("data-sidebar-open", "true");
+      }
+      await ui.locator(`.mobile-sidebar [data-sidebar-tab-id="${value.split(":")[0]}"]`).click();
+      // The strip still marks the current tab where a phone hides it.
       await expect(
         ui.locator('.mobile-tab-strip [data-pane-choice][aria-pressed="true"]'),
       ).toHaveAttribute("data-value", value);
