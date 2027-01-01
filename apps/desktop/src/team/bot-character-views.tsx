@@ -1469,7 +1469,9 @@ export function NewBotStudio({
             "min-h-0",
             stacked
               ? "flex flex-col gap-ds-3 p-ds-4"
-              : "grid h-[min(512px,calc(100dvh-2rem))] grid-cols-[minmax(360px,45%)_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto] gap-y-ds-4 p-ds-2",
+              : "grid h-[min(var(--bot-dialog),calc(100dvh-2rem))] grid-cols-[minmax(360px,45%)_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto] gap-y-ds-4 p-ds-2",
+            // Bot settings stand taller, so who has access is in view without scrolling.
+            configuring ? "[--bot-dialog:592px]" : "[--bot-dialog:512px]",
           )}
           onSubmit={(event) => {
             if (!ready) {

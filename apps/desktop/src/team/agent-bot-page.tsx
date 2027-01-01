@@ -36,6 +36,7 @@ import { botProfile } from "./bot-profile";
 import { TeamHeader } from "./parts";
 import { useTeam } from "./state";
 import { useSubmit } from "./use-submit";
+import { WhoHasAccess } from "./who-has-access";
 
 /** A personal bot's settings opened from outside its page: the floating chat's pencil. */
 export function PersonalBotSettings({ agent, close }: { agent: AgentBot; close: () => void }) {
@@ -150,6 +151,7 @@ function BotSettings({ agent, onClose }: { agent: AgentBot; onClose: () => void 
         )}
       </div>
       {!remove && <BotProfileFields personal bot={agent.personalBot} />}
+      {!remove && <WhoHasAccess channels="none" />}
       {error && (
         <p role="alert" className="text-ui text-status-danger">
           {error}

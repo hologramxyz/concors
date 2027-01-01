@@ -78,9 +78,13 @@ export async function botType(page: Page, type: "Template" | "Devin" | "Grok Bot
 
 export async function botChoice(
   page: Page,
-  label: "Runs on" | "Access" | "Connection",
+  label: "Runs on" | "Direct messages" | "Connection",
   choice: string,
 ) {
+  if (label === "Runs on") {
+    await newBotDialog(page).getByRole("radio", { name: choice, exact: true }).click();
+    return;
+  }
   await newBotDialog(page).getByRole("combobox", { name: label, exact: true }).click();
   await page.getByRole("option", { name: choice, exact: true }).click();
 }
@@ -96,10 +100,7 @@ export async function chooseTemplate(page: Page, template: Template) {
 export async function createLocalBot(page: Page, template: Template) {
   const dialog = await newBot(page);
   await botSettings(page);
-  const runtime = dialog.getByRole("combobox", { name: "Runs on", exact: true });
-  if (!(await runtime.textContent())?.includes("This computer")) {
-    await botChoice(page, "Runs on", "This computer");
-  }
+  await botChoice(page, "Runs on", "This computer");
   await dialog.getByRole("combobox", { name: "Agent", exact: true }).click();
   await page.getByRole("menuitemradio", { name: "Codex", exact: true }).click();
   await dialog.getByRole("button", { name: "Done", exact: true }).click();

@@ -73,7 +73,8 @@ export async function openBot(page: Page, owned = true, initialModel?: string) {
       bots: [] as string[],
     },
   ];
-  let sharedWith: string[] = [];
+  let sharedWith: string[] = [],
+    sharedWithTeam = false;
   await page.route("**/api/v1/team/**", async (route) => {
     if (route.request().method() === "OPTIONS") return route.fallback();
     const path = new URL(route.request().url()).pathname;
@@ -84,6 +85,7 @@ export async function openBot(page: Page, owned = true, initialModel?: string) {
           invitations: [],
           models: modelDetails.map((m) => m.id),
           modelDetails,
+          teamSharing: true,
           turnReserve: 250000,
           micros: 1000000,
           spent: 0,
@@ -109,6 +111,7 @@ export async function openBot(page: Page, owned = true, initialModel?: string) {
               owner: owned ? user : "other",
               model,
               sharedWith,
+              sharedWithTeam,
               canDm: true,
             },
           ],
@@ -131,6 +134,7 @@ export async function openBot(page: Page, owned = true, initialModel?: string) {
       } else if (body.kind === "share") {
         expect(body.botId).toBe("chief");
         sharedWith = body.people;
+        sharedWithTeam = body.everyone ?? sharedWithTeam;
       } else if (body.kind === "add") {
         expect(body).toMatchObject({ roomId: "design", bots: ["chief"], people: [] });
         channels.find((channel) => channel.id === body.roomId)?.bots.push(...body.bots);

@@ -24,10 +24,11 @@ test("bot settings preserve chat drafts and let owners change models, sharing an
   await general.press("ArrowRight");
   const access = settings.getByRole("tabpanel", { name: "Access" });
   await expect(access.getByText("releases")).toBeVisible();
-  await button("Manage access").click();
-  await page.getByLabel("Maya", { exact: true }).check();
-  await button("Save").click();
-  await expect(access.getByText("Maya")).toBeVisible();
+  await access.getByRole("combobox", { name: "Direct messages" }).click();
+  await page.getByRole("option", { name: "Specific people" }).click();
+  await access.getByLabel("Maya", { exact: true }).check();
+  await expect(access.getByRole("status")).toHaveText("Saved");
+  await expect(access.getByText("1 of 1 teammates")).toBeVisible();
   await button("Add to channel").click();
   await page.getByRole("menuitem", { name: "design" }).click();
   await expect(access.getByText("design")).toBeVisible();

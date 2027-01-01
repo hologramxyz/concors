@@ -89,14 +89,15 @@ test("a personal bot runs independently of coding projects while team bots stay 
   if (size) await page.setViewportSize(size);
   await page.screenshot({ path: testInfo.outputPath("new-bot.png"), animations: "disabled" });
   await botSettings(page);
-  await expect(dialog.getByRole("combobox", { name: "Access", exact: true })).toContainText(
-    "Only me",
-  );
-  const runtime = dialog.getByRole("combobox", { name: "Runs on", exact: true });
+  const direct = dialog.getByRole("combobox", { name: "Direct messages", exact: true });
+  await expect(direct).toHaveText("Only me");
+  const runtime = dialog.getByRole("radiogroup", { name: "Runs on" }).getByRole("radio", {
+    checked: true,
+  });
   const agent = dialog.getByRole("combobox", { name: "Agent", exact: true });
-  await expect(runtime).toContainText("This computer");
+  await expect(runtime).toHaveAccessibleName("This computer");
   await botChoice(page, "Runs on", "Concors Cloud");
-  await expect(runtime).toContainText("Concors Cloud");
+  await expect(runtime).toHaveAccessibleName("Concors Cloud");
   await expect(agent).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath("managed-bot.png") });
   await botChoice(page, "Runs on", "This computer");
@@ -217,11 +218,11 @@ test("a personal bot runs independently of coding projects while team bots stay 
   await expect(summary).toContainText("This computer");
   await expect(summary).not.toContainText("teammate");
   await botSettings(page);
-  await expect(dialog.getByRole("combobox", { name: "Access" })).toContainText("Only me");
-  await botChoice(page, "Access", "Share with teammates");
-  await expect(runtime).toContainText("This computer");
+  await expect(direct).toHaveText("Only me");
+  await botChoice(page, "Direct messages", "Specific people");
+  await expect(runtime).toHaveAccessibleName("This computer");
   await button("Use Concors Cloud").click();
-  await expect(runtime).toContainText("Concors Cloud");
+  await expect(runtime).toHaveAccessibleName("Concors Cloud");
   await expect(agent).toHaveCount(0);
   const teammate = dialog.getByLabel("Maya", { exact: true });
   await teammate.check();
@@ -229,7 +230,7 @@ test("a personal bot runs independently of coding projects while team bots stay 
   await botChoice(page, "Runs on", "This computer");
   await expect(teammate).toBeChecked();
   await button("Switch to private").click();
-  await expect(dialog.getByRole("combobox", { name: "Access" })).toContainText("Only me");
+  await expect(direct).toHaveText("Only me");
   await expect(teammate).toHaveCount(0);
   await page.keyboard.press("Escape");
   await button("Workspace: Studio").click();
@@ -468,13 +469,13 @@ test("a new bot names the machine it runs on", async ({ page }) => {
   await seedProject(page, "Website", tmpdir());
   const dialog = await newBot(page);
   await botSettings(page);
-  const runtime = dialog.getByRole("combobox", { name: "Runs on", exact: true });
-  await expect(runtime).toContainText("This computer");
-  await expect(dialog).toContainText("Switching between this computer and Concors Cloud");
+  const runtime = dialog.getByRole("radiogroup", { name: "Runs on" });
+  await expect(runtime.getByRole("radio", { name: "This computer" })).toBeChecked();
+  await expect(runtime).toContainText("Online while this computer is on.");
   await dialog.getByRole("combobox", { name: "Machine", exact: true }).click();
   await page.getByRole("option", { name: "Second machine", exact: true }).click();
-  await expect(runtime).toContainText("Second machine");
-  await expect(dialog).toContainText("Switching between Second machine and Concors Cloud");
+  await expect(runtime.getByRole("radio", { name: "Second machine" })).toBeChecked();
+  await expect(runtime).toContainText("Online while Second machine is on.");
   await expect(runtime).not.toContainText("This computer");
   await dialog.getByRole("button", { name: "Done", exact: true }).click();
   await expect(dialog.getByLabel("Bot settings", { exact: true })).toContainText("Second machine");

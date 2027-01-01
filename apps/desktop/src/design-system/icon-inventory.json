@@ -982,7 +982,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 7
+    "uses": 8
   },
   {
     "name": "History",
@@ -1963,7 +1963,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 14
+    "uses": 11
   },
   {
     "name": "UsersRound",

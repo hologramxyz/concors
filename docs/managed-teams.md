@@ -41,7 +41,7 @@ On desktop, open **Bots** in the bottom right to search your bots, read a previe
 
 A coding chat a bot starts belongs to the project where it runs. Hover over its project row to see who started it. Its result card opens the original project session for the host. Shared sessions appear in the channel’s **Shared chats** tab. Older chats and servers may lack the bot or channel information. The original action card can still show the result.
 
-For shared work, open a team workspace and choose **Share with teammates**. Team bots always use Concors Cloud. A personal agent bot cannot be converted into a team bot. See [personal bot tradeoffs and alternatives](personal-bot-tradeoffs.md) before choosing.
+For shared work, open a team workspace and choose who can send the bot direct messages: **Everyone in** the team, which includes people who join later, or **Specific people**. Team bots always use Concors Cloud, or Devin or Grok Bot if you connected them. A personal agent bot cannot be converted into a team bot. See [personal bot tradeoffs and alternatives](personal-bot-tradeoffs.md) before choosing.
 
 ## Ask a bot from a task
 
@@ -70,7 +70,7 @@ Managed inference spends the prompting person’s prepaid balance. Each addresse
 Choose your bot in **Bot chats**. On desktop select **Expand**, then **Bot settings**.
 
 - **General** shows the character, model and job. Owners can customize the character, choose a model or select **Edit bot** to change the name, role and responsibilities.
-- **Access** shows the bot’s channels that you can see. Owners can add the bot to a channel and manage private sharing. Anyone in a channel with the bot can mention it there.
+- **Access** shows who can use the bot and its channels that you can see. Under **Who has access**, the owner sets direct messages to **Only me**, **Everyone in** the team or **Specific people**. Each change is saved as it is made. Anyone in a channel with the bot can mention it there. Owners can also add the bot to a channel.
 - **Automations** is private to the owner. You can switch tabs while drafting an automation or copying a webhook token. Closing settings clears unsaved drafts and hides the token.
 
 ### Profile
@@ -105,10 +105,10 @@ Use an isolated API instance and database migrated through `0056_session_outcome
 
 Disable the flags in reverse order and stop any grants or requests still in use. The relay is process-local, so use one server replica. Verify live providers separately before a wider rollout.
 
-The browser suite uses matching app and server checkouts with dependencies installed, a disposable PostgreSQL database, two clients and two daemons. It uses scripted models and creates disposable identities, credits and workspaces. Both managed tests skip without the two environment variables.
+The browser suite uses matching app and server checkouts with dependencies installed, a disposable PostgreSQL database, two clients and two daemons. It uses scripted models and creates disposable identities, credits and workspaces. The managed tests skip without the two environment variables.
 
 ```sh
 CONCORS_TEAM_SERVER_DIR=/path/to/concors-server \
 TEST_TEAM_DATABASE_URL=postgresql://localhost/concors_team_test \
-pnpm exec playwright test e2e/managed-team.spec.ts e2e/managed-sharing.spec.ts
+pnpm exec playwright test e2e/managed-team.spec.ts e2e/managed-sharing.spec.ts e2e/managed-access.spec.ts
 ```
