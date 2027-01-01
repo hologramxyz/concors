@@ -278,3 +278,35 @@ it("deletes a closed chat with its history and files, and refuses an open or sch
     await agents.close();
   }
 });
+
+it("opens the tab and starts its chat in one step, so the tab is never seen empty", () => {
+  const before = store.snapshot();
+  const tabId = randomUUID(),
+    paneId = randomUUID();
+  const operation = {
+    kind: "start" as const,
+    epoch: before.epoch,
+    projectId,
+    tabId,
+    paneId,
+    newTab: { name: "Verify release notes" },
+    expectedVersion: before.projects[0]!.version,
+  };
+  const info = agent(0, { status: "starting" });
+  store.reserveAgent({ type: "agent.request", requestId: randomUUID(), operation }, info);
+  const tab = store.snapshot().projects[0]!.tabs.find((t) => t.id === tabId);
+  expect(tab?.name).toBe("Verify release notes");
+  expect(tab?.nodes).toMatchObject([{ id: paneId, profile: "chat", sessionId: info.id }]);
+  // A second start built from the snapshot before the tab opened leaves no second tab behind.
+  expect(() =>
+    store.reserveAgent(
+      {
+        type: "agent.request",
+        requestId: randomUUID(),
+        operation: { ...operation, tabId: randomUUID(), paneId: randomUUID() },
+      },
+      agent(0, { status: "starting" }),
+    ),
+  ).toThrow("Workspace changed; refresh before starting");
+  expect(store.snapshot().projects[0]!.tabs).toHaveLength(before.projects[0]!.tabs.length + 1);
+});
