@@ -131,6 +131,7 @@ export type {
   TeamCard,
   TaskStage,
   TeamTask,
+  TeamTaskTurn,
 } from "./team.ts";
 
 export {

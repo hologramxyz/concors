@@ -1,4 +1,4 @@
-import { useContext, useLayoutEffect, useRef, useState } from "react";
+import { useContext, useState } from "react";
 import { LoaderCircle } from "lucide-react";
 import type { TeamTask, TeamView, UpdateBotJob } from "@concors/api-client";
 import { agentProviderName } from "@concors/protocol";
@@ -13,7 +13,7 @@ import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { runOnce, runsHere } from "./actions";
 import { TeamBindingContext, useTeam } from "./state";
 import { useSharing } from "./sharing";
-import { interruptChat, taskChat } from "./task-chat";
+import { endTurns, taskChat, turnUnended } from "./task-chat";
 import { taskEnded, taskLook, type TaskAction, type TaskLook } from "./task-look";
 import { useShareAction } from "./use-share-action";
 import type { TeamRoomView } from "@concors/api-client";
@@ -84,10 +84,6 @@ export function BotTask({
   const chat = taskChat(task, user, fleet);
   const source = chat?.source;
   const agent = chat?.agent;
-  const latest = useRef(agent);
-  useLayoutEffect(() => {
-    latest.current = agent;
-  }, [agent]);
   const waiting = scope.actions.find((a) => a.id === task.actions.at(-1) && a.status === "pending");
   const host =
     view.members
@@ -101,14 +97,7 @@ export function BotTask({
     machine: source?.host.label ?? task.machineName ?? undefined,
     runnable: !!waiting && runsHere(waiting, machine, workspace, connection),
     ownsBot: view.bots.find((b) => b.id === task.botId)?.owner === user,
-    finishing:
-      (!agent || agent.status === "starting" || agent.status === "working") &&
-      scope.actions.some(
-        (a) =>
-          task.actions.includes(a.id) &&
-          (a.status === "claimed" || a.status === "done") &&
-          !a.completionStatus,
-      ),
+    finishing: turnUnended(task, scope.actions, agent),
   });
   const share = sharing?.shares.find(
     (s) => !s.revoked && !!s.actionId && task.actions.includes(s.actionId),
@@ -120,22 +109,21 @@ export function BotTask({
   const update = (body: UpdateBotJob | { kind: "retry" }) =>
     void run(async () => {
       setPressed(task.status);
-      await api.updateTeamTask(
+      const { running } = await api.updateTeamTask(
         teamId,
         task.id,
         body.kind === "retry" ? { kind: "retry", binding } : body,
       );
-      // The server only stops asking for more. The turn already running is this machine's to stop.
+      // The server only stops asking for more. What its machine has taken is this app's to end.
       const transport = source?.connection.transport;
-      if ((body.kind === "pause" || body.kind === "stop") && agent && transport)
-        await interruptChat(
-          () => latest.current,
-          (turnId) =>
-            transport.requestAgent(
-              { kind: "interrupt", sessionId: agent.id, turnId },
-              crypto.randomUUID(),
-            ),
-        );
+      if (
+        (body.kind === "pause" || body.kind === "stop") &&
+        running?.length &&
+        transport?.state.status === "ready"
+      ) {
+        void refresh();
+        await endTurns(transport, running, body.kind);
+      }
       setCondition(undefined);
       await refresh();
     });

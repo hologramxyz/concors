@@ -16,6 +16,7 @@ import {
   type replySnapshot,
   roomView,
   teamReceipt,
+  teamTaskReceipt,
   teamOperation,
   type TeamCommand,
   botSetupSchema,
@@ -815,7 +816,7 @@ export class ApiClient {
       await this.#request(
         "POST",
         "/api/v1/team/" + encodeURIComponent(team) + "/tasks/" + encodeURIComponent(id),
-        { body, schema: teamReceipt },
+        { body, schema: teamTaskReceipt },
       )
     ).data;
   }

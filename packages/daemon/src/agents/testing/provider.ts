@@ -414,8 +414,10 @@ export class TestAgentProvider implements AgentProvider {
       return { turn: { id: turnId, status: "inProgress", items: [] } };
     }
     if (text.startsWith("Try that again")) {
-      this.reply(this.turnId, "The nightly build passes again.");
-      return { turn: { id: this.turnId, status: "inProgress", items: [] } };
+      // Long enough to be stopped.
+      const turnId = this.turnId;
+      setTimeout(() => this.reply(turnId, "The nightly build passes again."), 4000);
+      return { turn: { id: turnId, status: "inProgress", items: [] } };
     }
     if (text === "signed-out") {
       const turnId = this.turnId;

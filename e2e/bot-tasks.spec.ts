@@ -261,6 +261,54 @@ test("a task runs, asks, takes plain replies and recovers from an expired login"
     await page.screenshot({ path: testInfo.outputPath("done.png") });
     await rest(1500);
 
+    // Stop can land after the machine has taken a retry and before its chat has started on it. The
+    // task says so until that turn has ended too, and never that it finished.
+    await composer.fill("@scout fix the nightly build again");
+    await composer.press("Enter");
+    const third = tasks.nth(2);
+    await expect(third.getByRole("status")).toHaveText("Stuck", { timeout: 30000 });
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/api/v1/team/actions/*", async (route) => {
+      const { state } = (route.request().postDataJSON() ?? {}) as { state?: string };
+      if (state !== "claimed") return route.fallback();
+      const response = await route.fetch({
+        url: fixture.url + new URL(route.request().url()).pathname,
+        headers: { authorization: "Bearer " + owner.token, "content-type": "application/json" },
+      });
+      await held;
+      await route.fulfill({
+        response,
+        headers: {
+          ...response.headers(),
+          "access-control-allow-origin": new URL(page.url()).origin,
+          "access-control-allow-credentials": "true",
+        },
+      });
+    });
+    const claimed = page.waitForRequest(
+      (request) => request.postDataJSON()?.state === "claimed" && /\/actions\//.test(request.url()),
+    );
+    const ended = page.waitForRequest((request) => request.url().endsWith("/completion"));
+    await third.getByRole("button", { name: "Try again" }).click();
+    await claimed;
+    await expect(third.getByRole("status")).toHaveText("Working");
+    await log.locator("[data-team-message]").nth(5).hover();
+    await log
+      .locator("[data-team-message]")
+      .nth(5)
+      .getByRole("button", { name: "Reply in thread" })
+      .click();
+    await pinned.getByRole("button", { name: "Stop", exact: true }).click();
+    await expect(pinned.getByRole("status")).toHaveText("Stopping");
+    await page.screenshot({ path: testInfo.outputPath("stopping.png") });
+    release();
+    expect((await ended).postDataJSON()).toMatchObject({ status: "interrupted" });
+    await expect(pinned.getByRole("status")).toHaveText("Stopped");
+    await expect(pinned).toContainText("Stopped by Maya");
+    await panel.getByRole("button", { name: "Close thread" }).click();
+    await rest(1500);
+
     // Open is the task's own chat.
     await element.getByRole("button", { name: "Open Prepare a release checklist" }).click();
     await expect(log.locator("[data-bot-task]")).toHaveCount(0);

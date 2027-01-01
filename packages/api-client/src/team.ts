@@ -344,6 +344,12 @@ export const teamTask = z.object({
   sessions: z.array(id).optional(),
 });
 export type TeamTask = z.infer<typeof teamTask>;
+/** What a stopped or paused task still has on its machine. */
+export const teamTaskReceipt = z.object({
+  id,
+  running: z.array(z.object({ id, sessionId: id.nullish() })).optional(),
+});
+export type TeamTaskTurn = NonNullable<z.infer<typeof teamTaskReceipt>["running"]>[number];
 export const roomView = z.object({
   /** Absent in direct messages, and on servers that still post every step. */
   tasks: z.array(teamTask).optional(),
