@@ -556,7 +556,9 @@ it("shows a first prompt and reply that streamed while the empty first read was 
     initial.resolve(empty);
     await loading;
     expect(history.getSnapshot()).toMatchObject({ items: all, hasNewer: false, ready: true });
-    expect(read).toHaveBeenCalledTimes(2);
+    // Combined branch only: another change here keeps the rows that streamed early, so the page
+    // is not empty and the second read this one adds is not needed.
+    expect(read).toHaveBeenCalledTimes(1);
   }
 });
 
