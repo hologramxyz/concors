@@ -24,7 +24,9 @@ import { WorkspaceStore } from "../workspace/store.ts";
 const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8", stdio: "pipe" }).trim();
 
-// Each request starts Git several times, which takes seconds on a Windows runner.
+// Each request starts Git several times, which takes seconds on a Windows runner, and so does
+// starting the chat's provider for its first turn. Every wait below says so: vi.waitFor gives up
+// after one second otherwise, whatever vitest.config.ts allows expect.poll.
 const WAIT = { timeout: 30_000 };
 
 it(
@@ -101,11 +103,14 @@ it(
           capabilities: ["agent-providers-v2"],
         }),
       );
-      await vi.waitFor(() => expect(received.map((m) => m.type)).toContain("daemon.ready"));
+      await vi.waitFor(() => expect(received.map((m) => m.type)).toContain("daemon.ready"), WAIT);
       const ready = received.find((m) => m.type === "daemon.ready");
       expect(ready?.type === "daemon.ready" && ready.capabilities).toContain(GIT_REVIEW_CAPABILITY);
       socket.send(JSON.stringify({ type: "workspace.subscribe" }));
-      await vi.waitFor(() => expect(received.map((m) => m.type)).toContain("workspace.snapshot"));
+      await vi.waitFor(
+        () => expect(received.map((m) => m.type)).toContain("workspace.snapshot"),
+        WAIT,
+      );
       const ask = async (operation: Record<string, unknown> & { kind: GitOperation["kind"] }) => {
         const requestId = randomUUID();
         socket.send(
@@ -137,12 +142,15 @@ it(
           operation: { kind: "send", sessionId, text: "Hello" },
         }),
       );
-      await vi.waitFor(() =>
-        expect(
-          received.some(
-            (m) => m.type === "agent.state" && m.agent.id === sessionId && !!m.agent.turnStartedAt,
-          ),
-        ).toBe(true),
+      await vi.waitFor(
+        () =>
+          expect(
+            received.some(
+              (m) =>
+                m.type === "agent.state" && m.agent.id === sessionId && !!m.agent.turnStartedAt,
+            ),
+          ).toBe(true),
+        WAIT,
       );
       await vi.waitFor(
         async () =>
