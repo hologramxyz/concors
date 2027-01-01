@@ -204,7 +204,7 @@ export function previewFailureMessage(
     case "command":
       return `The command that starts this preview was not found on the machine. ${ASK_AGENT}`;
     case "exited":
-      return `The preview stopped while starting${detail ? `: ${detail}` : "."} Ask the agent in Concors to fix it and start the preview again.`;
+      return `The preview stopped while starting${detail ? `: ${detail}${/[.!?…]$/.test(detail) ? "" : "."}` : "."} Ask the agent in Concors to fix it and start the preview again.`;
     case "port":
       return `Port ${target.port} is not answering. Try again in a moment.`;
     case "protocol":

@@ -721,7 +721,7 @@ it("says why Restart did not bring the preview back and what to do next", async 
   expect(await restart()).toEqual({
     status: 503,
     message:
-      "The preview stopped while starting: Error: Cannot find module vite Ask the agent in Concors to fix it and start the preview again.",
+      "The preview stopped while starting: Error: Cannot find module vite. Ask the agent in Concors to fix it and start the preview again.",
   });
 
   await register({ cwd: join(f.directory, "deleted-worktree"), command: [process.execPath] });
