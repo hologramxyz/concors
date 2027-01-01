@@ -105,7 +105,7 @@ function SteerComposer({ sharing, share }: { sharing: Sharing; share: ChatShare 
   };
   return (
     <form
-      className="grid gap-ds-2 px-ds-gutter pb-ds-group"
+      className="dock-aware-steer grid gap-ds-2 px-ds-gutter pb-ds-group"
       onSubmit={(e) => {
         e.preventDefault();
         send();

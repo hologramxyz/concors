@@ -262,10 +262,12 @@ export function TeamConversation({
   const sharing =
     !local &&
     !docked &&
-    room?.kind === "channel" &&
     pilot?.teamId === teamId &&
     pilot.user === user &&
-    pilot.channels.some((c) => c.id === id)
+    // A chat given to a person or a bot lives in the private conversation with them.
+    (room?.kind === "channel"
+      ? pilot.channels.some((c) => c.id === id)
+      : room?.kind === "dm" && pilot.shares.some((s) => s.roomId === id))
       ? pilot
       : null;
   const [tab, setTab] = useState("Messages");
@@ -274,9 +276,10 @@ export function TeamConversation({
   const roomShares = sharing?.shares.filter((s) => s.roomId === id) ?? [];
   const activeShare = roomShares.find((s) => s.id === sharing?.selectedId && !s.revoked);
   const shareCards = new Map(roomShares.map((s) => [s.messageId, s]));
-  const attachment = sharing
-    ? { chats: channelChoices(sharing, id), selected, choose: setSelected }
-    : undefined;
+  const attachment =
+    sharing && room?.kind === "channel"
+      ? { chats: channelChoices(sharing, id), selected, choose: setSelected }
+      : undefined;
   const bot = room?.kind === "dm" ? view.bots.find((b) => room.bots.includes(b.id)) : undefined;
   /** A bot conversation: bubbles, followed at its foot (glide-end.ts). */
   const bubbleChat = !!bot;
