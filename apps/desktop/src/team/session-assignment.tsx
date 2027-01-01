@@ -31,6 +31,7 @@ import {
 import { useFleet } from "@/machines/fleet-context";
 import { TeamContext } from "./state";
 import { useAudience } from "./sharing";
+import { heldByQueue } from "./ended-bot-work";
 import { useAssignment } from "./host-jobs";
 import { jobLabels } from "./job-control";
 import { JobProgress, NewRequest } from "./thread-jobs";
@@ -201,12 +202,15 @@ export function SessionAssignment({
   // even after the job has dropped out of the host’s recent history.
   const pendingLaunch =
     agent.botStart?.jobId && index.requestedAt - Date.parse(agent.startedAt) < 30 * 60_000;
-  if (!latest && (!available || pendingLaunch)) return only;
+  // A chat's header gives a bot the chat from Share, so it only shows a bot already at work.
+  if (!latest && (!owner || !available || pendingLaunch)) return only;
   const current = bots.find((b) => b.id === latest?.botId);
   const status =
     latest?.status === "working" && (agent.status === "needs_input" || agent.pending?.length)
       ? "needs_input"
-      : latest?.status;
+      : latest && heldByQueue(latest, agent)
+        ? "waiting"
+        : latest?.status;
   const label = status ? (current?.name ?? "Bot") + " · " + jobLabels[status] : "Assign to bot";
   const shared = audience?.length
     ? "New messages also appear in " + audience.map((s) => s.label).join(", ") + "."

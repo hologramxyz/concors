@@ -47,18 +47,37 @@ export function trackSessionCompletion(
   return () => forget(key);
 }
 
-export function resumeSessionCompletions(user: string, machine: string, c: DaemonConnection) {
-  const owner = prefix(user);
+/** What another window of this app saved, which this one only loaded when it started. */
+function saved(owner: string) {
+  const found = new Map<string, Watch>();
   try {
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
       if (!key?.startsWith(owner)) continue;
       const watch = watchSchema.safeParse(JSON.parse(localStorage.getItem(key) ?? "null"));
-      if (watch.success && key === owner + watch.data.id) watches.set(key, watch.data);
+      if (watch.success && key === owner + watch.data.id) found.set(key, watch.data);
     }
   } catch {
     // Storage is optional.
   }
+  return found;
+}
+
+/**
+ * The instructions handed to chats on this machine whose turns are not yet reported. It includes
+ * those another window handed over: the window where a note is changed is the one that ends the
+ * old note's approval, whichever window delivered it.
+ */
+export function deliveredTo(user: string, machine: string) {
+  const owner = prefix(user);
+  return [...new Map([...saved(owner), ...watches])]
+    .filter(([key, watch]) => key.startsWith(owner) && watch.machine === machine)
+    .map(([, { id, sessionId }]) => ({ id, sessionId }));
+}
+
+export function resumeSessionCompletions(user: string, machine: string, c: DaemonConnection) {
+  const owner = prefix(user);
+  for (const [key, watch] of saved(owner)) watches.set(key, watch);
   let active = true;
   // The channel hears what each chat is doing, in fixed words and counts (task-progress.ts).
   const items = new Map<string, AgentItem[]>();

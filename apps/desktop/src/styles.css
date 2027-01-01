@@ -1186,6 +1186,10 @@ html[data-pane-resizing="row"] * {
   background: var(--ds-canvas);
   pointer-events: none;
 }
+/* The shared chat's composer ends where the bot launcher starts, so Send stays clear of it. */
+.dock-aware-steer {
+  padding-right: max(var(--ds-layout-gutter), var(--bot-dock-gutter, 0px));
+}
 /* Queued messages continue the block that says what the turn is doing, as one dock. */
 .dock-aware-composer:has([data-composer-queue]) [data-chat-dock-space] {
   padding-bottom: 0;

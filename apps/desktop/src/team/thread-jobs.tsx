@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { BotJob, TeamView, UpdateBotJob } from "@concors/api-client";
 import { BOT_JOB_CAPABILITY, QUEUED_COMPLETION_CAPABILITY } from "@concors/protocol";
 import { api } from "@/auth/api";
@@ -19,6 +19,8 @@ import { useFleet } from "@/machines/fleet-context";
 import { apiCache } from "@/data/api-resource";
 import { useTeam } from "./state";
 import { jobLabels, terminalJob } from "./job-control";
+import { heldByQueue } from "./ended-bot-work";
+import { HostJobsContext } from "./host-jobs";
 import { useProviders } from "./use-share-providers";
 import { useShareAction } from "./use-share-action";
 import { money } from "./credits";
@@ -339,6 +341,8 @@ export function JobProgress({
   );
   const resume = job.status !== "working";
   const needsInput = !resume && chats?.some((a) => a.status === "needs_input" || a.pending?.length);
+  // The chat's queue is paused with the bot's instruction still in it: nothing is running yet.
+  const held = !needsInput && chats?.some((a) => heldByQueue(job, a));
 
   return (
     <article
@@ -353,27 +357,42 @@ export function JobProgress({
           </span>
         </span>
         <strong className="shrink-0 text-fg-primary">
-          {needsInput ? jobLabels.needs_input : jobLabels[job.status]}
+          {needsInput ? jobLabels.needs_input : held ? jobLabels.waiting : jobLabels[job.status]}
         </strong>
       </div>
-      <div className="font-medium">{job.goal}</div>
+      {!(job.shared && editing && !terminalJob(job)) && (
+        <div className="font-medium">{job.goal}</div>
+      )}
       {editing && !terminalJob(job) ? (
-        <Field label="Done when">
+        // A chat is shared with a note and nothing else, so that note is what Edit changes.
+        <Field label={job.shared ? "Note" : "Done when"}>
           <Textarea
             value={condition}
-            maxLength={600}
+            maxLength={job.shared ? 1200 : 600}
             onChange={(e) => setCondition(e.currentTarget.value)}
           />
         </Field>
       ) : (
-        <p className="text-fg-secondary">
-          <span className="font-medium text-fg-primary">Done when</span> {job.doneWhen}
-        </p>
+        // One nobody typed is the server's to plan with, not the host's to read as theirs, and a
+        // shared chat shows none: an older one still goes to the bot.
+        !job.shared &&
+        !job.doneWhenUnset && (
+          <p className="text-fg-secondary">
+            <span className="font-medium text-fg-primary">Done when</span> {job.doneWhen}
+          </p>
+        )
       )}
       {needsInput ? (
-        <p>Review the decision in Tasks or open the coding chat.</p>
+        // In the chat itself there is nowhere to send the person: what it waits for is below.
+        <p>
+          {inSession
+            ? "It is waiting for your answer in this chat."
+            : "Review the decision in Tasks or open the coding chat."}
+        </p>
       ) : (
-        job.progress && <p>{job.progress}</p>
+        (held || job.progress) && (
+          <p>{held ? "Waiting for the chat’s queue to resume." : job.progress}</p>
+        )
       )}
       {!inSession &&
         machine &&
@@ -399,7 +418,13 @@ export function JobProgress({
               <Button
                 size="sm"
                 disabled={busy || !condition.trim()}
-                onClick={() => update({ kind: "edit", doneWhen: condition.trim() })}
+                onClick={() =>
+                  update(
+                    job.shared
+                      ? { kind: "edit", goal: condition.trim() }
+                      : { kind: "edit", doneWhen: condition.trim() },
+                  )
+                }
               >
                 Save
               </Button>
@@ -424,7 +449,7 @@ export function JobProgress({
                 variant="ghost"
                 disabled={busy}
                 onClick={() => {
-                  setCondition(job.doneWhen);
+                  setCondition(job.shared ? job.goal : job.doneWhenUnset ? "" : job.doneWhen);
                   edit(true);
                 }}
               >
@@ -524,5 +549,44 @@ export function ThreadJobs({
         <NewRequest scope={scope} bots={bots} close={() => setOpen(false)} refresh={refresh} />
       )}
     </>
+  );
+}
+
+/** Under the message a chat was shared with: its bot waiting for the host, who hands it back here.
+ * Changing that message changes the bot's note, which pauses it. */
+export function SharePaused({ messageId }: { messageId: string }) {
+  const { user, data, soloData } = useTeam();
+  const index = useContext(HostJobsContext);
+  const { run, busy, error } = useShareAction();
+  const job = index?.data?.find(
+    (j) => j.shared && j.threadId === messageId && j.hostId === user && j.status === "paused",
+  );
+  if (!index || !job) return null;
+  const bot = [data.data, soloData.data]
+    .flatMap((view) => view?.bots ?? [])
+    .find((b) => b.id === job.botId);
+  return (
+    <div data-share-paused className="mt-ds-1 flex flex-wrap items-center gap-ds-2 text-xs">
+      <span className="text-fg-secondary">
+        <span className="font-medium text-fg-primary">
+          {bot?.name ?? "Bot"} {jobLabels.paused}
+        </span>{" "}
+        {job.progress.replace(/^Paused\.\s*/, "")}
+      </span>
+      <Button
+        size="sm"
+        variant="secondary"
+        disabled={busy}
+        onClick={() =>
+          void run(async () => {
+            await api.updateBotJob(job.teamId, job.id, { kind: "resume" });
+            await index.refresh();
+          })
+        }
+      >
+        Hand back
+      </Button>
+      {error}
+    </div>
   );
 }

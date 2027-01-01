@@ -4,6 +4,7 @@ import { MachineScope } from "@/machines/fleet";
 import { useFleet } from "@/machines/fleet-context";
 import { MachineIcon } from "@/machines/machine-icon";
 import { TeamConversations, TeamNav } from "@/team/sidebar";
+import { SharedWithMe } from "@/team/shared-with-me";
 import { PullRequestsNav } from "@/pull-requests/nav";
 import { NewWorkspaceMenu } from "@/workspace/new-workspace-menu";
 import { recentlyClosed } from "@/workspace/closed-workspaces";
@@ -388,6 +389,7 @@ export function AppSidebar(props: AppSidebarProps) {
                       </MachineScope>
                     );
                   })}
+                <SharedWithMe />
               </SidebarSection>
             </div>
           </>

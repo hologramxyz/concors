@@ -126,7 +126,7 @@ export function TaskDialog({
       )}
       <ChatVisibility
         key={"audience-" + review.key}
-        sharedOnly
+        sharedOnly={!canEdit}
         machine={active.source?.host.machineId}
         sessionId={agent.id}
       />

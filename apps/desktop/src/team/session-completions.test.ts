@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { DaemonConnection } from "@concors/daemon-client";
 import { QUEUED_COMPLETION_CAPABILITY } from "@concors/protocol";
 import { api } from "@/auth/api";
-import { resumeSessionCompletions } from "./session-completions";
+import { deliveredTo, resumeSessionCompletions } from "./session-completions";
 
 vi.mock("@/auth/api", () => ({
   api: { teamSessionCompletion: vi.fn(), teamActionProgress: vi.fn() },
@@ -81,4 +81,28 @@ it("restores a watch, waits for its exact result, and retries without a duplicat
   } finally {
     stop();
   }
+});
+
+it("knows of an instruction another window handed over", () => {
+  const watch = {
+    id: crypto.randomUUID(),
+    daemonId: crypto.randomUUID(),
+    project: crypto.randomUUID(),
+    sessionId: crypto.randomUUID(),
+    machine: "local",
+  };
+  const storage = new Map([
+    ["concors:team-completion:other-owner:" + watch.id, JSON.stringify(watch)],
+  ]);
+  vi.stubGlobal("localStorage", {
+    get length() {
+      return storage.size;
+    },
+    key: (i: number) => [...storage.keys()][i],
+    getItem: (k: string) => storage.get(k),
+  });
+  expect(deliveredTo("other-owner", "local")).toEqual([
+    { id: watch.id, sessionId: watch.sessionId },
+  ]);
+  expect(deliveredTo("other-owner", "elsewhere")).toEqual([]);
 });

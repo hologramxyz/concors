@@ -107,7 +107,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 10
+    "uses": 11
   },
   {
     "name": "ArrowUpNarrowWide",
@@ -1294,7 +1294,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 17
+    "uses": 18
   },
   {
     "name": "MessageSquarePlus",

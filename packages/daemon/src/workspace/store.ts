@@ -1569,19 +1569,33 @@ export class WorkspaceStore {
         paneId = op.paneId;
         if (state.epoch !== op.epoch || project?.version !== op.expectedVersion)
           throw new Error("Workspace changed; refresh before starting");
+        // The tab opens already holding its chat, so no window sees it empty and starts its own.
+        if (op.newTab && project) {
+          state = applyWorkspaceOperation(state, {
+            kind: "tab.create",
+            projectId: project.id,
+            expectedVersion: project.version,
+            tabId: op.tabId,
+            paneId: op.paneId,
+            name: op.newTab.name,
+            profile: "chat",
+          });
+          project = sessionProjects(state).find((p) => p.id === info.projectId);
+        }
       }
       if (!restoring) this.makeRoomForAgent(state);
       // A bot has no pane. Its profile, rather than the workspace layout, identifies
       // the active provider's session.
       if (!info.personalBot) {
         const pane = project?.tabs.find((t) => t.id === tabId)?.nodes.find((n) => n.id === paneId);
-        if (
-          !pane ||
-          pane.kind !== "pane" ||
-          pane.profile !== "chat" ||
-          pane.sessionId !== (op.kind === "switch-provider" ? op.sessionId : null)
-        )
+        // Each refusal says which it was: a start that fails now and then is traced by its wording.
+        if (!pane) throw new Error("That chat pane is no longer open");
+        if (pane.kind !== "pane" || pane.profile !== "chat")
           throw new Error("Select an empty chat pane");
+        if (pane.sessionId !== (op.kind === "switch-provider" ? op.sessionId : null))
+          throw new Error(
+            pane.sessionId ? "That pane already has a chat" : "Select an empty chat pane",
+          );
         pane.sessionId = info.id;
         state.revision++;
         this.#db

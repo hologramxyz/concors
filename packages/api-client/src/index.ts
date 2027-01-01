@@ -150,6 +150,9 @@ export type {
   ChatSnapshot,
   ChatShare,
   HostShare,
+  ShareAccess,
+  ShareTo,
+  SteerMessage,
   ShareArtifact,
   StartChatShare,
 } from "./chat-shares.ts";

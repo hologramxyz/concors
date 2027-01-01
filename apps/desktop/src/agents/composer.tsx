@@ -1,3 +1,4 @@
+import { botInstruction } from "./bot-instruction";
 import { TeamContext } from "@/team/state";
 import { useAssignment } from "@/team/host-jobs";
 import { takeOverJob } from "@/team/job-control";
@@ -1183,7 +1184,10 @@ export function AgentComposer({
     >
       <span className="text-muted-foreground">Queued</span>
       <span className="min-w-0 flex-1 truncate">
-        {entry.text || entry.attachments.map((a) => a.name).join(", ")}
+        {/* A bot's instruction shows as the host's note, as it does once sent. */}
+        {botInstruction(entry.text)?.note ||
+          entry.text ||
+          entry.attachments.map((a) => a.name).join(", ")}
       </span>
       {compact && <QueuePosition index={i} count={all.length} />}
       {queueSteer && canSteer(entry.text, entry.attachments.length) && (
