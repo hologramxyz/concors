@@ -27,3 +27,12 @@ export function useAssignment(agent: AgentInfo, explicitMachine?: string) {
   const active = matches?.find((j) => !terminalJob(j));
   return { index, machine, active, latest: active ?? matches?.[0] };
 }
+
+/** What the phone loads for the signed-in person. Their bot jobs do not wait for chat sharing: a
+ *  stuck bot is answered from its task card, in a team that shares no chats too. */
+export function hostIndexes(
+  flags: { sessionJobs?: boolean; chatShares?: boolean },
+  ready: boolean,
+) {
+  return { jobs: ready && !!flags.sessionJobs, shares: ready && !!flags.chatShares };
+}

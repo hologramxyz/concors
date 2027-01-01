@@ -31,6 +31,8 @@ export function dispatchMobileApi(api: ApiClient, call: MobileApiCall) {
       return api.teamKanban(...call.args);
     case "devinSessions":
       return api.devinSessions(...call.args);
+    case "botJobs":
+      return api.botJobs(...call.args);
     case "hostJobs":
       return api.hostJobs();
     case "hostShares":
@@ -131,6 +133,7 @@ export function assertCompanionApiAllowed(call: MobileApiCall) {
       "issueBotReplyKey",
       "teamKanban",
       "devinSessions",
+      "botJobs",
       "hostJobs",
       "hostShares",
       "chatShares",
