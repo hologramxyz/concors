@@ -190,6 +190,8 @@ for (const mode of ["devin", "grok-bot", "devin-automation"] as const) {
       };
       await fill();
       await expect(button("Connect bot")).toBeEnabled();
+      // Tasks cannot list a key's sessions without this, so the form names it with the others.
+      if (session) await expect(page.getByText(/ViewOrgSessions/)).toBeVisible();
       // Another connection opens on its own empty fields, so the action waits and says what to
       // enter. Coming back from it, or from the other bot, finds what was typed still there.
       // Read at once, not at the next reload: the swap itself holds or frees the action.

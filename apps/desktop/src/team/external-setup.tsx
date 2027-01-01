@@ -269,7 +269,7 @@ export function ExternalSetup({
       {!prompt && (
         <p className="text-xs text-fg-secondary">
           {session
-            ? "Devin bills your organization up to the session limit. Use a dedicated key with UseDevinSessions. Follow-ups require ManageOrgSessions, which grants wider access to organization sessions."
+            ? "Devin bills your organization up to the session limit. Use a dedicated key with UseDevinSessions. Follow-ups require ManageOrgSessions, which grants wider access to organization sessions. Tasks lists its sessions only with ViewOrgSessions."
             : replies
               ? "Each message triggers a separate run billed by your provider. After connecting, set up replies from the chat."
               : "Set the routine to read the message field. Check Grok Bot for results and approvals."}{" "}
