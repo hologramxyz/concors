@@ -376,6 +376,8 @@ function useTeamShares(
       fleet.visit(machine(id).source.host, { kind: "clone" });
     },
   };
+  // The phone's bridge does not carry artifacts yet, so it does not offer to save one.
+  if (!("saveShareArtifact" in api)) delete value.saveArtifact;
   if (!state.home.data?.chatDiscovery) {
     delete value.saveArtifact;
     value.artifacts = [];

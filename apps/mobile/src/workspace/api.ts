@@ -41,6 +41,8 @@ export function dispatchMobileApi(api: ApiClient, call: MobileApiCall) {
       return api.shareChat(...call.args);
     case "stopChatShare":
       return api.stopChatShare(...call.args);
+    case "saveChatShare":
+      return api.saveChatShare(...call.args);
     case "setShareAccess":
       return api.setShareAccess(...call.args);
     case "steerChat":
@@ -134,6 +136,7 @@ export function assertCompanionApiAllowed(call: MobileApiCall) {
       "chatShares",
       "shareChat",
       "stopChatShare",
+      "saveChatShare",
       "setShareAccess",
       "steerChat",
       "watchChat",

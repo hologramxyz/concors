@@ -128,7 +128,9 @@ function PublishSession({
                 message.text,
               ),
             },
-            crypto.randomUUID(),
+            // The message's own ID: a phone and a desktop open on the same chat both fetch it
+            // before either has acknowledged it, and the machine takes one request ID once.
+            message.id,
           );
           if (sent.outcome.status === "error") break;
           delivered.current = [...delivered.current.slice(-99), message.id];

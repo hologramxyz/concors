@@ -371,7 +371,12 @@ export function JobProgress({
         )
       )}
       {needsInput ? (
-        <p>Review the decision in Tasks or open the coding chat.</p>
+        // In the chat itself there is nowhere to send the person: what it waits for is below.
+        <p>
+          {inSession
+            ? "It is waiting for your answer in this chat."
+            : "Review the decision in Tasks or open the coding chat."}
+        </p>
       ) : (
         job.progress && <p>{job.progress}</p>
       )}

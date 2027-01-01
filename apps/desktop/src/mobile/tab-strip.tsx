@@ -385,7 +385,7 @@ export function MobileTabStrip({
         )}
         {/* Who has the chat, where desktop's pane header says it. */}
         {pane?.profile === "chat" && agent && (
-          <div data-chat-access className="flex min-w-0 shrink items-center">
+          <div data-chat-access className="flex shrink-0 items-center">
             <SessionAssignment key={"job-" + agent.id} agent={agent} />
             <ChatVisibility key={agent.id} sessionId={agent.id} />
           </div>

@@ -272,6 +272,7 @@ export function ChatVisibility({
   const focused = useFleet()?.focused;
   const machineId = machine ?? focused;
   const [open, setOpen] = useState(false);
+  const phone = useContext(CompactLayoutContext);
   const { busy, error, run } = useShareAction();
   const shared = useAudience(machineId, sessionId);
   if (!machineId) return null;
@@ -309,9 +310,22 @@ export function ChatVisibility({
           open={open}
           onOpenChange={setOpen}
           trigger={
-            <Button size="sm" variant="ghost" className="max-w-[40%] min-w-0" title={visible}>
+            // A phone's header has no room for who it is shared with, which shrank to one letter
+            // there: it says that the chat is shared, and the sheet says with whom.
+            <Button
+              size={phone && !first ? "icon-sm" : "sm"}
+              variant="ghost"
+              className={phone ? "shrink-0" : "max-w-[40%] min-w-0"}
+              title={visible}
+              aria-label={visible}
+            >
               {first ? <Eye /> : <Lock />}
-              <span className="truncate">{visible}</span>
+              {phone ? (
+                // Beside a bot's status the eye alone says it is shared: the tab keeps its name.
+                first && <span className="[[data-bot-work]~button>&]:hidden">Shared</span>
+              ) : (
+                <span className="truncate">{visible}</span>
+              )}
             </Button>
           }
         >

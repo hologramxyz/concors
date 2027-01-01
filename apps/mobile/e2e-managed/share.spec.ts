@@ -206,6 +206,7 @@ test("share a chat with a teammate and a bot from a phone, and steer it from ano
       { timeout: 30000 },
     );
     await theirs.getByRole("textbox", { name: "Message this chat" }).fill("Add the rollback step");
+    await expect(theirs.getByRole("button", { name: "Send", exact: true })).toBeEnabled();
     await other.screenshot({ path: info.outputPath("viewer-steer.png") });
     await theirs.getByRole("button", { name: "Send", exact: true }).click();
     await expect(desktop.getByRole("log").first()).toContainText("Add the rollback step", {
@@ -229,7 +230,64 @@ test("share a chat with a teammate and a bot from a phone, and steer it from ano
     await bot.click();
     const work = ui.getByRole("dialog", { name: "reviewer in this chat" });
     await expect(work).toBeVisible();
+    // The owner reads their own note, not the lines written for the coding agent or a done
+    // condition nobody typed.
+    await expect(work).toContainText("Verify the release notes");
+    await expect(work).not.toContainText("Done when");
+    await expect(ui.locator(".mobile-user-bubble").last()).toHaveText(
+      "From @reviewerVerify the release notes",
+    );
     await phone.screenshot({ path: info.outputPath("phone-bot.png") });
+
+    // The owner runs the bot's work from the phone: hold it, hand it back, change when it is
+    // done, and end it.
+    const press = (name: string) => work.getByRole("button", { name, exact: true }).click();
+    await press("Pause");
+    await expect(work).toContainText("Paused");
+    await phone.screenshot({ path: info.outputPath("phone-bot-paused.png") });
+    await press("Hand back");
+    await expect(work.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
+    await press("Edit");
+    await work.getByRole("textbox", { name: "Done when" }).fill("The notes match the manifest.");
+    await press("Save");
+    await expect(work).toContainText("The notes match the manifest.");
+    await press("Stop");
+    await expect(work).toContainText("Stopped");
+    await expect(work.getByRole("button", { name: "Stop", exact: true })).toHaveCount(0);
+    await phone.screenshot({ path: info.outputPath("phone-bot-stopped.png") });
+    await phone.keyboard.press("Escape");
+    await expect(ui.getByRole("button", { name: "reviewer Stopped" })).toBeVisible();
+    await phone.screenshot({ path: info.outputPath("phone-header.png") });
+
+    // The same header and sheets in the dark theme, chosen where a person chooses it.
+    await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
+    await ui.getByRole("button", { name: /^Account:/ }).click();
+    await ui.getByRole("button", { name: "Settings", exact: true }).click();
+    const settings = ui.getByRole("dialog", { name: "Settings", exact: true });
+    await settings.getByRole("combobox", { name: "Settings section" }).click();
+    await ui
+      .getByRole("dialog", { name: "Settings section", exact: true })
+      .getByRole("option", { name: "Appearance", exact: true })
+      .click();
+    await settings.getByRole("combobox", { name: "Theme", exact: true }).click();
+    await ui
+      .getByRole("dialog", { name: "Theme", exact: true })
+      .getByRole("option", { name: "Dark", exact: true })
+      .click();
+    await expect(ui.locator("html")).toHaveClass(/dark/);
+    await phone.keyboard.press("Escape");
+    await expect(settings).toHaveCount(0);
+    const stopped = ui.getByRole("button", { name: "reviewer Stopped" });
+    if (!(await stopped.isVisible())) await phone.keyboard.press("Escape");
+    await expect(stopped).toBeVisible();
+    await phone.screenshot({ path: info.outputPath("phone-header-dark.png") });
+    await stopped.click();
+    await expect(work).toBeVisible();
+    await phone.screenshot({ path: info.outputPath("phone-bot-dark.png") });
+    await phone.keyboard.press("Escape");
+    await access.click();
+    await expect(sheet).toBeVisible();
+    await phone.screenshot({ path: info.outputPath("phone-access-dark.png") });
   } finally {
     for (const page of [desktop, phone, other])
       if (!page.isClosed()) await page.unrouteAll({ behavior: "ignoreErrors" });

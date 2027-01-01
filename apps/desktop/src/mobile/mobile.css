@@ -832,6 +832,15 @@ body {
   position: relative;
   height: 44px;
 }
+/* A lone tab has nothing to scroll to: it gives way to what sits after it in the row and keeps
+   the start of its name, where scrolling cut the start off. */
+.mobile-tab-strip-tab:only-child {
+  flex-shrink: 1;
+  min-width: 0;
+}
+.mobile-tab-strip .tab-strip > :has(> .mobile-tab-strip-tab:only-child) {
+  max-width: 100%;
+}
 .mobile-tab-strip-tab[data-active-tab]::before,
 .mobile-tab-strip-tab[data-shown-tab]::before {
   content: "";

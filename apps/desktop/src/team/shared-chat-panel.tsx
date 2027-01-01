@@ -218,8 +218,9 @@ export function SharedChatPanel({
     >
       {!revoked && (
         <div className="flex items-center gap-ds-2 border-b px-ds-gutter py-ds-2 text-xs text-fg-secondary">
-          <span className="min-w-0 flex-1 truncate">
-            Hosted by {host} {steer ? "Can steer" : "Read only"}
+          <span className="min-w-0 truncate">Hosted by {host}</span>
+          <span className="flex-1 shrink-0 font-medium text-fg-primary">
+            {steer ? "Can steer" : "Read only"}
           </span>
           {current && (
             <span role="status" className="flex shrink-0 items-center gap-ds-1">

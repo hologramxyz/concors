@@ -11,6 +11,7 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
+import { CompactLayoutContext } from "@/components/compact-layout";
 import { TeamContext } from "./state";
 import { heldByQueue } from "./ended-bot-work";
 import { useAssignment } from "./host-jobs";
@@ -30,6 +31,7 @@ export function SessionAssignment({
   const state = useContext(TeamContext);
   const { latest, index, machine } = useAssignment(agent, machineId);
   const [open, setOpen] = useState(false);
+  const phone = useContext(CompactLayoutContext);
   if (!state?.user || !index || !machine || !latest || agent.supervisor || isPersonalBotChat(agent))
     return null;
   const { data, activeTeam, soloData, solo } = state;
@@ -56,7 +58,8 @@ export function SessionAssignment({
         aria-label={label}
         title={label}
         aria-haspopup="dialog"
-        className="max-w-[50%] min-w-0 gap-ds-1"
+        data-bot-work
+        className={phone ? "shrink-0 gap-ds-1" : "max-w-[50%] min-w-0 gap-ds-1"}
         onClick={() => setOpen(true)}
       >
         {current ? (
@@ -65,8 +68,15 @@ export function SessionAssignment({
           <Bot />
         )}
         <span className="truncate">
-          {current?.name ?? "Bot"}
-          <span className="font-normal text-fg-secondary"> {jobLabels[status]}</span>
+          {/* On a phone the avatar says which bot, so the words left are how it is going. */}
+          {phone ? (
+            jobLabels[status]
+          ) : (
+            <>
+              {current?.name ?? "Bot"}
+              <span className="font-normal text-fg-secondary"> {jobLabels[status]}</span>
+            </>
+          )}
         </span>
         <ChevronDown className="size-ds-icon-xs text-fg-secondary" />
       </Button>

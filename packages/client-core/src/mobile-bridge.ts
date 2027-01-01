@@ -120,6 +120,10 @@ export const MobileApiCallSchema = z.discriminatedUnion("method", [
   }),
   z.object({ method: z.literal("stopChatShare"), args: z.tuple([z.uuid(), z.uuid()]) }),
   z.object({
+    method: z.literal("saveChatShare"),
+    args: z.tuple([z.uuid(), z.uuid(), z.boolean()]),
+  }),
+  z.object({
     method: z.literal("setShareAccess"),
     args: z.tuple([z.uuid(), z.uuid(), shareAccess]),
   }),
@@ -141,7 +145,8 @@ export const MobileApiCallSchema = z.discriminatedUnion("method", [
         machineId: z.string().min(1).max(128),
         projectId: z.uuid(),
         sessionId: z.uuid(),
-        steered: z.array(z.uuid()).max(64).optional(),
+        // As many as the host keeps: fewer here refused every snapshot after a long exchange.
+        steered: z.array(z.uuid()).max(100).optional(),
       }),
     ]),
   }),
