@@ -89,29 +89,34 @@ function save(store: DraftStore, id: string, storageKey: string | null, draft: D
       /* Storage may be unavailable in a native webview. */
     }
 }
-const savedMessage = (raw: string | null) => {
+/** The text a save took out of the reply box to send or queue, if that is what the save did. */
+const sentMessage = (oldValue: string | null, raw: string | null) => {
   try {
-    const message: unknown = raw ? JSON.parse(raw)?.draft?.message : "";
-    return typeof message === "string" ? message : null;
+    const saved = raw ? JSON.parse(raw) : null;
+    if (!saved || saved.draft?.message) return null;
+    const sent: unknown = saved.attempt?.draft?.message;
+    if (typeof sent === "string" && sent && (saved.attempt.source ?? "composer") === "composer")
+      return sent;
+    const before: unknown = oldValue ? JSON.parse(oldValue)?.draft?.message : "";
+    const queued: unknown = saved.draft?.queue?.at?.(-1)?.message;
+    return typeof before === "string" && before && queued === before ? before : null;
   } catch {
     return null;
   }
 };
-/** Another window of this person changed a saved draft: sent it, or edited it. A window still
- * showing the text it read from storage follows, so a sent draft is not left to send twice.
- * Anything typed here since is kept, and this window's copy is what it saves next. */
-export function followSavedDraft(key: string | null, oldValue: string | null, raw: string | null) {
+/** Another window of this person sent or queued a draft. A window still showing that same text drops it, so
+ * it is not left to send twice. Typing there never reaches this window: each keeps its own box. */
+export function followSentDraft(key: string | null, oldValue: string | null, raw: string | null) {
   if (!key?.startsWith("concors:agent-draft:")) return;
   const id = key.slice(key.lastIndexOf(":") + 1);
-  const before = savedMessage(oldValue),
-    message = savedMessage(raw);
-  if (!before || message === null || message === before) return;
+  const sent = sentMessage(oldValue, raw);
+  if (!sent) return;
   for (const ref of scopes) {
     const store = ref.deref();
     const mine = store?.values.get(id);
     if (!store) scopes.delete(ref);
-    else if (mine && mine.message === before && !mine.attempt && store.restored.has(key)) {
-      const next = { ...mine, message, attachments: message ? mine.attachments : [] };
+    else if (mine && mine.message === sent && !mine.attempt) {
+      const next = { ...mine, message: "", attachments: [] };
       if (isEmpty(next)) store.values.delete(id);
       else store.values.set(id, next);
       notify(store, id);
@@ -121,7 +126,7 @@ export function followSavedDraft(key: string | null, oldValue: string | null, ra
 if (typeof window !== "undefined")
   window.addEventListener("storage", (event) => {
     if (event.storageArea === localStorage)
-      followSavedDraft(event.key, event.oldValue, event.newValue);
+      followSentDraft(event.key, event.oldValue, event.newValue);
   });
 /** Fill a newly created chat once, without queueing a turn or replacing anything typed
  * before its start receipt arrived. The composer treats the reference as editable text. */
