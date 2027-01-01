@@ -574,13 +574,14 @@ export function ProjectWorkspace({
                   onCreate={createTab}
                   onResume={() => setResuming(true)}
                 />
+                {/* Beside the tabs it opens files into, clear of the bots at the band's end. */}
+                <FilesToggle />
               </div>
               {titleBar && <div data-tauri-drag-region className="h-7 w-8 shrink-0" />}
               <div
                 ref={setToolbar}
                 className="flex max-w-[45%] min-w-0 items-center empty:hidden"
               />
-              <FilesToggle />
             </div>,
             band,
           )}

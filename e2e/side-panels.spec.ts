@@ -122,8 +122,13 @@ test("messages start and end where their composer does, in a channel, a bot chat
         const boxes = (selector: string) =>
           [...element.querySelectorAll(selector)].map((part) => part.getBoundingClientRect());
         const composer = boxes("[data-team-composer]")[0];
+        // In the corner with the bots, a thread's reply box ends beside them: its messages end
+        // where it would without them.
+        const row = element.querySelector("[data-team-composer]")?.parentElement;
+        const style = row && getComputedStyle(row);
+        const beside = style ? parseFloat(style.paddingRight) - parseFloat(style.paddingLeft) : 0;
         return {
-          composer: [composer?.left, composer?.right],
+          composer: [composer?.left, (composer?.right ?? 0) + beside],
           messages: [
             Math.min(...boxes("[data-team-message] [data-bot-avatar]").map((box) => box.left)),
             Math.max(...boxes("[data-team-text]").map((box) => box.right)),
@@ -176,6 +181,9 @@ test("the replies of the open thread have the soft selected fill, and a ring onl
 test("a thread resizes, remembers its width and leaves room for the conversation", async ({
   page,
 }) => {
+  // With the bots along the top. In the corner a thread's reply box ends beside them, short of its
+  // messages (see the private channel test).
+  await page.addInitScript(() => localStorage.setItem("concors.bot-placement", "top"));
   await openMockTeam(page, {
     design: [mockMessage("m1", sam, "Any updates?", 20), mockMessage("m2", me, "Ready", 12, "m1")],
   });
@@ -198,7 +206,6 @@ test("a thread resizes, remembers its width and leaves room for the conversation
       };
     });
   await expect.poll(layout).toMatchObject({ left: 16, right: 16 });
-  expect((await layout()).outside).toBeGreaterThanOrEqual(44);
   await divider.hover();
   const edge = await divider.boundingBox();
   if (!edge) throw new Error("Missing thread divider");
@@ -268,6 +275,20 @@ test("private channels keep the lock across messages and threads, and only menti
   await expect(
     thread.getByRole("button", { name: "Send reply" }).locator(".lucide-arrow-up"),
   ).toBeVisible();
+  // The thread ends in the page's corner, where the bots sit: its Send stays clear of them.
+  const launcher = page
+    .locator("[data-bot-dock=float]")
+    .getByRole("button", { name: /^Bots/u })
+    .first();
+  const edge = async (button: typeof launcher) =>
+    (await button.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 };
+  const reply = thread.getByRole("button", { name: "Send reply" });
+  // Once the thread has slid in.
+  await expect
+    .poll(async () => (await edge(reply)).x + (await edge(reply)).width - (await edge(launcher)).x)
+    .toBeLessThanOrEqual(0);
+  await thread.getByRole("textbox").fill("On it");
+  await thread.getByRole("button", { name: "Send reply" }).click({ trial: true });
 });
 
 test("long code keeps its controls directly below the bot header as the reply scrolls", async ({

@@ -1,4 +1,5 @@
 import { startTransition, useContext, useRef, useState, type CSSProperties } from "react";
+import { useBotPlacement } from "@/team/bot-placement";
 import { FolderOpen } from "lucide-react";
 import type { WorkspaceProject } from "@concors/protocol";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
@@ -19,6 +20,8 @@ export function FilesToggle() {
     fileTree.preload();
     preloadCodeEditor();
   };
+  // With the bots along the top right, it stays beside the tabs in a small window too.
+  const inline = useBotPlacement().placement === "top";
   return (
     <div className="size-7 shrink-0">
       <SidebarTooltip
@@ -32,6 +35,7 @@ export function FilesToggle() {
           aria-label="Toggle project files"
           aria-expanded={sidebar.open}
           aria-controls="project-file-tree"
+          data-inline={inline || undefined}
           disabled={!available}
           onPointerEnter={preload}
           onPointerDown={preload}
@@ -43,7 +47,7 @@ export function FilesToggle() {
             else startTransition(toggle);
           }}
           style={
-            !sidebar.docked
+            !sidebar.docked && !inline
               ? { transform: `translateX(-${sidebar.open ? sidebar.width : 0}px)` }
               : undefined
           }

@@ -38,7 +38,6 @@ import { BotAvatarButton } from "./bot-customize";
 import { ConversationDialog } from "./forms";
 import { api } from "@/auth/api";
 import { botRoom, ensureBotRoom } from "./bot-room";
-import { useChatClearance } from "./chat-clearance";
 import { ChatSizeButton } from "./chat-size-button";
 import {
   arrive,
@@ -89,7 +88,6 @@ import {
   railClearance,
   restoreRow,
   rowFade,
-  rowLift,
   rowPast,
   rowRest,
   rowRight,
@@ -99,6 +97,9 @@ import {
   type FloatSize,
 } from "./bot-windows";
 import { isUnread, TeamContext, useTeam } from "./state";
+import { BotBarContext } from "@/window/band";
+import { useBotPlacement } from "./bot-placement";
+import { TopDock } from "./bot-top-dock";
 
 // `away`: a bot on another machine, whose full chat opens over there, so there is no way back.
 // `face`: the bot's avatar at a given size, for the launcher's cluster.
@@ -168,6 +169,14 @@ export function BotDock(props: Props) {
     : place.section === "artifacts"
       ? "artifacts"
       : "tasks";
+  const compact = useContext(CompactLayoutContext);
+  const bar = useContext(BotBarContext);
+  const { placement } = useBotPlacement();
+  // Along the top right the sidebar is the app's, not the page's: it stays as the page changes.
+  if (!compact && bar && placement === "top") {
+    const page = JSON.stringify([activeTeam?.id, "top"]);
+    return <TopBots key={JSON.stringify([user, props.machine, page])} {...props} page={page} />;
+  }
   const page = JSON.stringify([activeTeam?.id, props.onTeams === false ? props.page : teams]);
   // Another page's dock is another dock, with that page's chats. Conversation drafts, and the chats
   // each page has open, live above it in TeamContext.
@@ -182,100 +191,51 @@ export function BotDock(props: Props) {
   );
 }
 
-function Dock(props: Props & { page: string; onChat: boolean }) {
-  const compact = useContext(CompactLayoutContext);
+function TopBots(props: Props & { page: string }) {
   const state = useTeam();
-  const { activeTeam, solo, soloData, data, user, seen, go, goSolo, place } = state;
-  const fleet = useFleet();
   const local = useAgentBots();
-  const agents = useAgents();
-  const canCreatePersonal =
-    (!!user && state.home.data?.personalSpaceId !== undefined) ||
-    (local.available && state.personal.available && !state.team);
-  const canCreateTeam = !!state.team;
-  const [open, setOpen] = useState(false);
-  const [glance, setGlance] = useState(0);
-  // This page's own chats, as they were when it was last on screen.
-  const { pages } = state.floats;
-  const [windows, setWindows] = useState(() => pages.get(props.page)?.windows ?? emptyWindows);
-  useLayoutEffect(() => {
-    pages.set(props.page, { scroll: pages.get(props.page)?.scroll ?? 0, windows });
-  }, [pages, props.page, windows]);
-  // Those are there at once, with nothing played again: no opening, no focus taken. Until the
-  // person moves it, the row is put back where it was scrolled to as they come in.
-  const restored = useRef(new Set(windows.open));
-  const [scrollBack] = useState(() => pages.get(props.page)?.scroll ?? 0);
-  const scrollTo = useRef<number | null>(scrollBack || null);
-  // The chats of the bots in the panel, rendered out of sight once it is open, so the one picked
-  // is all there as it opens (they stay, as chats put away do).
-  const [warm, setWarm] = useState<string[]>([]);
-  // A bot's settings or Customize character, opened from its floating chat's header.
-  const [editing, setEditing] = useState<{ key: string; what: "settings" | "character" } | null>(
-    null,
-  );
+  const entries = useBotRoster(props);
   const [creating, setCreating] = useState(false);
-  const canCreate = canCreatePersonal || canCreateTeam;
+  const canCreatePersonal =
+    (!!state.user && state.home.data?.personalSpaceId !== undefined) ||
+    (local.available && state.personal.available && !state.team);
+  const canCreate = canCreatePersonal || !!state.team;
   const connects = canConnectBot(state.home.data, {
     personal: canCreatePersonal,
-    activeTeam: !!activeTeam,
+    activeTeam: !!state.activeTeam,
     team: !!state.team,
   });
-  const { onAddBotChange } = props;
-  useEffect(() => {
-    if (!canCreate || !onAddBotChange) return;
-    onAddBotChange({
-      connects,
-      open: () => {
-        setOpen(false);
-        setCreating(true);
-      },
-    });
-    return () => onAddBotChange(null);
-  }, [canCreate, connects, onAddBotChange]);
-  const dock = useRef<HTMLElement>(null);
-  // The row of floating chats, and whether it goes back to its right end after the next render
-  // (a chat or the panel opening). It scrolls from its right end, where it rests, so it stays
-  // there by itself as it or its chats change size, and a chat growing pushes the ones before it.
-  const rowRef = useRef<HTMLDivElement>(null);
-  const toEnd = useRef(false);
-  // Until when the row stays where it was just put: a chat laying itself out as it opens may bring
-  // something of its own into view, which moves the row under it by a few pixels.
-  const pinned = useRef({ at: 0, until: 0 });
-  // How far its chats went past its left edge as last drawn, which the next change moves from: at
-  // rest, less where it is scrolled to, in a pane this wide.
-  const pastWas = useRef<{ rest: number; scroll: number; pane: number } | null>(null);
-  // What the row does at rest so no chat is cut a few pixels past that edge (`rowRest`).
-  const resting = useRef({ whole: false, push: 0 });
-  const leftMove = useRef<Animation | null>(null);
-  // The motion of the next render: where each chat on screen was, to slide from.
-  const before = useRef<Map<string, DOMRect> | null>(null);
-  // The panel's shell as it closes onto the rail (set as it goes, settled once the rail is back),
-  // and whether the panel was open at the last render, for the row's edge to move with it.
-  const closing = useRef<HTMLElement | null>(null);
-  const held = useRef<HTMLElement | null>(null);
-  const settling = useRef(false);
-  const wasPanel = useRef(false);
-  const edgeMove = useRef<Animation | null>(null);
-  const [panelWidth, setPanelWidth] = useState(0);
-  // The workspace pane on the page, which a resized chat stays inside.
-  const [pane, setPane] = useState<DOMRect | null>(null);
-  const [sized, setSized] = useState(() => new Map(sizes));
-  const launcherRef = useRef<HTMLButtonElement>(null);
-  // Set while a press lands in the directory or on the launcher; React portals count as inside.
-  const inside = useRef(false);
-  // Not measured yet, it is as it mostly is: wide.
-  const layout = dockLayout(panelWidth || Infinity);
-  const [busy, setBusy] = useState(false);
-  const [error, fail] = useState("");
-  // Creating a DM may finish after the person has closed the dock or changed space.
-  const opening = useRef(false);
-  useEffect(
-    () => () => {
-      opening.current = false;
-    },
-    [],
+  if (!entries.length && !canCreate) return null;
+  return (
+    <TopDock
+      entries={entries}
+      page={props.page}
+      canCreate={canCreate}
+      connects={connects}
+      onCreate={() => setCreating(true)}
+      creating={
+        creating && (
+          <ConversationDialog
+            mode="bot"
+            {...(canCreatePersonal ? { personalBot: props } : {})}
+            onClose={() => setCreating(false)}
+          />
+        )
+      }
+      onAddBotChange={props.onAddBotChange}
+      returnHere={props.returnHere}
+      onTeams={props.onTeams}
+    />
   );
+}
 
+// Every bot the person can chat with here, in the Bots list's order: whoever needs them, then
+// unread, then starred, then most recent.
+function useBotRoster(props: Props): ChatEntry[] {
+  const state = useTeam();
+  const { activeTeam, solo, soloData, data, user, seen, go, goSolo } = state;
+  const fleet = useFleet();
+  const local = useAgentBots();
   const sources: (Source | undefined)[] = fleet?.sources ?? [undefined];
   // Keep a machine and a private/shared space in the identity. Labels are not unique.
   const personal: ChatEntry[] = sources.flatMap((source) =>
@@ -371,16 +331,18 @@ function Dock(props: Props & { page: string; onChat: boolean }) {
           unread: !!room && isUnread(room, seen, user),
           lastActive: Date.parse(room?.lastAt ?? "") || 0,
           ...(bot.externalProvider
-            ? {
-                rename: (
-                  <ManagedBotRename
-                    bot={bot}
-                    teamId={team.id}
-                    user={user}
-                    refresh={resource.refresh}
-                  />
-                ),
-              }
+            ? bot.owner === user
+              ? {
+                  rename: (
+                    <ManagedBotRename
+                      bot={bot}
+                      teamId={team.id}
+                      user={user}
+                      refresh={resource.refresh}
+                    />
+                  ),
+                }
+              : {}
             : bot.owner === user
               ? {
                   settings: room
@@ -482,6 +444,103 @@ function Dock(props: Props & { page: string; onChat: boolean }) {
       Number(b.starred) - Number(a.starred) ||
       b.lastActive - a.lastActive,
   );
+  return entries;
+}
+
+function Dock(props: Props & { page: string; onChat: boolean }) {
+  const compact = useContext(CompactLayoutContext);
+  const state = useTeam();
+  const { activeTeam, solo, soloData, data, user, go, goSolo, place } = state;
+  const local = useAgentBots();
+  const agents = useAgents();
+  const canCreatePersonal =
+    (!!user && state.home.data?.personalSpaceId !== undefined) ||
+    (local.available && state.personal.available && !state.team);
+  const canCreateTeam = !!state.team;
+  const [open, setOpen] = useState(false);
+  const [glance, setGlance] = useState(0);
+  // This page's own chats, as they were when it was last on screen.
+  const { pages } = state.floats;
+  const [windows, setWindows] = useState(() => pages.get(props.page)?.windows ?? emptyWindows);
+  useLayoutEffect(() => {
+    pages.set(props.page, { scroll: pages.get(props.page)?.scroll ?? 0, windows });
+  }, [pages, props.page, windows]);
+  // Those are there at once, with nothing played again: no opening, no focus taken. Until the
+  // person moves it, the row is put back where it was scrolled to as they come in.
+  const restored = useRef(new Set(windows.open));
+  const [scrollBack] = useState(() => pages.get(props.page)?.scroll ?? 0);
+  const scrollTo = useRef<number | null>(scrollBack || null);
+  // The chats of the bots in the panel, rendered out of sight once it is open, so the one picked
+  // is all there as it opens (they stay, as chats put away do).
+  const [warm, setWarm] = useState<string[]>([]);
+  // A bot's settings or Customize character, opened from its floating chat's header.
+  const [editing, setEditing] = useState<{ key: string; what: "settings" | "character" } | null>(
+    null,
+  );
+  const [creating, setCreating] = useState(false);
+  const canCreate = canCreatePersonal || canCreateTeam;
+  const connects = canConnectBot(state.home.data, {
+    personal: canCreatePersonal,
+    activeTeam: !!activeTeam,
+    team: !!state.team,
+  });
+  const { onAddBotChange } = props;
+  useEffect(() => {
+    if (!canCreate || !onAddBotChange) return;
+    onAddBotChange({
+      connects,
+      open: () => {
+        setOpen(false);
+        setCreating(true);
+      },
+    });
+    return () => onAddBotChange(null);
+  }, [canCreate, connects, onAddBotChange]);
+  const dock = useRef<HTMLElement>(null);
+  // The row of floating chats, and whether it goes back to its right end after the next render
+  // (a chat or the panel opening). It scrolls from its right end, where it rests, so it stays
+  // there by itself as it or its chats change size, and a chat growing pushes the ones before it.
+  const rowRef = useRef<HTMLDivElement>(null);
+  const toEnd = useRef(false);
+  // Until when the row stays where it was just put: a chat laying itself out as it opens may bring
+  // something of its own into view, which moves the row under it by a few pixels.
+  const pinned = useRef({ at: 0, until: 0 });
+  // How far its chats went past its left edge as last drawn, which the next change moves from: at
+  // rest, less where it is scrolled to, in a pane this wide.
+  const pastWas = useRef<{ rest: number; scroll: number; pane: number } | null>(null);
+  // What the row does at rest so no chat is cut a few pixels past that edge (`rowRest`).
+  const resting = useRef({ whole: false, push: 0 });
+  const leftMove = useRef<Animation | null>(null);
+  // The motion of the next render: where each chat on screen was, to slide from.
+  const before = useRef<Map<string, DOMRect> | null>(null);
+  // The panel's shell as it closes onto the rail (set as it goes, settled once the rail is back),
+  // and whether the panel was open at the last render, for the row's edge to move with it.
+  const closing = useRef<HTMLElement | null>(null);
+  const held = useRef<HTMLElement | null>(null);
+  const settling = useRef(false);
+  const wasPanel = useRef(false);
+  const edgeMove = useRef<Animation | null>(null);
+  const [panelWidth, setPanelWidth] = useState(0);
+  // The workspace pane on the page, which a resized chat stays inside.
+  const [pane, setPane] = useState<DOMRect | null>(null);
+  const [sized, setSized] = useState(() => new Map(sizes));
+  const launcherRef = useRef<HTMLButtonElement>(null);
+  // Set while a press lands in the directory or on the launcher; React portals count as inside.
+  const inside = useRef(false);
+  // Not measured yet, it is as it mostly is: wide.
+  const layout = dockLayout(panelWidth || Infinity);
+  const [busy, setBusy] = useState(false);
+  const [error, fail] = useState("");
+  // Creating a DM may finish after the person has closed the dock or changed space.
+  const opening = useRef(false);
+  useEffect(
+    () => () => {
+      opening.current = false;
+    },
+    [],
+  );
+
+  const entries = useBotRoster(props);
   // Read before the list is asked for, so each row has its last message as it opens.
   useLoadPreviews(
     entries.map((entry) => entry.preview),
@@ -495,19 +554,24 @@ function Dock(props: Props & { page: string; onChat: boolean }) {
       const width = panel.clientWidth;
       setPanelWidth(width);
       setPane(panel.getBoundingClientRect());
-      setWindows((prev) => fitWindows(prev, dockLayout(width).capacity));
+      // The Bots list opens over the end of the row: a chat it leaves no room for goes back into
+      // its icon, the oldest first, rather than being cut off at the row's other end.
+      setWindows((prev) => fitWindows(prev, dockLayout(width, open).capacity));
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(panel);
     return () => observer.disconnect();
-  }, [compact, available]);
+  }, [compact, available, open]);
   useLayoutEffect(() => {
     const panel = dock.current?.parentElement;
     if (!panel || compact || !available) return;
     panel.style.setProperty("--bot-rail-clearance", railClearance(entries.length) + "px");
+    // What a reply box in the launcher's corner keeps clear of it, so Send is never under it.
+    panel.style.setProperty("--bot-rail-inset", railClearance(1) + "px");
     return () => {
       panel.style.removeProperty("--bot-rail-clearance");
+      panel.style.removeProperty("--bot-rail-inset");
     };
   }, [available, compact, entries.length]);
   // On the phone the dock sits in the header row, and how wide that row is decides one face or two.
@@ -521,13 +585,8 @@ function Dock(props: Props & { page: string; onChat: boolean }) {
     observer.observe(header);
     return () => observer.disconnect();
   }, [compact, available]);
-  // The page keeps a gutter clear of the launcher (`--bot-dock-gutter`), so tell it how wide the
-  // launcher is: the rail is as wide as the circle, however many faces. Written only when it
-  // changes, and
-  // removed when the dock goes away or is hidden (Settings), where the gutter falls back to the
-  // circle's width.
-  const gutterPanel = useRef<HTMLElement | null>(null);
   // Where a closing surface shrinks to: the launcher as it last was, hidden while the surface is open.
+  const labelPanel = useRef<HTMLElement | null>(null);
   const launcherBox = useRef<Box>({ width: 44, height: 44, radius: 22 });
   const [railHeight, setRailHeight] = useState(parseFloat(primitive.size.touch));
   useLayoutEffect(() => {
@@ -535,19 +594,11 @@ function Dock(props: Props & { page: string; onChat: boolean }) {
     const width = launcherRef.current?.offsetWidth;
     if (!panel || compact || !width) return;
     launcherBox.current = boxOf(launcherRef.current as HTMLButtonElement);
-    gutterPanel.current = panel;
-    if (panel.style.getPropertyValue("--bot-launcher-width") !== width + "px")
-      panel.style.setProperty("--bot-launcher-width", width + "px");
     // With its "New bot" label it is wider than the margin beside a centred composer.
+    labelPanel.current = panel;
     panel.toggleAttribute("data-bot-launcher-label", width > 2 * launcherBox.current.height);
   });
-  useLayoutEffect(
-    () => () => {
-      gutterPanel.current?.style.removeProperty("--bot-launcher-width");
-      gutterPanel.current?.removeAttribute("data-bot-launcher-label");
-    },
-    [],
-  );
+  useLayoutEffect(() => () => labelPanel.current?.removeAttribute("data-bot-launcher-label"), []);
   // A full bot chat asked to float again: open it here once its entry has loaded.
   const request = useFloatRequest();
   const floatable = compact
@@ -595,11 +646,11 @@ function Dock(props: Props & { page: string; onChat: boolean }) {
   // Resizing a chat from its top or left edge, or the corner between: it stays in its corner by
   // the launcher and grows up and left. A pane that shrinks makes it smaller for as long as it
   // has to; the size chosen comes back with the room.
-  // The chats are anchored to the launcher as the Bots panel is: over it, on its right edge, and
-  // over the page's input where that is taller. A narrow pane's chat is in the rail's place.
-  const clearance = useChatClearance(dock, available && !compact && windows.open.length > 0);
-  const lift = layout.narrow ? clearance : rowLift(railHeight, open, clearance);
-  const chatPane = pane && { width: pane.width, height: pane.height - lift };
+  // The chats are anchored to the launcher as the Bots panel is: over it, on its right edge. They
+  // cover the page's input behind them until closed. A narrow pane's chat is in the rail's place.
+  // As tall beside the open panel as over the launcher, so a chat only slides when the panel
+  // opens or closes: a resize under a press on its header would move the button pressed.
+  const chatPane = pane;
   const sizeOf = (key: string) => {
     const chosen = sized.get(key);
     return chosen && chatPane && !compact
@@ -758,12 +809,36 @@ function Dock(props: Props & { page: string; onChat: boolean }) {
     if (!open || compact) return;
     // The press that opened the directory landed on the launcher before this listened.
     inside.current = false;
-    const down = () => {
-      if (dismissesDirectory({ type: "pointerdown", inside: inside.current })) dismissOutside();
+    // A press on a chat beside it waits for the release, and for the click that follows: the row
+    // slides as the panel goes, which would take the button pressed from under the pointer.
+    let pending: (() => void) | null = null;
+    const down = (event: PointerEvent) => {
+      const outside = dismissesDirectory({ type: "pointerdown", inside: inside.current });
       inside.current = false;
+      if (!outside) return;
+      const target = event.target;
+      const onChat =
+        target instanceof Node &&
+        [...chatRefs.current.values()].some((chat) => chat.contains(target));
+      if (!onChat) return dismissOutside();
+      pending?.();
+      const up = () => {
+        pending?.();
+        setTimeout(dismissOutside);
+      };
+      pending = () => {
+        window.removeEventListener("pointerup", up);
+        window.removeEventListener("pointercancel", up);
+        pending = null;
+      };
+      window.addEventListener("pointerup", up);
+      window.addEventListener("pointercancel", up);
     };
     document.addEventListener("pointerdown", down);
-    return () => document.removeEventListener("pointerdown", down);
+    return () => {
+      document.removeEventListener("pointerdown", down);
+      pending?.();
+    };
   }, [open, compact]);
   // How far the row's chats are too wide for it. Read from the page, so a chat being resized counts
   // as it is drawn.
@@ -1468,12 +1543,12 @@ function Dock(props: Props & { page: string; onChat: boolean }) {
   const paneClass =
     "pointer-events-auto flex max-h-[min(720px,90dvh)] min-h-0 max-w-full flex-col overflow-hidden rounded-t-ds-lg border border-b-0 border-border-default bg-surface shadow-(--ds-shadow-floating) outline-none";
   // The dock covers the pane under its header without taking a press: the rail or the panel in the
-  // bottom-right corner, over everything, and the row of chats over the rail, ending on its right
-  // edge (or along the foot, just left of the panel, while it is open). In a narrow pane the chat takes the rail's place.
+  // bottom-right corner, over everything, and the row of chats on the bottom edge beside it, just
+  // left of the rail (or of the panel, while it is open). In a narrow pane the chat takes the rail's place.
   return (
     <aside
       ref={dock}
-      data-bot-dock=""
+      data-bot-dock="float"
       className="pointer-events-none absolute inset-x-0 top-(--ds-layout-header) bottom-0 z-20"
       aria-label="Bot chats"
       onKeyDown={(e) => {
@@ -1498,12 +1573,12 @@ function Dock(props: Props & { page: string; onChat: boolean }) {
         cover
         // What is on its way out of the row (a chat closing) stops at its edges too.
         className="absolute bottom-0 left-ds-4 max-h-full overflow-x-clip"
-        // The cover stays off the room under the chats for their shadow, where nothing floats.
+        // The cover stays off the room under a chat in the rail's place, for its shadow; chats on
+        // the bottom edge have none.
         style={
           {
-            bottom: lift,
             right: layout.narrow ? railRight : rowRight(open),
-            "--edge-cover-end": primitive.space[4],
+            "--edge-cover-end": layout.narrow ? primitive.space[4] : "0px",
           } as CSSProperties
         }
       >
@@ -1536,15 +1611,17 @@ function Dock(props: Props & { page: string; onChat: boolean }) {
                       hideChat(current);
                     }
                   }}
-                  // Floats like the bot list, its corners and gap matching the launcher's, at a size that
-                  // keeps the page header and the first rows behind it readable.
+                  // Floats like the bot list, its corners and gap matching the launcher's, two thirds of
+                  // the reading width: room to read a reply as in a full chat. Never over the page header.
                   // Resized, it keeps the person's size in its corner, as much of it as the pane has
                   // room for (narrower, the dock's row shrinks it, down to the minimum).
                   data-sized={sizeOf(current.key) ? "" : undefined}
                   style={sizeStyle(sizeOf(current.key), chatPane, layout.narrow)}
                   className={cn(
                     paneClass,
-                    "relative mb-ds-4 h-[min(720px,60dvh)] w-[calc(var(--ds-layout-reading)/2)] shrink-0 rounded-b-ds-lg border-b",
+                    // Narrow, it is in the rail's place, off the foot as the rail is.
+                    "relative h-[min(720px,90dvh)] w-[calc(var(--ds-layout-reading)*2/3)] shrink-0",
+                    layout.narrow && "mb-ds-4 rounded-b-ds-lg border-b",
                   )}
                 >
                   {/* Pointer only: the chat works the same at its own size. */}

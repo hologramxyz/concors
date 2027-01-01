@@ -30,7 +30,7 @@ To share a running project preview, choose **Share with team** beside the previe
 
 ## Personal bots
 
-On desktop, choose **New bot** in the lower right, or **Explore Concors → Add a bot** in the sidebar. Once you have a bot, the same button lists your bots and **New bot** is at the top of the list. On the phone, open **Bots → New bot** in the header.
+On desktop, open the bots at the top right (or in the lower right, if **Settings → Appearance → Bot placement** puts them there) and choose **New bot**, or **Explore Concors → Add a bot** in the sidebar. On the phone, open **Bots → New bot** in the header.
 
 Pick a template under **Create on Concors**. **Custom** also takes a name and instructions. If external connections are unavailable, the dialog opens directly to templates. Select **Change** to adjust where it runs and who has access. Choose **Continue** to customize the avatar, then **Create bot**. If **Connect your bots** is available, you can also connect Devin or Grok Bot. Those bots run on their own service. Rename the bot and adjust its model or instructions later. A private bot in a team workspace stays private. It cannot join team channels.
 
