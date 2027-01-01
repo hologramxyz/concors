@@ -12,6 +12,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { TeamContext } from "./state";
+import { heldByQueue } from "./ended-bot-work";
 import { useAssignment } from "./host-jobs";
 import { jobLabels } from "./job-control";
 import { JobProgress } from "./thread-jobs";
@@ -38,7 +39,9 @@ export function SessionAssignment({
   const status =
     latest.status === "working" && (agent.status === "needs_input" || agent.pending?.length)
       ? "needs_input"
-      : latest.status;
+      : heldByQueue(latest, agent)
+        ? "waiting"
+        : latest.status;
   const label = (current?.name ?? "Bot") + " " + jobLabels[status];
   const refresh = async () => {
     if (activeTeam) void data.refresh();

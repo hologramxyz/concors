@@ -1,0 +1,78 @@
+import { describe, expect, it, vi } from "vitest";
+import { clearEndedBotWork, endedBotWork, heldByQueue } from "./ended-bot-work";
+
+const job = {
+  hostId: "maya",
+  machineId: "mac",
+  status: "stopped" as const,
+  actions: ["bot-1", "bot-2"],
+  sessions: ["chat"],
+};
+const queued = (id: string) => ({ id, text: "", attachments: [], queuedAt: "" });
+const chat = { id: "chat", status: "idle" as const, queue: [queued("bot-1"), queued("mine")] };
+
+describe("endedBotWork", () => {
+  it("takes a stopped bot's instruction out of a paused queue and leaves the host's", () => {
+    expect(endedBotWork([job], [chat], [], "maya", "mac")).toEqual({
+      remove: [{ kind: "queue-remove", sessionId: "chat", id: "bot-1" }],
+      interrupt: [],
+    });
+  });
+
+  it("keeps the instruction while the bot may still steer", () => {
+    for (const status of ["working", "paused", "needs_input", "waiting"] as const)
+      expect(endedBotWork([{ ...job, status }], [chat], [], "maya", "mac").remove).toEqual([]);
+  });
+
+  it("leaves other hosts, machines and chats alone", () => {
+    expect(endedBotWork([job], [chat], [], "leo", "mac").remove).toEqual([]);
+    expect(endedBotWork([job], [chat], [], "maya", "linux").remove).toEqual([]);
+    expect(endedBotWork([job], [{ ...chat, id: "other" }], [], "maya", "mac").remove).toEqual([]);
+  });
+
+  it("interrupts the turn the bot started, such as one waiting on an approval", () => {
+    const running = { id: "chat", status: "needs_input" as const, turnId: "turn", queue: [] };
+    const delivered = [{ id: "bot-2", sessionId: "chat" }];
+    expect(endedBotWork([job], [running], delivered, "maya", "mac").interrupt).toEqual([
+      { id: "bot-2", sessionId: "chat", turnId: "turn" },
+    ]);
+    // The host's own turn, with the bot's instruction still queued behind it, keeps running.
+    expect(
+      endedBotWork([job], [{ ...running, queue: [queued("bot-2")] }], delivered, "maya", "mac")
+        .interrupt,
+    ).toEqual([]);
+    expect(endedBotWork([job], [running], [], "maya", "mac").interrupt).toEqual([]);
+    expect(
+      endedBotWork([job], [{ ...running, status: "done" as const }], delivered, "maya", "mac")
+        .interrupt,
+    ).toEqual([]);
+  });
+});
+
+describe("clearEndedBotWork", () => {
+  const work = {
+    remove: [{ kind: "queue-remove" as const, sessionId: "chat", id: "bot-1" }],
+    interrupt: [{ id: "bot-2", sessionId: "chat", turnId: "turn" }],
+  };
+  it("removes, then interrupts a turn the machine says is unfinished", async () => {
+    const request = vi.fn(async (_operation: unknown) => ({ status: "ok" }));
+    await clearEndedBotWork(work, request);
+    expect(request.mock.calls.map(([op]) => op)).toEqual([
+      work.remove[0],
+      { kind: "queue-completion", sessionId: "chat", id: "bot-2" },
+      { kind: "interrupt", sessionId: "chat", turnId: "turn" },
+    ]);
+  });
+  it("leaves the running turn when the bot's has already finished", async () => {
+    const request = vi.fn(async () => ({ status: "ok", queuedCompletion: { status: "done" } }));
+    await clearEndedBotWork({ remove: [], interrupt: work.interrupt }, request);
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+});
+
+it("says a bot is held while its instruction waits in a paused queue", () => {
+  const working = { ...job, status: "working" as const };
+  expect(heldByQueue(working, { ...chat, queuePaused: true })).toBe(true);
+  expect(heldByQueue(working, chat)).toBe(false);
+  expect(heldByQueue(working, { queue: [queued("mine")], queuePaused: true })).toBe(false);
+});

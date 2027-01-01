@@ -1,0 +1,83 @@
+/**
+ * What a bot left in a chat after it lost the chat. Ending its access, by deleting the share
+ * message, stopping access, lowering it to Can read or pressing Stop, stops its job on the
+ * server. The instruction it already queued lives in the machine's queue, and the turn it
+ * started may be waiting on an approval, so the host's app takes both away: nothing a bot asked
+ * for runs once it may no longer steer.
+ *
+ * This does not decide who may steer. The server does, and says so by stopping the job.
+ */
+import type { BotJob } from "@concors/api-client";
+import type { AgentInfo, AgentOperation } from "@concors/protocol";
+
+type Job = Pick<BotJob, "hostId" | "machineId" | "status" | "actions" | "sessions">;
+type Chat = Pick<AgentInfo, "id" | "queue" | "status"> & { turnId?: AgentInfo["turnId"] };
+/** An instruction handed to a chat whose turn has not been reported as finished. */
+export interface Delivered {
+  id: string;
+  sessionId: string;
+}
+export interface EndedBotWork {
+  /** Queued instructions to take out. */
+  remove: Extract<AgentOperation, { kind: "queue-remove" }>[];
+  /** Running turns to interrupt, once the machine confirms `id` has not finished. */
+  interrupt: { id: string; sessionId: string; turnId: string }[];
+}
+
+export function endedBotWork(
+  jobs: Job[],
+  chats: Chat[],
+  delivered: Delivered[],
+  user: string,
+  machine: string,
+): EndedBotWork {
+  const work: EndedBotWork = { remove: [], interrupt: [] };
+  for (const job of jobs) {
+    if (job.hostId !== user || job.machineId !== machine) continue;
+    if (job.status !== "stopped" && job.status !== "done") continue;
+    for (const chat of chats) {
+      if (!job.sessions?.includes(chat.id)) continue;
+      const queued = (chat.queue ?? []).filter((q) => job.actions.includes(q.id));
+      for (const q of queued)
+        work.remove.push({ kind: "queue-remove", sessionId: chat.id, id: q.id });
+      // Only one turn runs at a time. An instruction that left the queue unfinished is it.
+      const running = delivered.find(
+        (d) =>
+          d.sessionId === chat.id &&
+          job.actions.includes(d.id) &&
+          !queued.some((q) => q.id === d.id),
+      );
+      if (running && chat.turnId && ["starting", "working", "needs_input"].includes(chat.status))
+        work.interrupt.push({ id: running.id, sessionId: chat.id, turnId: chat.turnId });
+    }
+  }
+  return work;
+}
+
+/** A bot shows Working while its instruction sits in a queue the host paused. */
+export function heldByQueue(
+  job: Pick<BotJob, "status" | "actions">,
+  chat: Pick<AgentInfo, "queue" | "queuePaused">,
+) {
+  return (
+    job.status === "working" &&
+    !!chat.queuePaused &&
+    !!chat.queue?.some((q) => job.actions.includes(q.id))
+  );
+}
+
+type Request = (operation: AgentOperation) => Promise<{
+  status: string;
+  queuedCompletion?: unknown;
+}>;
+
+/** Applies `endedBotWork` on one machine. A failure is retried on the next look. */
+export async function clearEndedBotWork(work: EndedBotWork, request: Request) {
+  for (const operation of work.remove) await request(operation).catch(() => undefined);
+  for (const { id, sessionId, turnId } of work.interrupt) {
+    // The bot's turn may have ended and the host started their own since the last look.
+    const done = await request({ kind: "queue-completion", sessionId, id }).catch(() => null);
+    if (!done || done.status !== "ok" || done.queuedCompletion) continue;
+    await request({ kind: "interrupt", sessionId, turnId }).catch(() => undefined);
+  }
+}

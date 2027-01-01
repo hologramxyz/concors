@@ -173,7 +173,9 @@ function ShareForm({
               maxLength={2000}
               onChange={(e) => setNote(e.currentTarget.value)}
               placeholder={
-                picked.kind === "bot" ? "What should it do?" : "What should people look at?"
+                picked.kind === "bot" && access === "steer"
+                  ? "What should it do?"
+                  : "What should people look at?"
               }
             />
           </Field>

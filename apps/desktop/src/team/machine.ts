@@ -163,7 +163,9 @@ export async function runPersonalAction(
         c.state.status === "ready" &&
         c.state.daemon.capabilities?.includes(QUEUED_COMPLETION_CAPABILITY);
       if (!track || !userId) {
-        await agent({ kind: "queue-add", sessionId, text });
+        // The queued entry takes the action's ID, which is how it is found if the bot loses the chat.
+        const { outcome } = await c.requestAgent({ kind: "queue-add", sessionId, text }, action.id);
+        if (outcome.status === "error") throw new Error(outcome.message);
         return;
       }
       const cancel = trackSessionCompletion(userId, action, workspace.machineId, sessionId);

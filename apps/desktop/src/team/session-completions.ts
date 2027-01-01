@@ -43,6 +43,14 @@ export function trackSessionCompletion(
   return () => forget(key);
 }
 
+/** The instructions handed to chats on this machine whose turns are not yet reported. */
+export function deliveredTo(user: string, machine: string) {
+  const owner = prefix(user);
+  return [...watches]
+    .filter(([key, watch]) => key.startsWith(owner) && watch.machine === machine)
+    .map(([, { id, sessionId }]) => ({ id, sessionId }));
+}
+
 export function resumeSessionCompletions(user: string, machine: string, c: DaemonConnection) {
   const owner = prefix(user);
   try {

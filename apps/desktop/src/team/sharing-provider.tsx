@@ -15,7 +15,9 @@ import { useFleet, type Fleet } from "@/machines/fleet-context";
 import { useTeam } from "./state";
 import { projectsFor, shareChoice } from "./share-inventory";
 import { createShareSession, forkDraft } from "./share-session";
+import { clearEndedBotWork, endedBotWork } from "./ended-bot-work";
 import { HostJobsContext } from "./host-jobs";
+import { deliveredTo } from "./session-completions";
 import { useHostIndex } from "./use-host-index";
 import { HostSharesContext, SharingContext } from "./sharing";
 import type { ShareChoice, ShareMachine, Sharing } from "./share-types";
@@ -41,6 +43,28 @@ export function SharingProvider({ children }: Props) {
   const value = useTeamShares(teamId, user ?? "", fleet, async () => {
     await Promise.all([host.refresh(), personalId && personal.refresh()]);
   });
+  // Take out what a bot queued or started in a chat it has since lost.
+  const ended = home.data?.sessionJobs ? jobs.data : undefined;
+  useEffect(() => {
+    if (!ended || !user || !fleet) return;
+    for (const source of fleet.sources) {
+      const c = source.connection.transport;
+      if (source.indexed || !source.canEdit || !c) continue;
+      const machineId = source.host.machineId;
+      const work = endedBotWork(
+        ended,
+        source.agents,
+        deliveredTo(user, machineId),
+        user,
+        machineId,
+      );
+      if (work.remove.length || work.interrupt.length)
+        void clearEndedBotWork(
+          work,
+          async (operation) => (await c.requestAgent(operation, crypto.randomUUID())).outcome,
+        );
+    }
+  }, [ended, fleet, user]);
   return (
     <SharingContext value={value}>
       {value && fleet && (
