@@ -342,3 +342,44 @@ test("the sidebar's sections sit one small step under the rows above them", asyn
     .evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().height));
   expect(Math.min(...heights)).toBeGreaterThanOrEqual(44);
 });
+
+test("a Tasks board card keeps its dismiss button in the corner and its labels apart", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const ui = await enter(page);
+  await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
+  await ui.locator("#mobile-sidebar").getByRole("button", { name: "Tasks", exact: true }).click();
+  await ui.getByRole("button", { name: "Display options" }).click();
+  await ui.getByRole("button", { name: "Board", exact: true }).click();
+  const card = ui.locator("[data-task-board]").first();
+  await expect(card).toBeVisible();
+  const box = async (locator: Locator) => {
+    const found = await locator.boundingBox();
+    if (!found) throw new Error("Element is missing");
+    return found;
+  };
+  const cardBox = await box(card);
+  const dismiss = await box(card.getByRole("button", { name: /^Dismiss task/ }));
+  const icon = await box(card.getByRole("button", { name: /^Dismiss task/ }).locator("svg"));
+  expect(icon.width).toBeGreaterThan(12);
+  expect(dismiss.y).toBeCloseTo(cardBox.y, 0);
+  expect(dismiss.x + dismiss.width).toBeCloseTo(cardBox.x + cardBox.width, 0);
+  // A tap on the title opens the task, so the title starts below the dismiss button.
+  const title = await box(card.locator("[data-task-metadata] + span"));
+  expect(title.y).toBeGreaterThanOrEqual(dismiss.y + dismiss.height);
+  // Nothing in the card's first lines runs into another label or under the dismiss button.
+  const labels = await Promise.all(
+    (await card.locator("[data-task-metadata] > *").all()).map((label) => box(label)),
+  );
+  for (const [index, label] of labels.entries()) {
+    expect(label.width).toBeGreaterThan(16);
+    const overlapsDismiss =
+      label.x + label.width > dismiss.x + 14 && label.y < dismiss.y + dismiss.height - 14;
+    expect(overlapsDismiss).toBe(false);
+    for (const other of labels.slice(index + 1)) {
+      const apart = other.y >= label.y + label.height - 1 || other.x >= label.x + label.width - 1;
+      expect(apart).toBe(true);
+    }
+  }
+});
