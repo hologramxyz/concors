@@ -9,22 +9,30 @@ const entry = { id: "retry", text: "Try that again", queuedAt: "" };
 const settled: Chat = { id: "chat", status: "failed", turnId: "one" };
 const working = (turnId: string): Chat => ({ id: "chat", status: "working", turnId });
 
-/** A machine whose chat moves on by one state each time the app waits. */
-function machine(states: Chat[][], answers: Partial<Record<AgentOperation["kind"], object>> = {}) {
+/** A machine whose chat moves on by one state each time the app waits. The last says it is over. */
+function machine(states: (Chat[] | "over")[], answers: Partial<Record<string, object>> = {}) {
   const asked: string[] = [];
+  let agents: Chat[] = [];
   return {
     asked,
-    next: async () => void (states.length > 1 && states.shift()),
+    next: vi.fn(async () => void (states.length > 1 && states.shift())),
     chats: {
       get agents() {
-        return states[0] as AgentInfo[];
+        if (states[0] && states[0] !== "over") agents = states[0];
+        return agents as AgentInfo[];
       },
       requestAgent: vi.fn(async (operation: AgentOperation) => {
-        if (operation.kind !== "queue-completion")
-          asked.push(
-            operation.kind + ("turnId" in operation ? ` ${String(operation.turnId)}` : ""),
-          );
-        return { outcome: { status: "ok", ...answers[operation.kind] } } as never;
+        const { kind } = operation;
+        if (kind !== "queue-completion")
+          asked.push(kind + ("turnId" in operation ? ` ${String(operation.turnId)}` : ""));
+        const over = kind === "queue-completion" && states[0] === "over";
+        return {
+          outcome: {
+            status: "ok",
+            ...(over && { queuedCompletion: { status: "done" } }),
+            ...answers[kind],
+          },
+        } as never;
       }),
     },
   };
@@ -32,28 +40,41 @@ function machine(states: Chat[][], answers: Partial<Record<AgentOperation["kind"
 
 describe("endTurns", () => {
   it("waits for a retry its machine has taken but whose chat still shows the last failure", async () => {
-    const m = machine([[settled], [settled], [working("pending:two")], [working("two")]]);
+    const m = machine([[settled], [settled], [working("pending:two")], [working("two")], "over"]);
     await endTurns(m.chats, [turn], "stop", m.next);
     expect(m.asked).toEqual(["interrupt two"]);
   });
 
-  it("finds a new chat by the request that opened it", async () => {
+  it("finds a new chat by the request that opened it, however long that takes", async () => {
     const botStart = { actionId: "retry" } as AgentInfo["botStart"];
-    const m = machine([[], [{ ...working("one"), botStart }]]);
+    const opening = Array.from({ length: 100 }, () => []);
+    const m = machine([...opening, [{ ...working("one"), botStart }], "over"]);
     await endTurns(m.chats, [{ id: "retry", sessionId: null }], "stop", m.next);
     expect(m.asked).toEqual(["interrupt one"]);
   });
 
-  it("drops what a stopped task was told, and leaves it for a paused one", async () => {
+  it("goes on to the retry after the turn that was in its way", async () => {
+    const m = machine([[working("mine")], [working("two")], "over"]);
+    await endTurns(m.chats, [turn], "stop", m.next);
+    expect(m.asked).toEqual(["interrupt mine", "interrupt two"]);
+  });
+
+  it("drops what a stopped task was told, unless its chat took it first", async () => {
     const held = { ...settled, queue: [entry], queuePaused: true } as Chat;
-    const stopped = machine([[held]]);
-    await endTurns(stopped.chats, [turn], "stop", stopped.next);
-    expect(stopped.asked).toEqual(["queue-remove"]);
+    const dropped = machine([[held], [settled], "over"]);
+    await endTurns(dropped.chats, [turn], "stop", dropped.next);
+    expect(dropped.asked).toEqual(["queue-remove"]);
+    const taken = machine([[held], [working("two")], "over"]);
+    await endTurns(taken.chats, [turn], "stop", taken.next);
+    expect(taken.asked).toEqual(["queue-remove", "interrupt two"]);
+  });
+
+  it("leaves what a paused task was told, unless a retry is letting it go on", async () => {
+    const held = { ...settled, queue: [entry], queuePaused: true } as Chat;
     const paused = machine([[held]]);
     await endTurns(paused.chats, [turn], "pause", paused.next);
     expect(paused.asked).toEqual([]);
-    // A retry is held only until its app lets it go on.
-    const going = machine([[held], [working("two")]]);
+    const going = machine([[held], [working("two")], "over"]);
     await endTurns(going.chats, [turn], "pause", going.next);
     expect(going.asked).toEqual(["interrupt two"]);
   });
@@ -70,7 +91,7 @@ describe("endTurns", () => {
     const message = "That turn is no longer active";
     const refusal = { interrupt: { status: "error", message } };
     const m = machine([[working("one")]], refusal);
-    await expect(endTurns(m.chats, [turn], "stop", m.next)).rejects.toThrow(message);
+    await expect(endTurns(m.chats, [turn], "pause", m.next)).rejects.toThrow(message);
     const older = machine([[working("one")], [settled]], {
       ...refusal,
       "queue-completion": { status: "error", message: "Unsupported" },

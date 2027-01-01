@@ -37,8 +37,17 @@ const base: TeamTask = {
 const question = "Should the Windows runner failure block the release?";
 const transport = {
   state: { status: "ready", daemon: { capabilities: [] } },
-  requestAgent: fn(() => Promise.resolve({ outcome: { status: "ok" } })),
+  agents: [{ id: "chat", turnId: "turn", status: "working" }],
+  // A turn that was interrupted has ended the next time the app asks.
+  requestAgent: fn(({ kind }: { kind: string }) => {
+    const queuedCompletion = interrupted() ? { status: "interrupted" } : undefined;
+    return Promise.resolve({
+      outcome: { status: "ok", ...(kind === "queue-completion" && { queuedCompletion }) },
+    });
+  }),
 };
+const interrupted = () =>
+  transport.requestAgent.mock.calls.some(([{ kind }]) => kind === "interrupt");
 const source = (asking: boolean) =>
   ({
     host: { machineId: "mini", label: "Pier’s Mac mini" },
@@ -128,7 +137,10 @@ const meta: Meta = {
   title: "Team/Bot task",
   parameters: { layout: "fullscreen" },
   beforeEach() {
-    const update = spyOn(api, "updateTeamTask").mockResolvedValue({ id: "task" });
+    const update = spyOn(api, "updateTeamTask").mockResolvedValue({
+      id: "task",
+      running: [{ id: ids.actionDone, sessionId: "chat" }],
+    });
     return () => update.mockRestore();
   },
 };
@@ -294,7 +306,9 @@ export const InThread: Story = {
         expect.any(String),
       ),
     );
-    await userEvent.click(canvas.getByRole("button", { name: "Edit" }));
+    const edit = canvas.getByRole("button", { name: "Edit" });
+    await waitFor(() => expect(edit).toBeEnabled());
+    await userEvent.click(edit);
     await expect(canvas.getByRole("textbox", { name: "Done when" })).toHaveValue(
       "Every item has an owner",
     );

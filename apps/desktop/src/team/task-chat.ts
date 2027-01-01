@@ -39,52 +39,55 @@ export function turnUnended(
   );
 }
 
+const tries = { stop: 300, pause: 60 };
 /**
  * Ends the turns this machine has taken for a task someone stopped or paused. One can end by itself
- * or still be on its way to its chat when the press arrives, so each is followed until it is over.
- * It reads the connection itself, because the person may have left the channel meanwhile.
+ * or still be on its way to its chat when the press arrives, so each is followed until the machine
+ * says it is over. It reads the connection itself, because the person may have left the channel.
  */
 export async function endTurns(
   chats: Pick<DaemonConnection, "agents" | "requestAgent">,
   turns: TeamTaskTurn[],
   kind: "stop" | "pause",
-  pause = () => new Promise<void>((resolve) => window.setTimeout(resolve, 300)),
+  pause = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms)),
 ) {
   let left = turns;
   let refused = "";
   const ask = async (operation: AgentOperation) =>
     (await chats.requestAgent(operation, crypto.randomUUID())).outcome;
   const over = async ({ id, sessionId }: TeamTaskTurn, attempt: number) => {
-    const chat = chats.agents.find((a) =>
-      sessionId ? a.id === sessionId : a.botStart?.actionId === id,
-    );
+    const find = () =>
+      chats.agents.find((a) => (sessionId ? a.id === sessionId : a.botStart?.actionId === id));
+    const chat = find();
     if (!chat) return false;
     const at = { sessionId: chat.id, id };
     if (chat.queue?.some((entry) => entry.id === id)) {
       // What a stopped task was told never runs. A paused one keeps it, and its chat can be holding
       // it for the person, or only until a retry lets it go on.
       if (kind === "pause") return !!chat.queuePaused && attempt >= 5;
-      return (await ask({ kind: "queue-remove", ...at })).status === "ok";
+      await ask({ kind: "queue-remove", ...at });
     }
     // Once its own turn is over, what the chat does now is the person's.
     const ended = await ask({ kind: "queue-completion", ...at });
     if (ended.status === "ok" && ended.queuedCompletion) return true;
-    const { turnId, status } = chats.agents.find((a) => a.id === chat.id) ?? chat;
+    const { turnId, status } = find() ?? chat;
     // An older machine cannot tell, so there a settled chat is over.
     if (!active({ status })) return ended.status === "error";
-    // A turn that is still starting cannot be interrupted yet.
-    if (!turnId || turnId.startsWith("pending:")) return false;
-    const outcome = await ask({ kind: "interrupt", sessionId: chat.id, turnId });
-    refused = outcome.status === "error" ? outcome.message : "";
-    return outcome.status === "ok";
+    // A turn that is still starting cannot be interrupted yet. One that was can take a moment to
+    // end, and the turn it stood in the way of comes next, so this looks again either way.
+    if (turnId && !turnId.startsWith("pending:")) {
+      const outcome = await ask({ kind: "interrupt", sessionId: chat.id, turnId });
+      refused = outcome.status === "error" ? outcome.message : "";
+    }
+    return false;
   };
-  // A new chat can take a while to open. One that never does has nothing to end.
-  for (let attempt = 0; attempt < 60; attempt++) {
+  // A new chat can take a while to open. A paused task waits less, so it can be resumed.
+  for (let attempt = 0; attempt < tries[kind]; attempt++) {
     const rest: TeamTaskTurn[] = [];
     for (const turn of left) if (!(await over(turn, attempt))) rest.push(turn);
     left = rest;
     if (!left.length) return;
-    await pause();
+    await pause(attempt < 60 ? 300 : 2000);
   }
   if (refused) throw new Error(refused);
 }
