@@ -1772,7 +1772,7 @@ export function CommandPreview({ command, lead }: { command: string; lead: strin
             type="button"
             aria-expanded={open}
             aria-controls={id}
-            className="mt-ds-1 flex cursor-pointer items-center gap-ds-1 rounded-ds-sm text-xs text-fg-secondary hover:text-fg-primary focus-visible:ring-1 focus-visible:ring-focus"
+            className="mt-ds-1 flex cursor-pointer items-center gap-ds-1 rounded-ds-sm text-xs text-fg-secondary hover:text-fg-primary focus-visible:ring-1 focus-visible:ring-focus pointer-coarse:min-h-(--ds-size-touch)"
             onClick={() => setOpen(!open)}
           >
             <ChevronRight className={`size-ds-icon-xs ${open ? "rotate-90" : ""}`} aria-hidden />
