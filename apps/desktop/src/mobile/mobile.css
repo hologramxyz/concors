@@ -93,7 +93,13 @@ body {
 }
 [data-task-board] [data-task-metadata] {
   flex-wrap: wrap;
+  align-content: flex-start;
   row-gap: 4px;
+}
+/* Whatever the card starts with, labels or its title, keeps clear of the button: a tap beside
+   it opens the task, and one line of labels is shorter than the button. */
+[data-task-board]:has(> .mobile-hit-area) > button > :first-child {
+  min-height: 32px;
   padding-right: 32px;
 }
 [data-task-board] [data-task-machine] {

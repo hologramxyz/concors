@@ -343,6 +343,9 @@ test("a Tasks board card keeps its dismiss button in the corner and its labels a
   const dismiss = await box(card.getByRole("button", { name: /^Dismiss task/ }));
   expect(dismiss.y).toBeCloseTo(cardBox.y, 0);
   expect(dismiss.x + dismiss.width).toBeCloseTo(cardBox.x + cardBox.width, 0);
+  // A tap on the title opens the task, so the title starts below the dismiss button.
+  const title = await box(card.locator("[data-task-metadata] + span"));
+  expect(title.y).toBeGreaterThanOrEqual(dismiss.y + dismiss.height);
   // Nothing in the card's first lines runs into another label or under the dismiss button.
   const labels = await Promise.all(
     (await card.locator("[data-task-metadata] > *").all()).map((label) => box(label)),
