@@ -3410,3 +3410,122 @@ it("restarts with no open or closed workspace for a standalone personal bot", as
   ).toBe("ok");
   await expect.poll(() => next.agents[0]?.status).toBe("done");
 });
+
+it("carries a bot on by itself once its plan limit resets, unless its person cancels", async () => {
+  vi.spyOn(ProviderRegistry.prototype, "installed").mockReturnValue(true);
+  vi.stubEnv("CONCORS_LIMIT_RESET_MARGIN_MS", "0");
+  const { a, id } = await setup();
+  const created = await action(a, {
+    kind: "create-personal-bot",
+    epoch: a.workspace!.epoch,
+    profile: { name: "editor", role: "Copy editor", instructions: "Check every draft." },
+    provider: "claude",
+  });
+  if (created.outcome.status !== "ok") throw new Error(created.outcome.message);
+  const botId = created.outcome.conversation.agent.id;
+  const agent = (sessionId = botId) => a.agents.find((agent) => agent.id === sessionId)!;
+  await expect.poll(() => agent()?.status).toBe("idle");
+  const users = async (sessionId = botId) => {
+    const read = await action(a, { kind: "read", sessionId });
+    if (read.outcome.status !== "ok") throw new Error(read.outcome.message);
+    return read.outcome.conversation.items.filter((item) => item.kind === "user");
+  };
+  /** Runs a turn that the plan limit ends, as Claude reports it, resetting `wait` ms from now. */
+  const limited = async (sessionId: string, text: string, wait: number) => {
+    const sharing = { revision: 0, providers: ["codex" as const] };
+    const sent = await a.requestAgent({ kind: "send", sessionId, text }, randomUUID(), sharing);
+    expect(sent.outcome.status).toBe("ok");
+    await expect.poll(() => agent(sessionId).status).toBe("working");
+    const runtime = providers.findLast((p) => p.turnId === agent(sessionId).turnId)!;
+    runtime.emit("account/limitReached", {
+      resetsAt: new Date(Date.now() + wait).toISOString(),
+    });
+    runtime.finish("failed");
+    await expect.poll(() => agent(sessionId).status).toBe("failed");
+  };
+
+  // Cancelled: the limit stays on the chat, and nothing is sent when it resets.
+  await limited(botId, "hold one", 400);
+  expect(agent().limit?.continuesAt).toEqual(expect.any(String));
+  expect(
+    (await action(a, { kind: "cancel-limit-continue", sessionId: botId })).outcome.status,
+  ).toBe("ok");
+  expect(agent().limit).toMatchObject({ continuesAt: null });
+  await new Promise((resolve) => setTimeout(resolve, 700));
+  expect(agent().status).toBe("failed");
+  expect((await users()).at(-1)?.text).toBe("hold one");
+
+  // Left alone: it is told to carry on, with the sharing its person approved still in place.
+  await limited(botId, "hold two", 400);
+  expect((await users()).at(-1)?.text).toBe("hold two");
+  await expect
+    .poll(async () => (await users()).at(-1)?.text)
+    .toBe("Continue from where you stopped.");
+  expect(agent().limit ?? null).toBeNull();
+  expect(agent().supervisorSharing).toEqual({ revision: 0, providers: ["codex"] });
+
+  // A regular chat waits for its person.
+  await limited(id, "hold three", 200);
+  expect(agent(id).limit).toEqual({ resetsAt: expect.any(String) });
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  expect(agent(id).status).toBe("failed");
+  expect((await users(id)).at(-1)?.text).toBe("hold three");
+
+  // Removing the subscription in use ends the wait: nobody chose the account it would carry on with.
+  providers.findLast((p) => p.turnId === agent().turnId)!.finish();
+  await expect.poll(() => agent().status).toBe("done");
+  const provider = (operation: Parameters<typeof a.requestProvider>[0]) =>
+    a.requestProvider(operation, randomUUID());
+  const saved = await provider({
+    kind: "save",
+    config: {
+      id: "claude-work",
+      label: "Claude Work",
+      engine: "claude",
+      enabled: true,
+      command: ["claude"],
+      subscription: { nickname: "Work" },
+    },
+    expectedRevision: 0,
+  });
+  if (saved.outcome.status !== "ok") throw new Error(saved.outcome.message);
+  const activated = await provider({
+    kind: "activate",
+    engine: "claude",
+    id: "claude-work",
+    expectedRevision: saved.outcome.revision,
+  });
+  if (activated.outcome.status !== "ok") throw new Error(activated.outcome.message);
+  await limited(botId, "hold four", 60_000);
+  expect(agent().limit?.continuesAt).toEqual(expect.any(String));
+  const removed = await provider({
+    kind: "remove",
+    id: "claude-work",
+    expectedRevision: activated.outcome.revision,
+  });
+  expect(removed.outcome.status).toBe("ok");
+  expect(agent().limit).toEqual({ resetsAt: expect.any(String), continuesAt: null });
+
+  // A carry-on that cannot be sent ends the wait and says why, instead of waiting for ever.
+  const original = AgentManager.prototype.request;
+  vi.spyOn(AgentManager.prototype, "request").mockImplementation(function (
+    this: AgentManager,
+    request,
+    owner,
+  ) {
+    if (
+      request.operation.kind === "send" &&
+      request.operation.text === "Continue from where you stopped."
+    )
+      return Promise.resolve({
+        type: "agent.result",
+        requestId: request.requestId,
+        outcome: { status: "error", message: "Reopen this chat to send messages." },
+      });
+    return original.call(this, request, owner);
+  });
+  await limited(botId, "hold five", 300);
+  await expect.poll(() => agent().error).toBe("Reopen this chat to send messages.");
+  expect(agent().limit).toEqual({ resetsAt: expect.any(String), continuesAt: null });
+  expect(agent().status).toBe("failed");
+});

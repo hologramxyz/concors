@@ -425,6 +425,32 @@ export class TestAgentProvider implements AgentProvider {
       );
       return { turn: { id: this.turnId, status: "inProgress", items: [] } };
     }
+    if (text === "primitive-usage-limit-resets") {
+      // As Claude runs out: it names the reset as it happens, says so, and the turn fails.
+      const turnId = this.turnId;
+      this.emit("account/limitReached", {
+        resetsAt: new Date(Date.now() + 10_000).toISOString(),
+      });
+      setTimeout(() => {
+        this.emit("item/completed", {
+          turnId,
+          item: {
+            id: `limit-${turnId}`,
+            type: "agentMessage",
+            text: "You've hit your 5-hour limit",
+          },
+        });
+        this.emit("turn/completed", {
+          turn: {
+            id: turnId,
+            status: "failed",
+            items: [],
+            error: { message: "Usage limit reached" },
+          },
+        });
+      }, 50);
+      return { turn: { id: this.turnId, status: "inProgress", items: [] } };
+    }
     if (text === "primitive-long-question") {
       // A question and a list of choices both taller than a short phone screen.
       void this.onRequest(

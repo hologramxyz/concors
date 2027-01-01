@@ -1,5 +1,5 @@
 import { undotted } from "@concors/client-core";
-import type { AgentPlanUsage, ProviderStatus } from "@concors/protocol";
+import type { AgentInfo, AgentPlanUsage, ProviderStatus } from "@concors/protocol";
 import { currentWindow, percentLabel, resetLabel } from "./usage-labels";
 
 /**
@@ -81,4 +81,28 @@ export function limitChoiceDetail(choice: {
     ? "Same sign-in as the account at its limit"
     : (usageGlance(choice.usage) ?? (choice.nickname === undefined ? null : "Usage not known"));
   return [origin, room].filter(Boolean).join(", ");
+}
+
+/**
+ * What a bot waiting for its plan limit to reset says. The machine carries it on by itself
+ * (regular chats are not), and it runs on the person's own plan, so the notice is where to call
+ * that off. The one time it names is when the bot carries on, which is a little after the reset.
+ * Nothing once the wait is cancelled or the bot is working again.
+ */
+export function limitContinueNotice(
+  agent: Pick<AgentInfo, "engine" | "provider" | "status" | "limit">,
+  now = Date.now(),
+): { headline: string; detail: string } | null {
+  if (agent.status !== "failed" || !agent.limit?.continuesAt) return null;
+  const left = Date.parse(agent.limit.continuesAt) - now;
+  const when =
+    left <= 0
+      ? "now"
+      : left < 60_000
+        ? "in less than a minute"
+        : (resetLabel(agent.limit.continuesAt, now) ?? "").replace("resets ", "");
+  return {
+    headline: limitHeadline(agent.engine ?? agent.provider, null, now),
+    detail: `The bot continues by itself ${when}`.trimEnd(),
+  };
 }

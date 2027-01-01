@@ -160,6 +160,22 @@ function missingThread(engine: string, threadId: string, error: unknown): boolea
 /** Claude's tools that change files. Their approvals reach the daemon as commands, named by tool. */
 /** What a chat is sent when the machine switches away from the account whose limit stopped it. */
 const CONTINUE_AFTER_LIMIT = "Continue from where you stopped.";
+/** Past the reset the provider named, so the account has room again when the bot asks. */
+const LIMIT_RESET_MARGIN = 30_000;
+/**
+ * When a bot the plan limit stopped carries on by itself: shortly after the reset. A reset that is
+ * unknown or already past gives no time, so a provider that keeps refusing cannot make a loop.
+ */
+export function limitContinueTime(
+  resetsAt: string | null,
+  now = Date.now(),
+  margin = LIMIT_RESET_MARGIN,
+): string | null {
+  const reset = resetsAt ? Date.parse(resetsAt) : NaN;
+  if (Number.isNaN(reset) || reset <= now) return null;
+  return new Date(reset + margin).toISOString();
+}
+const LIMIT_RESET_OWNER = "limit-reset";
 const FILE_TOOLS = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"]);
 
 export class AgentManager {
@@ -168,6 +184,8 @@ export class AgentManager {
   readonly #workspaceChanged: () => void;
   readonly #factory: AgentProviderFactory;
   readonly #runtimes = new Map<string, Runtime>();
+  /** Bots waiting for their plan limit to reset, by chat. */
+  readonly #limitTimers = new Map<string, ReturnType<typeof setTimeout>>();
   /** Agents replaying a whole history, whose items clients load as a page rather than one by one. */
   readonly #forkReplies = new Map<string, AgentItem[]>();
   readonly #quiet = new Map<string, { changed: boolean }>();
@@ -295,6 +313,9 @@ export class AgentManager {
       }
     for (const item of store.runningBackgroundItems())
       store.saveAgentItem({ ...item, status: "interrupted" });
+    // Bots that were waiting for their plan limit to reset when the daemon stopped.
+    for (const info of store.agents())
+      if (info.limit?.continuesAt) this.scheduleLimitContinue(info);
     queueMicrotask(() => {
       if (!this.#closed)
         for (const info of store.agents())
@@ -431,6 +452,8 @@ export class AgentManager {
     )
       this.#store.finishDelegatedTurn(prior, next.status, next.error);
     this.#store.saveAgent(next);
+    // A new turn, an account switch or a cancel ends the wait with the limit it belonged to.
+    if (prior.limit?.continuesAt !== next.limit?.continuesAt) this.scheduleLimitContinue(next);
     this.#emit({ type: "agent.state", agent: next });
     const runtime = this.#runtimes.get(id);
     if (
@@ -880,18 +903,35 @@ export class AgentManager {
   /** Applies a machine-wide subscription switch: every chat of that engine reloads credentials. */
   activateSubscription(request: ProviderRequest): ProviderResult {
     const op = request.operation;
+    // Removing the subscription in use puts the machine back on its own sign-in.
+    const removed =
+      op.kind === "remove"
+        ? this.registry.statuses().find((p) => p.id === op.id && p.subscription && p.active)
+        : undefined;
+    const engine =
+      op.kind === "activate" ? op.engine : removed ? subscriptionEngine(removed) : undefined;
     const result = this.registry.request(request);
-    if (op.kind !== "activate" || result.outcome.status !== "ok") return result;
+    if (!engine || result.outcome.status !== "ok") return result;
     const switched = (current: AgentInfo) => {
       try {
         const config = this.registry.config(current.provider);
-        return subscriptionEngine(config) === op.engine && !config.subscription;
+        return subscriptionEngine(config) === engine && !config.subscription;
       } catch {
         return false;
       }
     };
-    // A limit described the account the machine just switched away from.
     const limited = this.#store.agents().filter((current) => current.limit && switched(current));
+    if (op.kind !== "activate") {
+      // Nobody chose the account a bot would carry on with, so its wait ends; the limit stays.
+      for (const current of limited)
+        if (current.limit?.continuesAt && !this.ownCredentials(current))
+          this.update(current.id, {
+            limit: { resetsAt: current.limit.resetsAt, continuesAt: null },
+            updatedAt: current.updatedAt,
+          });
+      return result;
+    }
+    // A limit described the account the machine just switched away from.
     for (const current of limited)
       this.update(current.id, { limit: null, updatedAt: current.updatedAt });
     this.refreshSessions(switched);
@@ -917,6 +957,57 @@ export class AgentManager {
     this.update(info.id, { backgroundAgents: 0, updatedAt: info.updatedAt });
   }
   /**
+   * Waits for a bot's plan limit to reset. Regular chats are not carried on: a bot is left to work
+   * unattended, where a stop until someone looks loses the night, while a chat has its person there.
+   */
+  private scheduleLimitContinue(info: AgentInfo): void {
+    clearTimeout(this.#limitTimers.get(info.id));
+    this.#limitTimers.delete(info.id);
+    const at = info.limit?.continuesAt ? Date.parse(info.limit.continuesAt) : NaN;
+    if (this.#closed || Number.isNaN(at)) return;
+    // Node's timers hold about 24 days; a longer wait is looked at again then.
+    const wait = Math.min(Math.max(0, at - Date.now()), 2 ** 31 - 1);
+    const timer = setTimeout(() => {
+      this.#limitTimers.delete(info.id);
+      const current = this.#store.agents().find((agent) => agent.id === info.id);
+      if (!current?.limit?.continuesAt) return;
+      if (Date.parse(current.limit.continuesAt) > Date.now())
+        return this.scheduleLimitContinue(current);
+      this.continueAfterReset(current);
+    }, wait);
+    timer.unref();
+    this.#limitTimers.set(info.id, timer);
+  }
+  /** Carries on a bot whose turn the limit ended, now that the limit has reset. */
+  private continueAfterReset(stopped: AgentInfo): void {
+    // The wait is over whatever comes of it: a send that fails shows its error, not the wait.
+    this.update(stopped.id, {
+      limit: { resetsAt: stopped.limit?.resetsAt ?? null, continuesAt: null },
+      updatedAt: stopped.updatedAt,
+    });
+    if (stopped.status !== "failed" || !stopped.threadId || this.mutations.has(stopped.id)) return;
+    void this.request(
+      {
+        type: "agent.request",
+        requestId: randomUUID(),
+        operation: { kind: "send", sessionId: stopped.id, text: CONTINUE_AFTER_LIMIT },
+      },
+      // Keeps the sharing the bot's person approved, which a send from a client replaces.
+      LIMIT_RESET_OWNER,
+    ).then(
+      (sent) => {
+        if (sent.outcome.status === "error") this.fail(stopped.id, sent.outcome.message);
+      },
+      (error) => this.fail(stopped.id, error),
+    );
+  }
+  /** A configuration with its own credential directory stays on its account whatever is active. */
+  private ownCredentials(info: AgentInfo): boolean {
+    const config = this.registry.config(info.provider);
+    const key = ProviderRegistry.credentialEnvKey(config);
+    return Boolean(key && config.env?.[key]);
+  }
+  /**
    * Carries on a chat whose turn the limit ended, now that the machine runs on another account:
    * switching is how the person said to keep going, so they should not have to ask each chat again.
    * A chat that finished its turn despite the limit, or never had a conversation, is left alone.
@@ -925,10 +1016,7 @@ export class AgentManager {
     if (stopped.status !== "failed" || !stopped.threadId) return;
     // A bot's send carries the sharing its person approved; one made here would drop it.
     if (stopped.supervisor || stopped.personalBot) return;
-    // A configuration with its own credential directory stays on its account whatever is active.
-    const config = this.registry.config(stopped.provider);
-    const key = ProviderRegistry.credentialEnvKey(config);
-    if (key && config.env?.[key]) return;
+    if (this.ownCredentials(stopped)) return;
     const current = this.#store.agent(stopped.id);
     if (current.status !== "idle" || current.turnId !== stopped.turnId) return;
     void this.request({
@@ -1923,6 +2011,7 @@ export class AgentManager {
       }
       if (
         owner !== "webhook" &&
+        owner !== LIMIT_RESET_OWNER &&
         (info.supervisor || info.personalBot) &&
         ["send", "queue-add", "steer"].includes(op.kind)
       ) {
@@ -2068,6 +2157,14 @@ export class AgentManager {
             void this.drain(info.id).catch((error) => this.fail(info.id, error));
           });
         }
+        return this.result(request, info.id);
+      }
+      if (op.kind === "cancel-limit-continue") {
+        if (info.limit?.continuesAt)
+          this.update(info.id, {
+            limit: { resetsAt: info.limit.resetsAt, continuesAt: null },
+            updatedAt: info.updatedAt,
+          });
         return this.result(request, info.id);
       }
       if (op.kind === "queue-add" || op.kind === "queue-remove" || op.kind === "queue-pause") {
@@ -3131,6 +3228,18 @@ export class AgentManager {
       // Its background sub-agents ran on the same account, so they stopped with it.
       const stopped = this.#store.agent(id);
       if (stopped.status === "failed" && stopped.limit) this.abandonBackground(stopped);
+      // A bot is carried on once the limit resets; the time is saved, so a restart keeps the wait.
+      const continuesAt =
+        stopped.status === "failed" && (stopped.supervisor || stopped.personalBot)
+          ? limitContinueTime(
+              stopped.limit?.resetsAt ?? null,
+              Date.now(),
+              // Tests cannot wait out the margin.
+              Number(process.env["CONCORS_LIMIT_RESET_MARGIN_MS"] ?? LIMIT_RESET_MARGIN),
+            )
+          : null;
+      if (stopped.limit && continuesAt && stopped.threadId)
+        this.update(id, { limit: { ...stopped.limit, continuesAt }, updatedAt: stopped.updatedAt });
       return;
     }
     if (method === "item/started" || method === "item/completed") {
@@ -3585,6 +3694,8 @@ export class AgentManager {
     this.#closed = true;
     await this.mcpApps.close();
     clearInterval(this.#memoryTimer);
+    for (const timer of this.#limitTimers.values()) clearTimeout(timer);
+    this.#limitTimers.clear();
     this.stopVersionWatch();
     await this.nativeSessions.close();
     await this.accounts.close();
