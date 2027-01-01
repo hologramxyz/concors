@@ -268,6 +268,17 @@ test("private channels keep the lock across messages and threads, and only menti
   await expect(
     thread.getByRole("button", { name: "Send reply" }).locator(".lucide-arrow-up"),
   ).toBeVisible();
+  // The thread ends in the page's corner, where the bots sit: its Send stays clear of them.
+  const launcher = page
+    .locator("[data-bot-dock=float]")
+    .getByRole("button", { name: /^Bots/u })
+    .first();
+  const edge = async (button: typeof launcher) =>
+    (await button.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 };
+  const reply = await edge(thread.getByRole("button", { name: "Send reply" }));
+  expect(reply.x + reply.width).toBeLessThanOrEqual((await edge(launcher)).x);
+  await thread.getByRole("textbox").fill("On it");
+  await thread.getByRole("button", { name: "Send reply" }).click({ trial: true });
 });
 
 test("long code keeps its controls directly below the bot header as the reply scrolls", async ({
