@@ -223,6 +223,7 @@ function PageCard({ title, live, ...shown }: Shown & { title: string; live: bool
           variant="secondary"
           disabled={opening}
           aria-pressed={beside ? besideNow : undefined}
+          data-page-open={id}
           aria-label={`Open ${title}`}
           onClick={() => void open()}
         >

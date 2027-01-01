@@ -21,10 +21,14 @@ export function PagePanel({ page, onClose }: { page: PageToOpen; onClose: () => 
     return () => {
       const held = document.activeElement;
       if (held && held !== document.body && !node?.contains(held)) return;
-      if (opener instanceof HTMLElement && opener.isConnected)
-        opener.focus({ preventScroll: true });
+      // Its Open button is disabled, and so loses focus, while a page not yet loaded is fetched.
+      const back =
+        opener instanceof HTMLElement && opener !== document.body && opener.isConnected
+          ? opener
+          : document.querySelector<HTMLElement>(`[data-page-open="${CSS.escape(page.id)}"]`);
+      back?.focus({ preventScroll: true });
     };
-  }, []);
+  }, [page.id]);
   return (
     <SidePanel
       label={`Page ${page.name}`}
