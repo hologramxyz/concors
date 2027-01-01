@@ -559,6 +559,7 @@ test("an unfolded iPhone Duo held upright puts the header's controls beside the 
   await sheet.getByRole("menuitem", { name: "Changes" }).click();
   const changes = ui.getByRole("complementary", { name: "Changes" });
   await expect(changes).toBeVisible();
+  await expect(more).toBeFocused();
   await changes.getByRole("button", { name: "Close changes", exact: true }).click();
   await more.click();
   await sheet.getByRole("menuitem", { name: "Files", exact: true }).click();
@@ -567,6 +568,7 @@ test("an unfolded iPhone Duo held upright puts the header's controls beside the 
     .locator("#mobile-project-files")
     .getByRole("button", { name: "Back to chat", exact: true })
     .click();
+  await expect(more).toBeFocused();
   // The sidebar it opens again lists the tabs, and the title leaves with it.
   await ui.getByRole("button", { name: "Expand sidebar", exact: true }).click();
   await expect(title).toHaveCount(0);

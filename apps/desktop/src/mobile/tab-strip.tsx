@@ -406,7 +406,7 @@ export function MobileTabStrip({
             icon={<Ellipsis />}
             className="mobile-tab-strip-new mobile-icon mobile-glass"
             // The New tab sheet gives focus back to the button it was reached from.
-            triggerProps={{ "data-new-tab-trigger": "" }}
+            triggerProps={{ "data-new-tab-trigger": "", "data-more-trigger": "" }}
           >
             <RowMenuItem
               icon={<Plus />}
@@ -416,7 +416,16 @@ export function MobileTabStrip({
               New tab
             </RowMenuItem>
             {changesSession && (
-              <RowMenuItem icon={<FileDiff />} onSelect={() => toggleChanges(changesSession)}>
+              <RowMenuItem
+                icon={<FileDiff />}
+                onSelect={() => {
+                  toggleChanges(changesSession);
+                  // The panel takes no focus, so it stays on "…", as it did on the Changes button.
+                  document
+                    .querySelector<HTMLElement>(".mobile-header [data-more-trigger]")
+                    ?.focus({ preventScroll: true });
+                }}
+              >
                 <span className="flex items-center justify-between gap-ds-2">
                   Changes
                   {changes && changes.files > 0 && <ChangeSize summary={changes} />}

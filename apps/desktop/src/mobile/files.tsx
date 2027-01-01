@@ -171,9 +171,14 @@ export function MobileFiles({
   }, [open]);
   const close = () => {
     files.sidebar.setOpen(false);
-    requestAnimationFrame(() =>
-      document.getElementById("mobile-files-toggle")?.focus({ preventScroll: true }),
-    );
+    // Focus goes back to what opened Files: its own button, or the "…" that holds it instead.
+    requestAnimationFrame(() => {
+      const toggle = document.getElementById("mobile-files-toggle");
+      (toggle?.hidden
+        ? document.querySelector<HTMLElement>(".mobile-header [data-more-trigger]")
+        : toggle
+      )?.focus({ preventScroll: true });
+    });
   };
   return (
     <section
