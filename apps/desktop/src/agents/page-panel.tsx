@@ -7,28 +7,34 @@ import type { PageToOpen } from "@/files/context";
 // The page's toolbar and frame come with the page tab's chunk, as the page in a reply does.
 const PageBody = lazy(() => import("@/files/page-tab").then((tab) => ({ default: tab.PageBody })));
 
+function toOpen(id: string) {
+  document
+    .querySelector<HTMLElement>(`[data-page-open="${CSS.escape(id)}"]`)
+    ?.focus({ preventScroll: true });
+}
+
 /**
  * A page an agent made, open beside the chat it was sent in: a side panel like Changes, with the
  * page tab's toolbar and sandboxed frame below its header. In a narrow pane it covers the chat.
  */
 export function PagePanel({ page, onClose }: { page: PageToOpen; onClose: () => void }) {
-  // Focus comes to the panel, so Escape closes it straight away, and goes back to where it was.
+  // Focus comes to the panel, so Escape closes it straight away, and goes back to the page's Open
+  // button. A click does not focus a button in the Mac app, so the button is found, not remembered.
   const body = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const opener = document.activeElement;
     const node = body.current;
     node?.focus({ preventScroll: true });
     return () => {
       const held = document.activeElement;
       if (held && held !== document.body && !node?.contains(held)) return;
-      // Its Open button is disabled, and so loses focus, while a page not yet loaded is fetched.
-      const back =
-        opener instanceof HTMLElement && opener !== document.body && opener.isConnected
-          ? opener
-          : document.querySelector<HTMLElement>(`[data-page-open="${CSS.escape(page.id)}"]`);
-      back?.focus({ preventScroll: true });
+      toOpen(page.id);
     };
   }, [page.id]);
+  // Closed by hand, focus goes back before the panel has slid shut and taken it anywhere else.
+  const close = () => {
+    toOpen(page.id);
+    onClose();
+  };
   return (
     <SidePanel
       label={`Page ${page.name}`}
@@ -36,13 +42,13 @@ export function PagePanel({ page, onClose }: { page: PageToOpen; onClose: () => 
       onKeyDown={(event) => {
         if (event.key === "Escape" && !event.defaultPrevented) {
           event.stopPropagation();
-          onClose();
+          close();
         }
       }}
       header={
         <>
           <SidePanelTitle icon={<FileCode />}>{page.title ?? page.name}</SidePanelTitle>
-          <SidePanelClose label="Close page" keys="Esc" onClick={onClose} />
+          <SidePanelClose label="Close page" keys="Esc" onClick={close} />
         </>
       }
     >
@@ -54,7 +60,7 @@ export function PagePanel({ page, onClose }: { page: PageToOpen; onClose: () => 
             </p>
           }
         >
-          <PageBody key={page.id} page={page} />
+          <PageBody key={page.id} page={page} onEscape={close} />
         </Suspense>
       </div>
     </SidePanel>

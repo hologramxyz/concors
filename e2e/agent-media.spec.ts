@@ -141,6 +141,22 @@ test("a page, a picture and a video an agent made show in its reply, on a comput
     await shot("agent-media-page-beside-dark");
     await page.emulateMedia({ colorScheme: "light" });
 
+    // Escape pressed in the page itself still closes it, and focus goes back to its Open button,
+    // which a click alone does not focus in the Mac app.
+    const opener = log.getByRole("button", { name: /^Open / }).first();
+    const inside = beside.frameLocator("iframe").frameLocator('iframe[title="Interactive demo"]');
+    await inside.getByRole("heading", { name: "Launch report" }).click();
+    await page.keyboard.press("Escape");
+    await expect(beside).toHaveCount(0);
+    await expect(opener).toBeFocused();
+    await opener.click();
+    await opener.blur();
+    await page.getByRole("button", { name: "Close page" }).click();
+    await expect(beside).toHaveCount(0);
+    await expect(opener).toBeFocused();
+    await opener.click();
+    await expect(beside).toBeVisible();
+
     // Another page takes its place, and the first runs in the reply again.
     await log.getByRole("button", { name: "Open Numbers" }).click();
     await expect(page.getByRole("complementary", { name: "Page numbers.html" })).toBeVisible();

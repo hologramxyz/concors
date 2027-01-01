@@ -227,7 +227,7 @@ function PageCard({ title, live, ...shown }: Shown & { title: string; live: bool
           aria-label={`Open ${title}`}
           onClick={() => void open()}
         >
-          Open
+          {opening ? "Opening…" : "Open"}
         </Button>
       </span>
       {problem && (
