@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdir, open, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, open, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { connect } from "node:net";
 import { isAbsolute, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -20,6 +20,20 @@ export const PreviewRecipe = z.object({
 });
 export type PreviewRecipe = z.infer<typeof PreviewRecipe>;
 
+/**
+ * Why a launch did not produce a listening preview, so the stopped page can say what to do next
+ * instead of one message for every cause. `detail` is the last line the command printed.
+ */
+export const PreviewFailure = z.object({
+  reason: z.enum(["unregistered", "folder", "command", "permission", "exited", "port", "protocol"]),
+  detail: z.string().optional(),
+});
+export type PreviewFailure = z.infer<typeof PreviewFailure>;
+export interface PreviewLaunchResult {
+  status: number;
+  failure?: PreviewFailure;
+}
+
 export function previewLaunchPath(target: PreviewTarget) {
   return `/internal/preview/${target.protocol}/${target.port}`;
 }
@@ -33,11 +47,12 @@ export function registerPreviewLaunches(app: FastifyInstance, directory: string)
         .object({ port: PreviewPort, protocol: PreviewProtocol })
         .safeParse(request.params);
       if (!target.success) return reply.code(400).send();
-      if (request.body === undefined)
-        return reply.code(await previews.restart(target.data, request.query.wait === "1")).send();
-      const recipe = PreviewRecipe.safeParse(request.body);
-      if (!recipe.success) return reply.code(400).send();
-      return reply.code(await previews.start(target.data, recipe.data)).send();
+      const recipe = request.body === undefined ? null : PreviewRecipe.safeParse(request.body);
+      if (recipe && !recipe.success) return reply.code(400).send();
+      const result = recipe
+        ? await previews.start(target.data, recipe.data)
+        : await previews.restart(target.data, request.query.wait === "1");
+      return reply.code(result.status).send(result.failure);
     },
   );
 }
@@ -100,26 +115,46 @@ interface StartingPreview {
   ready: boolean;
 }
 
+const failed = (
+  reason: PreviewFailure["reason"],
+  status = 503,
+  detail?: string,
+): PreviewLaunchResult => ({ status, failure: { reason, ...(detail ? { detail } : {}) } });
+
+/** The last line a preview's command printed: usually the error it stopped on. */
+export function lastLogLine(log: string): string | undefined {
+  const line = log
+    // eslint-disable-next-line no-control-regex
+    .replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/g, "")
+    .split(/\r?\n/)
+    // eslint-disable-next-line no-control-regex
+    .map((entry) => entry.replace(/[\u0000-\u001f\u007f]+/g, " ").trim())
+    .findLast(Boolean);
+  return line && line.length > 200 ? line.slice(0, 199) + "…" : line;
+}
+
 /** Only local, explicitly registered commands are replayed. Never infer a command from /proc. */
 class PreviewLauncher {
   readonly #directory: string;
   readonly #pending = new Map<
     number,
-    { protocol: PreviewTarget["protocol"]; result: Promise<number> }
+    { protocol: PreviewTarget["protocol"]; result: Promise<PreviewLaunchResult> }
   >();
   readonly #starting = new Map<number, StartingPreview>();
+  /** Why the latest launch on a port ended, for a page that asks after it already has. */
+  readonly #ended = new Map<number, PreviewFailure["reason"]>();
 
   constructor(directory: string) {
     this.#directory = directory;
   }
 
-  start(target: PreviewTarget, recipe: PreviewRecipe): Promise<number> {
-    if (this.#pending.has(target.port)) return Promise.resolve(409);
+  start(target: PreviewTarget, recipe: PreviewRecipe): Promise<PreviewLaunchResult> {
+    if (this.#pending.has(target.port)) return Promise.resolve({ status: 409 });
     return this.#run(target, async () => {
       if ((await portState(target.port)) !== "closed" || this.#starting.has(target.port))
-        return 409;
+        return { status: 409 };
       const launch = await this.#launch(target, recipe);
-      if (launch === "failed") return 503;
+      if (launch === "failed") return this.#failure(target.port);
       const path = recipePath(this.#directory, target);
       const temporary = `${path}.${randomUUID()}.tmp`;
       try {
@@ -130,34 +165,68 @@ class PreviewLauncher {
       } finally {
         await rm(temporary, { force: true });
       }
-      return launch === "ready" ? 204 : 202;
+      return { status: launch === "ready" ? 204 : 202 };
     });
   }
 
-  restart(target: PreviewTarget, wait: boolean): Promise<number> {
+  restart(target: PreviewTarget, wait: boolean): Promise<PreviewLaunchResult> {
     const pending = this.#pending.get(target.port);
     if (pending)
-      return pending.protocol === target.protocol ? pending.result : Promise.resolve(409);
+      return pending.protocol === target.protocol
+        ? pending.result
+        : Promise.resolve(failed("protocol", 409));
     return this.#run(target, async () => {
       const recipe = await readRecipe(this.#directory, target);
-      if (!recipe) return 404;
+      if (!recipe) return failed("unregistered", 404);
       const state = await portState(target.port);
       // A slow launch can start accepting connections before its readiness observer
       // records the new listener. Join that launch before checking for stale recipes.
       const starting = this.#starting.has(target.port);
       if (state === "open" && !starting) {
         await observePreviewListener(this.#directory, target.port);
-        return (await readRecipe(this.#directory, target)) ? 204 : 404;
+        return (await readRecipe(this.#directory, target))
+          ? { status: 204 }
+          : failed("unregistered", 404);
       }
-      if (state === "unknown" || (wait && !starting)) return 503;
+      if (state === "unknown") return failed("port");
+      // The launch this page was waiting for has ended; starting another is the person's call.
+      if (wait && !starting) return this.#failure(target.port);
+      // Spawning in a missing folder fails exactly like a missing command does.
+      if (!starting && !(await stat(recipe.cwd).catch(() => null))?.isDirectory())
+        return failed("folder");
       const launch = await this.#launch(target, recipe);
-      return launch === "ready" ? 204 : launch === "starting" ? 202 : 503;
+      if (launch === "failed") return this.#failure(target.port);
+      return { status: launch === "ready" ? 204 : 202 };
     });
   }
 
-  #run(target: PreviewTarget, run: () => Promise<number>) {
+  async #failure(port: number): Promise<PreviewLaunchResult> {
+    const reason = this.#ended.get(port);
+    if (reason !== "exited") return reason ? failed(reason) : { status: 503 };
+    return failed("exited", 503, lastLogLine(await this.#logTail(port)));
+  }
+
+  /** Only the end of the log is read: a preview that ran for weeks can have written gigabytes. */
+  async #logTail(port: number): Promise<string> {
+    const file = await open(join(this.#directory, "preview-launches", `${port}.log`), "r").catch(
+      () => null,
+    );
+    if (!file) return "";
+    try {
+      const { size } = await file.stat();
+      const tail = Buffer.alloc(Math.min(size, 4096));
+      const { bytesRead } = await file.read(tail, 0, tail.length, size - tail.length);
+      return tail.toString("utf8", 0, bytesRead);
+    } catch {
+      return "";
+    } finally {
+      await file.close();
+    }
+  }
+
+  #run(target: PreviewTarget, run: () => Promise<PreviewLaunchResult>) {
     const pending = run()
-      .catch(() => 503)
+      .catch((): PreviewLaunchResult => ({ status: 503 }))
       .finally(() => this.#pending.delete(target.port));
     this.#pending.set(target.port, { protocol: target.protocol, result: pending });
     return pending;
@@ -188,13 +257,20 @@ class PreviewLauncher {
           [PREVIEW_NAME_VARIABLE]: recipe.name,
         },
       });
-      const starting = { ready: false };
+      const starting: StartingPreview = { ready: false };
       this.#starting.set(port, starting);
-      const forget = () => {
-        if (this.#starting.get(port) === starting) this.#starting.delete(port);
+      this.#ended.delete(port);
+      const forget = (reason: PreviewFailure["reason"]) => {
+        if (this.#starting.get(port) !== starting) return;
+        this.#starting.delete(port);
+        this.#ended.set(port, reason);
       };
-      child.once("error", forget);
-      child.once("exit", forget);
+      child.once("error", (error: NodeJS.ErrnoException) =>
+        forget(
+          error.code === "ENOENT" ? "command" : error.code === "EACCES" ? "permission" : "exited",
+        ),
+      );
+      child.once("exit", () => forget("exited"));
       child.unref();
       void this.#observeReadiness(port, starting);
       return starting;

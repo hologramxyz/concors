@@ -1,5 +1,5 @@
 import { once } from "node:events";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer, request as httpRequest, type IncomingHttpHeaders } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,8 +14,23 @@ import { createTokenVerifier } from "../managed/auth.ts";
 import { createLogger } from "../managed/log.ts";
 import { createPersistentGateway } from "./gateway.ts";
 import { ensureSessionHost } from "./session-host.ts";
-import { previewLaunchPath, registerPreviewLaunches } from "./preview-launch.ts";
-import { PREVIEW_RESTART_PATH } from "./preview-proxy.ts";
+import { lastLogLine, previewLaunchPath, registerPreviewLaunches } from "./preview-launch.ts";
+import { PREVIEW_RESTART_PATH, previewFailureMessage } from "./preview-proxy.ts";
+
+/** Ports whose local probe ends in something other than a refusal or a connection. */
+const unreachablePorts = vi.hoisted(() => new Set<number>());
+vi.mock(import("node:net"), async (importOriginal) => {
+  const net = await importOriginal();
+  const connect = ((...args: Parameters<typeof net.connect>) => {
+    if (!unreachablePorts.has(args[0] as unknown as number)) return net.connect(...args);
+    const socket = new net.Socket();
+    queueMicrotask(() =>
+      socket.destroy(Object.assign(new Error("unreachable"), { code: "EHOSTUNREACH" })),
+    );
+    return socket;
+  }) as typeof net.connect;
+  return { ...net, connect };
+});
 
 vi.mock(import("./session-host.ts"), async (importOriginal) => ({
   ...(await importOriginal()),
@@ -681,6 +696,179 @@ it("times out and re-enables Restart when the preview never becomes ready", asyn
   expect(reload).not.toHaveBeenCalled();
 });
 
+it("says why Restart did not bring the preview back and what to do next", async () => {
+  const f = await fixture();
+  const placeholder = createServer();
+  await new Promise<void>((resolve) => placeholder.listen(0, "127.0.0.1", resolve));
+  const address = placeholder.address();
+  if (!address || typeof address === "string") throw new Error("Preview fixture did not listen");
+  const { port } = address;
+  await new Promise<void>((resolve) => placeholder.close(() => resolve()));
+  const recipes = join(f.directory, "preview-launches");
+  await mkdir(recipes);
+  const register = (recipe: { cwd?: string; command: string[] }) =>
+    writeFile(
+      join(recipes, `${port}.json`),
+      JSON.stringify({ cwd: f.directory, name: "Broken", protocol: "http", ...recipe }),
+    );
+  const host = `${port}.${f.headers.host}`;
+  const authorized = await httpFetch(f.url + "/__concors/preview-auth", {
+    method: "POST",
+    headers: { host, "content-type": "text/plain" },
+    body: f.token,
+  });
+  const cookie = authorized.headers.get("set-cookie")!.split(";", 1)[0]!;
+  const restart = async () => {
+    const response = await httpFetch(f.url + PREVIEW_RESTART_PATH, {
+      method: "POST",
+      headers: { host, cookie, origin: `http://${host}` },
+    });
+    return { status: response.status, message: (await response.json()).message as string };
+  };
+
+  await register({
+    command: [
+      process.execPath,
+      "-e",
+      'console.error("\\u001b[31mError: Cannot find module vite\\u001b[0m\\n"); process.exit(1)',
+    ],
+  });
+  expect(await restart()).toEqual({
+    status: 503,
+    message:
+      "The preview stopped while starting: Error: Cannot find module vite. Ask the agent in Concors to fix it and start the preview again.",
+  });
+
+  await register({ cwd: join(f.directory, "deleted-worktree"), command: [process.execPath] });
+  expect((await restart()).message).toContain("project folder this preview ran from is gone");
+
+  await register({ command: [join(f.directory, "no-such-dev-server")] });
+  expect((await restart()).message).toContain("was not found on the machine");
+
+  if (process.platform !== "win32") {
+    const script = join(f.directory, "dev-server.sh");
+    await writeFile(script, "#!/bin/sh\n");
+    await chmod(script, 0o644);
+    await register({ command: [script] });
+    expect((await restart()).message).toBe(
+      "The command that starts this preview is on the machine but is not allowed to run. Ask the agent in Concors to make it executable and start the preview again.",
+    );
+  }
+
+  // A probe that neither connects nor is refused leaves the port's state unknown, and
+  // starting a second copy of the command on top of whatever holds it would be worse.
+  await register({ command: [process.execPath] });
+  unreachablePorts.add(port);
+  try {
+    expect(await restart()).toEqual({
+      status: 503,
+      message: previewFailureMessage({ port, protocol: "http" }, "port"),
+    });
+  } finally {
+    unreachablePorts.delete(port);
+  }
+
+  vi.mocked(ensureSessionHost).mockRejectedValueOnce(new Error("still reconnecting"));
+  expect(await restart()).toEqual({
+    status: 503,
+    message: "Concors is still starting on this machine. Try again in a moment.",
+  });
+
+  // Sign-in that runs out while the session host is starting gets the page's expired message,
+  // not a request left without an answer.
+  await register({ command: [process.execPath] });
+  const resolved = await ensureSessionHost(f.directory, launch);
+  vi.mocked(ensureSessionHost).mockClear();
+  vi.mocked(ensureSessionHost).mockImplementationOnce(async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + 16 * 60_000);
+    return resolved;
+  });
+  try {
+    const expired = await httpFetch(f.url + PREVIEW_RESTART_PATH, {
+      method: "POST",
+      headers: { host, cookie, origin: `http://${host}` },
+    });
+    expect(expired.status).toBe(401);
+  } finally {
+    vi.useRealTimers();
+  }
+
+  // The page shows the sentence it was sent, reloads when the saved command is gone (whatever
+  // holds the port now is the page to show), and tells a dropped connection from a refusal.
+  await register({ command: [process.execPath] });
+  const page = await httpFetch(f.url + "/", { headers: { host, cookie, accept: "text/html" } });
+  const html = await page.text();
+  // A log line can be one unbroken path or URL, which must wrap inside the page.
+  expect(html).toContain("p{overflow-wrap:anywhere}");
+  const script = html.match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)?.[1];
+  if (!script) throw new Error("Stopped page script was not served");
+  const click = async (answer: () => Promise<Response>) => {
+    const status = { textContent: "" };
+    let onClick: (() => Promise<void>) | undefined;
+    const button = {
+      disabled: false,
+      addEventListener: (_event: string, listener: () => Promise<void>) => {
+        onClick = listener;
+      },
+    };
+    const reload = vi.fn();
+    runInNewContext(script, {
+      AbortSignal: { timeout: () => new AbortController().signal },
+      document: { querySelector: (selector: string) => (selector === "button" ? button : status) },
+      fetch: answer,
+      location: { reload },
+      TypeError,
+    });
+    await onClick?.();
+    return {
+      text: status.textContent,
+      disabled: button.disabled,
+      reloads: reload.mock.calls.length,
+    };
+  };
+  expect(
+    await click(async () =>
+      Response.json({ message: "Port 1 is not answering." }, { status: 503 }),
+    ),
+  ).toEqual({ text: "Port 1 is not answering.", disabled: false, reloads: 0 });
+  expect((await click(async () => new Response(null, { status: 404 }))).reloads).toBe(1);
+  expect(await click(async () => new Response(null, { status: 401 }))).toEqual({
+    text: "Preview access expired. Open the link again from Concors.",
+    disabled: true,
+    reloads: 0,
+  });
+  expect((await click(async () => new Response(null, { status: 502 }))).text).toContain(
+    "Could not start the preview. Try again, or ask the agent",
+  );
+  expect((await click(() => Promise.reject(new TypeError("Failed to fetch")))).text).toContain(
+    "Could not reach your Concors machine",
+  );
+});
+
+it("keeps the last line a preview printed and a next step for every cause", () => {
+  expect(lastLogLine("ready\n\u001b[31merror\u001b[39m  Port\tbusy\r\n\n")).toBe(
+    "error  Port busy",
+  );
+  expect(lastLogLine("x".repeat(500))).toHaveLength(200);
+  expect(lastLogLine("\n")).toBeUndefined();
+  const target = { port: 5247, protocol: "http" } as const;
+  for (const reason of [
+    "unregistered",
+    "folder",
+    "command",
+    "permission",
+    "exited",
+    "port",
+    "protocol",
+    "machine",
+    undefined,
+  ] as const)
+    expect(previewFailureMessage(target, reason)).toMatch(/Try again|Ask the agent|Open its link/);
+  expect(previewFailureMessage(target, "port")).toContain("Port 5247");
+  expect(previewFailureMessage(target, "protocol")).toContain("started over https");
+});
+
 it("registers and restarts a preview that is still starting after the initial wait", async () => {
   const f = await fixture();
   const placeholder = createServer();
@@ -728,6 +916,16 @@ it("registers and restarts a preview that is still starting after the initial wa
   });
   try {
     await expect.poll(() => readFile(pidPath, "utf8").catch(() => "")).toMatch(/^\d+$/);
+    // The same port asked for over the other protocol is told so, not joined to this launch.
+    const conflict = await fetch(
+      new URL(previewLaunchPath({ port, protocol: "https" }), f.hostUrl),
+      {
+        method: "POST",
+        headers: { authorization: "Bearer host-secret" },
+      },
+    );
+    expect(conflict.status).toBe(409);
+    expect(await conflict.json()).toEqual({ reason: "protocol" });
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(Date.now() + 13_000);
     expect((await launch).status).toBe(202);
