@@ -562,7 +562,7 @@ export function SharePaused({ messageId }: { messageId: string }) {
         <span className="font-medium text-fg-primary">
           {bot?.name ?? "Bot"} {jobLabels.paused}
         </span>{" "}
-        {job.progress}
+        {job.progress.replace(/^Paused\.\s*/, "")}
       </span>
       <Button
         size="sm"
