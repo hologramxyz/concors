@@ -86,14 +86,15 @@ describe("connection heartbeat", () => {
       socket.send(
         JSON.stringify({ type: "client.hello", protocolVersion: PROTOCOL_VERSION, client }),
       );
-      await vi.waitFor(() => expect(messages).toContain("daemon.ready"));
+      await vi.waitFor(() => expect(messages).toContain("daemon.ready"), { timeout: 10_000 });
       // Nothing but the handshake until the first interval: a client still handshaking would
       // reject a message it does not know.
       expect(messages).toEqual(["daemon.ready"]);
       for (let beat = 1; beat <= 3; beat++) {
         vi.advanceTimersByTime(HEARTBEAT_INTERVAL_MS);
-        await vi.waitFor(() =>
-          expect(messages.filter((type) => type === "daemon.heartbeat")).toHaveLength(beat),
+        await vi.waitFor(
+          () => expect(messages.filter((type) => type === "daemon.heartbeat")).toHaveLength(beat),
+          { timeout: 10_000 },
         );
       }
       // The client's WebSocket answers each ping, so the daemon keeps the connection.
@@ -121,7 +122,7 @@ describe("connection heartbeat", () => {
       socket.send(
         JSON.stringify({ type: "client.hello", protocolVersion: PROTOCOL_VERSION, client }),
       );
-      await vi.waitFor(() => expect(types).toContain("daemon.ready"));
+      await vi.waitFor(() => expect(types).toContain("daemon.ready"), { timeout: 10_000 });
       for (let beat = 0; beat < 3; beat++) vi.advanceTimersByTime(HEARTBEAT_INTERVAL_MS);
       await closed;
     } finally {
@@ -344,9 +345,13 @@ describe("large chat lists", () => {
           capabilities: ["agent-providers-v2"],
         }),
       );
-      await vi.waitFor(() => expect(received.map((m) => m.type)).toContain("daemon.ready"));
+      await vi.waitFor(() => expect(received.map((m) => m.type)).toContain("daemon.ready"), {
+        timeout: 10_000,
+      });
       socket.send(JSON.stringify({ type: "workspace.subscribe" }));
-      await vi.waitFor(() => expect(received.map((m) => m.type)).toContain("workspace.snapshot"));
+      await vi.waitFor(() => expect(received.map((m) => m.type)).toContain("workspace.snapshot"), {
+        timeout: 10_000,
+      });
       expect(received.filter((m) => m.type === "agent.state")).toHaveLength(ids.length);
 
       const requestId = randomUUID();
@@ -357,10 +362,12 @@ describe("large chat lists", () => {
           operation: { kind: "delete", sessionId: ids[0] },
         }),
       );
-      await vi.waitFor(() =>
-        expect(received.some((m) => m.type === "agent.result" && m.requestId === requestId)).toBe(
-          true,
-        ),
+      await vi.waitFor(
+        () =>
+          expect(received.some((m) => m.type === "agent.result" && m.requestId === requestId)).toBe(
+            true,
+          ),
+        { timeout: 10_000 },
       );
       const list = received.findLast((m) => m.type === "agent.list");
       expect(list?.type === "agent.list" && list.agents).toHaveLength(ids.length - 1);

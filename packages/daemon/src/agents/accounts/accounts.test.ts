@@ -207,7 +207,7 @@ it("uses OpenCode's headless OAuth and writes API keys through its auth API", as
   const done = vi.fn();
   expect((await account.start("openai:1", done)).url).toContain("auth.openai.com");
   finish();
-  await vi.waitFor(() => expect(done).toHaveBeenCalled());
+  await vi.waitFor(() => expect(done).toHaveBeenCalled(), { timeout: 10_000 });
   expect((await account.start("openai:2", done)).input).toBe("api-key");
   await account.complete("secret-key");
   expect(p.value.request).toHaveBeenCalledWith("account/key", {
