@@ -53,7 +53,7 @@ export function DevinTaskCard({
         data-agent={task.agent}
         className={cn(
           taskCardClass({ list: true }),
-          "flex items-center gap-ds-2 px-ds-3 py-ds-2 text-ui",
+          "mobile-task-row flex items-center gap-ds-2 px-ds-3 py-ds-2 text-ui",
         )}
       >
         <button
@@ -95,9 +95,12 @@ export function DevinTaskCard({
             {time}
           </span>
         </button>
-        {/* A chat's row ends in its dismiss button, wider on a phone. The same box here keeps the
-            columns in line, so ages end at one edge in a list of both. */}
-        <span aria-hidden className="mobile-tap-target size-(--ds-size-control-sm) shrink-0" />
+        {/* A chat's row ends in its dismiss button. The same box here keeps the columns in line.
+            On a phone's narrow list that button sits under the age, so there the box is gone. */}
+        <span
+          aria-hidden
+          className="mobile-tap-target mobile-task-row-end size-(--ds-size-control-sm) shrink-0"
+        />
       </article>
     );
   return (
