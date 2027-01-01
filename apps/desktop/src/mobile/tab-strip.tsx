@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
-import { ChevronDown, Plus } from "lucide-react";
+import { ChevronDown, Ellipsis, FileDiff, FolderOpen, Plus } from "lucide-react";
 import type { MobileTarget } from "@concors/client-core";
 import type { WorkspaceOperation, WorkspaceProject, WorkspaceTab } from "@concors/protocol";
 import { useAgents } from "@/agents/context";
-import { ChangesToggle } from "@/changes/changes-toggle";
+import { ChangeSize, ChangesToggle } from "@/changes/changes-toggle";
+import { toggleChanges } from "@/changes/open";
+import { RowMenuItem, RowMenuSheet } from "@/components/row-menu-sheet";
 import { useChangeSummary } from "@/changes/change-summary";
 import { TabStrip } from "@/workspace/tab-strip";
 import { TabButton } from "@/workspace/tab-button";
@@ -76,6 +78,7 @@ export function MobileTabStrip({
   onNewTab,
   newTabAlone = false,
   changesAside = false,
+  onFiles,
   titled = false,
 }: {
   project: WorkspaceProject;
@@ -98,8 +101,14 @@ export function MobileTabStrip({
   changesAside?: boolean;
   /** With no tabs and no sidebar open to list them, the row names the tab on screen. */
   titled?: boolean;
+  /**
+   * Opens the project's files. Given where the sidebar lists the tabs: New tab, Changes and Files
+   * then share one "…" menu, so the row keeps the sidebar button, the tab's name and the bots.
+   */
+  onFiles?: (() => void) | undefined;
 }) {
   const list = useRef<HTMLDivElement>(null);
+  const changesSession = pane?.profile === "chat" ? pane.sessionId : undefined;
   // Stays mounted once its sheet has gone, for the rename, close or delete dialog it hands on to;
   // the count remounts it for the next long-press.
   const [menu, setMenu] = useState<{ tabId: string; paneId: string; count: number } | null>(null);
@@ -390,33 +399,67 @@ export function MobileTabStrip({
             </button>
           </h1>
         )}
-        {pane?.profile === "chat" && pane.sessionId && (
-          <ChangesToggle
-            sessionId={pane.sessionId}
-            className={
-              changesIcon
-                ? "mobile-tab-strip-new mobile-icon mobile-glass"
-                : newTabAlone
-                  ? // Glass without the icon's fixed width: here it still shows the change's size.
-                    "mobile-tab-strip-new mobile-glass"
+        {onFiles ? (
+          <RowMenuSheet
+            label="More"
+            title="More"
+            icon={<Ellipsis />}
+            className="mobile-tab-strip-new mobile-icon mobile-glass"
+            // The New tab sheet gives focus back to the button it was reached from.
+            triggerProps={{ "data-new-tab-trigger": "" }}
+          >
+            <RowMenuItem
+              icon={<Plus />}
+              disabled={!canEdit || project.tabs.length >= 32}
+              onSelect={onNewTab}
+            >
+              New tab
+            </RowMenuItem>
+            {changesSession && (
+              <RowMenuItem icon={<FileDiff />} onSelect={() => toggleChanges(changesSession)}>
+                <span className="flex items-center justify-between gap-ds-2">
+                  Changes
+                  {changes && changes.files > 0 && <ChangeSize summary={changes} />}
+                </span>
+              </RowMenuItem>
+            )}
+            <RowMenuItem icon={<FolderOpen />} onSelect={onFiles}>
+              Files
+            </RowMenuItem>
+          </RowMenuSheet>
+        ) : (
+          <>
+            {pane?.profile === "chat" && pane.sessionId && (
+              <ChangesToggle
+                sessionId={pane.sessionId}
+                className={
+                  changesIcon
+                    ? "mobile-tab-strip-new mobile-icon mobile-glass"
+                    : newTabAlone
+                      ? // Glass without the icon's fixed width: here it still shows the change's size.
+                        "mobile-tab-strip-new mobile-glass"
+                      : "mobile-tab-strip-new"
+                }
+                summary={changesIcon ? null : changes}
+              />
+            )}
+            <button
+              type="button"
+              data-new-tab-trigger
+              className={
+                newTabAlone
+                  ? "mobile-tab-strip-new mobile-icon mobile-glass"
                   : "mobile-tab-strip-new"
-            }
-            summary={changesIcon ? null : changes}
-          />
+              }
+              aria-label="New tab"
+              aria-haspopup="dialog"
+              disabled={!canEdit || project.tabs.length >= 32}
+              onClick={onNewTab}
+            >
+              <Plus />
+            </button>
+          </>
         )}
-        <button
-          type="button"
-          data-new-tab-trigger
-          className={
-            newTabAlone ? "mobile-tab-strip-new mobile-icon mobile-glass" : "mobile-tab-strip-new"
-          }
-          aria-label="New tab"
-          aria-haspopup="dialog"
-          disabled={!canEdit || project.tabs.length >= 32}
-          onClick={onNewTab}
-        >
-          <Plus />
-        </button>
       </div>
       {drag &&
         createPortal(
