@@ -2520,24 +2520,25 @@ body {
   top: 0;
 }
 
-/* With the clock down the side nothing stands over the chat's top, so nothing fades there: the
-   text is whole to the screen's edge. */
-:root[data-clock-strip]
-  .mobile-main:not(:has(.mobile-notice))
+/* With the clock down the side the buttons stand under it and nothing is over the chat's top, on
+   a closed Duo either way up and an unfolded one on its side, so nothing fades there: the text
+   is whole to the screen's edge. */
+.mobile-main:has(> .mobile-header[data-no-top-bar]):not(:has(.mobile-notice))
   .mobile-pane
   .chat-timeline-shell
   .ds-edge-fade {
   --edge-start: 0px !important;
 }
-:root[data-clock-strip]
-  .mobile-main:not(:has(.mobile-notice))
+.mobile-main:has(> .mobile-header[data-no-top-bar]):not(:has(.mobile-notice))
   .mobile-pane
   .chat-timeline-shell
   .ds-edge-fade
   > [data-edge-blur="start"] {
   display: none;
 }
-:root[data-clock-strip] .mobile-main:not(:has(.mobile-notice)) .mobile-pane .chat-timeline-shell {
+.mobile-main:has(> .mobile-header[data-no-top-bar]):not(:has(.mobile-notice))
+  .mobile-pane
+  .chat-timeline-shell {
   --edge-inset-start: 0px;
 }
 
