@@ -318,6 +318,7 @@ export class ConversationHistory {
     resuming = false,
     stillWanted?: () => boolean,
     from?: number,
+    again = false,
   ): Promise<void> => {
     const current = this.snapshot;
     const generation = ++this.generation;
@@ -421,6 +422,11 @@ export class ConversationHistory {
         reset: live.reset + (replace ? 1 : 0),
       });
       if (short) return await this.fetch(direction, resuming, stillWanted);
+      // A new chat's first read can be answered before its first prompt and arrive after it.
+      // Rows that streamed meanwhile were not kept, and an empty window has no row to page
+      // forward from, so the read is repeated once now that the machine holds them.
+      if (direction === "latest" && !items.length && this.newest >= 0 && !again)
+        return await this.fetch(direction, resuming, stillWanted, undefined, true);
     } catch (cause) {
       if (generation === this.generation)
         this.update({

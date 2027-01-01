@@ -538,6 +538,28 @@ it("adds what arrived during a backward-only daemon's opening read, with no seco
   expect(resumed.getSnapshot().hasNewer).toBe(false);
 });
 
+it("shows a first prompt and reply that streamed while the empty first read was in flight", async () => {
+  for (const bidirectional of [true, false]) {
+    const { page, all, read } = fixture(0);
+    const answer = (cursor?: HistoryCursor) => {
+      const { hasNewer, ...legacy } = page(cursor);
+      return bidirectional ? { ...legacy, hasNewer } : legacy;
+    };
+    const initial = deferred<AgentConversation>();
+    read.mockImplementation(async (cursor) => answer(cursor));
+    read.mockReturnValueOnce(initial.promise);
+    const history = new ConversationHistory(read);
+    const loading = history.load("latest");
+    const empty = answer();
+    all.push(item(0), item(1));
+    for (const row of all) history.receive(row);
+    initial.resolve(empty);
+    await loading;
+    expect(history.getSnapshot()).toMatchObject({ items: all, hasNewer: false, ready: true });
+    expect(read).toHaveBeenCalledTimes(2);
+  }
+});
+
 it("does not fetch on resume while the reader is paged away from the tail", async () => {
   const { history, read } = fixture();
   await history.load("latest");
