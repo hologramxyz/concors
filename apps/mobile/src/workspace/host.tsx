@@ -560,6 +560,9 @@ function SignedInWorkspace() {
         await query.invalidateQueries();
         return;
       case "sign-out":
+        // Leaving discards unsent input, as it did when drafts lived only in the renderer.
+        draftsRef.current = {};
+        await deviceStorage.set(SAVED_DRAFTS_KEY, null).catch(() => undefined);
         await auth.signOut();
         return;
       case "switch-organization":
