@@ -175,6 +175,20 @@ export function limitContinueTime(
   if (Number.isNaN(reset) || reset <= now) return null;
   return new Date(reset + margin).toISOString();
 }
+/**
+ * When an account that ran out has room again: the latest reset among the windows it used up.
+ * Codex names no window on the failed turn, so a window that is not full is not the one waited
+ * for, and none full or none dated gives no time.
+ */
+export function exhaustedReset(usage: AgentPlanUsage, now = Date.now()): string | null {
+  if (usage.status !== "available") return null;
+  const resets = usage.windows
+    .filter((window) => (window.usedPercent ?? 0) >= 100)
+    .map((window) => (window.resetsAt ? Date.parse(window.resetsAt) : NaN));
+  if (!resets.length || resets.some((time) => Number.isNaN(time))) return null;
+  const latest = Math.max(...resets);
+  return latest > now ? new Date(latest).toISOString() : null;
+}
 const LIMIT_RESET_OWNER = "limit-reset";
 const FILE_TOOLS = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"]);
 
@@ -955,6 +969,19 @@ export class AgentManager {
     }
     runtime.background.clear();
     this.update(info.id, { backgroundAgents: 0, updatedAt: info.updatedAt });
+  }
+  /** A bot is carried on once the limit resets; the time is saved, so a restart keeps the wait. */
+  private waitForReset(id: string): void {
+    const stopped = this.#store.agent(id);
+    if (stopped.status !== "failed" || !(stopped.supervisor || stopped.personalBot)) return;
+    const continuesAt = limitContinueTime(
+      stopped.limit?.resetsAt ?? null,
+      Date.now(),
+      // Tests cannot wait out the margin.
+      Number(process.env["CONCORS_LIMIT_RESET_MARGIN_MS"] ?? LIMIT_RESET_MARGIN),
+    );
+    if (stopped.limit && continuesAt && stopped.threadId)
+      this.update(id, { limit: { ...stopped.limit, continuesAt }, updatedAt: stopped.updatedAt });
   }
   /**
    * Waits for a bot's plan limit to reset. Regular chats are not carried on: a bot is left to work
@@ -3228,18 +3255,25 @@ export class AgentManager {
       // Its background sub-agents ran on the same account, so they stopped with it.
       const stopped = this.#store.agent(id);
       if (stopped.status === "failed" && stopped.limit) this.abandonBackground(stopped);
-      // A bot is carried on once the limit resets; the time is saved, so a restart keeps the wait.
-      const continuesAt =
-        stopped.status === "failed" && (stopped.supervisor || stopped.personalBot)
-          ? limitContinueTime(
-              stopped.limit?.resetsAt ?? null,
-              Date.now(),
-              // Tests cannot wait out the margin.
-              Number(process.env["CONCORS_LIMIT_RESET_MARGIN_MS"] ?? LIMIT_RESET_MARGIN),
-            )
-          : null;
-      if (stopped.limit && continuesAt && stopped.threadId)
-        this.update(id, { limit: { ...stopped.limit, continuesAt }, updatedAt: stopped.updatedAt });
+      this.waitForReset(id);
+      // Codex leaves the reset out of the failed turn; its rate limits have it.
+      if (turn.error?.codexErrorInfo === "usageLimitExceeded") {
+        const read = this.#runtimes
+          .get(id)
+          ?.provider.planUsage?.bind(this.#runtimes.get(id)?.provider);
+        void read?.().then(
+          (usage) => {
+            const current = this.#store.agents().find((agent) => agent.id === id);
+            const resetsAt = exhaustedReset(usage);
+            if (!resetsAt || !current?.limit || current.limit.resetsAt) return;
+            if (current.status !== "failed" || current.turnId !== stopped.turnId) return;
+            this.update(id, { limit: { resetsAt }, updatedAt: current.updatedAt });
+            this.waitForReset(id);
+          },
+          // Without the reset the chat waits for its person, as it did.
+          () => undefined,
+        );
+      }
       return;
     }
     if (method === "item/started" || method === "item/completed") {

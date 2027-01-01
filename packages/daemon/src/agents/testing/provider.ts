@@ -425,6 +425,27 @@ export class TestAgentProvider implements AgentProvider {
       );
       return { turn: { id: this.turnId, status: "inProgress", items: [] } };
     }
+    if (text === "primitive-usage-limit-codex-resets") {
+      // As Codex runs out: the failed turn names no reset, and the rate limits show the full window.
+      const turnId = this.turnId;
+      this.exhaustedUntil = Date.now() + 10_000;
+      setTimeout(
+        () =>
+          this.emit("turn/completed", {
+            turn: {
+              id: turnId,
+              status: "failed",
+              items: [],
+              error: {
+                message: "You've hit your usage limit.",
+                codexErrorInfo: "usageLimitExceeded",
+              },
+            },
+          }),
+        50,
+      );
+      return { turn: { id: this.turnId, status: "inProgress", items: [] } };
+    }
     if (text === "primitive-usage-limit-resets") {
       // As Claude runs out: it names the reset as it happens, says so, and the turn fails.
       const turnId = this.turnId;
@@ -1402,6 +1423,8 @@ export class TestAgentProvider implements AgentProvider {
       },
     });
   }
+  /** Until when the session window reads as used up. */
+  private exhaustedUntil = 0;
   /** Fixed windows, including a model-scoped weekly one, so tests can read real bars. */
   async planUsage(): Promise<AgentPlanUsage> {
     return {
@@ -1413,8 +1436,10 @@ export class TestAgentProvider implements AgentProvider {
         {
           id: "five-hour",
           label: "Session",
-          usedPercent: 42,
-          resetsAt: new Date(Date.now() + 2 * 3_600_000).toISOString(),
+          usedPercent: this.exhaustedUntil > Date.now() ? 100 : 42,
+          resetsAt: new Date(
+            this.exhaustedUntil > Date.now() ? this.exhaustedUntil : Date.now() + 2 * 3_600_000,
+          ).toISOString(),
         },
         {
           id: "weekly",
