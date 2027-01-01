@@ -532,6 +532,11 @@ function MobileWorkspaceContent({
   );
   const scope =
     project && workspace ? fileScope(workspace.machineId, workspace.epoch, project.id) : "";
+  const openFiles = () => {
+    preloadCodeEditor();
+    files.select(scope, null);
+    files.sidebar.setOpen(true);
+  };
   const [viewportWidth, setViewportWidth] = useState(window.innerWidth);
   // Where the sidebar docks, the same swipe collapses and expands it instead of opening a drawer.
   const gesture = useSidebarGesture(
@@ -1515,17 +1520,14 @@ function MobileWorkspaceContent({
                                 icon="files"
                                 id="mobile-files-toggle"
                                 className="mobile-icon mobile-glass"
-                                hidden={!!page}
+                                // Where the sidebar lists the tabs, Files is in the tab row's "…".
+                                hidden={!!page || (headerTabs.inSidebar && !!project)}
                                 aria-label="Project files"
                                 aria-controls="mobile-project-files"
                                 aria-expanded={files.sidebar.open}
                                 onPointerEnter={preloadCodeEditor}
                                 onFocus={preloadCodeEditor}
-                                onClick={() => {
-                                  preloadCodeEditor();
-                                  files.select(scope, null);
-                                  files.sidebar.setOpen(true);
-                                }}
+                                onClick={openFiles}
                               >
                                 <FolderOpen />
                               </NativeHeaderButton>
@@ -1556,6 +1558,7 @@ function MobileWorkspaceContent({
                                       newTabAlone={headerTabs.inSidebar}
                                       changesAside={bare}
                                       titled={headerTabs.inSidebar && !besideSidebar}
+                                      onFiles={headerTabs.inSidebar ? openFiles : undefined}
                                     />
                                   );
                                 }}

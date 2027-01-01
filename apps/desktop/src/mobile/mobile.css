@@ -863,6 +863,46 @@ body {
 .mobile-header[data-tabs-in-sidebar] .mobile-tab-strip > :first-child {
   display: none;
 }
+/* There the row is the sidebar button, the tab's name, the bots, then one "…" for New tab, Changes
+   and Files. The strip's own box goes, so "…" can come after the bots. */
+.mobile-header[data-tabs-in-sidebar] .mobile-tab-strip {
+  display: contents;
+}
+.mobile-header[data-tabs-in-sidebar] .mobile-tab-strip > * {
+  order: 1;
+}
+.mobile-header[data-tabs-in-sidebar] .mobile-tab-strip > .mobile-tab-strip-new {
+  order: 3;
+}
+/* The name is centred on the screen, not on the room the buttons leave it: the space before it
+   makes up for what stands to its right (the bots, "…" and the clock's corner) beyond the sidebar
+   button to its left, and gives way before the name is cut short. */
+.mobile-header[data-tabs-in-sidebar] .mobile-tab-strip > h1 {
+  display: flex;
+  justify-content: center;
+  --mobile-title-lead: calc(
+    var(--mobile-status-corner) + max(12px, var(--mobile-safe-right)) -
+      max(12px, var(--mobile-safe-left))
+  );
+}
+.mobile-header[data-tabs-in-sidebar]:has([data-bot-dock] > button) .mobile-tab-strip > h1 {
+  --mobile-title-lead: calc(
+    var(--mobile-status-corner) + max(12px, var(--mobile-safe-right)) -
+      max(12px, var(--mobile-safe-left)) + 54px
+  );
+}
+.mobile-header[data-tabs-in-sidebar] .mobile-tab-strip > h1::before {
+  content: "";
+  flex: 0 9999 var(--mobile-title-lead);
+}
+.mobile-header[data-tabs-in-sidebar] .mobile-tab-strip > h1 > button {
+  min-width: 0;
+}
+/* Beside an open sidebar the row has no name: the space keeps the buttons at its end. */
+.mobile-header[data-tabs-in-sidebar]:not(:has([data-tab-title])) .mobile-header-space {
+  display: block;
+  order: 1;
+}
 /* With the tabs on a row of their own, the space where a phone has its project button. */
 .mobile-header-space {
   flex: 1;

@@ -33,6 +33,8 @@ import {
   demoTerminal,
   demoWorkspace,
   ids,
+  BOT_FLAG,
+  demoBot,
   SIDEBAR_TREE_FLAG,
   sidebarTreeDemo,
   TERMINAL_PROFILE_FLAG,
@@ -59,6 +61,7 @@ const requested = (flag: string) =>
 export function createDemoServer({
   sidebarTree = requested(SIDEBAR_TREE_FLAG),
   terminalProfile = requested(TERMINAL_PROFILE_FLAG),
+  bot = requested(BOT_FLAG),
   storeCapture = process.env.EXPO_PUBLIC_STORE_CAPTURE === "true",
 } = {}) {
   const resources = demoResources();
@@ -89,6 +92,7 @@ export function createDemoServer({
     ],
   ]);
   for (const chat of tree?.chats ?? []) conversations.set(chat.agent.id, chat);
+  if (bot) conversations.set(demoBot.id, { agent: structuredClone(demoBot), items: [] });
   for (const chat of capture?.chats ?? []) conversations.set(chat.agent.id, chat);
   for (const session of tree?.terminals ?? [])
     terminals.set(session.id, {
