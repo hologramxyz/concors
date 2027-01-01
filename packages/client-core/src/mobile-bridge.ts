@@ -50,6 +50,7 @@ export const MobileApiCallSchema = z.discriminatedUnion("method", [
    */
   z.object({ method: z.literal("issueBotReplyKey"), args: z.tuple([z.uuid(), z.uuid()]) }),
   z.object({ method: z.literal("devinSessions"), args: z.tuple([z.uuid()]) }),
+  z.object({ method: z.literal("grokTasks"), args: z.tuple([z.uuid()]) }),
   z.object({ method: z.literal("teamAutomations"), args: z.tuple([z.uuid(), z.uuid()]) }),
   z.object({
     method: z.literal("changeTeamAutomation"),
