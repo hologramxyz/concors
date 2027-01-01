@@ -26,6 +26,8 @@ export async function openMockTeam(
   page: Page,
   messages: Record<"design" | "scout", ReturnType<typeof mockMessage>[]>,
   visibility: "public" | "private" = "public",
+  /** Features the control plane turns on for the team, as its home reports them. */
+  features: Record<string, boolean> = {},
 ) {
   await signedIn(page, "Riley Park", undefined, { teamPilot: true });
   await page.addInitScript(() => localStorage.setItem("concors.mobile-app-ios.dismissed", "true"));
@@ -73,6 +75,7 @@ export async function openMockTeam(
           spent: 0,
           held: 0,
           ledger: [],
+          ...features,
         },
       });
     if (path.endsWith("/team/northwind")) return route.fulfill({ json: view });

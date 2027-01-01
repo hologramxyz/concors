@@ -1,5 +1,5 @@
 import { ThreadPanel } from "./thread-panel";
-import { ThreadJobs } from "./thread-jobs";
+import { MessageJobs, ThreadJobs } from "./thread-jobs";
 import { BotGreeting } from "./bot-greeting";
 import { BotStartersCard } from "./bot-starters-card";
 import { replyParts } from "./reply-parts";
@@ -607,6 +607,23 @@ export function TeamConversation({
       ? threadPending
       : null;
 
+  // A message typed under a bot's task is never an answer to its request (see JobRequests).
+  const lastOwnAt = topMessages.findLast((m) => !m.botId && m.userId === signedIn)?.createdAt;
+  // A bot's task sits under the exchange that asked for it: after the bot's replies to that
+  // message, before the person's next one.
+  const jobAnchors = useMemo(() => {
+    const anchors = new Map<string, string[]>();
+    let asked: string[] = [];
+    topMessages.forEach((m, i) => {
+      if (!m.botId && !m.deletedAt) asked.push(m.id);
+      const next = topMessages[i + 1];
+      if (!next || !next.botId) {
+        if (asked.length) anchors.set(m.id, asked);
+        asked = [];
+      }
+    });
+    return anchors;
+  }, [topMessages]);
   const latestTopId = topMessages.at(-1)?.id;
   const firstNew =
     !bot && wasSeen
@@ -1810,6 +1827,20 @@ export function TeamConversation({
                         allowReply: true,
                         next: firstNew === topMessages[i + 1]?.id ? undefined : topMessages[i + 1],
                       })}
+                      {bot &&
+                        !local &&
+                        jobAnchors
+                          .get(m.id)
+                          ?.map((asked) => (
+                            <MessageJobs
+                              key={asked}
+                              teamId={teamId}
+                              roomId={id}
+                              messageId={asked}
+                              bots={view.bots}
+                              repliedAt={lastOwnAt}
+                            />
+                          ))}
                     </Fragment>
                   );
                 })}

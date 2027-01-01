@@ -1,4 +1,37 @@
-import type { AgentQuestion } from "@concors/protocol";
+import {
+  MAX_ANSWERED,
+  type AgentAnswered,
+  type AgentInfo,
+  type AgentQuestion,
+  type AnswerSurface,
+} from "@concors/protocol";
+
+/**
+ * The chat's answered requests with this one added, newest last. It records the decision and where
+ * it was given, never the words of an answer. A request answered twice keeps its first answer: the
+ * second is refused before it reaches here, and a retry of the first must not change its place.
+ */
+export function answeredWith(
+  info: Pick<AgentInfo, "answered">,
+  id: string,
+  op: { surface?: AnswerSurface | undefined },
+  label: string | undefined,
+  decision: AgentAnswered["decision"],
+  at = new Date().toISOString(),
+): AgentAnswered[] {
+  const earlier = info.answered ?? [];
+  if (earlier.some((a) => a.id === id)) return earlier;
+  return [
+    ...earlier,
+    {
+      id,
+      at,
+      ...(decision ? { decision } : {}),
+      ...(label ? { label: label.slice(0, 100) } : {}),
+      ...(op.surface ? { surface: op.surface } : {}),
+    },
+  ].slice(-MAX_ANSWERED);
+}
 
 /** Validate before resolving a native request; a malformed response must keep the form open. */
 export function questionAnswers(

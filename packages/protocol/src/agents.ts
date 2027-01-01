@@ -139,6 +139,24 @@ export const AgentPendingSchema = z.object({
   questions: z.array(AgentQuestionSchema).max(32),
 });
 export type AgentPending = z.infer<typeof AgentPendingSchema>;
+/** Where a request was answered: its own chat, Tasks, or the chat of the bot that delegated it. */
+export const AnswerSurfaceSchema = z.enum(["chat", "tasks", "bot"]);
+export type AnswerSurface = z.infer<typeof AnswerSurfaceSchema>;
+/**
+ * A request that has been answered, kept so every place that showed it can say what the answer was
+ * and where it was given, rather than only see it vanish. Never the answer's text: a question's
+ * answer stays in its chat.
+ */
+export const AgentAnsweredSchema = z.object({
+  id: Id,
+  decision: z.enum(["accept", "decline", "cancel"]).optional(),
+  /** The chosen action's label ("Allow once"), when the request offered labelled actions. */
+  label: z.string().max(100).optional(),
+  surface: AnswerSurfaceSchema.optional(),
+  at: z.string().datetime(),
+});
+export type AgentAnswered = z.infer<typeof AgentAnsweredSchema>;
+export const MAX_ANSWERED = 8;
 export const AgentSettingsSchema = z.object({
   model: AgentModelIdSchema.nullable().default(null),
   effort: AgentThinkingEffortSchema.default(null),
@@ -356,6 +374,8 @@ export const AgentInfoSchema = z.object({
   updatedAt: z.string().datetime(),
   revision: z.number().int().nonnegative(),
   pending: z.array(AgentPendingSchema).max(16),
+  /** The latest answered requests, newest last. Absent from daemons that do not record them. */
+  answered: z.array(AgentAnsweredSchema).max(MAX_ANSWERED).optional(),
   attention: z
     .object({
       id: Id,
@@ -680,6 +700,8 @@ export const AgentOperationSchema = z.discriminatedUnion("kind", [
     actionId: z.string().min(1).max(512).optional(),
     decision: z.enum(["accept", "decline", "cancel"]).optional(),
     answers: z.record(z.string(), z.array(z.string().max(16000)).max(128)).optional(),
+    /** Where the person answered, so the other places showing the request can say so. */
+    surface: AnswerSurfaceSchema.optional(),
   }),
 ]);
 export type AgentOperation = z.infer<typeof AgentOperationSchema>;
