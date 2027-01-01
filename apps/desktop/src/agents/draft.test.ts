@@ -2,7 +2,7 @@ import * as React from "react";
 import { draftStorageKey, writeDraft } from "./draft-storage";
 import { afterEach, expect, it, vi } from "vitest";
 import {
-  followSavedDraft,
+  followSentDraft,
   moveAgentDraft,
   seedAgentDraft,
   useAgentDraft as renderDraft,
@@ -226,28 +226,45 @@ it("shows a seeded draft in a composer that opened the chat under another scope 
   expect(renderDraft(phone, "typed", "machine").draft).toBe("mine");
 });
 
-it("clears a draft another window sent, and keeps what was typed here since", () => {
+it("clears a draft another window sent, and never follows what it types", () => {
   mockStorage();
   const connection = {};
-  const saved = (message: string) =>
-    JSON.stringify({ version: 1, updatedAt: Date.now(), draft: { message, attachments: [] } });
-  for (const id of ["sent", "edited"])
-    writeDraft(localStorage, draftStorageKey("machine", id), {
+  const text = "Shared chat reference";
+  const key = (id: string) => draftStorageKey("machine", id);
+  const saved = (message: string, more: object = {}) =>
+    JSON.stringify({
       version: 1,
       updatedAt: Date.now(),
-      draft: { message: "Shared chat reference", attachments: [], queue: [] },
+      draft: { message, attachments: [], queue: [] },
+      attempt: null,
+      ...more,
+    });
+  const sending = saved("", {
+    attempt: { id: "a", draft: { message: text, attachments: [] }, source: "composer" },
+  });
+  const queued = saved("", { draft: { message: "", attachments: [], queue: [{ message: text }] } });
+  for (const id of ["sent", "queued", "typed", "edited"])
+    writeDraft(localStorage, key(id), {
+      version: 1,
+      updatedAt: Date.now(),
+      draft: { message: text, attachments: [], queue: [] },
       attempt: null,
     });
-  expect(renderDraft(connection, "sent", "machine").draft).toBe("Shared chat reference");
-  renderDraft(connection, "edited", "machine").setDraft("Shared chat reference, and mine");
-  for (const id of ["sent", "edited"])
-    followSavedDraft(draftStorageKey("machine", id), saved("Shared chat reference"), saved(""));
+  for (const id of ["sent", "queued", "typed"])
+    expect(renderDraft(connection, id, "machine").draft).toBe(text);
+  renderDraft(connection, "edited", "machine").setDraft(`${text}, and mine`);
+
+  // The other window types, clears its box, or lets the saved draft expire: this box stays.
+  followSentDraft(key("typed"), saved(text), saved("Typed in the other window"));
+  followSentDraft(key("typed"), saved("Typed in the other window"), saved(""));
+  followSentDraft(key("typed"), saved(text), null);
+  expect(renderDraft(connection, "typed", "machine").draft).toBe(text);
+
+  followSentDraft(key("sent"), saved(text), sending);
   expect(renderDraft(connection, "sent", "machine").draft).toBe("");
-  expect(renderDraft(connection, "edited", "machine").draft).toBe(
-    "Shared chat reference, and mine",
-  );
-  followSavedDraft(draftStorageKey("machine", "edited"), saved("Shared chat reference"), null);
-  expect(renderDraft(connection, "edited", "machine").draft).toBe(
-    "Shared chat reference, and mine",
-  );
+  followSentDraft(key("queued"), saved(text), queued);
+  expect(renderDraft(connection, "queued", "machine").draft).toBe("");
+  // It sent the text this window has since added to.
+  followSentDraft(key("edited"), saved(text), sending);
+  expect(renderDraft(connection, "edited", "machine").draft).toBe(`${text}, and mine`);
 });
