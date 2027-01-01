@@ -40,6 +40,87 @@ import type { PaneNode } from "./selection";
 /** A menu item that opens a dialog of its own. */
 export type TabStep = "rename" | "close" | "delete";
 
+/** A pane's side of the row, by name, and whether it is already there. */
+export type PaneSides = { name: string; disabled: boolean; onSelect(target: MobileTarget): void }[];
+
+/**
+ * What a tab's menu does to its pane: its type, the side it shows on, and closing it. The tab strip's
+ * menu has them, and so does the sidebar's where there is no tab strip.
+ */
+export function PaneMenuItems({
+  project,
+  tab,
+  pane,
+  canEdit,
+  command,
+  sides,
+  immediate = false,
+  onClose,
+}: {
+  project: WorkspaceProject;
+  tab: WorkspaceTab;
+  pane: PaneNode;
+  canEdit: boolean;
+  command(operation: WorkspaceOperation): void;
+  sides?: PaneSides | undefined;
+  immediate?: boolean;
+  onClose(): void;
+}) {
+  const profiles = useTerminalProfiles();
+  const options = paneProfiles(profiles.profiles);
+  const target = {
+    projectId: project.id,
+    expectedVersion: project.version,
+    tabId: tab.id,
+    paneId: pane.id,
+  };
+  return (
+    <>
+      <RowMenuGroup label="Tab type">
+        {options.map(({ id, label, profile, terminalProfileId, icon: Icon }) => (
+          <RowMenuRadioItem
+            key={id}
+            icon={<Icon aria-hidden="true" />}
+            checked={(pane.terminalProfile?.id ?? pane.profile) === id}
+            disabled={!canEdit}
+            onSelect={() =>
+              command({
+                kind: "pane.configure",
+                ...target,
+                profile,
+                ...(profiles.supported && terminalProfileId ? { terminalProfileId } : {}),
+              })
+            }
+          >
+            {label}
+          </RowMenuRadioItem>
+        ))}
+      </RowMenuGroup>
+      {sides && (
+        <>
+          <RowMenuSeparator />
+          {sides.map((side) => (
+            <RowMenuItem
+              key={side.name}
+              icon={<Columns2 />}
+              disabled={side.disabled}
+              onSelect={() =>
+                side.onSelect({ projectId: project.id, tabId: tab.id, paneId: pane.id })
+              }
+            >
+              Show on {side.name}
+            </RowMenuItem>
+          ))}
+        </>
+      )}
+      <RowMenuSeparator />
+      <RowMenuItem icon={<X />} disabled={!canEdit} immediate={immediate} onSelect={onClose}>
+        Close tab
+      </RowMenuItem>
+    </>
+  );
+}
+
 export function WorkspaceActions({
   project,
   tab,
@@ -69,7 +150,7 @@ export function WorkspaceActions({
   onSelect(target: MobileTarget): void;
   selected?: boolean;
   /** Where panes show side by side: each side this tab can be put on. Dragging it does the same. */
-  sides?: { name: string; disabled: boolean; onSelect(target: MobileTarget): void }[] | undefined;
+  sides?: PaneSides | undefined;
   label: string;
   /** The menu sheet's title: the tab's name. */
   title: string;
@@ -88,8 +169,6 @@ export function WorkspaceActions({
   /** Shows the menu sheet at once, without its "…" button: the tab strip opens it on a long-press. */
   opened?: { returnFocus(): HTMLElement | null } | undefined;
 }) {
-  const profiles = useTerminalProfiles();
-  const options = paneProfiles(profiles.profiles);
   const [rename, setRename] = useState(step === "rename");
   const [closing, setClosing] = useState(step === "close");
   const [busy, setBusy] = useState(false);
@@ -186,52 +265,16 @@ export function WorkspaceActions({
             </RowMenuItem>
           )}
           {(onPin || canRename || fork) && <RowMenuSeparator />}
-          <RowMenuGroup label="Tab type">
-            {options.map(({ id, label, profile, terminalProfileId, icon: Icon }) => (
-              <RowMenuRadioItem
-                key={id}
-                icon={<Icon aria-hidden="true" />}
-                checked={(pane.terminalProfile?.id ?? pane.profile) === id}
-                disabled={!canEdit}
-                onSelect={() =>
-                  command({
-                    kind: "pane.configure",
-                    ...target,
-                    profile,
-                    ...(profiles.supported && terminalProfileId ? { terminalProfileId } : {}),
-                  })
-                }
-              >
-                {label}
-              </RowMenuRadioItem>
-            ))}
-          </RowMenuGroup>
-          {sides && (
-            <>
-              <RowMenuSeparator />
-              {sides.map((side) => (
-                <RowMenuItem
-                  key={side.name}
-                  icon={<Columns2 />}
-                  disabled={side.disabled}
-                  onSelect={() =>
-                    side.onSelect({ projectId: project.id, tabId: tab.id, paneId: pane.id })
-                  }
-                >
-                  Show on {side.name}
-                </RowMenuItem>
-              ))}
-            </>
-          )}
-          <RowMenuSeparator />
-          <RowMenuItem
-            icon={<X />}
-            disabled={!canEdit}
+          <PaneMenuItems
+            project={project}
+            tab={tab}
+            pane={pane}
+            canEdit={canEdit}
+            command={command}
+            sides={sides}
             immediate={!!onStep}
-            onSelect={() => begin("close")}
-          >
-            Close tab
-          </RowMenuItem>
+            onClose={() => begin("close")}
+          />
           {onDelete && (
             <RowMenuItem
               icon={<Trash2 />}

@@ -1,5 +1,7 @@
 import { expect, test } from "vitest";
 import {
+  clockStrip,
+  sideClock,
   dockedSidebarWidth,
   headerSharesStatusBar,
   paneColumnCount,
@@ -160,4 +162,25 @@ test("an unfolded phone's tabs share the header's row where the sidebar leaves t
   expect(tabsShareHeader(1180, false, 256)).toBe(false);
   expect(tabsStayInSidebar(466, false, 0)).toBe(false);
   expect(tabsStayInSidebar(820, false, 256)).toBe(false);
+});
+
+test("a screen with the clock down its right edge has no bar over the chat", () => {
+  // iPhone Duo folded either way and unfolded on its side.
+  expect(sideClock(84)).toBe(true);
+  expect(sideClock(68)).toBe(true);
+  // Unfolded upright and an iPhone upright keep the clock on top; an iPhone on its side has a notch.
+  expect(sideClock(0)).toBe(false);
+  expect(sideClock(59)).toBe(false);
+});
+
+test("only a folded phone held upright with the clock down its side has a clock strip", () => {
+  // iPhone Duo folded, upright: the safe area leaves the clock's column out.
+  expect(clockStrip(466, 678, 84)).toBe(true);
+  // The same phone on its side, and unfolded: the column is not beside an upright chat.
+  expect(clockStrip(678, 466, 84)).toBe(false);
+  expect(clockStrip(669, 951, 0)).toBe(false);
+  expect(clockStrip(951, 669, 84)).toBe(false);
+  // A phone upright has no such column, and one on its side has only the camera's.
+  expect(clockStrip(390, 844, 0)).toBe(false);
+  expect(clockStrip(844, 390, 59)).toBe(false);
 });
