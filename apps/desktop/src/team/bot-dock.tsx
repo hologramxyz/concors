@@ -586,7 +586,12 @@ function Dock(props: Props & { page: string }) {
   // The chats are anchored to the launcher as the Bots panel is: over it, on its right edge. They
   // cover the page's input behind them until closed. A narrow pane's chat is in the rail's place.
   const lift = layout.narrow ? 0 : rowLift(railHeight, open);
-  const chatPane = pane && { width: pane.width, height: pane.height - lift };
+  // As tall beside the open panel as over the launcher, so a chat only slides when the panel
+  // opens or closes: a resize under a press on its header would move the button pressed.
+  const chatPane = pane && {
+    width: pane.width,
+    height: pane.height - (layout.narrow ? 0 : rowLift(railHeight, false)),
+  };
   const sizeOf = (key: string) => {
     const chosen = sized.get(key);
     return chosen && chatPane && !compact
