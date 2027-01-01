@@ -183,7 +183,7 @@ function wantsPreviewPage(request: IncomingMessage): boolean {
 }
 
 export type PreviewFailureReason =
-  "unregistered" | "folder" | "command" | "exited" | "port" | "protocol" | "machine";
+  "unregistered" | "folder" | "command" | "permission" | "exited" | "port" | "protocol" | "machine";
 
 const ASK_AGENT = "Ask the agent in Concors to start the preview again.";
 
@@ -203,6 +203,8 @@ export function previewFailureMessage(
       return `The project folder this preview ran from is gone. ${ASK_AGENT}`;
     case "command":
       return `The command that starts this preview was not found on the machine. ${ASK_AGENT}`;
+    case "permission":
+      return "The command that starts this preview is on the machine but is not allowed to run. Ask the agent in Concors to make it executable and start the preview again.";
     case "exited":
       return `The preview stopped while starting${detail ? `: ${detail}${/[.!?…]$/.test(detail) ? "" : "."}` : "."} Ask the agent in Concors to fix it and start the preview again.`;
     case "port":
@@ -235,6 +237,7 @@ function servePreviewStopped(
   body{font:16px/1.5 system-ui,sans-serif;margin:0;padding:24px}
   main{max-width:30rem;margin:12vh auto}
   h1{line-height:1.2}
+  p{overflow-wrap:anywhere}
   button{font:inherit;font-weight:600;padding:.5rem 1rem;color:white;background:#5142b5;border:0;border-radius:.5rem;cursor:pointer}
   button:disabled{opacity:.65;cursor:wait}
 </style>

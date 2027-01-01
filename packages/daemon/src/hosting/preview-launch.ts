@@ -25,7 +25,7 @@ export type PreviewRecipe = z.infer<typeof PreviewRecipe>;
  * instead of one message for every cause. `detail` is the last line the command printed.
  */
 export const PreviewFailure = z.object({
-  reason: z.enum(["unregistered", "folder", "command", "exited", "port", "protocol"]),
+  reason: z.enum(["unregistered", "folder", "command", "permission", "exited", "port", "protocol"]),
   detail: z.string().optional(),
 });
 export type PreviewFailure = z.infer<typeof PreviewFailure>;
@@ -266,7 +266,9 @@ class PreviewLauncher {
         this.#ended.set(port, reason);
       };
       child.once("error", (error: NodeJS.ErrnoException) =>
-        forget(error.code === "ENOENT" || error.code === "EACCES" ? "command" : "exited"),
+        forget(
+          error.code === "ENOENT" ? "command" : error.code === "EACCES" ? "permission" : "exited",
+        ),
       );
       child.once("exit", () => forget("exited"));
       child.unref();

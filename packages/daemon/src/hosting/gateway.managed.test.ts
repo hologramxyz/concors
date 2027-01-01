@@ -1,5 +1,5 @@
 import { once } from "node:events";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer, request as httpRequest, type IncomingHttpHeaders } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -730,17 +730,50 @@ it("says why Restart did not bring the preview back and what to do next", async 
   await register({ command: [join(f.directory, "no-such-dev-server")] });
   expect((await restart()).message).toContain("was not found on the machine");
 
+  if (process.platform !== "win32") {
+    const script = join(f.directory, "dev-server.sh");
+    await writeFile(script, "#!/bin/sh\n");
+    await chmod(script, 0o644);
+    await register({ command: [script] });
+    expect((await restart()).message).toBe(
+      "The command that starts this preview is on the machine but is not allowed to run. Ask the agent in Concors to make it executable and start the preview again.",
+    );
+  }
+
   vi.mocked(ensureSessionHost).mockRejectedValueOnce(new Error("still reconnecting"));
   expect(await restart()).toEqual({
     status: 503,
     message: "Concors is still starting on this machine. Try again in a moment.",
   });
 
+  // Sign-in that runs out while the session host is starting gets the page's expired message,
+  // not a request left without an answer.
+  await register({ command: [process.execPath] });
+  const resolved = await ensureSessionHost(f.directory, launch);
+  vi.mocked(ensureSessionHost).mockClear();
+  vi.mocked(ensureSessionHost).mockImplementationOnce(async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + 16 * 60_000);
+    return resolved;
+  });
+  try {
+    const expired = await httpFetch(f.url + PREVIEW_RESTART_PATH, {
+      method: "POST",
+      headers: { host, cookie, origin: `http://${host}` },
+    });
+    expect(expired.status).toBe(401);
+  } finally {
+    vi.useRealTimers();
+  }
+
   // The page shows the sentence it was sent, reloads when the saved command is gone (whatever
   // holds the port now is the page to show), and tells a dropped connection from a refusal.
   await register({ command: [process.execPath] });
   const page = await httpFetch(f.url + "/", { headers: { host, cookie, accept: "text/html" } });
-  const script = (await page.text()).match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)?.[1];
+  const html = await page.text();
+  // A log line can be one unbroken path or URL, which must wrap inside the page.
+  expect(html).toContain("p{overflow-wrap:anywhere}");
+  const script = html.match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)?.[1];
   if (!script) throw new Error("Stopped page script was not served");
   const click = async (answer: () => Promise<Response>) => {
     const status = { textContent: "" };
@@ -791,6 +824,7 @@ it("keeps the last line a preview printed and a next step for every cause", () =
     "unregistered",
     "folder",
     "command",
+    "permission",
     "exited",
     "port",
     "protocol",
@@ -799,6 +833,7 @@ it("keeps the last line a preview printed and a next step for every cause", () =
   ] as const)
     expect(previewFailureMessage(target, reason)).toMatch(/Try again|Ask the agent|Open its link/);
   expect(previewFailureMessage(target, "port")).toContain("Port 5247");
+  expect(previewFailureMessage(target, "protocol")).toContain("started over https");
 });
 
 it("registers and restarts a preview that is still starting after the initial wait", async () => {
