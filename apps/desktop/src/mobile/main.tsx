@@ -1,14 +1,23 @@
 import { createRoot } from "react-dom/client";
 import { IconProvider } from "@/components/icon-provider";
 import { MobileApp } from "./shell";
-import { hostAction, sendHost } from "./bridge";
+import { getHostState, hostAction, sendHost } from "./bridge";
 import { openExternal } from "./external";
 import { markPointerFocus } from "@/lib/pointer-focus";
 import { installRandomUUID } from "./platform";
+import { setDraftStorage } from "@/agents/draft";
+import { hostDraftStorage } from "./drafts";
 import "../styles.css";
 import "./mobile.css";
 installRandomUUID(crypto);
 markPointerFocus();
+// Before the first chat renders: a draft is read the moment its composer does.
+setDraftStorage(
+  hostDraftStorage(getHostState, (key, value) => {
+    // The draft stays on screen and in memory; the next keystroke saves it again.
+    void hostAction({ kind: "draft", key, value }).catch(() => undefined);
+  }),
+);
 
 // Opaque-origin offline renderers cannot use the browser clipboard directly.
 Object.defineProperty(navigator, "clipboard", {

@@ -175,8 +175,9 @@ the private browser preview requires signing in again; normal native account log
 continues to use the existing SecureStore flow.
 
 Use **Your profile → Settings → Disconnect desktop** to leave. This detaches
-the phone, not the daemon's agents or terminals. Reconnects retain in-memory drafts;
-explicit disconnect or page reload discards unsent input. Cold session links must match
+the phone, not the daemon's agents or terminals. Reconnects retain in-memory drafts,
+and the browser preview also keeps each chat's unsent draft across a page reload;
+disconnecting or signing out discards them. Cold session links must match
 the connected daemon. The direct option is disabled in production builds.
 
 For a browser/phone preview, `scripts/direct-gateway.mjs` is a small loopback-only
@@ -410,8 +411,10 @@ of claiming a cloud inventory machine ID identifies a desktop workspace.
 
 `EXPO_PUBLIC_*` values ship in the app: never put secrets in them. Native tokens use
 device-only SecureStore. Transcripts, drafts, workspace and terminal buffers are
-in-memory; the daemon remains authoritative. Reloading the renderer discards unsent
-in-memory drafts. Switching panes does not.
+in-memory; the daemon remains authoritative. Reloading the native renderer discards unsent
+in-memory drafts. Switching panes does not. The browser preview's host keeps unsent chat drafts in
+its own localStorage, since the sandboxed project frame has none, and hands them back after a
+page reload.
 
 ## Source sharing and boundaries
 

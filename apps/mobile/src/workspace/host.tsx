@@ -57,6 +57,13 @@ import { createTeamSharingPermission, teamSharingDisclosure } from "./team-shari
 import { assertWorkspaceActionAllowed } from "./access";
 import { deviceStorage } from "../platform/storage";
 import {
+  SAVED_DRAFTS_KEY,
+  parseSavedDrafts,
+  saveDraft,
+  serializeSavedDrafts,
+  type SavedDrafts,
+} from "./saved-drafts";
+import {
   createAISharingPermission,
   createAISharingStore,
   requiresAISharingPermission,
@@ -402,6 +409,27 @@ function SignedInWorkspace() {
     };
   }, []);
   const account = auth.direct ? "direct" : (auth.me?.user.id ?? "");
+  // Unsent chat drafts. The browser preview's frame has no localStorage, so a page reload would
+  // lose them; the host keeps them instead. The native apps' storage is for small values, so
+  // there they still last only as long as the renderer does. The renderer reads these once, at
+  // launch, and holds the current ones itself from then on, so typing never re-renders the host.
+  const [drafts, setDrafts] = useState<SavedDrafts | null>(null);
+  const draftsRef = useRef<SavedDrafts | null>(null);
+  useEffect(() => {
+    if (Platform.OS !== "web") return;
+    let cancelled = false;
+    void deviceStorage
+      .get(SAVED_DRAFTS_KEY)
+      .catch(() => null)
+      .then((raw) => {
+        if (cancelled || draftsRef.current) return;
+        draftsRef.current = parseSavedDrafts(raw, account);
+        setDrafts(draftsRef.current);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [account]);
   const target = MobileTargetSchema.safeParse(params);
   const state: MobileState | null =
     auth.me || auth.direct
@@ -442,6 +470,7 @@ function SignedInWorkspace() {
           aiSharing,
           ...(nativeTeams && auth.me?.user.teamPilot ? { teamSharing } : {}),
           target: target.success ? target.data : {},
+          ...(drafts ? { drafts } : {}),
           ...(machineId && lastTargets
             ? {
                 lastChatTarget: lastTargets[lastChatKey(account, machineId)] ?? null,
@@ -539,6 +568,9 @@ function SignedInWorkspace() {
         await query.invalidateQueries();
         return;
       case "sign-out":
+        // Leaving discards unsent input, as it did when drafts lived only in the renderer.
+        draftsRef.current = {};
+        await deviceStorage.set(SAVED_DRAFTS_KEY, null).catch(() => undefined);
         await auth.signOut();
         return;
       case "switch-organization":
@@ -607,6 +639,16 @@ function SignedInWorkspace() {
         lastTargetsRef.current = next;
         setLastTargets(next);
         await deviceStorage.set(LAST_TARGETS_KEY, JSON.stringify(next));
+        return;
+      }
+      case "draft": {
+        if (Platform.OS !== "web") return;
+        const stored =
+          draftsRef.current ??
+          parseSavedDrafts(await deviceStorage.get(SAVED_DRAFTS_KEY).catch(() => null), account);
+        const next = saveDraft(stored, action.key, action.value);
+        draftsRef.current = next;
+        await deviceStorage.set(SAVED_DRAFTS_KEY, serializeSavedDrafts(next, account));
         return;
       }
       case "open-url": {
