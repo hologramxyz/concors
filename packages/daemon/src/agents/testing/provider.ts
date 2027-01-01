@@ -983,6 +983,15 @@ export class TestAgentProvider implements AgentProvider {
           },
         });
       }
+      if (text === "Share the poster and archive") {
+        this.emit("item/completed", {
+          item: {
+            id: `poster-${this.turnId}`,
+            type: "agentMessage",
+            text: "Here are your files: [trail-poster.png](attachment:trail-poster.png), [notes.md](attachment:notes.md) and [assets.zip](attachment:assets.zip).",
+          },
+        });
+      }
       if (text.includes("file-mentions")) {
         this.emit("item/completed", {
           item: {

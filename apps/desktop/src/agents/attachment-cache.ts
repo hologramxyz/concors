@@ -5,6 +5,24 @@ import type { DaemonConnection } from "@concors/daemon-client";
 export const PREVIEWABLE_IMAGES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
 export const isPreviewableImage = (mime: string) => PREVIEWABLE_IMAGES.includes(mime);
 
+/** How each of those formats starts, in the base64 attachments travel in. */
+const IMAGE_STARTS: [RegExp, string][] = [
+  [/^iVBORw0KGg/, "image/png"],
+  [/^\/9j\//, "image/jpeg"],
+  [/^R0lGOD/, "image/gif"],
+  [/^UklGR.{6}XRUJQ/, "image/webp"],
+];
+
+/**
+ * The type to draw an attachment as, or null when it is not an image. A file an agent shared as an
+ * `attachment:` link is kept without its type, so that one is told from its bytes.
+ */
+export function imageType({ mime, data }: { mime: string; data: string }): string | null {
+  if (isPreviewableImage(mime)) return mime;
+  if (mime && mime !== "application/octet-stream") return null;
+  return IMAGE_STARTS.find(([start]) => start.test(data))?.[1] ?? null;
+}
+
 /**
  * A few dozen images, and no more than this much of their data: uploaded images can be several
  * megabytes each, where inline ones were at most one.

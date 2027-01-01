@@ -2574,9 +2574,11 @@ it("implements only the current completed plan and keeps normal tool permissions
 it("keeps explicitly shared downloads and demos after the originals and daemon are gone", async () => {
   const { a, b, id } = await setup();
   const demo = "<!doctype html><button>Try me</button>";
-  const zip = Buffer.alloc(1024 * 1024 + 8192, 0x5a);
+  const zip = Buffer.alloc(1024 * 1024 + 8192);
   await mkdir(join(directory, "dist"));
   await writeFile(join(directory, "dist", "my demo.html"), demo);
+  await writeFile(join(directory, "dist", "poster.png"), PIXEL);
+  await writeFile(join(directory, "dist", "notes.md"), "# Notes");
   await writeFile(join(directory, "dist", "prototype.zip"), zip);
   await writeFile(join(directory, "not-shared.txt"), "Keep this private");
   await action(a, { kind: "send", sessionId: id, text: "hold" });
@@ -2587,6 +2589,7 @@ it("keeps explicitly shared downloads and demos after the originals and daemon a
       text: [
         "[Download](attachment:dist/prototype.zip) · [Demo](attachment:dist/my%20demo.html)",
         "[Download again](attachment:dist/prototype.zip)",
+        "[Poster](attachment:dist/poster.png) · [Notes](attachment:dist/notes.md)",
         "`[Example](attachment:not-shared.txt)`",
         "```md\n[Example](attachment:not-shared.txt)\n```",
         "[Escape](attachment:../../etc/passwd) · [Missing](attachment:missing.txt)",
@@ -2612,6 +2615,9 @@ it("keeps explicitly shared downloads and demos after the originals and daemon a
         source: "attachment:dist/prototype.zip",
       },
       { name: "my demo.html", mime: "text/html", source: "attachment:dist/my%20demo.html" },
+      // The chat shows an image or text only when its type says so.
+      { name: "poster.png", mime: "image/png", source: "attachment:dist/poster.png" },
+      { name: "notes.md", mime: "text/plain", source: "attachment:dist/notes.md" },
     ],
   });
   expect(JSON.stringify(history)).not.toContain(Buffer.from(demo).toString("base64"));
@@ -2631,7 +2637,7 @@ it("keeps explicitly shared downloads and demos after the originals and daemon a
     mime: "text/html",
     data: Buffer.from(demo).toString("base64"),
   });
-  expect((await read(2)).status).toBe("error");
+  expect((await read(4)).status).toBe("error");
 });
 
 it("keeps a copy of the files a reply names, after the originals and daemon are gone", async () => {

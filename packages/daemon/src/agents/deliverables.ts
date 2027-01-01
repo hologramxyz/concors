@@ -14,6 +14,7 @@ import { randomUUID } from "node:crypto";
 import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { MAX_ATTACHMENT_READ_BYTES, MAX_MESSAGE_IMAGES, type AgentUpload } from "@concors/protocol";
 import { safeFileName } from "./attachments.ts";
+import { imageMime } from "./images.ts";
 
 function attachmentLinks(markdown: string): Set<string> {
   const prose = markdown.replace(/^(```|~~~)[^\n]*\n[\s\S]*?(?:^\1[^\n]*$|(?![\s\S]))/gm, "");
@@ -48,13 +49,25 @@ export function readRegularFile(file: string, limit: number): Buffer | null {
   }
 }
 
+/** Whether a file reads as text, so its kept copy previews as the file would have opened. */
+function isText(bytes: Buffer): boolean {
+  if (bytes.subarray(0, 8192).includes(0)) return false;
+  try {
+    new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Told from the bytes, as uploads are: the chat draws an image or text only when the type says so. */
+function keptMime(name: string, bytes: Buffer): string {
+  if (/\.html?$/i.test(name)) return "text/html";
+  return imageMime(bytes) ?? (isText(bytes) ? "text/plain" : "application/octet-stream");
+}
+
 /** Writes a kept copy into its own folder under `destination`, or returns null when it cannot. */
-export function saveKeptFile(
-  destination: string,
-  name: string,
-  bytes: Buffer,
-  mime = /\.html?$/i.test(name) ? "text/html" : "application/octet-stream",
-): AgentUpload | null {
+export function saveKeptFile(destination: string, name: string, bytes: Buffer): AgentUpload | null {
   const uploadId = randomUUID();
   const target = join(destination, uploadId);
   try {
@@ -68,7 +81,7 @@ export function saveKeptFile(
     }
     return null;
   }
-  return { uploadId, name, mime, size: bytes.length };
+  return { uploadId, name, mime: keptMime(name, bytes), size: bytes.length };
 }
 
 function snapshot(root: string, source: string, limit: number) {

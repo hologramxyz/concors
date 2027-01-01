@@ -13,13 +13,18 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
-import { File, ImageOff, LoaderCircle, ZoomIn, ZoomOut } from "lucide-react";
+import { Check, File, ImageOff, LoaderCircle, ZoomIn, ZoomOut } from "lucide-react";
 import type { AgentAttachment, AgentItem } from "@concors/protocol";
 import { Button } from "@/components/ui/button";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { openDemo, pageTabs } from "@/tauri/open-page";
 import { PageTabContext } from "@/files/context";
-import { cachedAttachment, isPreviewableImage, loadAttachment } from "./attachment-cache";
+import {
+  cachedAttachment,
+  imageType,
+  isPreviewableImage,
+  loadAttachment,
+} from "./attachment-cache";
 import { MAX_ZOOM, MIN_ZOOM, stepZoom } from "@/files/zoom";
 import { ZoomableImage } from "@/files/zoomable-image";
 import { CompactLayoutContext } from "@/components/compact-layout";
@@ -274,7 +279,15 @@ const KeptMarkdown = lazy(() =>
 );
 const isMarkdownName = (name: string) => /\.(?:md|markdown|mdx)$/i.test(name);
 
-/** HTML deliverables open directly. User uploads and other files keep the attachment dialog. */
+const isText = (mime: string) =>
+  mime.startsWith("text/") || ["application/json", "application/xml"].includes(mime);
+const isPdf = ({ name, mime }: { name: string; mime: string }) =>
+  mime === "application/pdf" || /\.pdf$/i.test(name);
+
+/**
+ * HTML deliverables open directly, and so does an image. Media, PDFs and text open in a dialog. A
+ * file the chat cannot show downloads, since a dialog would have nothing in it but that button.
+ */
 export function AttachmentPreview({
   item,
   attachment,
@@ -299,6 +312,11 @@ export function AttachmentPreview({
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState<AgentAttachment | null>(null);
   const media = value && mediaType(value);
+  const image = value && imageType(value);
+  // What the dialog has a reader for. Anything else is loaded first: an image opens once it can be
+  // drawn, and the rest may turn out to have nothing to show.
+  const readable = !!mediaType(attachment) || isPdf(attachment) || isText(attachment.mime);
+  const mayDownload = !htmlPreview && !readable && !isPreviewableImage(attachment.mime);
   const [text, setText] = useState<string | null>(null);
   const [pdf, setPdf] = useState<Uint8Array | null>(null);
   const [zoom, setZoom] = useState(1);
@@ -368,13 +386,10 @@ export function AttachmentPreview({
     if (value) return;
     try {
       const attachment = await load();
-      if (attachment.mime === "application/pdf" || /\.pdf$/i.test(attachment.name))
+      if (isPdf(attachment))
         setPdf(Uint8Array.from(atob(attachment.data), (char) => char.charCodeAt(0)));
       let previewText: string | null = null;
-      if (
-        attachment.mime.startsWith("text/") ||
-        ["application/json", "application/xml"].includes(attachment.mime)
-      ) {
+      if (isText(attachment.mime)) {
         try {
           previewText = new TextDecoder().decode(
             Uint8Array.from(atob(attachment.data), (c) => c.charCodeAt(0)),
@@ -389,6 +404,23 @@ export function AttachmentPreview({
       setError(error instanceof Error ? error.message : "Could not load attachment");
     }
   };
+  const showOrDownload = async () => {
+    if (opening) return;
+    setOpening(true);
+    setError(null);
+    try {
+      const file = value ?? (await load());
+      setValue(file);
+      // A file that could not be saved opens the dialog to say so.
+      if (imageType(file) || !(await save.save(file))) setOpen(true);
+      else onDone?.();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not load attachment");
+      setOpen(true);
+    } finally {
+      setOpening(false);
+    }
+  };
   const opened = useRef(false);
   useEffect(() => {
     if (!autoOpen || opened.current) return;
@@ -396,6 +428,7 @@ export function AttachmentPreview({
     // After this render, as the click it stands in for would have been.
     queueMicrotask(() => {
       if (htmlPreview) return void showDemo();
+      if (!readable) return void showOrDownload();
       setOpen(true);
       void show();
     });
@@ -411,17 +444,18 @@ export function AttachmentPreview({
       <DialogTrigger asChild>
         <button
           type="button"
-          // A demo opens in its own view: its button must not open, or announce, the dialog.
-          {...(htmlPreview && {
+          aria-busy={opening || undefined}
+          // A demo opens in its own view and other files may just download: neither button may
+          // open, or announce, the dialog.
+          {...((htmlPreview || mayDownload) && {
             "aria-haspopup": undefined,
             "aria-expanded": undefined,
             "aria-controls": undefined,
-            "aria-busy": opening || undefined,
           })}
           onClick={(event) => {
-            if (!htmlPreview) return void show();
+            if (!htmlPreview && readable) return void show();
             event.preventDefault();
-            void showDemo();
+            void (htmlPreview ? showDemo() : showOrDownload());
           }}
           className={
             label === undefined
@@ -444,92 +478,99 @@ export function AttachmentPreview({
         </button>
       </DialogTrigger>
       {htmlPreview && save.button}
-      <DialogContent
-        size={media ? (media.startsWith("video/") ? "media" : "default") : "wide"}
-        closeLabel="Close attachment"
-        className={media ? "overflow-hidden" : "max-w-5xl overflow-hidden"}
-        headerActions={htmlPreview ? undefined : save.button}
-      >
-        <DialogHeader className={save.button && !htmlPreview ? "pr-20" : undefined}>
-          <DialogTitle className="truncate">{attachment.name}</DialogTitle>
-          <DialogDescription className="sr-only">
-            Attachment sent with this message.
-          </DialogDescription>
-        </DialogHeader>
-        <DialogBody>
-          {htmlPreview ? (
-            <p role="alert">{error ?? save.error}</p>
-          ) : error ? (
-            <p role="alert">{error}</p>
-          ) : !value ? (
-            <p role="status">Loading attachment…</p>
-          ) : media ? (
-            <SentMedia file={value} type={media} />
-          ) : pdf ? (
-            <div className="flex min-h-0 flex-col gap-2">
-              <div
-                role="group"
-                aria-label="PDF zoom"
-                className="flex shrink-0 items-center justify-end gap-1"
-              >
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label="Zoom out"
-                  disabled={zoom <= MIN_ZOOM}
-                  onClick={() => setZoom(stepZoom(zoom, -1))}
+      {mayDownload && save.saved && (
+        <span role="status" className="ml-ds-1 inline-flex align-middle">
+          <Check className="size-ds-icon-xs" aria-hidden="true" />
+          <span className="sr-only">{save.saved}</span>
+        </span>
+      )}
+      {image ? (
+        <ImageViewerContent
+          file={{ ...value, mime: image }}
+          name={attachment.name}
+          description="Image sent with this message."
+          downloadable
+        />
+      ) : (
+        <DialogContent
+          size={media ? (media.startsWith("video/") ? "media" : "default") : "wide"}
+          closeLabel="Close attachment"
+          className={media ? "overflow-hidden" : "max-w-5xl overflow-hidden"}
+          headerActions={htmlPreview ? undefined : save.button}
+        >
+          <DialogHeader className={save.button && !htmlPreview ? "pr-20" : undefined}>
+            <DialogTitle className="truncate">{attachment.name}</DialogTitle>
+            <DialogDescription className="sr-only">
+              Attachment sent with this message.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogBody>
+            {htmlPreview ? (
+              <p role="alert">{error ?? save.error}</p>
+            ) : error ? (
+              <p role="alert">{error}</p>
+            ) : !value ? (
+              <p role="status">Loading attachment…</p>
+            ) : media ? (
+              <SentMedia file={value} type={media} />
+            ) : pdf ? (
+              <div className="flex min-h-0 flex-col gap-2">
+                <div
+                  role="group"
+                  aria-label="PDF zoom"
+                  className="flex shrink-0 items-center justify-end gap-1"
                 >
-                  <ZoomOut className="size-ds-icon-sm" />
-                </Button>
-                <Button
-                  variant="ghost"
-                  aria-label={`Zoom ${Math.round(zoom * 100)}%, reset to fit`}
-                  onClick={() => setZoom(1)}
-                >
-                  {Math.round(zoom * 100)}%
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label="Zoom in"
-                  disabled={zoom >= MAX_ZOOM}
-                  onClick={() => setZoom(stepZoom(zoom, 1))}
-                >
-                  <ZoomIn className="size-ds-icon-sm" />
-                </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Zoom out"
+                    disabled={zoom <= MIN_ZOOM}
+                    onClick={() => setZoom(stepZoom(zoom, -1))}
+                  >
+                    <ZoomOut className="size-ds-icon-sm" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    aria-label={`Zoom ${Math.round(zoom * 100)}%, reset to fit`}
+                    onClick={() => setZoom(1)}
+                  >
+                    {Math.round(zoom * 100)}%
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Zoom in"
+                    disabled={zoom >= MAX_ZOOM}
+                    onClick={() => setZoom(stepZoom(zoom, 1))}
+                  >
+                    <ZoomIn className="size-ds-icon-sm" />
+                  </Button>
+                </div>
+                <div className="h-[min(60dvh,40rem)] min-h-48">
+                  <Suspense fallback={<p role="status">Opening PDF…</p>}>
+                    <PdfView data={pdf} name={attachment.name} zoom={zoom} onZoom={setZoom} />
+                  </Suspense>
+                </div>
               </div>
-              <div className="h-[min(60dvh,40rem)] min-h-48">
-                <Suspense fallback={<p role="status">Opening PDF…</p>}>
-                  <PdfView data={pdf} name={attachment.name} zoom={zoom} onZoom={setZoom} />
+            ) : text !== null && item.kind === "assistant" && isMarkdownName(attachment.name) ? (
+              // Read, as the file's own tab shows it. Its links stay text: they pointed at files
+              // beside the original, and the copy has none beside it.
+              <div data-kept-markdown>
+                <Suspense fallback={<p role="status">Loading attachment…</p>}>
+                  <KeptMarkdown shared>{text}</KeptMarkdown>
                 </Suspense>
               </div>
-            </div>
-          ) : isPreviewableImage(value.mime) ? (
-            <img
-              className="mx-auto block max-h-[calc(100dvh-9rem)] max-w-full object-contain"
-              src={`data:${value.mime};base64,${value.data}`}
-              alt={attachment.name}
-            />
-          ) : text !== null && item.kind === "assistant" && isMarkdownName(attachment.name) ? (
-            // Read, as the file's own tab shows it. Its links stay text: they pointed at files
-            // beside the original, and the copy has none beside it.
-            <div data-kept-markdown>
-              <Suspense fallback={<p role="status">Loading attachment…</p>}>
-                <KeptMarkdown shared>{text}</KeptMarkdown>
-              </Suspense>
-            </div>
-          ) : text !== null ? (
-            <pre className="text-sm break-words whitespace-pre-wrap">{text}</pre>
-          ) : (
-            <p className="text-sm">Download this attachment to open it.</p>
-          )}
-          {save.error && !htmlPreview && (
-            <p role="alert" className="mt-3 text-sm text-destructive">
-              {save.error}
-            </p>
-          )}
-        </DialogBody>
-      </DialogContent>
+            ) : text !== null ? (
+              <pre className="text-sm break-words whitespace-pre-wrap">{text}</pre>
+            ) : null}
+            {save.error && !htmlPreview && (
+              <p role="alert" className="mt-3 text-sm text-destructive">
+                {save.error}
+              </p>
+            )}
+          </DialogBody>
+        </DialogContent>
+      )}
     </Dialog>
   );
 }

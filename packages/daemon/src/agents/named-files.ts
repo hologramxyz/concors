@@ -21,7 +21,6 @@ import {
   type UnkeptReason,
 } from "@concors/protocol";
 import { readRegularFile, saveKeptFile } from "./deliverables.ts";
-import { imageMime } from "./images.ts";
 
 /** How many mentions of one reply are looked at: a long listing of files is not a hand-over. */
 const MAX_MENTIONS = 24;
@@ -61,17 +60,6 @@ export function namedFiles(markdown: string): string[] {
   const sources = new Set<string>();
   for (const href of found) sources.add(namedFileSource(href));
   return [...sources].slice(0, MAX_MENTIONS).map((source) => source.slice("file:".length));
-}
-
-/** Whether a file reads as text, so its kept copy previews as the file would have opened. */
-function isText(bytes: Buffer): boolean {
-  if (bytes.subarray(0, 8192).includes(0)) return false;
-  try {
-    new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 function inside(root: string, file: string): boolean {
@@ -171,15 +159,7 @@ export async function keepNamedFiles(
       skipped?.(namedFileSource(name), "count");
       continue;
     }
-    const attachment = saveKeptFile(
-      destination,
-      copy.name,
-      copy.bytes,
-      // Told from the bytes, as uploads are: the chat draws an image only when the type says so.
-      /\.html?$/i.test(copy.name)
-        ? "text/html"
-        : (imageMime(copy.bytes) ?? (isText(copy.bytes) ? "text/plain" : undefined)),
-    );
+    const attachment = saveKeptFile(destination, copy.name, copy.bytes);
     if (!attachment) continue;
     files.push({ source: namedFileSource(name), attachment });
   }
