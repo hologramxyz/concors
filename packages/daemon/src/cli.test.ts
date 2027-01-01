@@ -58,7 +58,7 @@ it.runIf(process.platform === "linux")(
     const exists = vi.mocked(existsSync);
     exists.mockImplementationOnce((path) => path === "/etc/concors/daemon.json");
     const start = vi.mocked(startPreview);
-    start.mockResolvedValue(204);
+    start.mockResolvedValue({ status: 204 });
     const args = ["preview-start", "5173", "Site", "--", "node", "server.js"];
     try {
       expect(await main(args)).toBe(0);

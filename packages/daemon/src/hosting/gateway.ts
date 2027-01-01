@@ -30,6 +30,8 @@ import {
   PREVIEW_RESERVED_PREFIX,
   PREVIEW_RESTART_PATH,
   PreviewSessions,
+  previewFailureMessage,
+  type PreviewFailureReason,
   previewTarget,
   proxyPreviewHttp,
   proxyPreviewUpgrade,
@@ -163,22 +165,32 @@ export function createPersistentGateway(
           ) {
             res.writeHead(403).end();
           } else {
+            // Every refusal carries a sentence for the stopped page: why, and what to do next.
+            const refuse = (status: number, reason?: PreviewFailureReason, detail?: string) => {
+              if (res.destroyed) return;
+              res
+                .writeHead(status, { "content-type": "application/json; charset=utf-8" })
+                .end(JSON.stringify({ message: previewFailureMessage(preview, reason, detail) }));
+            };
             try {
               const runtime = await host();
-              if (!res.destroyed && principal.expiresAt > Date.now()) {
-                const status = await requestPreviewLaunch(
-                  runtime,
-                  preview,
-                  undefined,
-                  url.searchParams.get("wait") === "1",
-                );
-                if (!res.destroyed)
-                  res
-                    .writeHead(status === 204 || status === 202 || status === 404 ? status : 503)
-                    .end();
+              if (res.destroyed) return;
+              // Sign-in ran out while the session host was starting.
+              if (principal.expiresAt <= Date.now()) {
+                res.writeHead(401).end();
+                return;
               }
+              const { status, failure } = await requestPreviewLaunch(
+                runtime,
+                preview,
+                undefined,
+                url.searchParams.get("wait") === "1",
+              );
+              if (res.destroyed) return;
+              if (status === 204 || status === 202) res.writeHead(status).end();
+              else refuse(status === 404 ? 404 : 503, failure?.reason, failure?.detail);
             } catch {
-              if (!res.destroyed) res.writeHead(503).end();
+              refuse(503, "machine");
             }
           }
           return;

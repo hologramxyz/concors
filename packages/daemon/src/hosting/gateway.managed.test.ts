@@ -14,8 +14,8 @@ import { createTokenVerifier } from "../managed/auth.ts";
 import { createLogger } from "../managed/log.ts";
 import { createPersistentGateway } from "./gateway.ts";
 import { ensureSessionHost } from "./session-host.ts";
-import { previewLaunchPath, registerPreviewLaunches } from "./preview-launch.ts";
-import { PREVIEW_RESTART_PATH } from "./preview-proxy.ts";
+import { lastLogLine, previewLaunchPath, registerPreviewLaunches } from "./preview-launch.ts";
+import { PREVIEW_RESTART_PATH, previewFailureMessage } from "./preview-proxy.ts";
 
 vi.mock(import("./session-host.ts"), async (importOriginal) => ({
   ...(await importOriginal()),
@@ -679,6 +679,126 @@ it("times out and re-enables Restart when the preview never becomes ready", asyn
   expect(status.textContent).toContain("took too long");
   expect(timeout).toHaveBeenCalledOnce();
   expect(reload).not.toHaveBeenCalled();
+});
+
+it("says why Restart did not bring the preview back and what to do next", async () => {
+  const f = await fixture();
+  const placeholder = createServer();
+  await new Promise<void>((resolve) => placeholder.listen(0, "127.0.0.1", resolve));
+  const address = placeholder.address();
+  if (!address || typeof address === "string") throw new Error("Preview fixture did not listen");
+  const { port } = address;
+  await new Promise<void>((resolve) => placeholder.close(() => resolve()));
+  const recipes = join(f.directory, "preview-launches");
+  await mkdir(recipes);
+  const register = (recipe: { cwd?: string; command: string[] }) =>
+    writeFile(
+      join(recipes, `${port}.json`),
+      JSON.stringify({ cwd: f.directory, name: "Broken", protocol: "http", ...recipe }),
+    );
+  const host = `${port}.${f.headers.host}`;
+  const authorized = await httpFetch(f.url + "/__concors/preview-auth", {
+    method: "POST",
+    headers: { host, "content-type": "text/plain" },
+    body: f.token,
+  });
+  const cookie = authorized.headers.get("set-cookie")!.split(";", 1)[0]!;
+  const restart = async () => {
+    const response = await httpFetch(f.url + PREVIEW_RESTART_PATH, {
+      method: "POST",
+      headers: { host, cookie, origin: `http://${host}` },
+    });
+    return { status: response.status, message: (await response.json()).message as string };
+  };
+
+  await register({
+    command: [
+      process.execPath,
+      "-e",
+      'console.error("\\u001b[31mError: Cannot find module vite\\u001b[0m\\n"); process.exit(1)',
+    ],
+  });
+  expect(await restart()).toEqual({
+    status: 503,
+    message:
+      "The preview stopped while starting: Error: Cannot find module vite Ask the agent in Concors to fix it and start the preview again.",
+  });
+
+  await register({ cwd: join(f.directory, "deleted-worktree"), command: [process.execPath] });
+  expect((await restart()).message).toContain("project folder this preview ran from is gone");
+
+  await register({ command: [join(f.directory, "no-such-dev-server")] });
+  expect((await restart()).message).toContain("was not found on the machine");
+
+  vi.mocked(ensureSessionHost).mockRejectedValueOnce(new Error("still reconnecting"));
+  expect(await restart()).toEqual({
+    status: 503,
+    message: "Concors is still starting on this machine. Try again in a moment.",
+  });
+
+  // The page shows the sentence it was sent, reloads when the saved command is gone (whatever
+  // holds the port now is the page to show), and tells a dropped connection from a refusal.
+  await register({ command: [process.execPath] });
+  const page = await httpFetch(f.url + "/", { headers: { host, cookie, accept: "text/html" } });
+  const script = (await page.text()).match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)?.[1];
+  if (!script) throw new Error("Stopped page script was not served");
+  const click = async (answer: () => Promise<Response>) => {
+    const status = { textContent: "" };
+    let onClick: (() => Promise<void>) | undefined;
+    const button = {
+      disabled: false,
+      addEventListener: (_event: string, listener: () => Promise<void>) => {
+        onClick = listener;
+      },
+    };
+    const reload = vi.fn();
+    runInNewContext(script, {
+      AbortSignal: { timeout: () => new AbortController().signal },
+      document: { querySelector: (selector: string) => (selector === "button" ? button : status) },
+      fetch: answer,
+      location: { reload },
+      TypeError,
+    });
+    await onClick?.();
+    return {
+      text: status.textContent,
+      disabled: button.disabled,
+      reloads: reload.mock.calls.length,
+    };
+  };
+  expect(
+    await click(async () =>
+      Response.json({ message: "Port 1 is not answering." }, { status: 503 }),
+    ),
+  ).toEqual({ text: "Port 1 is not answering.", disabled: false, reloads: 0 });
+  expect((await click(async () => new Response(null, { status: 404 }))).reloads).toBe(1);
+  expect((await click(async () => new Response(null, { status: 502 }))).text).toContain(
+    "Could not start the preview. Try again, or ask the agent",
+  );
+  expect((await click(() => Promise.reject(new TypeError("Failed to fetch")))).text).toContain(
+    "Could not reach your Concors machine",
+  );
+});
+
+it("keeps the last line a preview printed and a next step for every cause", () => {
+  expect(lastLogLine("ready\n\u001b[31merror\u001b[39m  Port\tbusy\r\n\n")).toBe(
+    "error  Port busy",
+  );
+  expect(lastLogLine("x".repeat(500))).toHaveLength(200);
+  expect(lastLogLine("\n")).toBeUndefined();
+  const target = { port: 5247, protocol: "http" } as const;
+  for (const reason of [
+    "unregistered",
+    "folder",
+    "command",
+    "exited",
+    "port",
+    "protocol",
+    "machine",
+    undefined,
+  ] as const)
+    expect(previewFailureMessage(target, reason)).toMatch(/Try again|Ask the agent|Open its link/);
+  expect(previewFailureMessage(target, "port")).toContain("Port 5247");
 });
 
 it("registers and restarts a preview that is still starting after the initial wait", async () => {
