@@ -1573,13 +1573,14 @@ export class WorkspaceStore {
       // the active provider's session.
       if (!info.personalBot) {
         const pane = project?.tabs.find((t) => t.id === tabId)?.nodes.find((n) => n.id === paneId);
-        if (
-          !pane ||
-          pane.kind !== "pane" ||
-          pane.profile !== "chat" ||
-          pane.sessionId !== (op.kind === "switch-provider" ? op.sessionId : null)
-        )
+        // Each refusal says which it was: a start that fails now and then is traced by its wording.
+        if (!pane) throw new Error("That chat pane is no longer open");
+        if (pane.kind !== "pane" || pane.profile !== "chat")
           throw new Error("Select an empty chat pane");
+        if (pane.sessionId !== (op.kind === "switch-provider" ? op.sessionId : null))
+          throw new Error(
+            pane.sessionId ? "That pane already has a chat" : "Select an empty chat pane",
+          );
         pane.sessionId = info.id;
         state.revision++;
         this.#db
