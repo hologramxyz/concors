@@ -9,8 +9,10 @@
  */
 import type { BotJob } from "@concors/api-client";
 import type { AgentInfo, AgentOperation } from "@concors/protocol";
+import { botInstruction } from "@/agents/bot-instruction";
 
-type Job = Pick<BotJob, "hostId" | "machineId" | "status" | "actions" | "sessions">;
+type Job = Pick<BotJob, "hostId" | "machineId" | "status" | "actions" | "sessions"> &
+  Partial<Pick<BotJob, "shared" | "goal">>;
 type Chat = Pick<AgentInfo, "id" | "queue" | "status"> & { turnId?: AgentInfo["turnId"] };
 /** An instruction handed to a chat whose turn has not been reported as finished. */
 export interface Delivered {
@@ -34,12 +36,21 @@ export function endedBotWork(
   const work: EndedBotWork = { remove: [], interrupt: [] };
   for (const job of jobs) {
     if (job.hostId !== user || job.machineId !== machine) continue;
-    if (job.status !== "stopped" && job.status !== "done") continue;
+    // Changing a shared chat's note pauses its bot. What it queued under the old note goes, and
+    // handing back sends the new one. Any other pause keeps its instruction for the resume.
+    const goal = job.status === "paused" && job.shared ? job.goal : undefined;
+    const reworded = !!goal;
+    if (job.status !== "stopped" && job.status !== "done" && !reworded) continue;
     for (const chat of chats) {
       if (!job.sessions?.includes(chat.id)) continue;
-      const queued = (chat.queue ?? []).filter((q) => job.actions.includes(q.id));
+      const queued = (chat.queue ?? []).filter(
+        (q) =>
+          job.actions.includes(q.id) &&
+          !(reworded && botInstruction(q.text)?.note.startsWith(goal) !== false),
+      );
       for (const q of queued)
         work.remove.push({ kind: "queue-remove", sessionId: chat.id, id: q.id });
+      if (reworded) continue;
       // Only one turn runs at a time. An instruction that left the queue unfinished is it.
       const running = delivered.find(
         (d) =>
