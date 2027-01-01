@@ -356,17 +356,22 @@ export function JobProgress({
           {needsInput ? jobLabels.needs_input : held ? jobLabels.waiting : jobLabels[job.status]}
         </strong>
       </div>
-      <div className="font-medium">{job.goal}</div>
+      {!(job.shared && editing && !terminalJob(job)) && (
+        <div className="font-medium">{job.goal}</div>
+      )}
       {editing && !terminalJob(job) ? (
-        <Field label="Done when">
+        // A chat is shared with a note and nothing else, so that note is what Edit changes.
+        <Field label={job.shared ? "Note" : "Done when"}>
           <Textarea
             value={condition}
-            maxLength={600}
+            maxLength={job.shared ? 1200 : 600}
             onChange={(e) => setCondition(e.currentTarget.value)}
           />
         </Field>
       ) : (
-        // One nobody typed is the server's to plan with, not the host's to read as theirs.
+        // One nobody typed is the server's to plan with, not the host's to read as theirs, and a
+        // shared chat shows none: an older one still goes to the bot.
+        !job.shared &&
         !job.doneWhenUnset && (
           <p className="text-fg-secondary">
             <span className="font-medium text-fg-primary">Done when</span> {job.doneWhen}
@@ -374,7 +379,12 @@ export function JobProgress({
         )
       )}
       {needsInput ? (
-        <p>Review the decision in Tasks or open the coding chat.</p>
+        // In the chat itself there is nowhere to send the person: what it waits for is below.
+        <p>
+          {inSession
+            ? "It is waiting for your answer in this chat."
+            : "Review the decision in Tasks or open the coding chat."}
+        </p>
       ) : (
         (held || job.progress) && (
           <p>{held ? "Waiting for the chat’s queue to resume." : job.progress}</p>
@@ -404,7 +414,13 @@ export function JobProgress({
               <Button
                 size="sm"
                 disabled={busy || !condition.trim()}
-                onClick={() => update({ kind: "edit", doneWhen: condition.trim() })}
+                onClick={() =>
+                  update(
+                    job.shared
+                      ? { kind: "edit", goal: condition.trim() }
+                      : { kind: "edit", doneWhen: condition.trim() },
+                  )
+                }
               >
                 Save
               </Button>
@@ -429,7 +445,7 @@ export function JobProgress({
                 variant="ghost"
                 disabled={busy}
                 onClick={() => {
-                  setCondition(job.doneWhenUnset ? "" : job.doneWhen);
+                  setCondition(job.shared ? job.goal : job.doneWhenUnset ? "" : job.doneWhen);
                   edit(true);
                 }}
               >
