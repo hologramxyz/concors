@@ -403,14 +403,12 @@ test("a closed iPhone Duo held upright puts the chat's buttons in the strip unde
     }),
   ).toEqual(["0px", "0px"]);
   await expect(fade.locator('> [data-edge-blur="start"]')).toBeHidden();
-  // The sidebar's button, files, changes and message navigation stand in the strip, one under the
-  // other, below the clock.
-  const strip = [
-    await box("#mobile-sidebar-toggle"),
-    await box("#mobile-files-toggle"),
-    await box('.mobile-header [aria-label="Changes"]'),
-    await box(".mobile-pane .message-list-trigger"),
-  ];
+  // The sidebar's button and message navigation stand under the clock; files and changes are one
+  // pill at the strip's foot.
+  const files = await box("#mobile-files-toggle");
+  const changes = await box('.mobile-header [aria-label="Changes"]');
+  const trigger = await box(".mobile-pane .message-list-trigger");
+  const strip = [await box("#mobile-sidebar-toggle"), trigger, files, changes];
   let foot = 160;
   for (const button of strip) {
     expect(button.x).toBeGreaterThanOrEqual(column);
@@ -420,8 +418,23 @@ test("a closed iPhone Duo held upright puts the chat's buttons in the strip unde
     // They line up under the clock, which iOS centres 6pt inward of the column's middle.
     expect(button.x + button.width / 2).toBe(column + pose.safe.right / 2 - 6);
   }
-  // The composer runs the full width, and the messages keep clear of the strip.
+  const navigation = trigger.y + trigger.height;
+  // The reply box ends where the messages do, one row of controls thick, and the pill stands
+  // beside it on the same foot.
   const composer = await box(".mobile-pane .mobile-composer");
+  expect(composer.x + composer.width).toBeLessThanOrEqual(column);
+  expect(composer.height).toBe(50);
+  expect(files.y).toBeGreaterThan(pose.height / 2);
+  expect(changes.y - (files.y + files.height)).toBe(4);
+  const pill = await ui.locator(".mobile-header").evaluate((header) => {
+    const style = getComputedStyle(header, "::after");
+    const top = Number.parseFloat(style.top);
+    return { top, bottom: top + Number.parseFloat(style.height), display: style.display };
+  });
+  expect(pill.display).toBe("block");
+  expect(pill.top).toBe(files.y - 2);
+  expect(pill.bottom).toBe(changes.y + changes.height + 2);
+  expect(pill.bottom).toBe(composer.y + composer.height);
   // Under the reply box is the home indicator's 21pt and the footer's 4, as on its side; over the
   // first row is the pane's gap alone.
   expect(
@@ -435,7 +448,6 @@ test("a closed iPhone Duo held upright puts the chat's buttons in the strip unde
       .locator('.mobile-pane [aria-label="Chat timeline"]')
       .evaluate((node) => Number.parseFloat(getComputedStyle(node).paddingTop)),
   ).toBe(12);
-  expect(composer.x + composer.width).toBeGreaterThan(column);
   const timeline = ui.locator('.mobile-pane [aria-label="Chat timeline"]');
   expect(
     await timeline.evaluate((node) => Number.parseFloat(getComputedStyle(node).paddingRight)),
@@ -450,10 +462,9 @@ test("a closed iPhone Duo held upright puts the chat's buttons in the strip unde
   const arrow = await box(".mobile-pane [data-chat-latest] button");
   expect(arrow.x).toBeGreaterThanOrEqual(column);
   expect(arrow.width).toBe(44);
-  // It is the strip's last button, under message navigation, however tall the footer: the approval
-  // and the tasks end where the messages do, so the strip runs down to the composer.
-  expect(arrow.y).toBeGreaterThanOrEqual(foot);
-  expect(arrow.y + arrow.height).toBeLessThanOrEqual(composer.y);
+  // It stands under message navigation and clear of the pill, however tall the footer.
+  expect(arrow.y).toBeGreaterThanOrEqual(navigation);
+  expect(arrow.y + arrow.height).toBeLessThanOrEqual(files.y - 2);
   const prompts = await box(".mobile-pane [data-chat-prompts]");
   expect(prompts.height).toBeGreaterThan(0);
   expect(prompts.x + prompts.width).toBeLessThanOrEqual(column);
@@ -471,9 +482,15 @@ test("a closed iPhone Duo held upright puts the chat's buttons in the strip unde
     await expect(ui.locator(selector).first()).toBeHidden();
   await expect(latest).toBeVisible();
   const typing = await box(".mobile-pane .mobile-composer");
-  const pill = await box(".mobile-pane [data-chat-latest] button");
-  expect(pill.y + pill.height).toBeLessThanOrEqual(typing.y);
-  expect(pill.y).toBeGreaterThanOrEqual(0);
+  expect(typing.x + typing.width).toBeGreaterThan(column);
+  const above = await box(".mobile-pane [data-chat-latest] button");
+  expect(above.y + above.height).toBeLessThanOrEqual(typing.y);
+  expect(above.y).toBeGreaterThanOrEqual(0);
+  expect(
+    await ui
+      .locator(".mobile-header")
+      .evaluate((header) => getComputedStyle(header, "::after").display),
+  ).toBe("none");
   // They come back with the keyboard gone.
   await page.setViewportSize({ width: pose.width, height: pose.height });
   await ui

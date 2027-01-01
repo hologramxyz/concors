@@ -2520,7 +2520,8 @@ body {
 /* A folded phone held upright keeps its clock at the top of a strip down the right edge, and the
    safe area leaves that whole column out (docked.ts: clockStrip). The clock has only the top of it:
    the header's one row runs across above the clock, the project's buttons, message navigation and
-   Latest stand in the column under it, and the composer runs the full width. The messages keep
+   Latest stand in the column under it. Upright, the rest are a pill at its foot beside the reply
+   box (below); on its side the composer runs the full width. The messages keep
    their column, so no line runs under a button. */
 :root:has(.mobile-header[data-no-top-bar]) {
   /* Where the first button starts, clear of the clock and the status ring under it. */
@@ -2625,24 +2626,74 @@ body {
   padding-top: calc(var(--mobile-header-height) + var(--mobile-strip-height));
 }
 :root[data-clock-strip] .mobile-main:not(:has(.mobile-notice)) .mobile-pane .message-list-trigger {
-  top: calc(
-    var(--mobile-clock-strip-top) + 52px *
-      (2 + var(--mobile-clock-strip-bot) + var(--mobile-clock-strip-changes))
-  );
+  top: calc(var(--mobile-clock-strip-top) + 52px);
   right: var(--mobile-clock-strip-inset);
 }
-/* Latest is the arrow alone, the last button in the strip, instead of over the lines being read. It
+/* Upright, only the sidebar's button and message navigation stand under the clock. Files, the bot
+   and Changes are one pill at the foot of the strip, level with the reply box, where a thumb
+   reaches them: the pill is the glass and its buttons are bare on it. */
+:root[data-clock-strip] {
+  --mobile-clock-strip-group: calc(
+    1 + var(--mobile-clock-strip-bot) + var(--mobile-clock-strip-changes)
+  );
+  /* The reply box's foot: the home indicator's 21pt and the footer's 4pt. */
+  --mobile-clock-strip-group-top: calc(100dvh - 25px - 48px * var(--mobile-clock-strip-group));
+}
+:root[data-clock-strip]:not(:has(.mobile-pane form[data-expanded="true"]))
+  .mobile-header[data-no-top-bar]:has(#mobile-files-toggle:not([hidden]))::after {
+  content: "";
+  display: block;
+  position: absolute;
+  z-index: 29;
+  inset: var(--mobile-clock-strip-group-top) calc(var(--mobile-clock-strip-inset) - 2px) auto auto;
+  width: 48px;
+  height: calc(48px * var(--mobile-clock-strip-group));
+  border: 1px solid;
+  border-color: color-mix(in srgb, var(--border) 50%, transparent);
+  border-radius: var(--mobile-round-radius);
+  background: var(--background);
+  box-shadow:
+    inset 0 1px 0 #ffffff38,
+    0 3px 14px #0000000b,
+    0 1px 3px #00000008;
+  pointer-events: none;
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root[data-clock-strip]:not(:has(.mobile-pane form[data-expanded="true"]))
+    .mobile-header[data-no-top-bar]:has(#mobile-files-toggle:not([hidden]))::after {
+    background: color-mix(in srgb, var(--background) 38%, transparent);
+    -webkit-backdrop-filter: blur(24px) saturate(1.6);
+    backdrop-filter: blur(24px) saturate(1.6);
+  }
+}
+:root[data-clock-strip]
+  .mobile-header[data-no-top-bar]
+  :is(#mobile-files-toggle, [data-bot-dock] > button, .mobile-tab-strip-new[aria-label="Changes"]) {
+  border-color: transparent;
+  background: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+:root[data-clock-strip] .mobile-header[data-no-top-bar] #mobile-files-toggle {
+  top: calc(var(--mobile-clock-strip-group-top) + 2px);
+}
+:root[data-clock-strip] .mobile-header[data-no-top-bar] [data-bot-dock] > button {
+  top: calc(var(--mobile-clock-strip-group-top) + 50px);
+}
+:root[data-clock-strip]
+  .mobile-header[data-no-top-bar]
+  .mobile-tab-strip-new[aria-label="Changes"] {
+  top: calc(var(--mobile-clock-strip-group-top) + 50px + 48px * var(--mobile-clock-strip-bot));
+}
+/* Latest is the arrow alone, under message navigation, instead of over the lines being read. It
    is placed from the strip's top like the others, so a tall footer never lifts it onto them. While
    the composer is typed in it is the pill above the composer, as on any phone (see below). */
 :root[data-clock-strip]:not(:has(.mobile-pane form[data-expanded="true"]))
   .mobile-pane
   [aria-label="Agent conversation"]
   [data-chat-latest] {
-  inset-block: calc(
-      var(--mobile-clock-strip-top) + 52px *
-        (3 + var(--mobile-clock-strip-bot) + var(--mobile-clock-strip-changes))
-    )
-    auto;
+  inset-block: calc(var(--mobile-clock-strip-top) + 104px) auto;
   inset-inline: auto var(--mobile-clock-strip-inset);
   width: 44px;
   padding: 0;
@@ -2689,15 +2740,28 @@ body {
   ) {
   display: none;
 }
-/* The strip runs down to the composer: what stands above it (a question, the tasks) ends where the
-   messages do, and the composer alone has the full width. */
+/* The strip runs down to the screen's foot: the reply box and what stands above it (a question,
+   the tasks) end where the messages do, beside the pill of buttons. */
 :root[data-clock-strip]
   .mobile-pane
   [aria-label="Agent conversation"]
   [data-chat-footer]
   > div
-  > :not(:last-child) {
+  > * {
   margin-right: calc(var(--mobile-safe-right) - 12px);
+}
+/* Typed in, the buttons have stepped aside and the reply box takes the full width. */
+:root[data-clock-strip]:has(.mobile-pane form[data-expanded="true"])
+  .mobile-pane
+  [aria-label="Agent conversation"]
+  [data-chat-footer]
+  > div
+  > :last-child {
+  margin-right: 0;
+}
+/* One row of 44pt controls and a hairline around it, as thin as the row allows. */
+:root[data-clock-strip] .mobile-pane .mobile-composer[data-expanded="false"] {
+  padding: 2px;
 }
 /* The native composer is glass over the timeline. With the strip beside it there is nothing to gain
    from the chat running on under it, so the footer covers what has scrolled past. */

@@ -59,6 +59,7 @@ import {
   CompactLayoutContext,
   PANE_TOUCH_EVENT,
   PaneAsideContext,
+  SlimComposerContext,
   PaneVisibilityContext,
 } from "@/components/compact-layout";
 import { NotificationProvider } from "@/notifications/provider";
@@ -1623,32 +1624,34 @@ function MobileWorkspaceContent({
                                       }}
                                     >
                                       <PaneAsideContext value={item.pane.id !== pane.id}>
-                                        <ProjectFileLinks
-                                          // A chat stays where it started; the workspace may follow a terminal.
-                                          project={
-                                            item.pane.profile === "chat" && item.pane.directory
-                                              ? { ...project, directory: item.pane.directory }
-                                              : project
-                                          }
-                                        >
-                                          {item.pane.profile === "chat" ? (
-                                            <ChatPane
-                                              key={`${host.machineId}:${item.pane.id}`}
-                                              project={project}
-                                              tab={item.tab}
-                                              node={item.pane}
-                                              canEdit={canEdit}
-                                            />
-                                          ) : (
-                                            <TerminalPane
-                                              key={`${host.machineId}:${item.pane.id}:${item.pane.profile}:${item.pane.terminalProfile?.id}:${item.pane.terminalProfile?.version}`}
-                                              project={project}
-                                              tab={item.tab}
-                                              node={item.pane}
-                                              canEdit={canEdit}
-                                            />
-                                          )}
-                                        </ProjectFileLinks>
+                                        <SlimComposerContext value={strip}>
+                                          <ProjectFileLinks
+                                            // A chat stays where it started; the workspace may follow a terminal.
+                                            project={
+                                              item.pane.profile === "chat" && item.pane.directory
+                                                ? { ...project, directory: item.pane.directory }
+                                                : project
+                                            }
+                                          >
+                                            {item.pane.profile === "chat" ? (
+                                              <ChatPane
+                                                key={`${host.machineId}:${item.pane.id}`}
+                                                project={project}
+                                                tab={item.tab}
+                                                node={item.pane}
+                                                canEdit={canEdit}
+                                              />
+                                            ) : (
+                                              <TerminalPane
+                                                key={`${host.machineId}:${item.pane.id}:${item.pane.profile}:${item.pane.terminalProfile?.id}:${item.pane.terminalProfile?.version}`}
+                                                project={project}
+                                                tab={item.tab}
+                                                node={item.pane}
+                                                canEdit={canEdit}
+                                              />
+                                            )}
+                                          </ProjectFileLinks>
+                                        </SlimComposerContext>
                                       </PaneAsideContext>
                                     </section>
                                   ))

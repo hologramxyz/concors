@@ -128,6 +128,8 @@ export const NativeSurfaceContentSchema = z.discriminatedUnion("kind", [
     kind: z.literal("composer"),
     /** Its pane is on screen beside the selected one: the composer works, and is drawn fainter. */
     aside: z.boolean().optional(),
+    /** Beside a column of buttons: collapsed, it keeps a hairline around its row and no more. */
+    slim: z.boolean().optional(),
     draft: text,
     editAck: z.number().int().nonnegative(),
     expanded: z.boolean(),
