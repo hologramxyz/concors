@@ -4,10 +4,20 @@ import {
   readDraft,
   savedAttachments,
   writeDraft,
+  type DraftStorage,
   type SavedDraft,
 } from "./draft-storage";
 import type { AgentOperation } from "@concors/protocol";
 import type { DraftAttachment } from "./attachment-uploads";
+/**
+ * Where drafts are kept across a reload: localStorage, unless a host supplies its own. The phone's
+ * renderer runs in a frame without localStorage, so its host keeps them (see mobile/drafts.ts).
+ */
+let hostStorage: DraftStorage | null = null;
+export function setDraftStorage(next: DraftStorage | null) {
+  hostStorage = next;
+}
+const draftStorage = () => hostStorage ?? localStorage;
 /** Mobile keeps a per-machine draft scope while its native socket pauses/reconnects. */
 export const AgentDraftScopeContext = createContext<object | null>(null);
 export interface InputDraft {
@@ -73,7 +83,7 @@ function save(store: DraftStore, id: string, storageKey: string | null, draft: D
   if (storageKey)
     try {
       const attempt = draft.attempt;
-      writeDraft(localStorage, storageKey, {
+      writeDraft(draftStorage(), storageKey, {
         version: 1,
         updatedAt: Date.now(),
         draft: {
@@ -95,7 +105,7 @@ export function seedAgentDraft(connection: object, machineId: string, id: string
   if (store.values.has(id)) return false;
   const key = draftStorageKey(machineId, id);
   try {
-    if (readDraft(localStorage, key)) return false;
+    if (readDraft(draftStorage(), key)) return false;
   } catch {
     // Same in-memory fallback as useAgentDraft.
   }
@@ -209,7 +219,7 @@ export function useAgentDraft(connection: object | null, id: string, machineId?:
   if (storageKey && !store.restored.has(storageKey)) {
     store.restored.add(storageKey);
     try {
-      const saved = readDraft(localStorage, storageKey);
+      const saved = readDraft(draftStorage(), storageKey);
       if (saved && !store.values.has(id)) store.values.set(id, restore(saved));
     } catch {
       /* Native webviews without storage retain the in-memory draft scope. */
