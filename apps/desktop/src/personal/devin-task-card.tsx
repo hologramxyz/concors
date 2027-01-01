@@ -1,5 +1,6 @@
 // A connected bot's work as a Tasks row or card: the same places as a chat's, without its actions.
-// A Devin session opens in Devin and says so with an arrow. A Grok task opens its Concors chat.
+// A Devin session opens in Devin and says so with an arrow. A task known only by
+// its message, Grok's or a prompt-connected Devin's, opens its Concors chat.
 import { ArrowUpRight } from "lucide-react";
 import { cn } from "cn";
 import { shortAge } from "@/lib/format-date";
