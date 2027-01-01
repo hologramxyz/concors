@@ -131,12 +131,15 @@ test("each choice of who can message a Concors Cloud bot takes effect for a team
     const choose = async (name: string) => {
       await direct.click();
       await page.getByRole("option", { name, exact: true }).click();
-      await expect(access.getByRole("status")).toHaveText("Saved");
+      await expect(access.getByRole("status")).toHaveText(
+        name === "Specific people" ? "Only you for now" : "Saved",
+      );
     };
     await expect(direct).toHaveText("Everyone in Holo");
 
     await choose("Only me");
     await expect(access.getByText("Private to you")).toBeVisible();
+    await expect(access.getByText("Anyone in channels it joins")).toBeVisible();
     await seen(false);
 
     await choose("Specific people");

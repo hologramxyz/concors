@@ -29,6 +29,7 @@ const SEARCH_FROM = 6;
  */
 export function WhoHasAccess({
   channels,
+  joined = [],
   direct,
   choose,
   note,
@@ -36,6 +37,8 @@ export function WhoHasAccess({
 }: {
   /** Whose channels the bot can join. A bot on the owner's machine joins none. */
   channels: "team" | "own" | "none";
+  /** The names of the channels it is in. */
+  joined?: string[];
   /** What the direct messages row says when there is nothing to choose. */
   direct?: string;
   choose?: {
@@ -75,7 +78,9 @@ export function WhoHasAccess({
         title="In channels"
         preview={
           channels === "team"
-            ? "Anyone in the channel"
+            ? who === "me"
+              ? inItsChannels(joined)
+              : "Anyone in the channel"
             : channels === "own"
               ? "Only you"
               : "Not available"
@@ -117,6 +122,12 @@ export function WhoHasAccess({
       {note && <p className={`${fieldHelp} pt-ds-1`}>{note}</p>}
     </section>
   );
+}
+
+/** Beside "Only me", names the channels, so the two rows don't read as contradicting each other. */
+function inItsChannels([first, ...rest]: string[]) {
+  if (!first) return "Anyone in channels it joins";
+  return rest.length ? "Anyone in its channels" : "Anyone in #" + first;
 }
 
 function People({
@@ -185,7 +196,7 @@ function People({
  * the settings can never leave a bot more open than they show.
  */
 export function BotSharing({ bot }: { bot: TeamView["bots"][number] }) {
-  const { user, team, data, home, place } = useTeam();
+  const { user, team, solo, data, home } = useTeam();
   const [draft, setDraft] = useState<Access | null>(null);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
@@ -197,13 +208,14 @@ export function BotSharing({ bot }: { bot: TeamView["bots"][number] }) {
       ? "Messages use your provider account. No Concors credits."
       : "Messages use the owner’s provider account. No Concors credits."
     : "Each person uses their own credits.";
-  if (place.solo) return <WhoHasAccess channels="own" />;
-  if (!team || bot.owner !== user)
+  // Told by the space the bot is in, not the chat behind: Team settings can open over a private one.
+  if (!team || team.id === solo?.id) return <WhoHasAccess channels="own" />;
+  if (bot.owner !== user)
     return (
       <WhoHasAccess
         channels="team"
         direct={
-          bot.sharedWithTeam && team
+          bot.sharedWithTeam
             ? "Everyone in " + team.name
             : bot.canDm
               ? "Shared with you"
@@ -231,7 +243,9 @@ export function BotSharing({ bot }: { bot: TeamView["bots"][number] }) {
         setError(describeAuthError(err));
         return;
       }
-      if (mine === latest.current) setStatus("Saved");
+      const open = access.who !== "people" || peers.some((p) => access.people.includes(p.id));
+      // With no one picked it is the same as Only me, and opens as that next time.
+      if (mine === latest.current) setStatus(open ? "Saved" : "Only you for now");
       // Saved either way: a failed refresh is retried with the team's next one.
       await data.refresh().catch(() => undefined);
     });
@@ -240,6 +254,9 @@ export function BotSharing({ bot }: { bot: TeamView["bots"][number] }) {
     <div className="grid grid-cols-1 gap-ds-2">
       <WhoHasAccess
         channels="team"
+        joined={(data.data?.rooms ?? [])
+          .filter((room) => room.kind === "channel" && room.bots.includes(bot.id))
+          .map((room) => room.name)}
         choose={{
           team: team.name,
           access: draft ?? accessOf(bot),

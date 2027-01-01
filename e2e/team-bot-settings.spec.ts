@@ -23,7 +23,9 @@ test("bot settings preserve chat drafts and let owners change models, sharing an
   await expect(button("Change bot model")).toContainText("GLM 5.4");
   await general.press("ArrowRight");
   const access = settings.getByRole("tabpanel", { name: "Access" });
-  await expect(access.getByText("releases")).toBeVisible();
+  await expect(access.getByText("releases", { exact: true })).toBeVisible();
+  // Only its owner can message it, while the channel it is in can mention it.
+  await expect(access.getByText("Anyone in #releases")).toBeVisible();
   await access.getByRole("combobox", { name: "Direct messages" }).click();
   await page.getByRole("option", { name: "Specific people" }).click();
   await access.getByLabel("Maya", { exact: true }).check();
