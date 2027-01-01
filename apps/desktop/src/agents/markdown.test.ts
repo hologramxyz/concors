@@ -173,7 +173,7 @@ it("opens the kept copy of a named file the chat cannot open itself", () => {
     );
   expect(render()).not.toContain("<button");
   const html = render([
-    { name: "report.md", mime: "application/octet-stream", source: "file:/tmp/out/report.md" },
+    { name: "report.md", mime: "text/plain", source: "file:/tmp/out/report.md" },
   ]);
   expect(html).toMatch(/<button[^>]*aria-haspopup="dialog"[^>]*>\/tmp\/out\/report\.md<\/button>/);
   expect(html).not.toMatch(/<button[^>]*>(<code[^>]*>)?notes\.md/);
