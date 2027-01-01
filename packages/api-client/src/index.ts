@@ -114,10 +114,11 @@ export {
 } from "./github.ts";
 
 export { MachineIconSchema } from "./machine-icon.ts";
-export { devinSessions, grokTasks } from "./team.ts";
+export { botTasks, devinSessions, grokTasks } from "./team.ts";
 export type {
   DevinSession,
   GrokTask,
+  BotTask,
   TeamHome,
   TeamAutomation,
   TeamAutomationCommand,

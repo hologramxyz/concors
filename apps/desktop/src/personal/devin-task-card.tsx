@@ -1,5 +1,6 @@
 // A connected bot's work as a Tasks row or card: the same places as a chat's, without its actions.
-// A Devin session opens in Devin and says so with an arrow. A Grok task opens its Concors chat.
+// A Devin session opens in Devin and says so with an arrow. A task known only by
+// its message, Grok's or a prompt-connected Devin's, opens its Concors chat.
 import { ArrowUpRight } from "lucide-react";
 import { cn } from "cn";
 import { shortAge } from "@/lib/format-date";
@@ -52,7 +53,7 @@ export function DevinTaskCard({
         data-agent={task.agent}
         className={cn(
           taskCardClass({ list: true }),
-          "flex items-center gap-ds-2 px-ds-3 py-ds-2 text-ui",
+          "mobile-task-row flex items-center gap-ds-2 px-ds-3 py-ds-2 text-ui",
         )}
       >
         <button
@@ -94,9 +95,12 @@ export function DevinTaskCard({
             {time}
           </span>
         </button>
-        {/* A chat's row ends in its dismiss button, wider on a phone. The same box here keeps the
-            columns in line. */}
-        <span aria-hidden className="mobile-tap-target size-(--ds-size-control-sm) shrink-0" />
+        {/* A chat's row ends in its dismiss button. The same box here keeps the columns in line.
+            On a phone's narrow list that button sits under the age, so there the box is gone. */}
+        <span
+          aria-hidden
+          className="mobile-tap-target mobile-task-row-end size-(--ds-size-control-sm) shrink-0"
+        />
       </article>
     );
   return (

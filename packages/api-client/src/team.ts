@@ -31,6 +31,12 @@ export const grokTasks = z.object({
     }),
   ),
 });
+/** What the person asked any of their reply-connected bots, Devin included. A Devin connected by
+ *  its own prompt has no key to list sessions with, so this is how its work is known. */
+export const botTasks = z.object({
+  tasks: z.array(grokTasks.shape.tasks.element.extend({ provider: z.enum(["devin", "grok-bot"]) })),
+});
+export type BotTask = z.infer<typeof botTasks>["tasks"][number];
 export type GrokTask = z.infer<typeof grokTasks>["tasks"][number];
 export const teamHome = z.object({
   botJobs: z.boolean().optional(),
@@ -43,6 +49,7 @@ export const teamHome = z.object({
   externalReplies: z.boolean().optional(),
   devinSessions: z.boolean().optional(),
   grokTasks: z.boolean().optional(),
+  botTasks: z.boolean().optional(),
   // Connected bots can live in a team and be shared with teammates.
   externalSharing: z.boolean().optional(),
   // The owner of a connected bot can add it to a channel, where a mention reaches it.

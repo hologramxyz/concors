@@ -2,10 +2,12 @@
 // a connected Devin organization, and what was asked of a connected Grok Bot.
 // They are read-only here. Devin owns its conversation, so a row opens the session in Devin. Grok
 // answers in its Concors chat, so a row opens that chat.
+// A Devin connected by its own prompt has no key to list sessions with, so its work is known the
+// way Grok's is: the message sent, which opens its chat.
 // Nothing is guessed. A Devin row says only what Devin reports: title, stage and age. Grok reports
 // no progress, so its row is the message sent, in progress until the reply arrives.
 import { useEffect } from "react";
-import type { DevinSession, GrokTask, TeamView } from "@concors/api-client";
+import type { BotTask, DevinSession, GrokTask, TeamView } from "@concors/api-client";
 import { api } from "@/auth/api";
 import { useApiResource } from "@/data/api-resource";
 import { useTeam } from "@/team/state";
@@ -15,7 +17,7 @@ export interface DevinTask extends Omit<DevinSession, "url"> {
   agent: "Devin" | "Grok Bot";
   /** Where a Devin session opens, outside Concors. */
   url?: string;
-  /** The Concors chat a Grok task opens. */
+  /** The Concors chat a task without a session opens. */
   roomId?: string;
   owner: Pick<TeamView["bots"][number], "name" | "appearance"> | undefined;
 }
@@ -44,14 +46,14 @@ export function withoutMentions(title: string, names: readonly string[]) {
 }
 
 export function grokTasks(
-  tasks: readonly GrokTask[] | null | undefined,
+  tasks: readonly (GrokTask & Partial<Pick<BotTask, "provider">>)[] | null | undefined,
   bots: TeamView["bots"] | undefined,
 ): DevinTask[] {
   const names = (bots ?? []).map((bot) => bot.name);
   return (tasks ?? []).map((task) => ({
     ...task,
     title: withoutMentions(task.title, names),
-    agent: "Grok Bot",
+    agent: task.provider === "devin" ? "Devin" : "Grok Bot",
     owner: bots?.find((bot) => bot.id === task.botId),
   }));
 }
@@ -89,11 +91,13 @@ export function useDevinTasks(now: number) {
     () => (space ? api.devinSessions(space) : Promise.resolve({ blocked: [], sessions: [] })),
     { enabled },
   );
-  // Older servers have no list of Grok tasks.
-  const grokEnabled = !!user && !!space && !activeTeam && !!home.data?.grokTasks;
+  // Older servers list Grok's tasks only, and the oldest none.
+  const every = !!home.data?.botTasks;
+  const grokEnabled = !!user && !!space && !activeTeam && (every || !!home.data?.grokTasks);
   const grok = useApiResource(
-    "grok-tasks:" + (space ?? ""),
-    () => (space ? api.grokTasks(space) : Promise.resolve({ tasks: [] })),
+    (every ? "bot-tasks:" : "grok-tasks:") + (space ?? ""),
+    (): Promise<{ tasks: Parameters<typeof grokTasks>[0] & object }> =>
+      space ? (every ? api.botTasks(space) : api.grokTasks(space)) : Promise.resolve({ tasks: [] }),
     { enabled: grokEnabled },
   );
   // The minute clock that moves the ages on also brings in new sessions.

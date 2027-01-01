@@ -1,5 +1,10 @@
 import { expect, it } from "vitest";
-import { devinSessions, grokTasks as grokTaskList, type TeamView } from "@concors/api-client";
+import {
+  botTasks as botTaskList,
+  devinSessions,
+  grokTasks as grokTaskList,
+  type TeamView,
+} from "@concors/api-client";
 import {
   connectedTasks,
   devinBlockedLine,
@@ -140,6 +145,21 @@ it("lists Grok tasks under their own agent, latest first beside Devin's", () => 
 it("rejects a Grok stage other than waiting or answered", () => {
   expect(grokTaskList.safeParse({ tasks: [asked] }).success).toBe(true);
   expect(grokTaskList.safeParse({ tasks: [{ ...asked, stage: "Needs you" }] }).success).toBe(false);
+});
+
+it("lists a prompt-connected Devin's work under Devin, opening its chat", () => {
+  const bots = [{ id: "bot-3", name: "helper", appearance: null }] as unknown as TeamView["bots"];
+  const sent = { ...asked, id: "message-c", botId: "bot-3", provider: "devin" } as const;
+  expect(botTaskList.safeParse({ tasks: [sent] }).success).toBe(true);
+  expect(botTaskList.safeParse({ tasks: [asked] }).success).toBe(false);
+  const [row] = grokTasks([sent], bots);
+  expect(row).toMatchObject({ agent: "Devin", roomId: asked.roomId, owner: { name: "helper" } });
+  expect(row?.url).toBeUndefined();
+  expect(grokTasks([{ ...asked, provider: "grok-bot" }], bots)[0]?.agent).toBe("Grok Bot");
+  const rows = connectedTasks(devinTasks([session], bots), [row!]);
+  const choices = taskChoices([], ["Devin"]);
+  const byAgent = sectionsFor([], choices, filters, { group: "Agent", empty: false }, rows);
+  expect(byAgent.map((g) => [g.title, g.sessions.length])).toEqual([["Devin", 2]]);
 });
 
 it("titles a Grok task by what was asked, not the bots it was sent to", () => {
