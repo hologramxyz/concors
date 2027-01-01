@@ -61,7 +61,7 @@ test("a personal bot whose sign-in expired asks to sign in again on the phone", 
   await ui.getByRole("button", { name: /^Bots(: |$)/ }).click();
   await button("New bot").click();
   const dialog = ui.locator("[data-new-bot]");
-  await dialog.getByLabel("Bot settings", { exact: true }).click();
+  await dialog.locator("[data-bot-settings-line]").click();
   const runtime = dialog.getByRole("combobox", { name: "Runs on", exact: true });
   if (!(await runtime.textContent())?.includes("Second machine")) {
     await runtime.click();

@@ -72,7 +72,7 @@ test("changes beside a chat are read, commented on, committed and pushed", async
     await page.screenshot({ path: test.info().outputPath("changes-comment.png") });
     // The Bots launcher floats over the page's bottom right corner: the footer ends before it.
     const send = await panel.getByRole("button", { name: "Send to chat" }).boundingBox();
-    const launcher = await page.getByRole("button", { name: /^Bots(: |$)/ }).boundingBox();
+    const launcher = await page.locator("[data-bot-launcher]").boundingBox();
     if (!send || !launcher) throw new Error("Missing Send to chat or the Bots launcher");
     expect(send.x + send.width).toBeLessThanOrEqual(launcher.x);
     // Quieter while comments wait, Commit still works and says what pressing it leaves.
@@ -86,7 +86,7 @@ test("changes beside a chat are read, commented on, committed and pushed", async
     await expect
       .poll(async () => {
         const narrow = await panel.getByRole("button", { name: "Send to chat" }).boundingBox();
-        const bots = await page.getByRole("button", { name: /^Bots(: |$)/ }).boundingBox();
+        const bots = await page.locator("[data-bot-launcher]").boundingBox();
         return narrow && bots ? narrow.y + narrow.height <= bots.y : false;
       })
       .toBe(true);
@@ -94,9 +94,7 @@ test("changes beside a chat are read, commented on, committed and pushed", async
     await expect
       .poll(() =>
         page.evaluate(() => {
-          const bots = [...document.querySelectorAll("button")].find((button) =>
-            /^Bots(: |$)/.test(button.getAttribute("aria-label") ?? ""),
-          );
+          const bots = document.querySelector("button[data-bot-launcher]");
           if (!bots) return false;
           const box = bots.getBoundingClientRect();
           const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
@@ -215,7 +213,7 @@ test("the last row of a long list scrolls up clear of the Bots launcher", async 
       await expect
         .poll(async () => {
           const row = await last.boundingBox();
-          const bots = await page.getByRole("button", { name: /^Bots(: |$)/ }).boundingBox();
+          const bots = await page.locator("[data-bot-launcher]").boundingBox();
           return row && bots ? row.y + row.height <= bots.y : false;
         })
         .toBe(true);

@@ -1053,6 +1053,9 @@ export function NewBotStudio({
   external,
   action,
   runtimeSummary,
+  runtimeAction = "Change",
+  runtimeNote,
+  audience,
   servicePreview,
   confirmation,
   kind,
@@ -1078,7 +1081,14 @@ export function NewBotStudio({
   /** Replaces the submit label and its hint, for a connection that is not one click. */
   /** `waiting` holds the action back until the person has done what the hint asks. */
   action?: { label?: string; hint: string; waiting?: boolean; inline?: boolean } | undefined;
+  /** Where a template bot runs and who pays, in words. The line opens Bot settings. */
   runtimeSummary?: ReactNode;
+  /** What pressing the line does: "Fix" when the bot cannot be created as it stands. */
+  runtimeAction?: "Change" | "Fix";
+  /** Why the line changed by itself, under it. */
+  runtimeNote?: ReactNode;
+  /** "Who is it for", above the line: only where there is somebody to share with. */
+  audience?: ReactNode;
   servicePreview?: { description: string; hint: string } | undefined;
   confirmation?: ReactNode;
   /** The choice between a template bot and a connected one, shown above the templates. */
@@ -1135,7 +1145,6 @@ export function NewBotStudio({
       : avatar
         ? "Edit avatar"
         : "Connect " + service;
-  const summaryId = useId();
   const panel = useRef<HTMLDivElement>(null);
   const previous = useRef(step);
   useLayoutEffect(() => {
@@ -1384,22 +1393,28 @@ export function NewBotStudio({
   const footer = (
     <div className={cn("flex shrink-0 flex-col gap-ds-3", !stacked && "min-w-0 px-ds-5 pb-ds-5")}>
       {confirmation}
+      {picking && !external && audience && (
+        <div className="grid gap-ds-2">
+          <h3 className="text-ui text-fg-secondary">Who is it for</h3>
+          {audience}
+        </div>
+      )}
       {picking && !external && runtimeSummary && (
         <button
           type="button"
-          aria-label="Bot settings"
-          aria-describedby={summaryId}
+          data-bot-settings-line=""
           disabled={busy || !!confirmation}
           onClick={() => setStep("settings")}
-          className="flex w-full cursor-pointer items-center gap-ds-2 rounded-ds-sm p-ds-2 text-left text-ui text-fg-secondary outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
+          className="flex w-full cursor-pointer items-start gap-ds-2 rounded-ds-sm p-ds-2 text-left text-ui text-fg-secondary outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
         >
-          <span id={summaryId} className="flex min-w-0 items-center gap-ds-2">
-            {runtimeSummary}
-          </span>
+          <span className="flex min-w-0 items-start gap-ds-2">{runtimeSummary}</span>
           <span className="ml-auto flex shrink-0 items-center gap-ds-1 text-xs font-medium text-fg-secondary">
-            Bot settings <ChevronRight aria-hidden className="size-ds-icon-sm" />
+            {runtimeAction} <ChevronRight aria-hidden className="size-ds-icon-sm" />
           </span>
         </button>
+      )}
+      {picking && !external && runtimeNote && (
+        <p className="px-ds-2 text-xs text-fg-secondary">{runtimeNote}</p>
       )}
       {error && (
         <p role="alert" className="text-xs wrap-anywhere text-status-danger">
@@ -1474,7 +1489,13 @@ export function NewBotStudio({
             "min-h-0",
             stacked
               ? "flex flex-col gap-ds-3 p-ds-4"
-              : "grid h-[min(512px,calc(100dvh-2rem))] grid-cols-[minmax(360px,45%)_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto] gap-y-ds-4 p-ds-2",
+              : cn(
+                  "grid grid-cols-[minmax(360px,45%)_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto] gap-y-ds-4 p-ds-2",
+                  // Taller where "Who is it for" is asked, so the templates above it all show.
+                  audience && !external
+                    ? "h-[min(608px,calc(100dvh-2rem))]"
+                    : "h-[min(512px,calc(100dvh-2rem))]",
+                ),
           )}
           onSubmit={(event) => {
             if (!ready) {

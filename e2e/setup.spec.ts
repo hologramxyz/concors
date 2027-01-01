@@ -99,7 +99,7 @@ test("returning to an empty workspace starts a chat without reopening setup", as
   await expect(prompt).toBeEditable();
   await expect(setup(page)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Skip setup" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Manage bots", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "New bot", exact: true })).toBeVisible();
   await page.screenshot({ path: info.outputPath("empty-workspace.png"), animations: "disabled" });
   await prompt.fill("Draft a project plan");
   await page.getByRole("button", { name: "Send message", exact: true }).click();

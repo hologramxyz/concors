@@ -1,4 +1,7 @@
+import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { Cloud, Monitor } from "lucide-react";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import { runners } from "./bot-runners";
 import { NewBotDialog } from "./avatars";
@@ -41,6 +44,99 @@ function Example({ external }: { external?: string }) {
     />
   );
 }
+
+/** "Who is it for" above the line that says where the bot runs and who pays. */
+function Audience({ agent = true }: { agent?: boolean }) {
+  const [team, setTeam] = useState(false);
+  const Icon = team ? Cloud : Monitor;
+  return (
+    <NewBotDialog
+      title="Add a bot"
+      description="Choose a template and customize the avatar."
+      taken={[]}
+      setup={null}
+      error=""
+      busy={false}
+      canCreate={team || agent}
+      onAppearance={appearance}
+      onSubmit={(event) => event.preventDefault()}
+      onClose={fn()}
+      audience={
+        <SegmentedControl
+          aria-label="Who is it for"
+          className="grid min-h-(--ds-size-control-lg) w-full"
+          value={team ? "team" : "me"}
+          onValueChange={(value) => setTeam(value === "team")}
+          options={[
+            { value: "me" as const, label: "Only me" },
+            { value: "team" as const, label: "My team" },
+          ]}
+        />
+      }
+      runtimeAction={!team && !agent ? "Fix" : "Change"}
+      runtimeNote={
+        team ? "A team bot runs on Concors Cloud so it works when your computer is off." : undefined
+      }
+      runtimeSummary={
+        <>
+          <Icon aria-hidden className="mt-0.5 size-ds-icon-md shrink-0" />
+          <span
+            className={team || agent ? "min-w-0 text-fg-primary" : "min-w-0 text-status-danger"}
+          >
+            {team
+              ? "Runs on Concors Cloud"
+              : agent
+                ? "Runs on this computer with Claude Code"
+                : "No agent installed on this computer"}
+            <small className="block text-xs text-fg-secondary">
+              {team
+                ? "Each teammate uses their own bot credits"
+                : agent
+                  ? "Uses your subscription or API key. No Concors credits"
+                  : "Install Claude Code, Codex or OpenCode, or run on Concors Cloud"}
+            </small>
+          </span>
+        </>
+      }
+    />
+  );
+}
+
+export const WhoIsItFor: StoryObj = {
+  render: () => <Audience />,
+  play: async ({ userEvent }) => {
+    const dialog = within(
+      await screen.findByRole("dialog", { name: "Add a bot" }, { timeout: 8000 }),
+    );
+    const line = dialog.getByRole("button", { name: /(Change|Fix)$/ });
+    await expect(dialog.getByRole("radio", { name: "Only me" })).toBeChecked();
+    await expect(line).toHaveTextContent("Runs on this computer with Claude Code");
+    await expect(line).toHaveTextContent("Change");
+    await userEvent.click(dialog.getByRole("radio", { name: "My team" }));
+    await expect(line).toHaveTextContent("Runs on Concors Cloud");
+    await expect(dialog.getByText(/A team bot runs on Concors Cloud/)).toBeVisible();
+    // Everything on the first screen is on screen: nothing scrolls out under Create bot.
+    const create = dialog.getByRole("button", { name: "Create bot" });
+    const templates = dialog.getByRole("group", { name: "Templates" });
+    await expect(create).toBeEnabled();
+    await expect(templates.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      dialog.getByRole("heading", { name: "Who is it for" }).getBoundingClientRect().top,
+    );
+  },
+};
+
+export const NoAgent: StoryObj = {
+  render: () => <Audience agent={false} />,
+  play: async () => {
+    const dialog = within(
+      await screen.findByRole("dialog", { name: "Add a bot" }, { timeout: 8000 }),
+    );
+    const line = dialog.getByRole("button", { name: /(Change|Fix)$/ });
+    await expect(line).toHaveTextContent("No agent installed on this computer");
+    await expect(line).toHaveTextContent("Fix");
+    await expect(dialog.getByRole("button", { name: "Create bot" })).toBeDisabled();
+  },
+};
 
 export const Ready: StoryObj = {
   render: () => <Example />,

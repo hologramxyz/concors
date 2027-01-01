@@ -143,7 +143,7 @@ for (const provider of ["devin", "grok-bot"] as const) {
       await expect(paste).toBeVisible();
       await expect(dialog.getByRole("radiogroup", { name: "How to connect" })).toHaveCount(0);
       // Nothing is folded away, and outside a team there is nobody to share with.
-      await expect(dialog.getByLabel("Bot settings", { exact: true })).toHaveCount(0);
+      await expect(dialog.locator("[data-bot-settings-line]")).toHaveCount(0);
       await expect(dialog.getByText("Only me")).toHaveCount(0);
       // The default path asks for no credential.
       await expect(dialog.getByLabel("Webhook key")).toHaveCount(0);

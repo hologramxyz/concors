@@ -19,6 +19,8 @@ import { EdgeFade } from "@/components/ui/edge-fade";
 import { HIDE_NATIVE_SCROLLBAR } from "@/agents/overlay-scrollbar";
 import { canConnectBot, type AddBotAction } from "./bot-connect";
 import { BotDirectory, NewBot, BotDot, type BotEntry } from "./bot-directory";
+import { BotOfferBubble } from "./bot-offer-bubble";
+import { useAgents } from "@/agents/context";
 import { agentPreview, useLoadPreviews } from "./bot-previews";
 import { cn } from "cn";
 import { duration, reducedMotion } from "@/lib/motion";
@@ -168,15 +170,24 @@ export function BotDock(props: Props) {
   const page = JSON.stringify([activeTeam?.id, props.onTeams === false ? props.page : teams]);
   // Another page's dock is another dock, with that page's chats. Conversation drafts, and the chats
   // each page has open, live above it in TeamContext.
-  return <Dock key={JSON.stringify([user, props.machine, page])} {...props} page={page} />;
+  return (
+    <Dock
+      key={JSON.stringify([user, props.machine, page])}
+      {...props}
+      page={page}
+      // A project chat is the page, not Resources or Tasks, which keep its tab selected.
+      onChat={props.onTeams === false && !!props.page?.startsWith("chat:")}
+    />
+  );
 }
 
-function Dock(props: Props & { page: string }) {
+function Dock(props: Props & { page: string; onChat: boolean }) {
   const compact = useContext(CompactLayoutContext);
   const state = useTeam();
   const { activeTeam, solo, soloData, data, user, seen, go, goSolo, place } = state;
   const fleet = useFleet();
   const local = useAgentBots();
+  const agents = useAgents();
   const canCreatePersonal =
     (!!user && state.home.data?.personalSpaceId !== undefined) ||
     (local.available && state.personal.available && !state.team);
@@ -216,11 +227,6 @@ function Dock(props: Props & { page: string }) {
       open: () => {
         setOpen(false);
         setCreating(true);
-      },
-      // As the launcher itself does. It is away while a chat fills a narrow pane.
-      list: () => {
-        if (launcherRef.current) launcherRef.current.click();
-        else setOpen(true);
       },
     });
     return () => onAddBotChange(null);
@@ -530,10 +536,13 @@ function Dock(props: Props & { page: string }) {
     gutterPanel.current = panel;
     if (panel.style.getPropertyValue("--bot-launcher-width") !== width + "px")
       panel.style.setProperty("--bot-launcher-width", width + "px");
+    // With its "New bot" label it is wider than the margin beside a centred composer.
+    panel.toggleAttribute("data-bot-launcher-label", width > 2 * launcherBox.current.height);
   });
   useLayoutEffect(
     () => () => {
       gutterPanel.current?.style.removeProperty("--bot-launcher-width");
+      gutterPanel.current?.removeAttribute("data-bot-launcher-label");
     },
     [],
   );
@@ -1098,6 +1107,23 @@ function Dock(props: Props & { page: string }) {
     wasOpen.current = open;
   }, [open]);
 
+  // The launcher's offer stays while it is making its bot, though the bot is in the list by then.
+  const [offerHeld, setOfferHeld] = useState(false);
+  // The bot the offer made opens its chat once it is in the list, as a press on its row would.
+  const [offered, setOffered] = useState<string | null>(null);
+  const offeredKey = offered
+    ? entries.find((entry) => entry.key.includes(offered))?.key
+    : undefined;
+  const openOffered = useEffectEvent((key: string) => {
+    setOffered(null);
+    toEnd.current = true;
+    setWindows((prev) => changeWindow(prev, key, "open", layout.capacity));
+  });
+  useEffect(() => {
+    if (!offeredKey) return;
+    const timer = setTimeout(() => openOffered(offeredKey));
+    return () => clearTimeout(timer);
+  }, [offeredKey]);
   if (!available) return null;
   const lookup = (keys: string[]) =>
     keys.flatMap((key) => entries.find((e) => e.key === key) ?? []);
@@ -1263,6 +1289,46 @@ function Dock(props: Props & { page: string }) {
       setBusy(false);
     }
   };
+  // Until the person has a bot, the launcher says what it is for and opens Add a bot; it lists
+  // nothing yet. Not before their bots have loaded, so it never says so and then takes it back.
+  const settled = (resource: { data: unknown; error: unknown }) =>
+    !!resource.data || !!resource.error;
+  const loaded =
+    !user ||
+    (settled(state.home) && (!solo || settled(soloData)) && (!activeTeam || settled(data)));
+  const firstBot = !compact && canCreate && loaded && !entries.length;
+  // Reading width plus two of the labelled launcher's gutters (768 + 2 × 144): the composer keeps
+  // the foot of the page, so below that the label goes rather than the composer rising over it.
+  const labelled = firstBot && (panelWidth || Infinity) >= 1056;
+  // The project chat on screen: what the launcher's offer is about.
+  const selection = props.onChat ? props.workspace?.selection : undefined;
+  const chatProject = props.workspace?.projects.find((p) => p.id === selection?.projectId);
+  const chatSessions = chatProject?.tabs
+    .find((tab) => tab.id === selection?.tabId)
+    ?.nodes.flatMap((node) => (node.kind === "pane" && node.sessionId ? [node.sessionId] : []));
+  // A tab split into several chats has no one chat to follow up on, so it offers nothing.
+  const chatAgent =
+    chatSessions?.length === 1
+      ? agents.find(
+          (agent) => agent.id === chatSessions[0] && agent.status === "done" && !agent.personalBot,
+        )
+      : undefined;
+  const offer = !compact &&
+    canCreatePersonal &&
+    loaded &&
+    !open &&
+    (offerHeld || (!entries.length && !!chatAgent)) && (
+      <BotOfferBubble
+        personal={props}
+        connection={local.connection}
+        agent={chatAgent}
+        project={chatProject?.name ?? ""}
+        user={user}
+        taken={entries.map((entry) => entry.name)}
+        onHold={setOfferHeld}
+        onCreated={setOffered}
+      />
+    );
   // Keep the underlying page mounted so Cancel preserves its thread, scroll and draft.
   const createBot = () => {
     dismiss();
@@ -1294,6 +1360,7 @@ function Dock(props: Props & { page: string }) {
     <button
       ref={launcherRef}
       type="button"
+      data-bot-launcher=""
       onPointerDown={() => {
         inside.current = true;
       }}
@@ -1311,23 +1378,30 @@ function Dock(props: Props & { page: string }) {
               open && "opacity-0 duration-(--ds-motion-duration-slow-out) ease-ds-in",
             )
           : launcherClass,
-        pill
-          ? compact
-            ? "w-auto gap-ds-1 px-ds-2"
-            : // A rail: as narrow as the circle, as tall as its faces.
-              "h-auto w-(--ds-size-touch) py-ds-2"
-          : compact
-            ? "w-(--ds-size-control-xl)"
-            : "w-(--ds-size-touch)",
+        firstBot
+          ? // In a page too narrow to give the label a gutter beside the composer, the circle it was.
+            labelled
+            ? "w-auto gap-ds-2 pr-ds-4 pl-ds-2 text-ui font-medium"
+            : "w-(--ds-size-touch)"
+          : pill
+            ? compact
+              ? "w-auto gap-ds-1 px-ds-2"
+              : // A rail: as narrow as the circle, as tall as its faces.
+                "h-auto w-(--ds-size-touch) py-ds-2"
+            : compact
+              ? "w-(--ds-size-control-xl)"
+              : "w-(--ds-size-touch)",
       )}
-      aria-label={launcherLabel}
+      aria-label={firstBot ? "New bot" : launcherLabel}
       aria-description={attention || undefined}
-      title="Bots"
+      title={firstBot ? undefined : "Bots"}
       disabled={busy}
       // On desktop the launcher is gone while what it opens is there; the phone's stays under its
       // sheet.
       aria-expanded={compact ? open : undefined}
-      onClick={(event) => (open ? dismiss() : openList(event.currentTarget))}
+      onClick={(event) =>
+        firstBot ? createBot() : open ? dismiss() : openList(event.currentTarget)
+      }
     >
       {faces.length ? (
         <BotCluster faces={faces} more={more} glance={glance} compact={compact} />
@@ -1342,6 +1416,7 @@ function Dock(props: Props & { page: string }) {
           draggable={false}
         />
       )}
+      {labelled && "New bot"}
       {overflow && (
         // Centred on the rounded end where its edge crosses 45 degrees, for a circle or a pill.
         // Spacing steps here are 3.25px (a 13px root): with the 1px glass rim on desktop and the
@@ -1596,6 +1671,8 @@ function Dock(props: Props & { page: string }) {
             </div>
           )}
           {/* Kept while it is hidden (under the panel), so its faces are drawn when it is back. */}
+          {/* Before the launcher, so the keyboard reaches its button first. */}
+          {showLauncher && offer}
           {!onlyOnPage && <div className={showLauncher ? "contents" : "hidden"}>{launcher}</div>}
         </div>
       )}
