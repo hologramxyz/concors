@@ -47,7 +47,7 @@ for (const mode of ["light", "dark"] as const) {
   test(`${mode} mobile shape theme covers glass, sheets, avatars, files and composer`, async ({
     page,
   }) => {
-    // Four shapes through every sheet take about four minutes on a CI-sized machine, so four was the
+    // Four shapes through every sheet take about four minutes on a slow machine, so four was the
     // limit the test ran at and it timed out at a different step each run.
     test.setTimeout(480_000);
     await page.emulateMedia({ colorScheme: mode, reducedMotion: "reduce" });
