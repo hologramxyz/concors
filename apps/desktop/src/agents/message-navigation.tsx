@@ -11,6 +11,7 @@ import {
 } from "react";
 import { TextSearch } from "lucide-react";
 import { Popover } from "radix-ui";
+import { botPreview } from "./bot-instruction";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import {
   Dialog,
@@ -161,7 +162,7 @@ export function MessageNavigation({
           onClick={() => void jump(entry)}
         >
           <span className="w-5 shrink-0 text-muted-foreground tabular-nums">{index + 1}</span>
-          <span className="line-clamp-2 min-w-0 break-words">{entry.preview}</span>
+          <span className="line-clamp-2 min-w-0 break-words">{botPreview(entry.preview)}</span>
         </button>
       ))}
     </>
@@ -331,7 +332,7 @@ const RailMark = memo(function RailMark({
       <button
         type="button"
         className="message-rail-target"
-        aria-label={`Message ${index + 1} of ${count}: ${entry.preview}`}
+        aria-label={`Message ${index + 1} of ${count}: ${botPreview(entry.preview)}`}
         aria-current={active ? "location" : undefined}
         tabIndex={tabStop ? 0 : -1}
         aria-disabled={jumping}
@@ -367,7 +368,7 @@ const RailMark = memo(function RailMark({
       </button>
       {distance === 0 && (
         <div className="message-rail-preview" aria-hidden="true">
-          <span className="line-clamp-2">{entry.preview}</span>
+          <span className="line-clamp-2">{botPreview(entry.preview)}</span>
         </div>
       )}
     </div>

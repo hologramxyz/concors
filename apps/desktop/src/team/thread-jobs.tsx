@@ -19,6 +19,7 @@ import { useFleet } from "@/machines/fleet-context";
 import { apiCache } from "@/data/api-resource";
 import { useTeam } from "./state";
 import { jobLabels, terminalJob } from "./job-control";
+import { heldByQueue } from "./ended-bot-work";
 import { useProviders } from "./use-share-providers";
 import { useShareAction } from "./use-share-action";
 import { money } from "./credits";
@@ -336,6 +337,8 @@ export function JobProgress({
   );
   const resume = job.status !== "working";
   const needsInput = !resume && chats?.some((a) => a.status === "needs_input" || a.pending?.length);
+  // The chat's queue is paused with the bot's instruction still in it: nothing is running yet.
+  const held = !needsInput && chats?.some((a) => heldByQueue(job, a));
 
   return (
     <article
@@ -350,7 +353,7 @@ export function JobProgress({
           </span>
         </span>
         <strong className="shrink-0 text-fg-primary">
-          {needsInput ? jobLabels.needs_input : jobLabels[job.status]}
+          {needsInput ? jobLabels.needs_input : held ? jobLabels.waiting : jobLabels[job.status]}
         </strong>
       </div>
       <div className="font-medium">{job.goal}</div>
@@ -373,7 +376,9 @@ export function JobProgress({
       {needsInput ? (
         <p>Review the decision in Tasks or open the coding chat.</p>
       ) : (
-        job.progress && <p>{job.progress}</p>
+        (held || job.progress) && (
+          <p>{held ? "Waiting for the chat’s queue to resume." : job.progress}</p>
+        )
       )}
       {!inSession &&
         machine &&
