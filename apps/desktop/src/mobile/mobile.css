@@ -2228,6 +2228,15 @@ body {
   }
 }
 
+/* A wide pane on a desktop has a rail of ticks down its left edge, one a message, which a pointer
+   hovers to read. A finger has no hover, so no phone or tablet shows it at any width: the button
+   that opens the list of messages stays instead. */
+.mobile-pane .message-rail {
+  display: none;
+}
+.mobile-pane .message-list-trigger {
+  display: flex;
+}
 /* Keep message navigation below the floating header, with room for touch targets. */
 .mobile-pane .message-list-trigger {
   top: calc(var(--mobile-header-height) + var(--mobile-strip-height));
@@ -2283,6 +2292,18 @@ body {
     > div
     > :first-child {
     margin-right: 52px;
+  }
+}
+/* A wide pane's rows already end 48px from the edge, so less keeps the same 8px off the button. */
+@container (min-width: 640px) {
+  :root[data-unfolded-phone]
+    .mobile-main:not(:has(.mobile-notice))
+    .mobile-pane
+    .chat-timeline-shell
+    [aria-label="Chat timeline"]
+    > div
+    > :first-child {
+    margin-right: 20px;
   }
 }
 .mobile-main:has(.mobile-notice) .message-list-trigger {
