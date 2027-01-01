@@ -748,7 +748,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 3
+    "uses": 4
   },
   {
     "name": "FileDiff",

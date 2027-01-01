@@ -1202,7 +1202,7 @@ html[data-pane-resizing="row"] * {
 /* Only the trailing pane of each split can contain the bottom-right launcher.
    A Changes or sub-agent panel also puts the main conversation clear of it. */
 :has(+ .pane-resize-handle) .agent-conversation,
-.agent-conversation:has(~ :is(.changes-panel, .sub-agent-panel)) {
+.agent-conversation:has(~ :is(.changes-panel, .page-panel, .sub-agent-panel)) {
   --bot-rail-clearance: initial;
 }
 /* Keep project replies and prompts centred on the message column. Below reading
@@ -1532,7 +1532,8 @@ html[data-pane-resizing="row"] * {
 .chat-with-sub-agent {
   container: chat-with-sub-agent / inline-size;
 }
-.changes-panel {
+.changes-panel,
+.page-panel {
   flex: 0 0 50%;
 }
 /* The Bots dock floats over the list's bottom corner: its last rows scroll up clear of it.
@@ -1554,7 +1555,8 @@ html[data-pane-resizing="row"] * {
   }
 }
 @container chat-with-sub-agent (max-width: 760px) {
-  .changes-panel {
+  .changes-panel,
+  .page-panel {
     position: absolute;
     inset: 0;
     /* Over the chat and under the Bots dock (20), whose launcher stays pressable. */

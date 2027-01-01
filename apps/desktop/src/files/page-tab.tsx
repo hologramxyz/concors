@@ -6,6 +6,7 @@ import {
   DEMO_SANDBOX,
   PAGE_BLOCKED,
   PAGE_BLOCKED_NOTICE,
+  PAGE_ESCAPE,
   demoDocument,
   staticDemo,
 } from "@/agents/static-demo";
@@ -14,7 +15,7 @@ import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { Button } from "@/components/ui/button";
 import { canFrameMcpApps, openMcpAppPage } from "@/tauri";
 import { canOpenPages, openDemo } from "@/tauri/open-page";
-import { useFiles, type OpenPage } from "./context";
+import { useFiles, type OpenPage, type PageToOpen } from "./context";
 import { FileTypeIcon } from "./file-type-icon";
 import { useFilePrompts } from "./prompts";
 
@@ -60,6 +61,18 @@ export function PageTabLabel({ page }: { page: OpenPage }) {
 }
 
 export function PageTab({ page }: { page: OpenPage }) {
+  return (
+    <section
+      aria-label={`Page ${page.name}`}
+      className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden border-t"
+    >
+      <PageBody page={page} />
+    </section>
+  );
+}
+
+/** The page under its toolbar, for a page tab and for the panel beside a chat. */
+export function PageBody({ page, onEscape }: { page: PageToOpen; onEscape?: () => void }) {
   const prompts = useFilePrompts();
   const save = useSave({ name: page.name, mime: page.mime, data: page.data });
   const [opening, setOpening] = useState(false);
@@ -84,10 +97,7 @@ export function PageTab({ page }: { page: OpenPage }) {
       .finally(() => setOpening(false));
   };
   return (
-    <section
-      aria-label={`Page ${page.name}`}
-      className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden border-t"
-    >
+    <>
       <div
         data-file-toolbar
         className="flex shrink-0 flex-wrap items-center gap-1.5 border-b px-3 py-2"
@@ -112,13 +122,13 @@ export function PageTab({ page }: { page: OpenPage }) {
         </p>
       )}
       {preview.html ? (
-        <PageFrame key={page.id} name={page.name} html={preview.html} />
+        <PageFrame key={page.id} name={page.name} html={preview.html} onEscape={onEscape} />
       ) : (
         <p role="alert" className="p-4 text-sm text-muted-foreground">
           {preview.error}
         </p>
       )}
-    </section>
+    </>
   );
 }
 
@@ -130,10 +140,13 @@ export function PageFrame({
   name,
   html,
   inline = false,
+  onEscape,
 }: {
   name: string;
   html: string;
   inline?: boolean;
+  /** Escape pressed inside the page, which the page itself did not use. */
+  onEscape?: (() => void) | undefined;
 }) {
   const Note = inline ? "span" : "p";
   const served = canFrameMcpApps();
@@ -157,17 +170,19 @@ export function PageFrame({
       held?.close();
     };
   }, [served, html]);
-  // The page can say one thing to the app: that its policy stopped it loading from the internet.
+  // The page can say two things to the app: that its policy stopped it loading from the internet,
+  // and that Escape was pressed in it.
   const frame = useRef<HTMLIFrameElement>(null);
   const [blocked, setBlocked] = useState(false);
   useEffect(() => {
     const heard = (event: MessageEvent) => {
-      if (event.data === PAGE_BLOCKED && event.source === frame.current?.contentWindow)
-        setBlocked(true);
+      if (event.source !== frame.current?.contentWindow) return;
+      if (event.data === PAGE_BLOCKED) setBlocked(true);
+      else if (event.data === PAGE_ESCAPE) onEscape?.();
     };
     window.addEventListener("message", heard);
     return () => window.removeEventListener("message", heard);
-  }, []);
+  }, [onEscape]);
   if (error)
     return (
       <Note role="alert" className="block p-4 text-sm text-muted-foreground">

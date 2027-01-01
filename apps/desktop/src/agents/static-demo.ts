@@ -13,6 +13,9 @@ export const DEMO_SANDBOX = "allow-scripts allow-forms";
 export const PAGE_BLOCKED = "concors-page-blocked";
 
 /** Shown with a page that tried: without it, a missing chart or picture has no explanation. */
+/** What a framed page tells what holds it when Escape was pressed in it and the page left it alone. */
+export const PAGE_ESCAPE = "concors-page-escape";
+
 export const PAGE_BLOCKED_NOTICE =
   "This page tried to load files from the internet, which attached pages cannot do. Parts of it may be missing.";
 
@@ -23,12 +26,16 @@ export const PAGE_BLOCKED_NOTICE =
  * - When the policy stops a request to the internet, the page says so once to what holds it (a
  *   frame's parent, or the phone's web view), which shows PAGE_BLOCKED_NOTICE. That one fixed word
  *   is all that crosses; nothing comes back in.
+ * - Keys pressed in a frame never reach what holds it, so Escape the page did not use is passed up
+ *   as one more fixed word: the panel a page is open in closes on it. It is sent once the page's
+ *   own listeners, which are added after this one, have had the key.
  * - Peer connections are not requests the policy's fetch rules see, so they are taken away too.
  */
 const GUARD = `(function(){
 addEventListener("click",function(e){var a=e.target&&e.target.closest&&e.target.closest("a[href],area[href]");if(a&&a.getAttribute("href").charAt(0)!=="#")e.preventDefault()},true);
 var told=false;
 document.addEventListener("securitypolicyviolation",function(e){if(told||!/^(https?|wss?):/i.test(e.blockedURI||""))return;told=true;try{if(window.ReactNativeWebView)window.ReactNativeWebView.postMessage("${PAGE_BLOCKED}");else parent.postMessage("${PAGE_BLOCKED}","*")}catch(_){}});
+addEventListener("keydown",function(e){if(e.key!=="Escape"||parent===self||window.ReactNativeWebView)return;setTimeout(function(){if(e.defaultPrevented)return;try{parent.postMessage("${PAGE_ESCAPE}","*")}catch(_){}})});
 ["RTCPeerConnection","webkitRTCPeerConnection","RTCDataChannel"].forEach(function(n){try{Object.defineProperty(window,n,{value:undefined,configurable:false,writable:false})}catch(_){}});
 })()`;
 
@@ -37,10 +44,10 @@ const HEAD =
   `<script>${GUARD}</script>`;
 
 /**
- * For a wrapper that frames the page: passes the page's word up to what holds the wrapper, or,
+ * For a wrapper that frames the page: passes the page's words up to what holds the wrapper, or,
  * when the wrapper is the whole browser tab, shows the notice itself.
  */
-const RELAY = `<p id="n" hidden style="margin:0;padding:8px 12px;font:13px system-ui,sans-serif;color:#555;border-bottom:1px solid #ddd">${PAGE_BLOCKED_NOTICE}</p><script>addEventListener("message",function(e){if(e.data!=="${PAGE_BLOCKED}"||e.source!==frames[0])return;if(parent!==self)parent.postMessage("${PAGE_BLOCKED}","*");else document.getElementById("n").hidden=false})</script>`;
+const RELAY = `<p id="n" hidden style="margin:0;padding:8px 12px;font:13px system-ui,sans-serif;color:#555;border-bottom:1px solid #ddd">${PAGE_BLOCKED_NOTICE}</p><script>addEventListener("message",function(e){if((e.data!=="${PAGE_BLOCKED}"&&e.data!=="${PAGE_ESCAPE}")||e.source!==frames[0])return;if(parent!==self)parent.postMessage(e.data,"*");else if(e.data==="${PAGE_BLOCKED}")document.getElementById("n").hidden=false})</script>`;
 
 /** The page with the policy inside it, as a `data:` address for a frame where no header can carry it. */
 export function demoDataUrl(data: string): string {

@@ -25,6 +25,8 @@ export interface OpenPage {
   id: string;
   scope: string;
   name: string;
+  /** What the reply called it, when that is not its file name. */
+  title?: string;
   mime: string;
   /** The page, base64. */
   data: string;
