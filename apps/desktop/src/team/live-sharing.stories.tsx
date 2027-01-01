@@ -188,8 +188,9 @@ export const ShareWithBot: StoryObj = {
     await userEvent.click(picker.getByRole("button", { name: "scout" }));
     await userEvent.click(picker.getByRole("combobox", { name: "Access for scout" }));
     await userEvent.click(await screen.findByRole("option", { name: "Can steer" }));
+    await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+    await userEvent.type(await picker.findByRole("textbox", { name: /Message/ }), "Fix the test");
     await expect(picker.getByText(/stops at \$5.00 of bot credits/)).toBeVisible();
-    await userEvent.type(picker.getByRole("textbox", { name: /Message/ }), "Fix the test");
     await userEvent.click(picker.getByRole("button", { name: "Share" }));
     await expect(publish).toHaveBeenCalledWith(
       choice,
@@ -205,13 +206,14 @@ export const WhoHasAccess: StoryObj = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Shared with 3" }));
     const list = within(await screen.findByRole("group", { name: "Who has access" }));
-    await expect(list.getByText("Owner")).toBeVisible();
+    await waitFor(() => expect(list.getByText("Owner")).toBeVisible());
     await userEvent.click(list.getByRole("combobox", { name: "Access for Sam" }));
     await userEvent.click(await screen.findByRole("option", { name: "Can steer" }));
     await expect(setAccess).toHaveBeenCalledWith(expect.objectContaining({ id: "sam" }), "steer");
-    await userEvent.click(list.getByRole("combobox", { name: "Access for scout" }));
+    await userEvent.click(await list.findByRole("combobox", { name: "Access for scout" }));
     await userEvent.click(await screen.findByRole("option", { name: "Stop sharing" }));
     await expect(stop).toHaveBeenCalledWith(expect.objectContaining({ id: "scout" }));
+    await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
   },
 };
 
