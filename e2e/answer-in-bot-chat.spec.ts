@@ -155,6 +155,10 @@ test("a request from a chat the bot started is answered once, in the bot's chat"
       await expect(
         page.getByRole("region", { name: "Needs you", exact: true }).locator("[data-session-card]"),
       ).toHaveCount(0);
+      // Drawn again after a visit elsewhere, the card still knows the answer was given on it.
+      await openRoom(page, "scout");
+      await expect(job).toContainText("You allowed once");
+      await expect(job).not.toContainText("in the bot’s chat");
     });
 
     await test.step("answered in Tasks, the bot's chat says so and offers no answer", async () => {

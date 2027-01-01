@@ -89,7 +89,7 @@ it("folds an answer to what was answered and where", () => {
     text: "Allowed once",
     place: "in Tasks",
   });
-  expect(settledLine({ ...once, surface: "bot" }, false).place).toBe("on another device");
+  expect(settledLine({ ...once, surface: "bot" }, false).place).toBe("in the bot’s chat");
   expect(settledLine({ ...once, surface: "tasks" }, false, true).text).toBe("Already allowed once");
   // An older daemon records no place: the line says only what happened.
   expect(settledLine({ id: "ask", at, decision: "decline" }, false)).toEqual({
