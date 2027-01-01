@@ -91,6 +91,17 @@ export interface AttentionReporterOptions {
   retryMs?: number;
   /** How long an unanswered, unseen request waits before its one reminder (tests shorten). */
   remindMs?: number;
+  /**
+   * Starts the wait before a reminder and returns what calls it off. Tests pass their own and
+   * end the wait by hand, so that none of them depends on how fast the machine is.
+   */
+  wait?: (run: () => void, ms: number) => () => void;
+}
+
+function waitOnTimer(run: () => void, ms: number): () => void {
+  const timer = setTimeout(run, ms);
+  timer.unref();
+  return () => clearTimeout(timer);
 }
 
 export const REMIND_MS = 10 * 60_000;
@@ -108,9 +119,11 @@ export function createAttentionReporter(options: AttentionReporterOptions) {
   const retryMs = options.retryMs ?? 5_000;
   const url = `${options.controlPlaneUrl}/api/v1/agent/attention`;
   const remindMs = options.remindMs ?? REMIND_MS;
+  const wait = options.wait ?? waitOnTimer;
   const statuses = new Map<string, AgentInfo["status"]>();
   const latest = new Map<string, AgentInfo>();
-  const reminders = new Map<string, ReturnType<typeof setTimeout>>();
+  /** What calls off each chat's pending reminder. */
+  const reminders = new Map<string, () => void>();
   /** The request (attention ID) each chat's reminder was last set for. */
   const awaited = new Map<string, string>();
   let socket: WebSocket | null = null;
@@ -156,7 +169,7 @@ export function createAttentionReporter(options: AttentionReporterOptions) {
   }
 
   function forget(id: string) {
-    clearTimeout(reminders.get(id));
+    reminders.get(id)?.();
     reminders.delete(id);
   }
 
@@ -176,14 +189,13 @@ export function createAttentionReporter(options: AttentionReporterOptions) {
     if (!needsReminder(agent) || awaited.get(agent.id) === asked) return;
     awaited.set(agent.id, asked);
     forget(agent.id);
-    const timer = setTimeout(() => {
+    const cancel = wait(() => {
       reminders.delete(agent.id);
       const current = latest.get(agent.id);
       if (!stopped && current && needsReminder(current) && (current.attention?.id ?? "") === asked)
         send(current, "needs_input", true);
     }, remindMs);
-    timer.unref();
-    reminders.set(agent.id, timer);
+    reminders.set(agent.id, cancel);
   }
 
   /** A deleted chat is only ever missing from the next list; nothing waits for it any more. */

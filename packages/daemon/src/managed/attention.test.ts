@@ -76,7 +76,32 @@ describe("createAttentionReporter", () => {
     if (directory) await rm(directory, { recursive: true, force: true });
   });
 
-  async function setup(remindMs?: number) {
+  /**
+   * Stands in for the reminder's timer. A test says when the time is up, after it has seen the
+   * reporter take in what happened, so a slow machine cannot let the reminder win the race.
+   */
+  function manualWaits() {
+    const pending = new Set<() => void>();
+    return {
+      wait: (run: () => void) => {
+        pending.add(run);
+        return () => void pending.delete(run);
+      },
+      pending: () => pending.size,
+      /** The time is up for every wait not called off, as it would be with a timer. */
+      elapse: () => {
+        for (const run of [...pending]) {
+          pending.delete(run);
+          run();
+        }
+      },
+    };
+  }
+
+  async function setup({
+    remindMs,
+    wait,
+  }: Pick<Parameters<typeof createAttentionReporter>[0], "remindMs" | "wait"> = {}) {
     directory = await mkdtemp(join(tmpdir(), "concors-attention-"));
     server = createDaemonServer(loadDaemonConfig({ port: 0, logLevel: "silent" }, {}), {
       workspacePath: join(directory, "state.db"),
@@ -157,6 +182,7 @@ describe("createAttentionReporter", () => {
       fetchImpl,
       retryMs: 20,
       ...(remindMs ? { remindMs } : {}),
+      ...(wait ? { wait } : {}),
     });
     stops.push(() => reporter.stop());
     return {
@@ -220,7 +246,7 @@ describe("createAttentionReporter", () => {
   });
 
   it("reminds once about a request nobody answered or looked at", async () => {
-    const f = await setup(150);
+    const f = await setup({ remindMs: 150 });
     f.reporter.start();
     await new Promise((resolve) => setTimeout(resolve, 300));
     await f.prompt("question", "needs_input");
@@ -237,46 +263,55 @@ describe("createAttentionReporter", () => {
   });
 
   it("does not remind about a request someone has looked at", async () => {
-    const f = await setup(300);
+    const waits = manualWaits();
+    const f = await setup({ wait: waits.wait });
     f.reporter.start();
     await new Promise((resolve) => setTimeout(resolve, 300));
     await f.prompt("question", "needs_input");
     await expect.poll(() => f.reports.length).toBe(1);
+    expect(waits.pending()).toBe(1);
     const agent = f.client.agents[0]!;
     await f.client.requestAgent(
       { kind: "seen", sessionId: agent.id, attentionId: agent.attention!.id },
       randomUUID(),
     );
-    await new Promise((resolve) => setTimeout(resolve, 600));
+    await expect.poll(() => waits.pending()).toBe(0);
+    waits.elapse();
     expect(f.reports).toHaveLength(1);
   });
 
   it("does not remind once it has lost the daemon", async () => {
-    const f = await setup(300);
+    const waits = manualWaits();
+    const f = await setup({ wait: waits.wait });
     f.reporter.start();
     await new Promise((resolve) => setTimeout(resolve, 300));
     await f.prompt("question", "needs_input");
     await expect.poll(() => f.reports.length).toBe(1);
+    expect(waits.pending()).toBe(1);
     await f.client.disconnect();
     await server?.close();
     server = undefined;
-    await new Promise((resolve) => setTimeout(resolve, 600));
+    await expect.poll(() => waits.pending()).toBe(0);
+    waits.elapse();
     expect(f.reports).toHaveLength(1);
   });
 
   it("does not remind about a deleted chat", async () => {
-    const f = await setup(300);
+    const waits = manualWaits();
+    const f = await setup({ wait: waits.wait });
     f.reporter.start();
     await new Promise((resolve) => setTimeout(resolve, 300));
     await f.prompt("question", "needs_input");
     await expect.poll(() => f.reports.length).toBe(1);
+    expect(waits.pending()).toBe(1);
     await f.closeTab();
     const deleted = await f.client.requestAgent(
       { kind: "delete", sessionId: f.sessionId },
       randomUUID(),
     );
     expect(deleted.outcome.status).toBe("ok");
-    await new Promise((resolve) => setTimeout(resolve, 600));
+    await expect.poll(() => waits.pending()).toBe(0);
+    waits.elapse();
     expect(f.reports).toHaveLength(1);
   });
 });
