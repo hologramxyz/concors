@@ -5,8 +5,9 @@ export const AVATAR_COLUMN = "pl-ds-8";
 
 /**
  * The height of a reply bubble holding one line: a reply's 24px line (.chat-markdown) and the 12
- * above and below it, 48. A working row is this tall, its dots where that line will sit, so the
- * avatar, set at the foot of the row, is already where the reply's will be when it takes the place.
+ * above and below it, 48. A working row is this tall, so the avatar, set at the foot of the row, is
+ * already where the reply's will be when it takes the place. Its dots and words sit at the foot too
+ * (`items-end`), in a line as tall as the avatar (24), so the three share one centre.
  */
 export const ONE_LINE_BUBBLE = "h-ds-12";
 

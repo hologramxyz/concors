@@ -369,7 +369,8 @@ export function BubbleWorking({
 }) {
   const arrival = useArrival(arriveAfter);
   return (
-    // As tall as a one-line reply, the avatar at its foot: where the reply's avatar will be.
+    // As tall as a one-line reply, the avatar at its foot, where the reply's will be, and the dots
+    // and words level with it.
     <div
       className={cn("mt-ds-4 flex min-w-0 items-end gap-ds-2", arrival.className, className)}
       style={arrival.style}
@@ -377,7 +378,7 @@ export function BubbleWorking({
     >
       {/* Over the toolbars, as a bubble's avatar is (BubbleRow). */}
       <div className="relative z-20 flex w-ds-6 shrink-0 justify-center">{avatar}</div>
-      <div ref={holdForAvatar} className={cn("flex min-w-0 items-center", ONE_LINE_BUBBLE)}>
+      <div ref={holdForAvatar} className={cn("flex min-w-0 items-end", ONE_LINE_BUBBLE)}>
         <WorkingStatus label={status} loader={loader} />
       </div>
     </div>
@@ -499,7 +500,7 @@ export function BubbleLive({
               }}
               data-live-status={talking ? "leaving" : ""}
               className={cn(
-                "flex max-w-full min-w-0 items-center",
+                "flex max-w-full min-w-0 items-end",
                 ONE_LINE_BUBBLE,
                 talking
                   ? "pointer-events-none absolute bottom-0 left-0 animate-out ease-ds-in animation-duration-(--ds-motion-duration-quick-out) fade-out-0 fill-mode-forwards"
@@ -541,11 +542,7 @@ export function BubbleLive({
           {talking && working !== undefined && (
             <div
               data-live-working=""
-              className={cn(
-                "mt-ds-1 flex max-w-full min-w-0 items-center",
-                ARRIVE,
-                ONE_LINE_BUBBLE,
-              )}
+              className={cn("mt-ds-1 flex max-w-full min-w-0 items-end", ARRIVE, ONE_LINE_BUBBLE)}
             >
               <WorkingStatus label={working || status} loader={loader} />
             </div>

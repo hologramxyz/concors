@@ -394,6 +394,18 @@ export const WithCardsAndWorkLines: Story = {
   },
 };
 
+/** The avatar, the dots and the word beside them share one centre line. */
+async function expectLevel(row: HTMLElement) {
+  const middle = (selector: string) => {
+    const box = row.querySelector(selector)?.getBoundingClientRect();
+    if (!box) throw new Error("No " + selector);
+    return box.top + box.height / 2;
+  };
+  const avatar = middle("[data-bot-avatar]");
+  await expect(Math.abs(middle("[data-working-dots]") - avatar)).toBeLessThan(1);
+  await expect(Math.abs(middle("[data-status-words]") - avatar)).toBeLessThan(1);
+}
+
 /** The live status: the bot working, its avatar in the avatar column with the dots beside it. */
 export const LiveStatus: Story = {
   render: () => (
@@ -425,10 +437,11 @@ export const LiveStatus: Story = {
     await expect(dots.children).toHaveLength(3);
     const dotsBox = dots.getBoundingClientRect();
     await expect(dotsBox.left).toBeGreaterThan(avatarBox.right);
-    // The row is a one-line reply tall (48): the avatar at its foot, the dots on its line.
+    // The row is a one-line reply tall (48): the avatar at its foot, the dots and word level with it.
     const rowBox = status.getBoundingClientRect();
     await expect(Math.abs(rowBox.bottom - avatarBox.bottom)).toBeLessThan(1);
-    await expect(Math.abs(dotsBox.top + dotsBox.height / 2 - (rowBox.bottom - 24))).toBeLessThan(1);
+    await expect(rowBox.height).toBe(48);
+    await expectLevel(status);
     await expect(status.querySelector("[data-status-words]")?.textContent).toBe("Thinking");
     await expect(status).toHaveAccessibleName("Agent is working: Thinking");
   },
@@ -1270,6 +1283,7 @@ export const PersonalHandOver: Story = {
     const row = canvasElement.querySelector<HTMLElement>("[data-bubble-row='bot']");
     const mark = row?.querySelector<HTMLElement>("[data-bot-avatar]");
     if (!row || !mark) throw new Error("The working row and its avatar");
+    await expectLevel(row);
     const place = mark.getBoundingClientRect().top;
     const height = row.getBoundingClientRect().height;
     press(canvasElement, "More words");
