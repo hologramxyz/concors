@@ -1,0 +1,286 @@
+import { lazy, Suspense, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Check, Download, File, FileCode, ImageOff, LoaderCircle } from "lucide-react";
+import type { AgentAttachment, AgentItem } from "@concors/protocol";
+
+import { Button } from "@/components/ui/button";
+import { PageTabContext } from "@/files/context";
+import { canFrameMcpApps } from "@/tauri";
+import { openDemo, pageTabs } from "@/tauri/open-page";
+import { TerminalConnectionContext } from "@/terminal/connection-context";
+import { loadAttachment } from "./attachment-cache";
+import { attachmentKind, firstPageIndex } from "./attachment-kind";
+import { AttachmentPreview, InlineImage } from "./attachment-preview";
+import { demoDocument, staticDemo } from "./static-demo";
+import { useMediaSource } from "./use-media-source";
+import { useSave } from "./use-save";
+
+/**
+ * What an agent attached, shown in its reply where the link to it was written: a page runs in
+ * place, an image and a video show at reading size, and a file Concors cannot show is a chip that
+ * saves it. Everything is a span, since the link sits inside the reply's paragraph.
+ */
+interface Shown {
+  item: AgentItem;
+  attachment: { name: string; mime: string };
+  index: number;
+}
+
+// The page frame comes with the page tab's chunk, which a chat without a page never needs.
+const PageFrame = lazy(() =>
+  import("@/files/page-tab").then((tab) => ({ default: tab.PageFrame })),
+);
+
+/** Media is as wide as the reply up to reading width, so a phone gets the whole message width. */
+const MEDIA = "my-2 block w-full max-w-md overflow-hidden rounded-lg border";
+
+/** The attached file, read once the reply is on screen. Not kept: only images are cached. */
+function useAttachment({ item, index }: Shown, wanted = true) {
+  const connection = useContext(TerminalConnectionContext);
+  const [file, setFile] = useState<AgentAttachment | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  useEffect(() => {
+    if (!wanted || file || !connection) return;
+    let current = true;
+    loadAttachment(connection, item.sessionId, item.id, index).then(
+      (loaded) => current && setFile(loaded),
+      (cause: unknown) =>
+        current && setFailure(cause instanceof Error ? cause.message : "Could not load this file."),
+    );
+    return () => {
+      current = false;
+    };
+  }, [wanted, connection, item.sessionId, item.id, index, file]);
+  const load = async () => {
+    if (file) return file;
+    if (!connection) throw new Error("Reconnect to open this file.");
+    return loadAttachment(connection, item.sessionId, item.id, index);
+  };
+  const error =
+    failure ?? (wanted && !file && !connection ? "Reconnect to preview this file." : null);
+  return { file, error, load };
+}
+
+function text(label: ReactNode): string {
+  return typeof label === "string"
+    ? label
+    : Array.isArray(label)
+      ? label.map(text).join("")
+      : typeof label === "number"
+        ? String(label)
+        : "";
+}
+
+export function InlineAttachment({ label, ...shown }: Shown & { label: ReactNode }) {
+  const { item, attachment, index } = shown;
+  const kind = attachmentKind(attachment);
+  const title = text(label).trim() || attachment.name;
+  if (kind === "image") return <InlineImage item={item} index={index} alt={title} />;
+  if (kind === "video" || kind === "audio")
+    return <InlineMedia {...shown} video={kind === "video"} />;
+  if (kind === "page")
+    return <PageCard {...shown} title={title} live={firstPageIndex(item.attachments) === index} />;
+  if (kind === "file") return <FileChip {...shown} />;
+  // A PDF or text file still opens in its reader from the link.
+  return <AttachmentPreview {...shown} label={label} />;
+}
+
+function InlineMedia({ video, ...shown }: Shown & { video: boolean }) {
+  const { attachment } = shown;
+  const { file, error } = useAttachment(shown);
+  const type = file && (file.mime.startsWith(video ? "video/" : "audio/") ? file.mime : null);
+  const url = useMediaSource(file, file ? (type ?? (video ? "video/mp4" : "audio/mpeg")) : null);
+  const [failed, setFailed] = useState(false);
+  const problem = error ?? (failed ? "This device couldn’t play the file." : null);
+  if (problem || !url)
+    return (
+      <>
+        <span
+          data-inline-media={problem ? "failed" : "loading"}
+          role={problem ? "img" : "status"}
+          aria-label={problem ? `${attachment.name}: ${problem}` : `Loading ${attachment.name}`}
+          className={`${MEDIA} flex ${video ? "h-40" : "h-12"} items-center justify-center bg-muted/60 text-muted-foreground ${problem ? "" : "animate-pulse motion-reduce:animate-none"}`}
+        >
+          {problem && <ImageOff className="size-ds-icon-md" aria-hidden="true" />}
+        </span>
+        {problem && <Problem name={attachment.name}>{problem}</Problem>}
+      </>
+    );
+  return video ? (
+    <video
+      data-inline-media="ready"
+      controls
+      playsInline
+      preload="metadata"
+      src={url}
+      aria-label={attachment.name}
+      onError={() => setFailed(true)}
+      className={`${MEDIA} max-h-[28rem] bg-black`}
+    />
+  ) : (
+    <audio
+      data-inline-media="ready"
+      controls
+      preload="metadata"
+      src={url}
+      aria-label={attachment.name}
+      onError={() => setFailed(true)}
+      className="my-2 block w-full max-w-md"
+    />
+  );
+}
+
+/** Why the media is not there, with the file's name so the reply still says what it was. */
+export function Problem({ name, children }: { name: string; children: ReactNode }) {
+  return (
+    <span data-inline-problem className="mb-2 block text-sm text-muted-foreground">
+      <span className="mr-ds-2 text-foreground">{name}</span>
+      {children}
+    </span>
+  );
+}
+
+function PageCard({ title, live, ...shown }: Shown & { title: string; live: boolean }) {
+  const { item, attachment, index } = shown;
+  const openTab = useContext(PageTabContext);
+  const { file, error, load } = useAttachment(shown, live);
+  const [opening, setOpening] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const save = useSave(file, {
+    name: attachment.name,
+    load,
+    className: "mobile-copy-button",
+    onError: () => undefined,
+  });
+  const html = useMemo(() => {
+    if (!file) return null;
+    try {
+      return canFrameMcpApps() ? demoDocument(file.data) : staticDemo(file.data);
+    } catch {
+      return null;
+    }
+  }, [file]);
+  const open = async () => {
+    if (opening) return;
+    setOpening(true);
+    setFailure(null);
+    try {
+      if (pageTabs && openTab) {
+        const page = await load();
+        openTab({
+          id: `page:${item.sessionId}:${item.id}:${index}`,
+          name: attachment.name,
+          mime: page.mime,
+          data: page.data,
+        });
+      } else {
+        // Called from the click itself, before anything is awaited: a browser only opens a tab then.
+        await openDemo(
+          attachment.name,
+          load().then((page) => page.data),
+        );
+      }
+    } catch (cause) {
+      setFailure(cause instanceof Error ? cause.message : "Could not open this page.");
+    } finally {
+      setOpening(false);
+    }
+  };
+  const problem =
+    failure ?? save.error ?? error ?? (file && !html ? "The page could not open." : null);
+  return (
+    <span data-inline-page={live ? "live" : "row"} className={`${MEDIA} bg-surface-raised`}>
+      <span className="flex items-center gap-ds-2 py-ds-1 pr-ds-2 pl-ds-3">
+        <FileCode className="size-ds-icon-sm shrink-0 text-muted-foreground" aria-hidden="true" />
+        <span className="min-w-0 flex-1 truncate text-ui font-medium" title={attachment.name}>
+          {title}
+        </span>
+        {save.button}
+        <Button
+          size="sm"
+          variant="secondary"
+          disabled={opening}
+          aria-label={`Open ${title}`}
+          onClick={() => void open()}
+        >
+          Open
+        </Button>
+      </span>
+      {problem && (
+        <span role="alert" className="block border-t px-ds-3 py-ds-2 text-sm text-muted-foreground">
+          {problem}
+        </span>
+      )}
+      {live && !error && (
+        <span className="block border-t">
+          {html ? (
+            <Suspense fallback={<PageLoading title={title} />}>
+              <PageFrame inline name={title} html={html} />
+            </Suspense>
+          ) : (
+            !problem && <PageLoading title={title} />
+          )}
+        </span>
+      )}
+    </span>
+  );
+}
+
+function PageLoading({ title }: { title: string }) {
+  return (
+    <span
+      role="status"
+      aria-label={`Loading ${title}`}
+      className="block h-64 animate-pulse bg-muted/60 motion-reduce:animate-none"
+    />
+  );
+}
+
+/** Saved through the browser or the system's download in one press, with no dialog. */
+function FileChip(shown: Shown) {
+  const { attachment } = shown;
+  const { load } = useAttachment(shown, false);
+  const save = useSave(null, {
+    name: attachment.name,
+    load,
+    className: "",
+    onError: () => undefined,
+  });
+  return (
+    <>
+      <FileChipButton name={attachment.name} save={save} />
+      {save.error && <Problem name={attachment.name}>{save.error}</Problem>}
+    </>
+  );
+}
+
+export function FileChipButton({
+  name,
+  save,
+}: {
+  name: string;
+  save: Pick<ReturnType<typeof useSave>, "save" | "state">;
+}) {
+  return (
+    <button
+      type="button"
+      data-file-chip
+      aria-label={`Download ${name}`}
+      aria-busy={save.state === "saving" || undefined}
+      onClick={() => void save.save()}
+      className="my-1 inline-flex max-w-full items-center gap-2 rounded-md border px-2.5 py-2 align-middle text-sm hover:bg-muted focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none aria-busy:cursor-progress"
+    >
+      <File className="size-ds-icon-sm shrink-0" aria-hidden="true" />
+      <span className="truncate">{name}</span>
+      {save.state === "saving" ? (
+        <LoaderCircle
+          className="size-ds-icon-xs shrink-0 animate-spin text-muted-foreground motion-reduce:animate-none"
+          aria-hidden="true"
+        />
+      ) : save.state === "saved" ? (
+        <Check className="size-ds-icon-xs shrink-0 text-muted-foreground" aria-hidden="true" />
+      ) : (
+        <Download className="size-ds-icon-xs shrink-0 text-muted-foreground" aria-hidden="true" />
+      )}
+    </button>
+  );
+}

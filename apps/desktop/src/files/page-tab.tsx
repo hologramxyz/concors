@@ -122,7 +122,20 @@ export function PageTab({ page }: { page: OpenPage }) {
   );
 }
 
-function PageFrame({ name, html }: { name: string; html: string }) {
+/**
+ * The framed page itself. `inline` is the page in a chat reply: the same frame at a fixed height,
+ * built from spans so it can sit in the reply's paragraph.
+ */
+export function PageFrame({
+  name,
+  html,
+  inline = false,
+}: {
+  name: string;
+  html: string;
+  inline?: boolean;
+}) {
+  const Note = inline ? "span" : "p";
   const served = canFrameMcpApps();
   const [src, setSrc] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -157,22 +170,22 @@ function PageFrame({ name, html }: { name: string; html: string }) {
   }, []);
   if (error)
     return (
-      <p role="alert" className="p-4 text-sm text-muted-foreground">
+      <Note role="alert" className="block p-4 text-sm text-muted-foreground">
         {error}
-      </p>
+      </Note>
     );
   if (served && !src)
     return (
-      <p role="status" className="p-4 text-sm text-muted-foreground">
+      <Note role="status" className="block p-4 text-sm text-muted-foreground">
         Opening page…
-      </p>
+      </Note>
     );
   return (
     <>
       {blocked && (
-        <p role="status" className="border-b px-3 py-2 text-sm text-muted-foreground">
+        <Note role="status" className="block border-b px-3 py-2 text-sm text-muted-foreground">
           {PAGE_BLOCKED_NOTICE}
-        </p>
+        </Note>
       )}
       {/* A page is drawn on white, as a browser draws one, whatever the app's theme. */}
       <iframe
@@ -182,7 +195,7 @@ function PageFrame({ name, html }: { name: string; html: string }) {
         srcDoc={served ? undefined : html}
         sandbox={DEMO_SANDBOX}
         referrerPolicy="no-referrer"
-        className="min-h-0 w-full flex-1 border-0 bg-white [color-scheme:light]"
+        className={`w-full border-0 bg-white [color-scheme:light] ${inline ? "block h-64" : "min-h-0 flex-1"}`}
       />
     </>
   );

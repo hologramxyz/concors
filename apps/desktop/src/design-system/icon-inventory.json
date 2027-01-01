@@ -297,7 +297,7 @@
       "text-on-action",
       "text-status-success-mark"
     ],
-    "uses": 48
+    "uses": 49
   },
   {
     "name": "CheckCircle2",
@@ -659,13 +659,14 @@
   {
     "name": "Download",
     "sizes": [
+      "12",
       "14",
       "inherits"
     ],
     "colors": [
       "inherits"
     ],
-    "uses": 10
+    "uses": 11
   },
   {
     "name": "Ellipsis",
@@ -725,7 +726,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 5
+    "uses": 6
   },
   {
     "name": "FileArchive",
@@ -741,13 +742,14 @@
     "name": "FileCode",
     "sizes": [
       "12",
+      "14",
       "inherits"
     ],
     "colors": [
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 2
+    "uses": 3
   },
   {
     "name": "FileDiff",
@@ -1014,7 +1016,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 3
+    "uses": 4
   },
   {
     "name": "Info",
@@ -1172,7 +1174,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 38
+    "uses": 39
   },
   {
     "name": "LocateFixed",

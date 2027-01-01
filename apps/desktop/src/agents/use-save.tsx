@@ -66,5 +66,5 @@ export function useSave(
       </Button>
     </SidebarTooltip>
   ) : null;
-  return { button, error };
+  return { button, error, save, state };
 }
