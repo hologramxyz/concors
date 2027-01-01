@@ -62,16 +62,15 @@ function notify(store: DraftStore, id: string) {
   const listeners = store.listeners.get(id);
   if (listeners) for (const listener of listeners) listener();
 }
+const isEmpty = (draft: Draft) =>
+  !draft.message &&
+  !draft.attachments.length &&
+  !draft.queue.length &&
+  !draft.recovered.length &&
+  !draft.attempt;
 /** Keeps a draft in memory and in storage; an empty one is forgotten in both. */
 function save(store: DraftStore, id: string, storageKey: string | null, draft: Draft) {
-  if (
-    !draft.message &&
-    !draft.attachments.length &&
-    !draft.queue.length &&
-    !draft.recovered.length &&
-    !draft.attempt
-  )
-    store.values.delete(id);
+  if (isEmpty(draft)) store.values.delete(id);
   else store.values.set(id, draft);
   if (storageKey)
     try {
@@ -90,6 +89,40 @@ function save(store: DraftStore, id: string, storageKey: string | null, draft: D
       /* Storage may be unavailable in a native webview. */
     }
 }
+const savedMessage = (raw: string | null) => {
+  try {
+    const message: unknown = raw ? JSON.parse(raw)?.draft?.message : "";
+    return typeof message === "string" ? message : null;
+  } catch {
+    return null;
+  }
+};
+/** Another window of this person changed a saved draft: sent it, or edited it. A window still
+ * showing the text it read from storage follows, so a sent draft is not left to send twice.
+ * Anything typed here since is kept, and this window's copy is what it saves next. */
+export function followSavedDraft(key: string | null, oldValue: string | null, raw: string | null) {
+  if (!key?.startsWith("concors:agent-draft:")) return;
+  const id = key.slice(key.lastIndexOf(":") + 1);
+  const before = savedMessage(oldValue),
+    message = savedMessage(raw);
+  if (!before || message === null || message === before) return;
+  for (const ref of scopes) {
+    const store = ref.deref();
+    const mine = store?.values.get(id);
+    if (!store) scopes.delete(ref);
+    else if (mine && mine.message === before && !mine.attempt && store.restored.has(key)) {
+      const next = { ...mine, message, attachments: message ? mine.attachments : [] };
+      if (isEmpty(next)) store.values.delete(id);
+      else store.values.set(id, next);
+      notify(store, id);
+    }
+  }
+}
+if (typeof window !== "undefined")
+  window.addEventListener("storage", (event) => {
+    if (event.storageArea === localStorage)
+      followSavedDraft(event.key, event.oldValue, event.newValue);
+  });
 /** Fill a newly created chat once, without queueing a turn or replacing anything typed
  * before its start receipt arrived. The composer treats the reference as editable text. */
 export function seedAgentDraft(connection: object, machineId: string, id: string, message: string) {
