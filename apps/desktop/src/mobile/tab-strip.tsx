@@ -5,7 +5,7 @@ import type { MobileTarget } from "@concors/client-core";
 import type { WorkspaceOperation, WorkspaceProject, WorkspaceTab } from "@concors/protocol";
 import { useAgents } from "@/agents/context";
 import { ChangeSize, ChangesToggle } from "@/changes/changes-toggle";
-import { toggleChanges } from "@/changes/open";
+import { toggleChanges, useChangesOpen } from "@/changes/open";
 import { RowMenuItem, RowMenuSheet } from "@/components/row-menu-sheet";
 import { useChangeSummary } from "@/changes/change-summary";
 import { TabStrip } from "@/workspace/tab-strip";
@@ -147,6 +147,22 @@ export function MobileTabStrip({
     pane?.profile === "chat" ? agents.find((agent) => agent.id === pane.sessionId) : undefined,
     true,
   );
+  // Closing the panel removes the button that had focus. Where "…" opened it, focus goes back there
+  // instead of falling to the page.
+  const changesOpen = useChangesOpen(pane?.profile === "chat" ? pane.sessionId : undefined);
+  const changesWereOpen = useRef(false);
+  useEffect(() => {
+    const closed = changesWereOpen.current && !changesOpen;
+    changesWereOpen.current = changesOpen;
+    if (!closed || !onFiles) return;
+    const frame = requestAnimationFrame(() => {
+      if (document.activeElement && document.activeElement !== document.body) return;
+      document
+        .querySelector<HTMLElement>(".mobile-header [data-more-trigger]")
+        ?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [changesOpen, onFiles]);
   const active = tab && pane ? paneKey(tab.id, pane.id) : undefined;
   const current = entries.find((entry) => paneKey(entry.tab.id, entry.pane.id) === active);
   const menuEntry =

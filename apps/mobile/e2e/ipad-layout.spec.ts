@@ -561,6 +561,7 @@ test("an unfolded iPhone Duo held upright puts the header's controls beside the 
   await expect(changes).toBeVisible();
   await expect(more).toBeFocused();
   await changes.getByRole("button", { name: "Close changes", exact: true }).click();
+  await expect(more).toBeFocused();
   await more.click();
   await sheet.getByRole("menuitem", { name: "Files", exact: true }).click();
   await expect(ui.locator("#mobile-project-files")).toBeVisible();
