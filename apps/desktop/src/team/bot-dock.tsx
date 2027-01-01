@@ -1459,8 +1459,8 @@ function Dock(props: Props & { page: string }) {
   const paneClass =
     "pointer-events-auto flex max-h-[min(720px,90dvh)] min-h-0 max-w-full flex-col overflow-hidden rounded-t-ds-lg border border-b-0 border-border-default bg-surface shadow-(--ds-shadow-floating) outline-none";
   // The dock covers the pane under its header without taking a press: the rail or the panel in the
-  // bottom-right corner, over everything, and the row of chats over the rail, ending on its right
-  // edge (or along the foot, just left of the panel, while it is open). In a narrow pane the chat takes the rail's place.
+  // bottom-right corner, over everything, and the row of chats on the bottom edge beside it, just
+  // left of the rail (or of the panel, while it is open). In a narrow pane the chat takes the rail's place.
   return (
     <aside
       ref={dock}
@@ -1489,11 +1489,12 @@ function Dock(props: Props & { page: string }) {
         cover
         // What is on its way out of the row (a chat closing) stops at its edges too.
         className="absolute bottom-0 left-ds-4 max-h-full overflow-x-clip"
-        // The cover stays off the room under the chats for their shadow, where nothing floats.
+        // The cover stays off the room under a chat in the rail's place, for its shadow; chats on
+        // the bottom edge have none.
         style={
           {
             right: layout.narrow ? railRight : rowRight(open),
-            "--edge-cover-end": primitive.space[4],
+            "--edge-cover-end": layout.narrow ? primitive.space[4] : "0px",
           } as CSSProperties
         }
       >

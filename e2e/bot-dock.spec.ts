@@ -192,7 +192,7 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
   const launcherBox = await globalLauncher.boundingBox();
   if (!button || !launcherBox) throw new Error("Missing chat controls");
   expect(button.x + button.width).toBeLessThan(launcherBox.x);
-  // Without room beside it, the send button sits above even the tallest stack.
+  // Without room to be centred clear of it, the reply box stays at the foot and ends beside it.
   for (const size of [
     { width: 760, height: 640 },
     { width: 520, height: 850 },
@@ -202,7 +202,7 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
       .poll(async () => {
         const input = await send.boundingBox();
         const rail = await globalLauncher.boundingBox();
-        return input && rail && input.y + input.height <= rail.y;
+        return input && rail && input.x + input.width <= rail.x;
       })
       .toBe(true);
   }
@@ -254,10 +254,10 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
       .getByText("The launch checklist is ready for review."),
   ).toBeVisible();
   const pmWindow = dock.getByRole("region", { name: "pm", exact: true });
-  // As tall as an 850-high window has room for over the launcher, under the page header.
-  await expect(pmWindow).toHaveCSS("height", "600.25px");
-  // The panel went back into the rail, which stays in the corner, and the chat opened right over
-  // it, on its right edge.
+  // Its full height: an 850-high window has room for it under the page header.
+  await expect(pmWindow).toHaveCSS("height", "720px");
+  // The panel went back into the rail, which stays in the corner, and the chat rose from the
+  // window's bottom edge, beside the rail.
   await expect(all).toBeVisible();
   await expect
     .poll(() =>
@@ -270,10 +270,11 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
     Math.round(anchor.x + anchor.width),
   );
   expect(Math.round((chatBox?.x ?? 0) + (chatBox?.width ?? 0))).toBe(
-    Math.round((railBox?.x ?? 0) + (railBox?.width ?? 0)),
+    Math.round((railBox?.x ?? 0) - 12),
   );
+  const pageBox = await page.locator('[data-content-panel=""]').boundingBox();
   expect(Math.round((chatBox?.y ?? 0) + (chatBox?.height ?? 0))).toBe(
-    Math.round((railBox?.y ?? 0) - 12),
+    Math.round((pageBox?.y ?? 0) + (pageBox?.height ?? 0)),
   );
   await expect(pmWindow).toHaveCSS("width", "512px");
   // The reply is drawn a bubble per paragraph; the third is its longest.
@@ -337,25 +338,17 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
   await dock.getByRole("button", { name: "bot-9", exact: true }).click();
   const third = dock.getByRole("region", { name: "bot-9", exact: true });
   await expect(third).toBeVisible();
-  await expect(pmWindow).toBeVisible();
+  // A third does not fit beside the other two: the oldest goes back into its icon, draft intact.
+  await expect(pmWindow).toBeHidden();
   await expect(scribeWindow).toBeVisible();
   await expect(secondDraft).toHaveValue("Draft a release note.");
-  await expect(draft).toHaveValue("Can you highlight the open items?");
+  const row = dock.locator("[data-bot-row]");
+  expect(await row.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(false);
 
   await page.setViewportSize({ width: 720, height: 600 });
-  // A narrow window: the three chats no longer fit, so the row scrolls, at rest with the newest at
-  // its right end beside the rail and the older ones past its left edge.
+  // A narrow window has room for one: the newest, on the bottom edge beside the rail.
   await expect(third).toBeVisible();
-  const row = dock.locator("[data-bot-row]");
-  await expect
-    .poll(() => row.evaluate((element) => element.scrollWidth > element.clientWidth))
-    .toBe(true);
-  await expect
-    .poll(() =>
-      // It scrolls from its right end, where `scrollLeft` is 0.
-      row.evaluate((element) => Math.abs(element.scrollLeft) < 1),
-    )
-    .toBe(true);
+  await expect(scribeWindow).toBeHidden();
   const panel = await page.locator('[data-content-panel=""]').boundingBox();
   const rowBox = await row.boundingBox();
   expect(rowBox?.x).toBeGreaterThanOrEqual(panel?.x ?? Infinity);
@@ -365,18 +358,17 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
     .poll(async () => {
       const narrowRail = await all.boundingBox();
       const thirdBox = await third.boundingBox();
-      return Math.abs(
-        (thirdBox?.x ?? 0) +
-          (thirdBox?.width ?? 0) -
-          ((narrowRail?.x ?? 0) + (narrowRail?.width ?? 0)),
-      );
+      return Math.abs((thirdBox?.x ?? 0) + (thirdBox?.width ?? 0) + 12 - (narrowRail?.x ?? 0));
     })
     .toBeLessThanOrEqual(1);
 
   await third.getByRole("button", { name: "Close bot chats" }).click();
   await page.setViewportSize({ width: 1360, height: 850 });
+  await pick("scribe");
   await expect(secondDraft).toHaveValue("Draft a release note.");
   await scribeWindow.getByRole("button", { name: "Close bot chats" }).click();
+  await pick("pm");
+  await expect(draft).toHaveValue("Can you highlight the open items?");
   await pmWindow.getByRole("button", { name: "Close bot chats" }).click();
   // The stack keeps the panel's order whichever chat was put away last.
   await expect.poll(faceNames).toEqual(["pm", "scribe", "research"]);
@@ -395,9 +387,6 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
       return element.contains(document.elementFromPoint(left + 1, top + 1));
     }),
   ).toBe(false);
-  const board = await done.boundingBox();
-  const launcher = await all.boundingBox();
-  expect((board?.x ?? Infinity) + (board?.width ?? 0)).toBeLessThanOrEqual(launcher?.x ?? 0);
   await dismiss.click();
   await expect(dismiss).toHaveCount(0);
 
