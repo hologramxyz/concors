@@ -3,6 +3,7 @@ import {
   type BotSetup,
   type TeamCommand,
   type TeamRoomView,
+  type TeamView,
 } from "@concors/api-client";
 import type { WorkingFace } from "./working-face";
 type Config = Extract<TeamCommand, { kind: "connect_bot" }>["connection"];
@@ -155,6 +156,68 @@ export function externalWaiting(
 const NO_REPLY = "No reply arrived. Send it again";
 /** A request runs out a day after it is sent (the server's); the miss is said for a day more. */
 export const NO_REPLY_SHOWN_MS = 2 * 24 * 60 * 60_000;
+
+/**
+ * Whether a task can be sent to a connected bot now and then shows as a row in Tasks. A Grok Bot
+ * without replies set up takes the message, but the server keeps no request for it, so it would
+ * never get a row.
+ */
+export const takesTasks = (provider: ExternalProvider, status: TeamRoomView["external"]) =>
+  canSubmit(status) &&
+  (provider !== "grok-bot" ||
+    status?.replyState === "configured" ||
+    status?.replyState === "verified");
+
+/** Said when nothing confirms a delivery, in the words the server's own note opens with. */
+export const UNCONFIRMED = "Delivery is unconfirmed. Open the chat to check it.";
+
+/**
+ * What became of a message sent to a connected bot. The server answers the send before the bot's
+ * service has taken the message, and posts the service's refusal in the chat as the bot's own
+ * message. So the chat is read back: still `sending` is "waiting", and work that started was taken.
+ * A Grok Bot answers in the same chat, so a message after ours may be its answer: `kept` says
+ * whether the server still holds the request, which it drops when the service refuses it.
+ * `uncertain` is neither: the service did not answer, so the note says delivery is unconfirmed.
+ */
+export function sendOutcome(
+  room: Pick<TeamRoomView, "external" | "messages">,
+  id: string,
+  botId: string,
+  kept?: boolean,
+): "waiting" | "sent" | { note: string } {
+  const state = room.external?.state;
+  if (state === "sending") return "waiting";
+  const at = room.messages.findIndex((message) => message.id === id);
+  const note = at < 0 ? undefined : room.messages.slice(at + 1).find((m) => m.botId === botId);
+  // The service never said whether it took the message. The server will not send it again, and
+  // says so in the chat: that is not a delivery, though the request is still held.
+  if (state === "uncertain") return { note: note?.text || UNCONFIRMED };
+  if (state === "working" || kept) return "sent";
+  if (note?.text) return { note: note.text };
+  return kept === false
+    ? { note: "The message was not taken. Open the chat to check it." }
+    : "sent";
+}
+
+/** A connected bot the person owns, with the private chat a message to it goes through. */
+export interface ConnectedBot {
+  bot: TeamView["bots"][number];
+  provider: ExternalProvider;
+  roomId: string;
+}
+
+/** The person's own connected bots that have a private chat to send through, and whose work then
+ *  shows as a row in their Tasks. A bot shared with others is left out, as the server leaves its
+ *  work out of the person's list: by name for both, with the whole team for a Grok Bot. */
+export function connectedBots(view: TeamView | null | undefined, user: string): ConnectedBot[] {
+  return (view?.bots ?? []).flatMap((bot) => {
+    const provider = bot.externalProvider;
+    if (!provider || !bot.canDm || bot.owner !== user) return [];
+    if (bot.sharedWith.length > 0 || (provider === "grok-bot" && bot.sharedWithTeam)) return [];
+    const room = view?.rooms.find((r) => r.kind === "dm" && r.bots.includes(bot.id));
+    return room ? [{ bot, provider, roomId: room.id }] : [];
+  });
+}
 
 export type ConnectMode = "prompt" | "paste";
 /** A prompt the person copied, and how far their bot has got with it. */
