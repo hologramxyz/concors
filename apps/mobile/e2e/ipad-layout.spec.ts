@@ -761,9 +761,14 @@ for (const [name, pose] of [["upright", duo.unfoldedPortrait]] as const)
     // 16px under the header, whose buttons end 12px above its edge; the message button, where a
     // pane is narrow enough to have one, is beside the first row and not over it.
     await expect.poll(() => chatStart(ui)).toEqual({ gap: 28, covered: false });
+    // Beside the open sidebar the row has no name to shorten, so Changes keeps to its icon's width
+    // and never reaches the sidebar's button; with the name back it shows the change's size again.
+    const changes = ui.locator('.mobile-header .mobile-tab-strip-new[aria-label="Changes"]');
+    await expect(changes).toHaveClass(/mobile-icon/);
     await ui.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
     await expect(ui.locator(".mobile-sidebar")).toHaveAttribute("aria-hidden", "true");
     await expect.poll(() => chatStart(ui)).toEqual({ gap: 28, covered: false });
+    await expect(changes).not.toHaveClass(/mobile-icon/);
     // Scrolled up, the chat runs behind the row to the screen's edge and only dims on the way, so
     // what it passes behind stands on glass: the tab's name, Changes and New tab.
     expect(
@@ -813,6 +818,18 @@ for (const [name, pose] of [
     expect(start.button).toBe(12);
     expect(start.top).toBeLessThan(108);
     expect(start.clear).toBe(true);
+    // The buttons are under the clock, so nothing fades or blurs the chat's top as it scrolls.
+    const fade = ui.locator(".mobile-pane .chat-timeline-shell .ds-edge-fade").first();
+    expect(
+      await fade.evaluate((element) => {
+        const style = getComputedStyle(element);
+        return [
+          style.getPropertyValue("--edge-inset-start"),
+          style.getPropertyValue("--edge-start"),
+        ];
+      }),
+    ).toEqual(["0px", "0px"]);
+    await expect(fade.locator('> [data-edge-blur="start"]')).toBeHidden();
     // Under the reply box is the home indicator's 21pt and the footer's 4, not the upright 34 and 12.
     const under = await ui
       .locator(".mobile-pane form")
