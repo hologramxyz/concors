@@ -385,7 +385,7 @@ export function WorkspaceTree(props: WorkspaceTreeProps) {
       {props.workspace?.projects.length ? (
         <ul
           ref={list}
-          className="mt-1 space-y-0.5"
+          className="mt-0.5 space-y-0.5"
           onPointerLeave={followRows}
           // Both: the browser sends an "over" only once the pointer rests on one element.
           onDragEnter={overWorkspace}

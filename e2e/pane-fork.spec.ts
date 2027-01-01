@@ -108,6 +108,17 @@ test("a chat pane's menu forks the whole chat; a sidebar row only forks a tab of
     const children = page.locator("[data-sidebar-session]");
     await expect(children).toHaveCount(2);
     await expect(children.first()).toHaveAttribute("data-provider", "codex");
+    // A split chat's sessions step down by the same amount as the chat under its project.
+    const steps = () =>
+      page
+        .getByRole("navigation", { name: "Primary" })
+        .locator("[data-project-chat-list]", { has: page.locator("[data-sidebar-session]") })
+        .locator("[data-tab-row]")
+        .evaluateAll((rows) => {
+          const tops = rows.map((row) => row.getBoundingClientRect().top);
+          return [...new Set(tops.slice(1).map((top, index) => top - (tops[index] ?? 0)))];
+        });
+    await expect.poll(steps).toEqual([38]);
     await expect(children.first()).toContainText("Something worth forking");
     await children.first().hover();
     await expect(rowActions).toHaveCSS("opacity", "0");
