@@ -8,6 +8,7 @@ import {
 import {
   TEAM_DISCOVERY_CAPABILITY,
   QUEUED_COMPLETION_CAPABILITY,
+  START_IN_NEW_TAB_CAPABILITY,
   isPersonalBotChat,
   type AgentOperation,
   type MergeMethod,
@@ -185,7 +186,14 @@ export async function runPersonalAction(
       return { tabId, paneId };
     };
     const start = async (name: string, provider: "codex" | "claude", text: string) => {
-      const place = await createTab(name);
+      // One step where the machine takes it: a tab opened first is empty until the chat starts,
+      // and another window showing this project starts its own chat in an empty tab.
+      const together =
+        c.state.status === "ready" &&
+        c.state.daemon.capabilities?.includes(START_IN_NEW_TAB_CAPABILITY);
+      const place = together
+        ? { tabId: crypto.randomUUID(), paneId: crypto.randomUUID(), newTab: { name } }
+        : await createTab(name);
       const started = await agent({
         kind: "start",
         epoch,

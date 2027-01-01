@@ -8,7 +8,7 @@ import { createShareSession, forkDraft } from "./share-session";
 afterEach(() => vi.unstubAllGlobals());
 
 const destination = { machineId: "local", projectId: "project", agent: "codex" };
-function machine() {
+function machine(capabilities: string[] = []) {
   const project = { id: destination.projectId, version: 1, tabs: [] as WorkspaceTab[] };
   const workspace = { machineId: "machine", epoch: "epoch", projects: [project] };
   const agent = { id: "fresh", provider: "codex", projectId: project.id };
@@ -31,7 +31,7 @@ function machine() {
     return Promise.resolve({ outcome: { status: "accepted" } });
   });
   const connection = {
-    state: { status: "ready" },
+    state: { status: "ready", daemon: { capabilities } },
     workspace,
     requestAgent,
     executeWorkspace,
@@ -132,4 +132,27 @@ it("marks omissions, keeps recent messages, and drops credentials and private re
   ]);
   expect(draft).not.toContain("private");
   expect(draft).toContain("Sensitive message omitted");
+});
+
+it("opens the tab with its chat in one request where the machine supports it", async () => {
+  const { connection, agent, executeWorkspace, requestAgent, project } = machine([
+    "agent-start-new-tab",
+  ]);
+  vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => undefined });
+  // The machine opens the tab already holding the chat; no window ever sees it empty.
+  requestAgent.mockImplementationOnce(({ tabId, paneId, newTab }) => {
+    project.tabs.push({
+      id: tabId,
+      root: paneId,
+      name: newTab.name,
+      nodes: [{ id: paneId, kind: "pane", profile: "chat", sessionId: agent.id }],
+    });
+    return Promise.resolve({ outcome: { status: "ok", conversation: { agent } } });
+  });
+  expect(await createShareSession(connection, destination, "Fork", "draft")).toBe(agent);
+  expect(executeWorkspace).not.toHaveBeenCalled();
+  expect(requestAgent).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ kind: "start", expectedVersion: 1, newTab: { name: "Fork" } }),
+    expect.any(String),
+  );
 });
