@@ -1254,6 +1254,7 @@ export function TeamConversation({
             below={
               <>
                 <MessageCards cards={cardsOf(m)} {...cardProps} />
+                {!m.deletedAt && mine && <SharePaused messageId={m.id} />}
                 {m.followUpNeedsCredits && (
                   <p className="mt-ds-1 text-xs text-fg-secondary">
                     Only you can see this. The bot couldn’t follow up because you have insufficient
@@ -1356,7 +1357,7 @@ export function TeamConversation({
               <ShareCard share={share} host={null} onOpen={() => sharing.select(share.id)} />
             </div>
           )}
-          {share && !m.deletedAt && mine && <SharePaused messageId={m.id} />}
+          {!m.deletedAt && mine && <SharePaused messageId={m.id} />}
           {m.followUpNeedsCredits && (
             <p className="mt-ds-1 text-xs text-fg-secondary">
               Only you can see this. The bot couldn’t follow up because you have insufficient

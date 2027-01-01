@@ -24,6 +24,28 @@ describe("endedBotWork", () => {
       expect(endedBotWork([{ ...job, status }], [chat], [], "maya", "mac").remove).toEqual([]);
   });
 
+  it("takes out what a paused bot queued under a note that has since changed", () => {
+    const text = (note: string) =>
+      ["From @reviewer, at the host’s request. Continuing.", "Work only.", note, "Do not."].join(
+        "\n",
+      );
+    const paused = { ...job, status: "paused" as const, shared: true, goal: "New note" };
+    const old = { ...queued("bot-1"), text: text("Old note") };
+    expect(endedBotWork([paused], [{ ...chat, queue: [old] }], [], "maya", "mac").remove).toEqual([
+      { kind: "queue-remove", sessionId: "chat", id: "bot-1" },
+    ]);
+    const current = { ...queued("bot-1"), text: text("New note") };
+    expect(
+      endedBotWork([paused], [{ ...chat, queue: [current] }], [], "maya", "mac").remove,
+    ).toEqual([]);
+    // A turn it already started is the host's to stop.
+    const running = { id: "chat", status: "working" as const, turnId: "turn", queue: [] };
+    expect(
+      endedBotWork([paused], [running], [{ id: "bot-1", sessionId: "chat" }], "maya", "mac")
+        .interrupt,
+    ).toEqual([]);
+  });
+
   it("leaves other hosts, machines and chats alone", () => {
     expect(endedBotWork([job], [chat], [], "leo", "mac").remove).toEqual([]);
     expect(endedBotWork([job], [chat], [], "maya", "linux").remove).toEqual([]);
