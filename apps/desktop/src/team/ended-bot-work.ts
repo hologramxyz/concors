@@ -29,6 +29,12 @@ export interface EndedBotWork {
    * it pauses that queue, which handing back then resumes.
    */
   interrupt: { id: string; sessionId: string; turnId: string; noteChanged?: string }[];
+  /**
+   * Turns waiting on an approval that this window did not hand over, so only the chat itself can
+   * say whether the turn is the bot's under the old note. Another window of the same person, or
+   * the app before a restart, handed it over.
+   */
+  ask: { sessionId: string; turnId: string; goal: string; noteChanged?: string }[];
   /** Chats whose queue only a note change paused, now that the bot has been handed back. */
   resume: string[];
   /** Chats the host has since resumed themselves, so a later pause there is their own. */
@@ -50,7 +56,7 @@ export function endedBotWork(
   /** Chats whose queue a note change paused, and for which job (`clearEndedBotWork` keeps it). */
   noteChanged: ReadonlyMap<string, string> = new Map(),
 ): EndedBotWork {
-  const work: EndedBotWork = { remove: [], interrupt: [], resume: [], forget: [] };
+  const work: EndedBotWork = { remove: [], interrupt: [], ask: [], resume: [], forget: [] };
   for (const job of jobs) {
     if (job.hostId !== user || job.machineId !== machine) continue;
     for (const chat of chats) {
@@ -96,6 +102,13 @@ export function endedBotWork(
           turnId: chat.turnId,
           ...(reworded && !chat.queuePaused && { noteChanged: job.id }),
         });
+      else if (goal && chat.turnId && statuses.includes(chat.status))
+        work.ask.push({
+          sessionId: chat.id,
+          turnId: chat.turnId,
+          goal,
+          ...(!chat.queuePaused && { noteChanged: job.id }),
+        });
     }
   }
   return work;
@@ -116,6 +129,7 @@ export function heldByQueue(
 type Request = (operation: AgentOperation) => Promise<{
   status: string;
   queuedCompletion?: unknown;
+  conversation?: { items: { kind: string; turnId: string; text: string }[] };
 }>;
 
 /**
@@ -137,6 +151,16 @@ export async function clearEndedBotWork(
     // The bot's turn may have ended and the host started their own since the last look.
     const done = await request({ kind: "queue-completion", sessionId, id }).catch(() => null);
     if (!done || done.status !== "ok" || done.queuedCompletion) continue;
+    if (changed) noteChanged.set(sessionId, changed);
+    await request({ kind: "interrupt", sessionId, turnId }).catch(() => undefined);
+  }
+  for (const { sessionId, turnId, goal, noteChanged: changed } of work.ask) {
+    const read = await request({ kind: "read", sessionId }).catch(() => null);
+    const asked = read?.conversation?.items.filter((i) => i.kind === "user") ?? [];
+    // The message that began the waiting turn, or the latest one where the chat does not say.
+    const text = (asked.findLast((i) => i.turnId === turnId) ?? asked.at(-1))?.text;
+    // The host's own turn, or the bot's under the note as it now reads, keeps its approval.
+    if (!text || !botInstruction(text) || underNote(text, goal)) continue;
     if (changed) noteChanged.set(sessionId, changed);
     await request({ kind: "interrupt", sessionId, turnId }).catch(() => undefined);
   }
