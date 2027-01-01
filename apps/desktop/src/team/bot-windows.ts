@@ -35,12 +35,12 @@ export function rowRight(panelOpen: boolean) {
 }
 
 /**
- * How far the row is lifted from the pane's foot: over the launcher, `rail` tall, by the gap, and
- * never less than `clearance`, what the page's input needs kept clear. Beside the open panel (the
- * launcher is away) only the input lifts it.
+ * How far the row is lifted from the pane's foot: over the launcher, `rail` tall, by the gap.
+ * Beside the open panel (the launcher is away) it rests on the foot. The page's input never
+ * lifts it: a chat covers what is behind it until closed.
  */
-export function rowLift(rail: number, panelOpen: boolean, clearance = 0) {
-  return panelOpen ? clearance : Math.max(clearance, rail + gap);
+export function rowLift(rail: number, panelOpen: boolean) {
+  return panelOpen ? 0 : rail + gap;
 }
 
 /** The row's width in a pane this wide: from the pane's left margin to its right edge. */
