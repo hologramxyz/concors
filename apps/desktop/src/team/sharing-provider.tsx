@@ -41,7 +41,7 @@ export function SharingProvider({ children }: Props) {
   const personalId = teamId && solo && soloData.data?.bots.some((b) => b.canDm) ? solo.id : "";
   const personal = useShares(personalId, user ?? "");
   const value = useTeamShares(teamId, user ?? "", fleet, async () => {
-    await Promise.all([host.refresh(), personalId && personal.refresh()]);
+    await Promise.all([host.refresh(), jobs.refresh(), personalId && personal.refresh()]);
   });
   // Take out what a bot queued or started in a chat it has since lost.
   const ended = home.data?.sessionJobs ? jobs.data : undefined;
@@ -92,13 +92,19 @@ export function SharingProvider({ children }: Props) {
                     .transport;
                   if (canWatch(c)) void revokeWatch(c, s.id).catch(() => undefined);
                   apiCache().invalidate("team-room:" + s.teamId + ":" + s.roomId);
-                  await Promise.all([host.refresh(), personalId && personal.refresh()]);
+                  await Promise.all([
+                    host.refresh(),
+                    jobs.refresh(),
+                    personalId && personal.refresh(),
+                  ]);
                 },
                 async setAccess(s, access) {
                   await api.setShareAccess(s.teamId, s.id, access);
                   apiCache().invalidate("team-room:" + s.teamId + ":" + s.roomId);
+                  // Lowering a bot to Can read stops its job; what it queued goes at once.
                   await Promise.all([
                     host.refresh(),
+                    jobs.refresh(),
                     value?.refresh?.(),
                     personalId && personal.refresh(),
                   ]);
