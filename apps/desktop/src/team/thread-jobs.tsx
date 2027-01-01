@@ -426,11 +426,12 @@ export function JobProgress({
               key={a.id}
               size="sm"
               variant="secondary"
-              className="justify-start"
+              className="max-w-full justify-self-start"
               onClick={() => fleet?.visit(machine.host, { kind: "agent", id: a.id })}
             >
               <span className="truncate">
-                {a.status === "needs_input" || a.pending?.length
+                {/* What a stopped task's chat asks now is for later work, not this task. */}
+                {job.status !== "stopped" && (a.status === "needs_input" || a.pending?.length)
                   ? "Review decision"
                   : "Open " + (a.name || "chat")}
               </span>
