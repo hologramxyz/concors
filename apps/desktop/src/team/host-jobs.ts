@@ -31,8 +31,11 @@ export function useAssignment(agent: AgentInfo, explicitMachine?: string) {
 /** What the phone loads for the signed-in person. Their bot jobs do not wait for chat sharing: a
  *  stuck bot is answered from its task card, in a team that shares no chats too. */
 export function hostIndexes(
-  flags: { sessionJobs?: boolean; chatShares?: boolean },
-  ready: boolean,
+  flags: { sessionJobs?: boolean | undefined; chatShares?: boolean | undefined } | null | undefined,
+  user: string | null | undefined,
 ) {
-  return { jobs: ready && !!flags.sessionJobs, shares: ready && !!flags.chatShares };
+  return {
+    jobs: (flags?.sessionJobs && user) || "",
+    shares: (flags?.chatShares && user) || "",
+  };
 }
