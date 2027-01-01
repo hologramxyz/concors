@@ -170,10 +170,15 @@ test("a teammate watches a live coding chat, forks privately and loses access on
     ).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath("project.png"), animations: "disabled" });
     await button(page, "Only you").click();
+    await page
+      .getByRole("dialog", { name: "Chat access" })
+      .getByRole("group", { name: "Channels" })
+      .getByRole("button", { name: "release" })
+      .click();
     await page.getByPlaceholder("What should people look at?").fill("Review this together");
     await page.screenshot({ path: testInfo.outputPath("share.png"), animations: "disabled" });
     await button(page, "Share").click();
-    await expect(button(page, "Shared in #release")).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Shared in .*release$/ })).toBeVisible();
 
     const shares = api + team + "/chat-shares";
     const read = (route: string) => other.request.get(shares + route, { headers: headers(viewer) });
@@ -235,12 +240,12 @@ test("a teammate watches a live coding chat, forks privately and loses access on
       await expect(page.getByRole("log").first()).toContainText("Review the release checklist");
     }
     await change("Studio", "Design");
-    await expect(button(page, "Shared in Studio / #release")).toBeVisible();
+    await expect(button(page, "Shared in Studio / release")).toBeVisible();
     await expect(button(page, "Only you")).toHaveCount(0);
     await change("Design", "Personal");
-    await button(page, "Shared in Studio / #release").click();
+    await button(page, "Shared in Studio / release").click();
     await button(page, "Stop sharing").click();
-    await expect(button(page, "Shared in Studio / #release")).toHaveCount(0);
+    await expect(button(page, "Shared in Studio / release")).toHaveCount(0);
     await change("Personal", "Studio");
     await expect(button(page, "Only you")).toBeVisible();
     await expect(log).toHaveCount(0, { timeout: 10000 });
@@ -267,7 +272,7 @@ test("a teammate watches a live coding chat, forks privately and loses access on
       await page.getByRole("option", { name: "Can steer" }).click();
       await form
         .getByRole("textbox", { name: "Message" })
-        .fill("Verify release notes against private manifest");
+        .fill("Verify release notes against private manifest. Done when Version matches it.");
       await page.screenshot({ path: testInfo.outputPath("assign.png"), animations: "disabled" });
       await form.getByRole("button", { name: "Share", exact: true }).click();
       await expect(form).toHaveCount(0);
