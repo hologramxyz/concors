@@ -67,7 +67,6 @@ import { EditBotButton, ManagedBotRename } from "./rename-bot";
 import { BotAvatarButton } from "./bot-customize";
 import { TeamComposer } from "./composer";
 
-import { ConversationDialog } from "./forms";
 import type { useConversation } from "@/agents/conversation";
 import { useOlderResults, useRoomPaging } from "./room-paging";
 import { displacedPage, type HistoryPage } from "./history";
@@ -305,10 +304,9 @@ export function TeamConversation({
     [pending, setPending] = useState<Sending | null>(null),
     [threadPending, setThreadPending] = useState<Sending | null>(null),
     [error, setError] = useState(""),
-    [adding, setAdding] = useState(false),
     [customizingBot, setCustomizingBot] = useState(false),
     [botSettingsOpen, setBotSettingsOpen] = useState(false),
-    [channelSettings, setChannelSettings] = useState<"about" | "members" | null>(null),
+    [channelSettings, setChannelSettings] = useState<"about" | "members" | "add" | null>(null),
     [notif, setNotif] = useState<ChannelNotif>(() => readChannelNotif(id, user)),
     [searchOpen, setSearchOpen] = useState(false),
     [searchQuery, setSearchQuery] = useState(""),
@@ -1517,7 +1515,7 @@ export function TeamConversation({
                 size="icon-sm"
                 aria-label="Add people or bots"
                 title="Add people or bots"
-                onClick={() => setAdding(true)}
+                onClick={() => setChannelSettings("add")}
               >
                 <UserPlus className="size-ds-icon-sm" />
               </Button>
@@ -2069,7 +2067,6 @@ export function TeamConversation({
         ) : null}
       </SidePanelPresence>
 
-      {adding && <ConversationDialog mode="add" roomId={id} onClose={() => setAdding(false)} />}
       {customizingBot && bot && bot.owner === user && (
         <CustomizeBotDialog
           botName={bot.name}
@@ -2092,7 +2089,6 @@ export function TeamConversation({
             setNotif(next);
             writeChannelNotif(room.id, next, user);
           }}
-          onAddMembers={() => setAdding(true)}
           onClose={() => setChannelSettings(null)}
         />
       )}

@@ -29,6 +29,7 @@ import { botProfile } from "./bot-profile";
 import { ModelPicker } from "./model-picker";
 import { runners, type Runner } from "./bot-runners";
 import { ModelLogo } from "./model-logo";
+import { addableBots } from "./addable-bots";
 import { useSubmit } from "./use-submit";
 import { shortModelName, useTeam } from "./state";
 import { Checkbox } from "@/components/ui/choice";
@@ -313,7 +314,7 @@ function RoomDialog({ mode, roomId, onClose }: ConversationProps & { mode: "chan
     go("room", result.id);
   });
   if (!team || !view) return null;
-  const usable = view?.bots.filter((b) => b.canDm && !b.externalProvider) ?? [];
+  const usable = addableBots(view);
   const title = {
     channel: solo ? "Channel with my bots" : "New channel",
     add: room ? (

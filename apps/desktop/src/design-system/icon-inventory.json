@@ -1932,7 +1932,6 @@
   {
     "name": "UserPlus",
     "sizes": [
-      "12",
       "14",
       "inherits"
     ],
