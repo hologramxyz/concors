@@ -1,3 +1,6 @@
+import { useEffect, useRef, useState } from "react";
+import { PAGE_BLOCKED, PAGE_BLOCKED_NOTICE } from "./page-blocked";
+
 export async function saveAttachment(name: string, data: string) {
   const bytes = Uint8Array.from(atob(data), (char) => char.charCodeAt(0));
   const link = document.createElement("a");
@@ -17,10 +20,20 @@ export function framedPage(html: string): string {
   const bytes = new TextEncoder().encode(html);
   for (let i = 0; i < bytes.length; i += 0x8000)
     binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; base-uri 'none'; form-action 'none'; frame-src data:"><style>html,body,iframe{width:100%;height:100%;margin:0;border:0;display:block}</style><iframe title="Page" sandbox="allow-scripts allow-forms" referrerpolicy="no-referrer" src="data:text/html;base64,${btoa(binary)}"></iframe>`;
+  return `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; base-uri 'none'; form-action 'none'; frame-src data:"><style>html,body,iframe{width:100%;height:100%;margin:0;border:0;display:block}</style><script>addEventListener("message",function(e){if(e.data==="${PAGE_BLOCKED}"&&e.source===frames[0])parent.postMessage("${PAGE_BLOCKED}","*")})</script><iframe title="Page" sandbox="allow-scripts allow-forms" referrerpolicy="no-referrer" src="data:text/html;base64,${btoa(binary)}"></iframe>`;
 }
 
 export function AttachmentDemo({ html, close }: { html: string; close: () => void }) {
+  const frame = useRef<HTMLIFrameElement>(null);
+  const [blocked, setBlocked] = useState(false);
+  useEffect(() => {
+    const heard = (event: MessageEvent) => {
+      if (event.data === PAGE_BLOCKED && event.source === frame.current?.contentWindow)
+        setBlocked(true);
+    };
+    window.addEventListener("message", heard);
+    return () => window.removeEventListener("message", heard);
+  }, []);
   return (
     <div
       role="dialog"
@@ -37,7 +50,13 @@ export function AttachmentDemo({ html, close }: { html: string; close: () => voi
       <button style={{ minHeight: 44 }} onClick={close}>
         Close preview
       </button>
+      {blocked && (
+        <p role="status" style={{ margin: 0, padding: "8px 12px", fontSize: 13, color: "#555" }}>
+          {PAGE_BLOCKED_NOTICE}
+        </p>
+      )}
       <iframe
+        ref={frame}
         title="HTML preview"
         sandbox="allow-scripts allow-forms"
         referrerPolicy="no-referrer"

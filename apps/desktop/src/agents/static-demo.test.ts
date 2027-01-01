@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { DEMO_POLICY, DEMO_SANDBOX, demoDataUrl, demoDocument, staticDemo } from "./static-demo";
+import {
+  DEMO_POLICY,
+  DEMO_SANDBOX,
+  PAGE_BLOCKED,
+  PAGE_BLOCKED_NOTICE,
+  demoDataUrl,
+  demoDocument,
+  staticDemo,
+} from "./static-demo";
 
 const page = "<h1>Café ✓</h1><script>1</script>";
 const data = btoa(String.fromCharCode(...new TextEncoder().encode(page)));
@@ -29,5 +37,14 @@ describe("pages opened from their saved file", () => {
     expect(DEMO_SANDBOX.split(" ").sort()).toEqual(["allow-forms", "allow-scripts"]);
     expect(staticDemo(data)).toContain("frame-src data:");
     expect(staticDemo(data)).toContain(`sandbox="${DEMO_SANDBOX}"`);
+  });
+
+  it("tells what holds it, in one fixed word, when the policy stops a request", () => {
+    const document = demoDocument(data);
+    expect(document).toContain("securitypolicyviolation");
+    expect(document).toContain(`postMessage("${PAGE_BLOCKED}"`);
+    // The browser tab has nothing above it, so its wrapper shows the notice itself.
+    expect(staticDemo(data)).toContain(PAGE_BLOCKED_NOTICE);
+    expect(DEMO_POLICY).toContain("webrtc 'block'");
   });
 });

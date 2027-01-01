@@ -25,6 +25,7 @@ test("saved agent links download, and open an HTML page with working scripts in 
     <form><input aria-label="Example field"><button>Try the demo</button></form><output></output>
     <script>
       document.body.append("Script ran");
+      document.body.append(" Peers " + typeof RTCPeerConnection);
       document.querySelector('form').onsubmit = (event) => {
         event.preventDefault();
         try { parent.document.body; } catch { document.querySelector('output').value = 'Demo worked in isolation'; }
@@ -97,6 +98,9 @@ test("saved agent links download, and open an HTML page with working scripts in 
       const heading = frame.getByRole("heading", { name: "Pricing prototype ✓" });
       await expect(heading).toHaveCSS("color", "rgb(12, 34, 56)");
       await expect(frame.getByText("Script ran")).toBeVisible();
+      await expect(frame.getByText("Peers undefined")).toBeVisible();
+      // The page asked for a picture from the internet; the tab says why it is missing.
+      await expect(tab.getByRole("status")).toContainText("tried to load files from the internet");
       await frame.getByRole("button", { name: "Try the demo" }).click();
       await expect(frame.getByText("Demo worked in isolation")).toBeVisible();
       const image = frame.getByRole("img", { name: "Embedded image" });

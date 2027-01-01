@@ -86,8 +86,9 @@ Source provenance, adaptation notes, and license locations are recorded in
   separate view on mobile, from the saved file: no server runs, so it opens
   after every dev server has stopped. Its inline scripts run, so tabs and
   charts work, in a sandboxed frame with an opaque origin whose policy allows
-  no request, form submission or navigation. **Open in browser** opens the
-  same page in the external browser.
+  no request, form submission, navigation or peer connection. When the page
+  tries to load something from the internet, a line above it says parts may
+  be missing. **Open in browser** opens the same page in the external browser.
   Desktop chats outside a project open that browser view directly. **Download**
   saves the original file.
 - Dictation uses the browser's SpeechRecognition API when available, with

@@ -1,7 +1,14 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Globe, X } from "lucide-react";
 
-import { DEMO_POLICY, DEMO_SANDBOX, demoDocument, staticDemo } from "@/agents/static-demo";
+import {
+  DEMO_POLICY,
+  DEMO_SANDBOX,
+  PAGE_BLOCKED,
+  PAGE_BLOCKED_NOTICE,
+  demoDocument,
+  staticDemo,
+} from "@/agents/static-demo";
 import { useSave } from "@/agents/use-save";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { Button } from "@/components/ui/button";
@@ -137,6 +144,17 @@ function PageFrame({ name, html }: { name: string; html: string }) {
       held?.close();
     };
   }, [served, html]);
+  // The page can say one thing to the app: that its policy stopped it loading from the internet.
+  const frame = useRef<HTMLIFrameElement>(null);
+  const [blocked, setBlocked] = useState(false);
+  useEffect(() => {
+    const heard = (event: MessageEvent) => {
+      if (event.data === PAGE_BLOCKED && event.source === frame.current?.contentWindow)
+        setBlocked(true);
+    };
+    window.addEventListener("message", heard);
+    return () => window.removeEventListener("message", heard);
+  }, []);
   if (error)
     return (
       <p role="alert" className="p-4 text-sm text-muted-foreground">
@@ -150,14 +168,22 @@ function PageFrame({ name, html }: { name: string; html: string }) {
       </p>
     );
   return (
-    // A page is drawn on white, as a browser draws one, whatever the app's theme.
-    <iframe
-      title={name}
-      src={served ? (src ?? undefined) : undefined}
-      srcDoc={served ? undefined : html}
-      sandbox={DEMO_SANDBOX}
-      referrerPolicy="no-referrer"
-      className="min-h-0 w-full flex-1 border-0 bg-white [color-scheme:light]"
-    />
+    <>
+      {blocked && (
+        <p role="status" className="border-b px-3 py-2 text-sm text-muted-foreground">
+          {PAGE_BLOCKED_NOTICE}
+        </p>
+      )}
+      {/* A page is drawn on white, as a browser draws one, whatever the app's theme. */}
+      <iframe
+        ref={frame}
+        title={name}
+        src={served ? (src ?? undefined) : undefined}
+        srcDoc={served ? undefined : html}
+        sandbox={DEMO_SANDBOX}
+        referrerPolicy="no-referrer"
+        className="min-h-0 w-full flex-1 border-0 bg-white [color-scheme:light]"
+      />
+    </>
   );
 }
