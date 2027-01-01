@@ -139,3 +139,15 @@ test("icon picker handles custom emoji, errors, keyboard use, and narrow layouts
   await expect(trigger).toBeFocused();
   await page.screenshot({ path: test.info().outputPath("machine-card-narrow.png") });
 });
+
+test("a folded machine sits one row step above the next", async ({ page }) => {
+  await fixture(page);
+  const local = page.getByRole("region", { name: "This computer", exact: true });
+  const server = page.getByRole("region", { name: LONG_NAME, exact: true });
+  await expect(server).toBeVisible();
+  await local.hover();
+  await local.getByRole("button", { name: "Collapse This computer", exact: true }).click();
+  const top = (region: typeof local) =>
+    region.evaluate((section) => section.getBoundingClientRect().top);
+  await expect.poll(async () => (await top(server)) - (await top(local))).toBe(38);
+});
