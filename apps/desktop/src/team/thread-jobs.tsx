@@ -353,22 +353,22 @@ export function JobProgress({
           {needsInput ? jobLabels.needs_input : jobLabels[job.status]}
         </strong>
       </div>
-      {!(inSession && editing && !terminalJob(job)) && (
+      {!(job.shared && editing && !terminalJob(job)) && (
         <div className="font-medium">{job.goal}</div>
       )}
       {editing && !terminalJob(job) ? (
         // A chat is shared with a note and nothing else, so that note is what Edit changes.
-        <Field label={inSession ? "Note" : "Done when"}>
+        <Field label={job.shared ? "Note" : "Done when"}>
           <Textarea
             value={condition}
-            maxLength={inSession ? 1200 : 600}
+            maxLength={job.shared ? 1200 : 600}
             onChange={(e) => setCondition(e.currentTarget.value)}
           />
         </Field>
       ) : (
         // One nobody typed is the server's to plan with, not the host's to read as theirs, and a
         // shared chat shows none: an older one still goes to the bot.
-        !inSession &&
+        !job.shared &&
         !job.doneWhenUnset && (
           <p className="text-fg-secondary">
             <span className="font-medium text-fg-primary">Done when</span> {job.doneWhen}
@@ -411,7 +411,7 @@ export function JobProgress({
                 disabled={busy || !condition.trim()}
                 onClick={() =>
                   update(
-                    inSession
+                    job.shared
                       ? { kind: "edit", goal: condition.trim() }
                       : { kind: "edit", doneWhen: condition.trim() },
                   )
@@ -440,7 +440,7 @@ export function JobProgress({
                 variant="ghost"
                 disabled={busy}
                 onClick={() => {
-                  setCondition(inSession ? job.goal : job.doneWhenUnset ? "" : job.doneWhen);
+                  setCondition(job.shared ? job.goal : job.doneWhenUnset ? "" : job.doneWhen);
                   edit(true);
                 }}
               >

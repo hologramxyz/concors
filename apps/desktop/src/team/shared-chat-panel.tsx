@@ -147,27 +147,30 @@ function SteerComposer({ sharing, share }: { sharing: Sharing; share: ChatShare 
       <div
         className={
           phone
-            ? "flex items-end gap-ds-2 rounded-2xl border bg-background p-2"
+            ? "mobile-composer flex items-center gap-ds-1 rounded-2xl border bg-background p-2 shadow-sm focus-within:border-primary/40"
             : "flex items-end gap-ds-2"
         }
       >
         {phone ? (
           <textarea
             {...field}
-            className="block field-sizing-content max-h-48 min-h-10 min-w-0 flex-1 resize-none bg-transparent px-3 py-2 text-ui text-fg-primary outline-none placeholder:text-fg-tertiary"
+            rows={1}
+            className="agent-composer-input block field-sizing-content max-h-48 min-w-0 flex-1 resize-none bg-transparent px-3 py-2 outline-none"
           />
         ) : (
           <Textarea {...field} className="max-h-48 min-w-0 flex-1 resize-none" />
         )}
         {phone ? (
-          <button
-            type="submit"
-            aria-label="Send"
-            disabled={busy || !text.trim()}
-            className="rounded-lg bg-primary p-2 text-primary-foreground disabled:bg-surface-disabled disabled:text-fg-disabled"
-          >
-            <ArrowUp className="size-ds-icon-sm" />
-          </button>
+          <span className="mobile-composer-primary">
+            <button
+              type="submit"
+              aria-label="Send"
+              disabled={busy || !text.trim()}
+              className="flex size-11 items-center justify-center rounded-lg bg-primary text-primary-foreground disabled:bg-surface-disabled disabled:text-fg-disabled"
+            >
+              <ArrowUp className="size-ds-icon-md" />
+            </button>
+          </span>
         ) : (
           <Button
             type="submit"

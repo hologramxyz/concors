@@ -205,6 +205,7 @@ test("share a chat with a teammate and a bot from a phone, and steer it from ano
       "Hello from Codex",
       { timeout: 30000 },
     );
+    await other.screenshot({ path: info.outputPath("viewer-steer-empty.png") });
     await theirs.getByRole("textbox", { name: "Message this chat" }).fill("Add the rollback step");
     await expect(theirs.getByRole("button", { name: "Send", exact: true })).toBeEnabled();
     await other.screenshot({ path: info.outputPath("viewer-steer.png") });
