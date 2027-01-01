@@ -256,18 +256,17 @@ test("a teammate watches a live coding chat, forks privately and loses access on
     await expect(other.getByRole("button", { name: /Forked from/ })).toHaveCount(0);
 
     await test.step("assign the original session privately and finish it from Tasks", async () => {
-      await button(page, "Assign to bot").click();
-      const form = page.getByRole("dialog", { name: "Assign to bot" });
-      await expect(form).toContainText("Website");
-      await expect(form.getByRole("combobox", { name: "Coding agent" })).toHaveCount(0);
+      await button(page, "Only you").click();
+      const form = page.getByRole("dialog", { name: "Chat access" });
+      await form.getByRole("searchbox", { name: "Add people, bots or channels" }).fill("rev");
+      await form.getByRole("group", { name: "Bots" }).getByRole("button", { name: "reviewer" }).click();
+      await form.getByRole("combobox", { name: "Access for reviewer" }).click();
+      await page.getByRole("option", { name: "Can steer" }).click();
       await form
-        .getByRole("textbox", { name: "Goal" })
+        .getByRole("textbox", { name: "Message" })
         .fill("Verify release notes against private manifest");
-      await form
-        .getByRole("textbox", { name: "Done when" })
-        .fill("Version matches private manifest");
       await page.screenshot({ path: testInfo.outputPath("assign.png"), animations: "disabled" });
-      await form.getByRole("button", { name: "Assign", exact: true }).click();
+      await form.getByRole("button", { name: "Share", exact: true }).click();
       await expect(form).toHaveCount(0);
       await expect(page.getByRole("log").first()).toContainText(
         "Verify release notes against private manifest",
@@ -282,7 +281,7 @@ test("a teammate watches a live coding chat, forks privately and loses access on
       await expect(card).toContainText("Assigned to reviewer", { timeout: 25000 });
       await card.getByRole("button").filter({ hasText: "Website" }).click({ timeout: 25000 });
       const review = page.getByRole("dialog", { name: "Review Needs you item" });
-      await expect(review).toContainText("reviewer · Needs you");
+      await expect(review).toContainText("reviewer Needs you");
       await review.getByRole("button", { name: "Allow once" }).click();
       const readJobs = async (person: Person) =>
         (await (await page.request.get(api + "host-jobs", { headers: headers(person) })).json())
@@ -300,7 +299,7 @@ test("a teammate watches a live coding chat, forks privately and loses access on
         .getByRole("button", { name: /^Agent status:/ })
         .first()
         .click();
-      await expect(button(page, "reviewer · Done")).toBeVisible({ timeout: 12000 });
+      await expect(button(page, "reviewer Done")).toBeVisible({ timeout: 12000 });
       await expect(page.getByRole("log").first()).toContainText("Review the release checklist");
       await expect(page.getByRole("log").first()).toContainText(
         "Verify release notes against private manifest",
@@ -351,7 +350,7 @@ test("a teammate watches a live coding chat, forks privately and loses access on
       await expect(review).toContainText("echo test");
       await expect(review.getByRole("button", { name: "Assign to bot" })).toHaveCount(0);
       await page.unroute(stale);
-      await expect(review).toContainText("reviewer · Needs you", { timeout: 15000 });
+      await expect(review).toContainText("reviewer Needs you", { timeout: 15000 });
       await page.screenshot({ path: testInfo.outputPath("decision.png") });
       await review.getByRole("button", { name: "Allow once" }).click();
       await expect(decision).toHaveCount(0);
