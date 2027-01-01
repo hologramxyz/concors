@@ -120,6 +120,8 @@ type Props = PersonalWorkspace & {
   returnHere?: (() => void) | undefined;
   onTeams?: boolean | undefined;
   page?: string | undefined;
+  /** The launcher is one round button whatever the number of bots: where it has no room to grow. */
+  single?: boolean | undefined;
 };
 
 const launcherClass =
@@ -1134,22 +1136,23 @@ function Dock(props: Props & { page: string }) {
   // Beside chats the rail is always there (under the panel's shell as it closes, and pressable);
   // in a narrow pane it waits for whatever shrinks into it.
   const showLauncher = !open && !onlyOnPage && (!layout.narrow || (!visible.length && !shrinking));
-  const faces = clusterFaces(stacked, clusterLimitFor(compact, row));
+  const stack = clusterFaces(stacked, clusterLimitFor(compact, row));
+  const faces = props.single ? [] : stack;
   // The dot is about the first bot in the list needing the person whose chat is not on screen:
   // on the launcher that is its front face (the list puts attention first, and no chat is on
   // screen with it); on a chat's back arrow it is another bot.
   const overflow = stacked.find(
     (entry) => (entry.needsYou || entry.unread) && !visible.includes(entry),
   );
-  const more = stacked.length - faces.length;
-  const pill = faces.length > 1 || more > 0;
+  const more = stacked.length - stack.length;
+  const pill = !props.single && (stack.length > 1 || more > 0);
   const counts = new Map<string, number>();
   for (const entry of entries) counts.set(entry.name, (counts.get(entry.name) ?? 0) + 1);
   const scopeOf = (entry: BotEntry) => (counts.get(entry.name) === 1 ? "" : entry.scope);
   const nameOf = (entry: BotEntry) =>
     scopeOf(entry) ? `${entry.name} (${entry.scope})` : entry.name;
   // Names the faces, then how many more: "Bots: pm, engineer and 3 more".
-  const named = faces.map(nameOf);
+  const named = stack.map(nameOf);
   if (more > 0) named.push(`${more} more`);
   const launcherLabel = named.length
     ? "Bots: " +

@@ -24,7 +24,9 @@ function Example({
   empty = false,
   bots: only = names,
   row,
+  single = false,
 }: {
+  single?: boolean;
   compact?: boolean;
   empty?: boolean;
   bots?: string[];
@@ -70,7 +72,7 @@ function Example({
             className="relative flex h-dvh justify-end bg-canvas p-ds-2"
             style={row ? { width: row } : undefined}
           >
-            <BotDock machine="local" workspace={null} canEdit onStartChat={fn()} />
+            <BotDock machine="local" workspace={null} canEdit onStartChat={fn()} single={single} />
           </div>
         </CompactLayoutContext.Provider>
       </TeamContext.Provider>
@@ -384,6 +386,44 @@ export const ManyBots: StoryObj = {
     await expect(launcher).toHaveAccessibleName("Bots: Bot 1, Bot 2, Bot 3 and 11 more");
     await expect(countOf(launcher)).toBe("+11");
     await expectFits(launcher, 44);
+  },
+};
+
+// Where the launcher has no room to grow (the strip under a folded phone's clock), it is the same
+// round button for one bot and for many.
+const singlePlay: StoryObj["play"] = async ({ canvas }) => {
+  const launcher = canvas.getByRole("button", { name: /^Bots(: |$)/ });
+  await expect(launcher.querySelectorAll("[data-bot-character]")).toHaveLength(0);
+  await expect(launcher.querySelector("[data-bot-launcher-mark]")).not.toBeNull();
+  await expect(countOf(launcher)).toBeNull();
+  const box = launcher.getBoundingClientRect();
+  await expect(box.width).toBe(40);
+  await expect(box.height).toBe(40);
+};
+
+export const SingleOneBot: StoryObj = {
+  render: () => <Example compact single bots={["Editor"]} />,
+  play: async (context) => {
+    await singlePlay(context);
+    await expect(context.canvas.getByRole("button", { name: /^Bots/ })).toHaveAccessibleName(
+      "Bots: Editor",
+    );
+  },
+};
+
+export const SingleManyBots: StoryObj = {
+  render: () => (
+    <Example
+      compact
+      single
+      bots={Array.from({ length: 14 }, (_, index) => "Bot " + String(index + 1))}
+    />
+  ),
+  play: async (context) => {
+    await singlePlay(context);
+    await expect(context.canvas.getByRole("button", { name: /^Bots/ })).toHaveAccessibleName(
+      "Bots: Bot 1, Bot 2, Bot 3 and 11 more",
+    );
   },
 };
 

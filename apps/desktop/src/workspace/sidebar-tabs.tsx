@@ -184,6 +184,7 @@ export function SidebarTabRow({
   onSession,
   onPane,
   selectedPane,
+  paneMenu,
   onRename,
   onFork,
   onPin,
@@ -209,6 +210,8 @@ export function SidebarTabRow({
   onPane?: ((paneId: string) => void) | undefined;
   /** The pane on screen, marked among the listed panes: there, no tab bar says which it is. */
   selectedPane?: string | null | undefined;
+  /** More items for a pane's menu on a phone, where the sidebar stands in for the tab bar. */
+  paneMenu?: ((paneId: string) => ReactNode) | undefined;
   /** Absent when the row cannot be renamed right now. */
   onRename: ((name: string) => void) | undefined;
   /** Absent for terminals, and for a chat that cannot be forked right now. */
@@ -282,7 +285,10 @@ export function SidebarTabRow({
   const state = rowState(row);
   const pinned = rowPinned(row);
   const canMove = !!onMove && moveTargets.length > 0;
-  const usable = !!onRename || !!onFork || !!onPin || !!onDelete || !!terminal || canMove;
+  // A tab of one pane has its pane's items in its own menu; a split tab's panes each have theirs.
+  const only = phone && !split && row.kind === "tab" ? row.panes?.[0]?.id : undefined;
+  const more = only && paneMenu ? paneMenu(only) : undefined;
+  const usable = !!onRename || !!onFork || !!onPin || !!onDelete || !!terminal || canMove || !!more;
   // A quick workspace save leaves the "…" menu in place, unusable, rather than hiding it.
   const actions = useShownThroughQuickSave(usable);
   const button = (
@@ -460,6 +466,12 @@ export function SidebarTabRow({
               ))}
             </RowMenuGroup>
           )}
+          {more && (
+            <>
+              <RowMenuSeparator />
+              {more}
+            </>
+          )}
           {onDelete && (
             <>
               <RowMenuSeparator />
@@ -594,7 +606,7 @@ export function SidebarTabRow({
             className={cn("w-full min-w-0 pl-ds-4", phone && "mobile-sidebar-sessions")}
           >
             {sessions.map(({ id, name, terminal, status, open }) => (
-              <li key={id}>
+              <li key={id} className={phone && paneMenu ? "flex items-center" : undefined}>
                 <button
                   type="button"
                   data-tab-row=""
@@ -612,7 +624,7 @@ export function SidebarTabRow({
                   ]
                     .filter(Boolean)
                     .join("\n")}
-                  className="flex h-(--ds-sidebar-row-height) w-full min-w-0 items-center gap-ds-2 rounded-(--ds-sidebar-row-radius) px-ds-2 text-left ds-sidebar-chat outline-none hover:bg-sidebar-row-hover focus-visible:ring-1 focus-visible:ring-ring aria-[current]:bg-fill-hover aria-[current]:font-medium"
+                  className="flex h-(--ds-sidebar-row-height) w-full min-w-0 flex-1 items-center gap-ds-2 rounded-(--ds-sidebar-row-radius) px-ds-2 text-left ds-sidebar-chat outline-none hover:bg-sidebar-row-hover focus-visible:ring-1 focus-visible:ring-ring aria-[current]:bg-fill-hover aria-[current]:font-medium"
                   onClick={open}
                 >
                   {terminal && !status ? (
@@ -632,6 +644,16 @@ export function SidebarTabRow({
                   )}
                   <span className="min-w-0 flex-1 truncate">{name}</span>
                 </button>
+                {phone && paneMenu && (
+                  <RowMenuSheet
+                    label={`Actions for ${name}`}
+                    title={name}
+                    className="mobile-tap-target flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground"
+                    icon={<Ellipsis className="size-ds-icon-sm" />}
+                  >
+                    {paneMenu(id)}
+                  </RowMenuSheet>
+                )}
               </li>
             ))}
           </ul>

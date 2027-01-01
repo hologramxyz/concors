@@ -677,7 +677,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 14
+    "uses": 16
   },
   {
     "name": "ExternalLink",
@@ -757,7 +757,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 7
+    "uses": 8
   },
   {
     "name": "FileImage",
@@ -844,7 +844,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 16
+    "uses": 17
   },
   {
     "name": "FolderPlus",
@@ -901,7 +901,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 10
+    "uses": 11
   },
   {
     "name": "GitMerge",
@@ -1468,7 +1468,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 29
+    "uses": 30
   },
   {
     "name": "Pin",
@@ -1480,7 +1480,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 8
+    "uses": 9
   },
   {
     "name": "PinOff",
@@ -1490,7 +1490,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 4
+    "uses": 5
   },
   {
     "name": "Play",
@@ -1530,7 +1530,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 43
+    "uses": 44
   },
   {
     "name": "Presentation",
@@ -1892,7 +1892,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 20
+    "uses": 21
   },
   {
     "name": "TriangleAlert",
