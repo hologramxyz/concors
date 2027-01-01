@@ -216,10 +216,30 @@ test("bots sit top right: pinned faces, the list behind +N, and a chat in a pinn
   expect(newer.right).toBeLessThanOrEqual(rail.x);
   expect(newer.width).toBe(512);
   await page.screenshot({ path: testInfo.outputPath("float.png"), animations: "disabled" });
+  // The Bots list is wider than the rail it opens from. With no room left for both chats, the
+  // older goes back to its icon with what was typed in it: none is cut off, and nothing scrolls.
+  const scribe = page.getByRole("region", { name: "scribe", exact: true });
+  await scribe.getByRole("textbox").fill("Half a thought");
+  await launcher.click();
+  await expect(scribe).toBeHidden();
+  const row = page.locator("[data-bot-row]");
+  await expect
+    .poll(() => row.evaluate((element) => element.scrollWidth - element.clientWidth))
+    .toBe(0);
+  const [kept, edge] = [await rect("orchestrator"), await box("[data-bot-row]")];
+  expect(kept.width).toBe(512);
+  expect(kept.left).toBeGreaterThanOrEqual(edge.x);
+  await page.screenshot({ path: testInfo.outputPath("float-list.png"), animations: "disabled" });
+  await page
+    .locator("[data-bot-dock=float]")
+    .getByRole("button", { name: "scribe", exact: true })
+    .first()
+    .click();
+  await expect(scribe.getByRole("textbox")).toHaveValue("Half a thought");
   // A third has no room beside them: the oldest goes back to its icon, and nothing scrolls.
   await openFloating("research");
-  await expect(page.getByRole("region", { name: "scribe", exact: true })).toBeHidden();
-  await expect(page.getByRole("region", { name: "orchestrator", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "orchestrator", exact: true })).toBeHidden();
+  await expect(scribe).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("float-third.png"), animations: "disabled" });
 });
 
@@ -248,8 +268,8 @@ test("Manage bots opens a connected bot's chat for its owner, and leaves others'
     guest: { owner: "someone-else" },
   });
   const bar = page.getByRole("group", { name: "Bots", exact: true });
-  const manage = async () => {
-    await bar.locator("[data-bot-more]").click();
+  const manage = async (open = false) => {
+    if (!open) await bar.locator("[data-bot-more]").click();
     await page
       .getByRole("dialog", { name: "Bots", exact: true })
       .getByRole("button", { name: "Manage bots", exact: true })
@@ -263,7 +283,10 @@ test("Manage bots opens a connected bot's chat for its owner, and leaves others'
   const chat = page.getByRole("region", { name: "devin", exact: true });
   await expect(chat).toBeVisible();
   // Chosen again while its chat is open, the chat stays.
+  // The list is back on the bots when it opens again.
   await bar.locator("[data-bot-more]").click();
+  await expect(page.getByRole("dialog", { name: "Bots", exact: true })).toBeVisible();
+  await manage(true);
   await managing.getByRole("button", { name: "devin", exact: true }).click();
   await expect(managing).toBeHidden();
   await expect(chat).toBeVisible();

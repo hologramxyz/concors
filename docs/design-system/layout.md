@@ -28,7 +28,10 @@ your own bubbles end at its right one, in channels, direct messages, bot and age
 row's fill under the pointer reaches past both. Project replies keep equal side gutters even
 in a split. A reply box stays at the foot of its pane wherever the bots are (Appearance, Bot
 placement): with the bots in the bottom right corner, a box the launcher would cover ends beside
-it, and nothing else on the page makes room. Along the top right, a bot's chat is a sidebar the
+it, and nothing else on the page makes room; in a pane under 560px wide it keeps its width and
+sits above the launcher instead. Chats there stand side by side and never scroll sideways: one
+with no room left, beside another or beside the open Bots list, goes back to its icon, the oldest
+first. Along the top right, a bot's chat is a sidebar the
 full height of the page, 512px wide; the page makes room for it, or is covered by it when under
 560px would be left.
 

@@ -1193,7 +1193,16 @@ html[data-pane-resizing="row"] * {
   --bot-rail-clearance: initial;
   --bot-rail-inset: initial;
 }
-/* The Changes footer, too narrow to end beside the launcher, ends above it. */
+/* A pane too narrow for its reply box to end beside the launcher keeps the box whole, above it. */
+@container agent-conversation (width < 560px) {
+  .agent-conversation .dock-aware-composer {
+    margin-right: auto;
+  }
+  .agent-conversation .agent-composer-dock {
+    padding-bottom: var(--bot-rail-clearance, var(--ds-space-3));
+  }
+}
+/* The same for the Changes footer: too narrow to end beside the launcher, it ends above it. */
 @container chat-with-sub-agent (max-width: 360px) {
   .changes-panel h2 {
     flex-shrink: 1;

@@ -153,8 +153,13 @@ export async function signedIn(
   } = {},
 ): Promise<void> {
   await page.addInitScript((placement) => {
-    if (!localStorage.getItem("concors.bot-placement"))
-      localStorage.setItem("concors.bot-placement", placement);
+    // Every frame runs this, and a sandboxed one (an artifact's preview) has no storage to read.
+    try {
+      if (!localStorage.getItem("concors.bot-placement"))
+        localStorage.setItem("concors.bot-placement", placement);
+    } catch {
+      // No bots sit in such a frame.
+    }
   }, options.botPlacement ?? "float");
   if (!options.freshSetup) await skipSetup(page);
   // Workspace-focused specs open the workspace deep link; a link a spec opens itself is left as it is.
