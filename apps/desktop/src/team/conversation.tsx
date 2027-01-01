@@ -1,5 +1,6 @@
 import { ThreadPanel } from "./thread-panel";
-import { MessageJobs, ThreadJobs } from "./thread-jobs";
+import { HostJobsContext } from "./host-jobs";
+import { MessageJobs, SharePaused, ThreadJobs } from "./thread-jobs";
 import { BotGreeting } from "./bot-greeting";
 import { BotStartersCard } from "./bot-starters-card";
 import { replyParts } from "./reply-parts";
@@ -258,6 +259,7 @@ export function TeamConversation({
   const onMachine = !!local;
   const compact = useContext(CompactLayoutContext);
   const room = view.rooms.find((r) => r.id === id);
+  const hostJobs = useContext(HostJobsContext);
   const pilot = useSharing();
   const sharing =
     !local &&
@@ -826,6 +828,9 @@ export function TeamConversation({
         );
       }
       await thread.refresh();
+      // Changing the message a chat was shared with pauses its bot: show that now, not on the
+      // next look.
+      if (command.kind === "edit_message") void hostJobs?.refresh();
       return true;
     } catch (err) {
       setError(describeAuthError(err));
@@ -1271,6 +1276,7 @@ export function TeamConversation({
             below={
               <>
                 <MessageCards cards={cardsOf(m)} {...cardProps} />
+                {!m.deletedAt && mine && <SharePaused messageId={m.id} />}
                 {m.followUpNeedsCredits && (
                   <p className="mt-ds-1 text-xs text-fg-secondary">
                     Only you can see this. The bot couldn’t follow up because you have insufficient
@@ -1373,6 +1379,7 @@ export function TeamConversation({
               <ShareCard share={share} host={null} onOpen={() => sharing.select(share.id)} />
             </div>
           )}
+          {!m.deletedAt && mine && <SharePaused messageId={m.id} />}
           {m.followUpNeedsCredits && (
             <p className="mt-ds-1 text-xs text-fg-secondary">
               Only you can see this. The bot couldn’t follow up because you have insufficient
@@ -1573,13 +1580,18 @@ export function TeamConversation({
         tab={tab}
         change={setTab}
         header={!docked && header}
+        overlaid={!docked && !!bot && compact}
         jump={jumpToMessage}
         loadEarlier={moreResults}
         earlier={resultsFooter}
       >
         {searchOpen && (
           <div
-            className={cn("px-ds-gutter py-ds-2", bot && compact && "mt-ds-header")}
+            className={cn(
+              "px-ds-gutter py-ds-2",
+              // The tabs already start below the header when the room has them.
+              bot && compact && !sharing?.discovery && "mt-ds-header",
+            )}
             data-team-search=""
           >
             <div className="w-full">

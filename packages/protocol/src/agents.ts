@@ -452,6 +452,12 @@ const QueuedCompletionSchema = z.object({
 export type QueuedCompletion = z.infer<typeof QueuedCompletionSchema>;
 export const BOT_JOB_CAPABILITY = "bot-jobs-v1";
 export const QUEUED_COMPLETION_CAPABILITY = "queued-completion-v1";
+/**
+ * The daemon's `start` takes `newTab`: it opens the chat's tab and starts the chat in one step.
+ * A tab opened first is empty for a moment, and every window showing that project starts a chat
+ * in an empty tab on its own, so the start that was meant for it could find the tab taken.
+ */
+export const START_IN_NEW_TAB_CAPABILITY = "agent-start-new-tab";
 export const AgentMessageIndexSchema = z.object({
   messages: z
     .array(
@@ -645,6 +651,8 @@ export const AgentOperationSchema = z.discriminatedUnion("kind", [
     projectId: Id,
     tabId: Id,
     paneId: Id,
+    /** Opens `tabId` with `paneId` under this name for the chat, instead of using an open tab. */
+    newTab: z.object({ name: z.string().trim().min(1).max(120) }).optional(),
     expectedVersion: z.number().int().nonnegative(),
     model: AgentModelIdSchema.optional(),
   }),

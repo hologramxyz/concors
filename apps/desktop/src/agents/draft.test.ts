@@ -1,7 +1,13 @@
 import * as React from "react";
 import { draftStorageKey, writeDraft } from "./draft-storage";
 import { afterEach, expect, it, vi } from "vitest";
-import { moveAgentDraft, useAgentDraft as renderDraft, type ComposerAttempt } from "./draft";
+import {
+  followSentDraft,
+  moveAgentDraft,
+  seedAgentDraft,
+  useAgentDraft as renderDraft,
+  type ComposerAttempt,
+} from "./draft";
 
 vi.mock("react", async (importOriginal) => ({
   ...(await importOriginal<typeof React>()),
@@ -205,4 +211,80 @@ it("draining a local queue never takes the draft from the field", () => {
   expect(read().draft).toBe("Still editing");
   read().finishSend("accepted");
   expect(read()).toMatchObject({ draft: "Still editing", queue: [] });
+});
+
+it("shows a seeded draft in a composer that opened the chat under another scope first", () => {
+  mockStorage();
+  // The phone keeps drafts under the machine, and showed the new chat before its draft was saved.
+  const connection = {},
+    phone = {};
+  expect(renderDraft(phone, "forked", "machine").draft).toBe("");
+  const typed = renderDraft(phone, "typed", "machine");
+  typed.setDraft("mine");
+  expect(seedAgentDraft(connection, "machine", "forked", "Shared chat reference")).toBe(true);
+  expect(renderDraft(phone, "forked", "machine").draft).toBe("Shared chat reference");
+  expect(renderDraft(phone, "typed", "machine").draft).toBe("mine");
+});
+
+it("clears a draft another window sent, and never follows what it types", () => {
+  mockStorage();
+  const connection = {};
+  const text = "Shared chat reference";
+  const key = (id: string) => draftStorageKey("machine", id);
+  const saved = (message: string, more: object = {}) =>
+    JSON.stringify({
+      version: 1,
+      updatedAt: Date.now(),
+      draft: { message, attachments: [], queue: [] },
+      attempt: null,
+      ...more,
+    });
+  const sending = saved("", {
+    attempt: { id: "a", draft: { message: text, attachments: [] }, source: "composer" },
+  });
+  const queued = saved("", { draft: { message: "", attachments: [], queue: [{ message: text }] } });
+  for (const id of ["sent", "refused", "set aside", "swapped", "queued", "typed", "edited"])
+    writeDraft(localStorage, key(id), {
+      version: 1,
+      updatedAt: Date.now(),
+      draft: { message: text, attachments: [], queue: [] },
+      attempt: null,
+    });
+  for (const id of ["sent", "refused", "set aside", "swapped", "queued", "typed"])
+    expect(renderDraft(connection, id, "machine").draft).toBe(text);
+  renderDraft(connection, "edited", "machine").setDraft(`${text}, and mine`);
+
+  // The other window types, clears its box, or lets the saved draft expire: this box stays.
+  followSentDraft(key("typed"), saved(text), saved("Typed in the other window"));
+  followSentDraft(key("typed"), saved("Typed in the other window"), saved(""));
+  followSentDraft(key("typed"), saved(text), null);
+  expect(renderDraft(connection, "typed", "machine").draft).toBe(text);
+
+  // Taking the draft to send it clears nothing yet; the machine accepting it does.
+  for (const id of ["sent", "refused", "set aside", "swapped"])
+    followSentDraft(key(id), saved(text), sending);
+  expect(renderDraft(connection, "sent", "machine").draft).toBe(text);
+  followSentDraft(key("sent"), sending, null);
+  expect(renderDraft(connection, "sent", "machine").draft).toBe("");
+  // A refused send goes back into the sender's box, or beside what it typed meanwhile: nothing was sent.
+  followSentDraft(key("refused"), sending, saved(text));
+  expect(renderDraft(connection, "refused", "machine").draft).toBe(text);
+  const aside = { message: text, attachments: [] };
+  followSentDraft(
+    key("set aside"),
+    sending,
+    saved("Newer", { draft: { message: "Newer", attachments: [], queue: [], recovered: [aside] } }),
+  );
+  expect(renderDraft(connection, "set aside", "machine").draft).toBe(text);
+  // The same text with another file is not the draft that was sent.
+  renderDraft(connection, "swapped", "machine").setAttachments([
+    { id: "mine", name: "mine.txt", mime: "text/plain", size: 1 } as never,
+  ]);
+  followSentDraft(key("swapped"), sending, null);
+  expect(renderDraft(connection, "swapped", "machine").draft).toBe(text);
+  followSentDraft(key("queued"), saved(text), queued);
+  expect(renderDraft(connection, "queued", "machine").draft).toBe("");
+  // It sent the text this window has since added to.
+  followSentDraft(key("edited"), sending, null);
+  expect(renderDraft(connection, "edited", "machine").draft).toBe(`${text}, and mine`);
 });

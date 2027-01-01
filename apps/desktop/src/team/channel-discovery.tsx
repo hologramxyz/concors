@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { TaskMarkdown } from "@/personal/task-markdown";
+import { cn } from "@/lib/utils";
 import { openExternal } from "@/tauri";
 import { useOlderResults } from "./room-paging";
 import { isLive } from "./share-choices";
@@ -25,6 +26,8 @@ interface Props {
   tab: string;
   change: (tab: string) => void;
   header: ReactNode;
+  /** The header is laid over the conversation instead of taking a row of its own. */
+  overlaid?: boolean;
   className: string;
 }
 
@@ -58,6 +61,7 @@ export function ChannelDiscovery({
   tab,
   change,
   header,
+  overlaid,
   className,
 }: Props) {
   const paging = useOlderResults(loadEarlier);
@@ -103,7 +107,11 @@ export function ChannelDiscovery({
   return (
     <Tabs key={roomId} value={tab} onValueChange={change} className={className + " gap-0"}>
       {header}
-      <TabsList aria-label="Channel" className="shrink-0 overflow-x-auto px-ds-gutter">
+      <TabsList
+        aria-label="Channel"
+        // A header laid over the conversation would sit on the tabs, so they start below it.
+        className={cn("shrink-0 overflow-x-auto px-ds-gutter", overlaid && "mt-ds-header")}
+      >
         {["Messages", "Chats", "Artifacts", "Pins"].map((tab) => (
           <TabsTrigger key={tab} value={tab}>
             {tab === "Chats" ? "Shared chats" : tab}
