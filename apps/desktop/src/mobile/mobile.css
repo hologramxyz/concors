@@ -118,6 +118,14 @@ body {
   .mobile-task-row > .mobile-task-dismiss::after {
     content: none;
   }
+  /* An owner with a second line makes the first row taller. The title and the age stay on its
+     first line, above the square, instead of centring down into it. */
+  .mobile-task-row:has(> .mobile-task-dismiss) :is([data-task-title], [data-task-age]) {
+    align-self: start;
+  }
+  .mobile-task-row:has(> .mobile-task-dismiss) [data-task-age] {
+    line-height: var(--ds-font-leading-14);
+  }
   /* The lines under the title stop where the square starts, whatever the age's width. */
   .mobile-task-row:has(> .mobile-task-dismiss) :is([data-task-summary], [data-task-details]) {
     grid-column-end: -1;
