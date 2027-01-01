@@ -1,4 +1,5 @@
 import { ThreadPanel } from "./thread-panel";
+import { HostJobsContext } from "./host-jobs";
 import { SharePaused, ThreadJobs } from "./thread-jobs";
 import { BotGreeting } from "./bot-greeting";
 import { BotStartersCard } from "./bot-starters-card";
@@ -258,6 +259,7 @@ export function TeamConversation({
   const onMachine = !!local;
   const compact = useContext(CompactLayoutContext);
   const room = view.rooms.find((r) => r.id === id);
+  const hostJobs = useContext(HostJobsContext);
   const pilot = useSharing();
   const sharing =
     !local &&
@@ -809,6 +811,9 @@ export function TeamConversation({
         );
       }
       await thread.refresh();
+      // Changing the message a chat was shared with pauses its bot: show that now, not on the
+      // next look.
+      if (command.kind === "edit_message") void hostJobs?.refresh();
       return true;
     } catch (err) {
       setError(describeAuthError(err));
