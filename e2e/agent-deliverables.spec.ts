@@ -5,7 +5,7 @@ import { test, expect, signedIn } from "./signed-in.ts";
 import { seedProject } from "./support/projects.ts";
 import { chooseProvider } from "./support/agents.ts";
 
-test("saved agent files download in one press, and an HTML page runs in the reply and opens with working scripts in a tab, after source removal", async ({
+test("saved agent files download in one press, and an HTML page runs in the reply and opens with working scripts beside the chat, after source removal", async ({
   page,
 }) => {
   const directory = await mkdtemp(join(tmpdir(), "concors-deliverables-"));
@@ -85,12 +85,12 @@ test("saved agent files download in one press, and an HTML page runs in the repl
     await expect(page.getByRole("dialog")).toHaveCount(0);
     expect(popups).toBe(0);
 
-    // One click opens the demo in a tab of the project, with no dialog and no browser window.
+    // One click opens the demo beside the chat, with no dialog and no browser window.
     await log.getByRole("button", { name: "Open Try the demo" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     expect(popups).toBe(0);
-    const tab = page.getByRole("region", { name: "Page demo.html" });
-    await expect(page.getByRole("button", { name: "demo.html", exact: true })).toHaveAttribute(
+    const tab = page.getByRole("complementary", { name: "Page demo.html" });
+    await expect(log.getByRole("button", { name: "Open Try the demo" })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
@@ -107,7 +107,7 @@ test("saved agent files download in one press, and an HTML page runs in the repl
       await expect(heading).toHaveCSS("color", "rgb(12, 34, 56)");
       await expect(frame.getByText("Script ran")).toBeVisible();
       await expect(frame.getByText("Peers undefined")).toBeVisible();
-      // The page asked for a picture from the internet; the tab says why it is missing.
+      // The page asked for a picture from the internet; the panel says why it is missing.
       await expect(tab.getByRole("status")).toContainText("tried to load files from the internet");
       await frame.getByRole("button", { name: "Try the demo" }).click();
       await expect(frame.getByText("Demo worked in isolation")).toBeVisible();
@@ -133,13 +133,13 @@ test("saved agent files download in one press, and an HTML page runs in the repl
     expect(requests).toEqual([]);
     await popup.close();
 
-    // The tab's Download saves the page, and closing the tab returns to the chat.
+    // The panel's Download saves the page, and closing the panel returns to the chat.
     const [tabDownload] = await Promise.all([
       page.waitForEvent("download"),
       tab.getByRole("button", { name: "Download demo.html" }).click(),
     ]);
     expect(await readFile(await tabDownload.path(), "utf8")).toBe(demo);
-    await page.getByRole("button", { name: "Close demo.html page" }).click();
+    await page.getByRole("button", { name: "Close page" }).click();
     await expect(tab).toHaveCount(0);
     await expect(log.getByRole("button", { name: "Open Try the demo" })).toBeVisible();
 
@@ -177,7 +177,7 @@ test("saved agent files download in one press, and an HTML page runs in the repl
     expect(served?.csp).toContain("default-src 'none'");
     expect(served?.csp).toContain("script-src 'unsafe-inline'");
     expect(served?.csp).not.toMatch(/connect-src|https?:/);
-    await page.getByRole("button", { name: "Close demo.html page" }).click();
+    await page.getByRole("button", { name: "Close page" }).click();
     await page.waitForFunction(() => Reflect.get(window, "previewClosed") === true);
   } finally {
     await rm(directory, { recursive: true, force: true });
