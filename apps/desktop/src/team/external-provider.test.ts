@@ -2,11 +2,14 @@ import { teamCommandSchema } from "@concors/api-client";
 import { expect, it } from "vitest";
 import {
   externalConfig,
+  externalWaiting,
   introduction,
   keepSetupLink,
   keptSetupLinks,
+  NO_REPLY_SHOWN_MS,
   replySteps,
   setupSteps,
+  SLOW_REPLY_MS,
   type SetupLink,
 } from "./external-provider";
 
@@ -142,4 +145,40 @@ it("keeps Devin's link and Grok Bot's apart, the latest made last", () => {
   keepSetupLink("casey:personal", "grok-bot", null, 7);
   expect(keptSetupLinks("casey:personal", 8)).toEqual([renewed]);
   keepSetupLink("casey:personal", "devin", null, 9);
+});
+
+const ready = { state: "ready", sessionUrl: null, detail: null, replyState: "verified" } as const;
+const asked = 1_000_000;
+const wait = (status: Parameters<typeof externalWaiting>[0], after = 0, unanswered = true) =>
+  externalWaiting(status, { unanswered, askedAt: asked, now: asked + after })?.word;
+
+it("says in the chat what a connected bot's answer is waiting on", () => {
+  expect(externalWaiting(ready, { sending: true, unanswered: true, now: asked })?.word).toBe(
+    "Sending",
+  );
+  expect(wait({ ...ready, state: "sending" })).toBe("Sending");
+  expect(wait({ ...ready, pendingReplies: 1 })).toBe("Working");
+  expect(wait({ ...ready, state: "working", replyState: null })).toBe("Working");
+  expect(wait({ ...ready, state: "working", detail: "sync_delayed" })).toBe("Reconnecting");
+});
+
+it("says so once the answer is slow", () => {
+  expect(wait({ ...ready, pendingReplies: 1 }, SLOW_REPLY_MS - 1)).toBe("Working");
+  expect(wait({ ...ready, pendingReplies: 1 }, SLOW_REPLY_MS)).toBe("Still working");
+  expect(wait({ ...ready, state: "working" }, SLOW_REPLY_MS)).toBe("Still working");
+});
+
+it("says when no answer can arrive any more, and nothing once one has", () => {
+  const none = externalWaiting(ready, { unanswered: true, askedAt: asked, now: asked });
+  expect(none).toMatchObject({ loader: "still", word: "No reply arrived. Send it again" });
+  // An old chat that ends on an unanswered message is left alone.
+  expect(wait(ready, NO_REPLY_SHOWN_MS - 1)).toBe("No reply arrived. Send it again");
+  expect(wait(ready, NO_REPLY_SHOWN_MS)).toBeUndefined();
+  expect(externalWaiting(ready, { unanswered: true, now: asked })).toBeUndefined();
+  expect(wait(ready, 0, false)).toBeUndefined();
+  // Without replies set up, answers never show here, so none is missing.
+  expect(wait({ ...ready, replyState: "off" })).toBeUndefined();
+  expect(wait({ ...ready, replyState: null })).toBeUndefined();
+  expect(wait({ ...ready, state: "uncertain" })).toBeUndefined();
+  expect(wait(undefined)).toBeUndefined();
 });
