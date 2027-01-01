@@ -13,7 +13,8 @@ import { botInstruction } from "@/agents/bot-instruction";
 
 type Job = Pick<BotJob, "hostId" | "machineId" | "status" | "actions" | "sessions"> &
   Partial<Pick<BotJob, "shared" | "goal" | "progress">>;
-type Chat = Pick<AgentInfo, "id" | "queue" | "status"> & { turnId?: AgentInfo["turnId"] };
+type Chat = Pick<AgentInfo, "id" | "queue" | "status"> &
+  Partial<Pick<AgentInfo, "turnId" | "queuePaused">>;
 /** An instruction handed to a chat whose turn has not been reported as finished. */
 export interface Delivered {
   id: string;
@@ -23,7 +24,15 @@ export interface EndedBotWork {
   /** Queued instructions to take out. */
   remove: Extract<AgentOperation, { kind: "queue-remove" }>[];
   /** Running turns to interrupt, once the machine confirms `id` has not finished. */
-  interrupt: { id: string; sessionId: string; turnId: string }[];
+  /**
+   * `noteChanged` marks a turn ended for a changed note in a chat whose queue was running: ending
+   * it pauses that queue, which handing back then resumes.
+   */
+  interrupt: { id: string; sessionId: string; turnId: string; noteChanged?: true }[];
+  /** Chats whose queue only a note change paused, now that the bot has been handed back. */
+  resume: string[];
+  /** Chats the host has since resumed themselves, so a later pause there is their own. */
+  forget: string[];
 }
 
 /** Whether a queued instruction carries this note, so a note cut short does not match its old self. */
@@ -38,10 +47,19 @@ export function endedBotWork(
   delivered: Delivered[],
   user: string,
   machine: string,
+  /** Chats whose queue a note change paused (`clearEndedBotWork` keeps it). */
+  noteChanged: ReadonlySet<string> = new Set(),
 ): EndedBotWork {
-  const work: EndedBotWork = { remove: [], interrupt: [] };
+  const work: EndedBotWork = { remove: [], interrupt: [], resume: [], forget: [] };
   for (const job of jobs) {
     if (job.hostId !== user || job.machineId !== machine) continue;
+    for (const chat of chats) {
+      if (!noteChanged.has(chat.id) || !job.sessions?.includes(chat.id)) continue;
+      // The turn is still ending while the chat waits on its approval.
+      if (chat.status === "needs_input") continue;
+      if (!chat.queuePaused) work.forget.push(chat.id);
+      else if (job.status === "working") work.resume.push(chat.id);
+    }
     // Changing a shared chat's note pauses its bot. What it queued under the old note goes, and
     // handing back sends the new one. Any other pause keeps its instruction for the resume.
     const goal = job.status === "paused" && job.shared ? job.goal : undefined;
@@ -70,7 +88,12 @@ export function endedBotWork(
             : ["starting", "working", "needs_input"]
           : [];
       if (running && chat.turnId && statuses.includes(chat.status))
-        work.interrupt.push({ id: running.id, sessionId: chat.id, turnId: chat.turnId });
+        work.interrupt.push({
+          id: running.id,
+          sessionId: chat.id,
+          turnId: chat.turnId,
+          ...(reworded && !chat.queuePaused && { noteChanged: true as const }),
+        });
     }
   }
   return work;
@@ -93,13 +116,26 @@ type Request = (operation: AgentOperation) => Promise<{
   queuedCompletion?: unknown;
 }>;
 
-/** Applies `endedBotWork` on one machine. A failure is retried on the next look. */
-export async function clearEndedBotWork(work: EndedBotWork, request: Request) {
+/**
+ * Applies `endedBotWork` on one machine. A failure is retried on the next look. `noteChanged` is
+ * kept between looks: the chats whose queue this paused by ending a turn for a changed note.
+ */
+export async function clearEndedBotWork(
+  work: EndedBotWork,
+  request: Request,
+  noteChanged = new Set<string>(),
+) {
+  for (const id of work.forget) noteChanged.delete(id);
+  for (const sessionId of work.resume) {
+    noteChanged.delete(sessionId);
+    await request({ kind: "queue-pause", sessionId, paused: false }).catch(() => undefined);
+  }
   for (const operation of work.remove) await request(operation).catch(() => undefined);
-  for (const { id, sessionId, turnId } of work.interrupt) {
+  for (const { id, sessionId, turnId, noteChanged: changed } of work.interrupt) {
     // The bot's turn may have ended and the host started their own since the last look.
     const done = await request({ kind: "queue-completion", sessionId, id }).catch(() => null);
     if (!done || done.status !== "ok" || done.queuedCompletion) continue;
+    if (changed) noteChanged.add(sessionId);
     await request({ kind: "interrupt", sessionId, turnId }).catch(() => undefined);
   }
 }
