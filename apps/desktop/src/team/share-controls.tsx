@@ -1,11 +1,19 @@
 import { EmptyState } from "@/components/ui/empty-state";
-import { useState, type ReactNode } from "react";
+import { useContext, useState, type ReactNode } from "react";
 import { ChevronRight, Eye, EyeOff, GitFork, Lock, MessageSquare, Plus, X } from "lucide-react";
 import type { ChatShare, ShareAccess } from "@concors/api-client";
 import { useShareAction } from "./use-share-action";
 import { ProviderIcon } from "@/agents/provider-icon";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { CompactLayoutContext } from "@/components/compact-layout";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { Field, fieldStack } from "@/components/ui/form-field";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectOption } from "@/components/ui/select";
@@ -297,73 +305,109 @@ export function ChatVisibility({
         </Button>
       )}
       {(first || canShare) && (
-        <Popover open={open} onOpenChange={setOpen}>
-          <PopoverTrigger asChild>
+        <AccessSurface
+          open={open}
+          onOpenChange={setOpen}
+          trigger={
             <Button size="sm" variant="ghost" className="max-w-[40%] min-w-0" title={visible}>
               {first ? <Eye /> : <Lock />}
               <span className="truncate">{visible}</span>
             </Button>
-          </PopoverTrigger>
-          <PopoverContent align="end" aria-label="Chat access" className={pickerClass}>
-            <div className={fieldStack}>
-              {sharing && chat && canShare && (
-                <ShareForm
-                  sharing={sharing}
-                  chat={chat}
-                  taken={shared}
-                  close={() => setOpen(false)}
-                />
-              )}
-              {first && (
-                <div role="group" aria-label="Who has access">
-                  <p className="pb-ds-1 text-xs text-fg-secondary">Who has access</p>
-                  <div className="flex min-h-(--ds-size-menu-item) items-center justify-between gap-ds-2">
-                    <span className="truncate">You</span>
-                    <span className="shrink-0 text-xs text-fg-secondary">Owner</span>
-                  </div>
-                  {shared.map((s) => (
-                    <div
-                      key={s.id}
-                      className="flex min-h-(--ds-size-menu-item) items-center gap-ds-2 py-ds-1"
-                    >
-                      {s.recipient && <PickMark pick={s.recipient} />}
-                      <span className="min-w-0 flex-1 truncate">{s.label}</span>
-                      {s.setAccess ? (
-                        <AccessSelect
-                          stop
-                          label={"Access for " + s.label}
-                          value={s.access}
-                          disabled={busy}
-                          onChange={(next) =>
-                            void run(async () => {
-                              if (next === "stop") await s.stop();
-                              else if (next !== s.access) await s.setAccess?.(next);
-                            })
-                          }
-                        />
-                      ) : (
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          disabled={busy}
-                          onClick={() => void run(s.stop)}
-                        >
-                          Stop sharing
-                        </Button>
-                      )}
-                    </div>
-                  ))}
-                  <p className="pt-ds-2 text-xs text-fg-secondary">
-                    Stopping access leaves the message and any private forks in place.
-                  </p>
-                  {error}
+          }
+        >
+          <div className={fieldStack}>
+            {sharing && chat && canShare && (
+              <ShareForm
+                sharing={sharing}
+                chat={chat}
+                taken={shared}
+                close={() => setOpen(false)}
+              />
+            )}
+            {first && (
+              <div role="group" aria-label="Who has access">
+                <p className="pb-ds-1 text-xs text-fg-secondary">Who has access</p>
+                <div className="flex min-h-(--ds-size-menu-item) items-center justify-between gap-ds-2">
+                  <span className="truncate">You</span>
+                  <span className="shrink-0 text-xs text-fg-secondary">Owner</span>
                 </div>
-              )}
-            </div>
-          </PopoverContent>
-        </Popover>
+                {shared.map((s) => (
+                  <div
+                    key={s.id}
+                    className="flex min-h-(--ds-size-menu-item) items-center gap-ds-2 py-ds-1"
+                  >
+                    {s.recipient && <PickMark pick={s.recipient} />}
+                    <span className="min-w-0 flex-1 truncate">{s.label}</span>
+                    {s.setAccess ? (
+                      <AccessSelect
+                        stop
+                        label={"Access for " + s.label}
+                        value={s.access}
+                        disabled={busy}
+                        onChange={(next) =>
+                          void run(async () => {
+                            if (next === "stop") await s.stop();
+                            else if (next !== s.access) await s.setAccess?.(next);
+                          })
+                        }
+                      />
+                    ) : (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() => void run(s.stop)}
+                      >
+                        Stop sharing
+                      </Button>
+                    )}
+                  </div>
+                ))}
+                <p className="pt-ds-2 text-xs text-fg-secondary">
+                  Stopping access leaves the message and any private forks in place.
+                </p>
+                {error}
+              </div>
+            )}
+          </div>
+        </AccessSurface>
       )}
     </>
+  );
+}
+
+/** A popover under its button, and a bottom sheet on a phone, where a popover has no room. */
+function AccessSurface({
+  open,
+  onOpenChange,
+  trigger,
+  children,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  trigger: ReactNode;
+  children: ReactNode;
+}) {
+  const phone = useContext(CompactLayoutContext);
+  if (phone)
+    return (
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogTrigger asChild>{trigger}</DialogTrigger>
+        <DialogContent aria-describedby={undefined}>
+          <DialogHeader>
+            <DialogTitle>Chat access</DialogTitle>
+          </DialogHeader>
+          {children}
+        </DialogContent>
+      </Dialog>
+    );
+  return (
+    <Popover open={open} onOpenChange={onOpenChange}>
+      <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+      <PopoverContent align="end" aria-label="Chat access" className={pickerClass}>
+        {children}
+      </PopoverContent>
+    </Popover>
   );
 }
 

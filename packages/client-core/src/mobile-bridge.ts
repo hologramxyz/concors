@@ -119,7 +119,10 @@ export const MobileApiCallSchema = z.discriminatedUnion("method", [
     ]),
   }),
   z.object({ method: z.literal("stopChatShare"), args: z.tuple([z.uuid(), z.uuid()]) }),
-  z.object({ method: z.literal("setShareAccess"), args: z.tuple([z.uuid(), z.uuid(), shareAccess]) }),
+  z.object({
+    method: z.literal("setShareAccess"),
+    args: z.tuple([z.uuid(), z.uuid(), shareAccess]),
+  }),
   z.object({
     method: z.literal("steerChat"),
     args: z.tuple([

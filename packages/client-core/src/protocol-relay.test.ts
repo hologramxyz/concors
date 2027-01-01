@@ -53,6 +53,7 @@ function setup(beforeSend?: Parameters<typeof createProtocolRelay>[2]) {
       commandId: command.commandId,
       outcome: { status: "rejected", code: "INVALID_OPERATION", message: "fixture" },
     })),
+    requestWatch: vi.fn<RelayConnection["requestWatch"]>(async () => ({ kind: "revoked" })),
     requestAgent: vi.fn<RelayConnection["requestAgent"]>(async (_, requestId) => ({
       type: "agent.result",
       requestId,
@@ -205,6 +206,18 @@ describe("offline UI protocol relay", () => {
       { kind: "cancel", dictationId },
       expect.any(String),
     );
+  });
+  it("relays a chat-sharing request, so a phone can share a chat", async () => {
+    const { connection, relay, messages } = setup();
+    await relay.receive(hello);
+    const operation = { kind: "revoke", grantId: id } as const;
+    await relay.receive({ type: "watch.request", requestId: id, operation });
+    expect(connection.requestWatch).toHaveBeenCalledWith(operation);
+    expect(messages.at(-1)).toEqual({
+      type: "watch.result",
+      requestId: id,
+      outcome: { kind: "revoked" },
+    });
   });
   it("relays resource requests without changing process identities", async () => {
     const { connection, relay, messages } = setup();

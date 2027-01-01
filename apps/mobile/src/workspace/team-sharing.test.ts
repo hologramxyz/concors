@@ -93,20 +93,18 @@ describe("native team bot permission", () => {
     await authorize(job("stop"));
     expect(ask).not.toHaveBeenCalled();
     await authorize({
-      method: "assignSession",
+      method: "shareChat",
       args: [
         "team",
         {
           id: "id",
           botId: "bot",
+          access: "steer",
           sessionId: "chat",
           machineId: "machine",
           projectId: "project",
-          provider: "codex",
-          goal: "Ship",
-          doneWhen: "Shipped",
-          autoContinue: true,
-          maxSteps: 1,
+          title: "Chat",
+          projectName: "Project",
         },
       ],
     });
