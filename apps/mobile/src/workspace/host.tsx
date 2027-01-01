@@ -275,7 +275,7 @@ function SignedInWorkspace() {
   const renderer = useRef<WorkspaceRendererHandle>(null);
   const ready = useRef(false);
   const restarts = useRef<number[]>([]);
-  const drafts = useRef(new Map<string, string>());
+  const restartDrafts = useRef(new Map<string, string>());
   const restartRenderer = useCallback(() => {
     ready.current = false;
     setRendererKey((value) => value + 1);
@@ -688,7 +688,7 @@ function SignedInWorkspace() {
     if (!message || !alive.current || !current.state) return;
     if (message.type === "ready") {
       ready.current = true;
-      renderer.current?.send({ type: "drafts", drafts: Object.fromEntries(drafts.current) });
+      renderer.current?.send({ type: "drafts", drafts: Object.fromEntries(restartDrafts.current) });
       renderer.current?.send({ type: "state", state: current.state });
       return;
     }
@@ -696,7 +696,7 @@ function SignedInWorkspace() {
     if (message.type === "native-surfaces") return;
     if (message.type === "draft") {
       if (message.scope === current.state.scope)
-        keepDraft(drafts.current, message.key, message.value);
+        keepDraft(restartDrafts.current, message.key, message.value);
       return;
     }
     if (message.type === "protocol") {

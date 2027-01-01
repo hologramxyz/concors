@@ -13,7 +13,7 @@ import {
   type WebSocketLike,
 } from "@concors/daemon-client";
 import type { ClientMessage, ProcessPreview } from "@concors/protocol";
-import { setDraftStorage } from "@/agents/draft-storage";
+import type { DraftStorage } from "@/agents/draft-storage";
 
 type NativeWindow = Window & {
   ReactNativeWebView?: { postMessage(raw: string): void };
@@ -49,11 +49,12 @@ const keepDraft = (key: string, value: string | null) => {
       : message,
   );
 };
-setDraftStorage({
+/** Drafts the host holds in memory for a page iOS restarts. */
+export const restartDraftStorage: DraftStorage = {
   getItem: (key) => drafts.get(key) ?? null,
   setItem: (key, value) => keepDraft(key, value),
   removeItem: (key) => keepDraft(key, null),
-});
+};
 function receive(raw: unknown) {
   const result = MobileHostMessageSchema.safeParse(raw);
   if (!result.success) return;

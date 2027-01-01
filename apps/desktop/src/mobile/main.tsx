@@ -1,7 +1,7 @@
 import { createRoot } from "react-dom/client";
 import { IconProvider } from "@/components/icon-provider";
 import { MobileApp } from "./shell";
-import { getHostState, hostAction, sendHost } from "./bridge";
+import { getHostState, hostAction, restartDraftStorage, sendHost } from "./bridge";
 import { openExternal } from "./external";
 import { markPointerFocus } from "@/lib/pointer-focus";
 import { installRandomUUID } from "./platform";
@@ -12,12 +12,22 @@ import "./mobile.css";
 installRandomUUID(crypto);
 markPointerFocus();
 // Before the first chat renders: a draft is read the moment its composer does.
-setDraftStorage(
-  hostDraftStorage(getHostState, (key, value) => {
-    // The draft stays on screen and in memory; the next keystroke saves it again.
-    void hostAction({ kind: "draft", key, value }).catch(() => undefined);
-  }),
-);
+const savedDrafts = hostDraftStorage(getHostState, (key, value) => {
+  // The draft stays on screen and in memory; the next keystroke saves it again.
+  void hostAction({ kind: "draft", key, value }).catch(() => undefined);
+});
+// Two hosts keep drafts: the web one across a reload, the native one across a page restart.
+setDraftStorage({
+  getItem: (key) => savedDrafts.getItem(key) ?? restartDraftStorage.getItem(key),
+  setItem(key, value) {
+    restartDraftStorage.setItem(key, value);
+    savedDrafts.setItem(key, value);
+  },
+  removeItem(key) {
+    restartDraftStorage.removeItem(key);
+    savedDrafts.removeItem(key);
+  },
+});
 
 // Opaque-origin offline renderers cannot use the browser clipboard directly.
 Object.defineProperty(navigator, "clipboard", {

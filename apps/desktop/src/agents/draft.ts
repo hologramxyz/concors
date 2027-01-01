@@ -5,20 +5,12 @@ import {
   readDraft,
   savedAttachments,
   writeDraft,
-  type DraftStorage,
   type SavedDraft,
 } from "./draft-storage";
 import type { AgentOperation } from "@concors/protocol";
 import type { DraftAttachment } from "./attachment-uploads";
-/**
- * Where drafts are kept across a reload: localStorage, unless a host supplies its own. The phone's
- * renderer runs in a frame without localStorage, so its host keeps them (see mobile/drafts.ts).
- */
-let hostStorage: DraftStorage | null = null;
-export function setDraftStorage(next: DraftStorage | null) {
-  hostStorage = next;
-}
-const draftStorage = () => hostStorage ?? localStorage;
+// Both phone drafts changes set the host's storage: one place keeps it (draft-storage.ts).
+export { setDraftStorage } from "./draft-storage";
 /** Mobile keeps a per-machine draft scope while its native socket pauses/reconnects. */
 export const AgentDraftScopeContext = createContext<object | null>(null);
 export interface InputDraft {
