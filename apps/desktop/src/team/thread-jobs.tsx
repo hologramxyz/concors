@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { BotJob, TeamView, UpdateBotJob } from "@concors/api-client";
 import { BOT_JOB_CAPABILITY, QUEUED_COMPLETION_CAPABILITY } from "@concors/protocol";
 import { api } from "@/auth/api";
@@ -20,6 +20,7 @@ import { apiCache } from "@/data/api-resource";
 import { useTeam } from "./state";
 import { jobLabels, terminalJob } from "./job-control";
 import { heldByQueue } from "./ended-bot-work";
+import { HostJobsContext } from "./host-jobs";
 import { useProviders } from "./use-share-providers";
 import { useShareAction } from "./use-share-action";
 import { money } from "./credits";
@@ -539,5 +540,44 @@ export function ThreadJobs(scope: Scope) {
         <NewRequest scope={scope} bots={bots} close={() => setOpen(false)} refresh={refresh} />
       )}
     </>
+  );
+}
+
+/** Under the message a chat was shared with: its bot waiting for the host, who hands it back here.
+ * Changing that message changes the bot's note, which pauses it. */
+export function SharePaused({ messageId }: { messageId: string }) {
+  const { user, data, soloData } = useTeam();
+  const index = useContext(HostJobsContext);
+  const { run, busy, error } = useShareAction();
+  const job = index?.data?.find(
+    (j) => j.shared && j.threadId === messageId && j.hostId === user && j.status === "paused",
+  );
+  if (!index || !job) return null;
+  const bot = [data.data, soloData.data]
+    .flatMap((view) => view?.bots ?? [])
+    .find((b) => b.id === job.botId);
+  return (
+    <div data-share-paused className="mt-ds-1 flex flex-wrap items-center gap-ds-2 text-xs">
+      <span className="text-fg-secondary">
+        <span className="font-medium text-fg-primary">
+          {bot?.name ?? "Bot"} {jobLabels.paused}
+        </span>{" "}
+        {job.progress}
+      </span>
+      <Button
+        size="sm"
+        variant="secondary"
+        disabled={busy}
+        onClick={() =>
+          void run(async () => {
+            await api.updateBotJob(job.teamId, job.id, { kind: "resume" });
+            await index.refresh();
+          })
+        }
+      >
+        Hand back
+      </Button>
+      {error}
+    </div>
   );
 }
