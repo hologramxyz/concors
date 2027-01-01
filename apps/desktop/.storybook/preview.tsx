@@ -6,6 +6,7 @@ import { TooltipProvider } from "../src/components/ui/tooltip";
 import { markPointerFocus } from "../src/lib/pointer-focus";
 import "../src/styles.css";
 import "./preview.css";
+import { finishScriptAnimations } from "./script-animations";
 
 // Focus is marked as in the app (main.tsx): keyboard focus draws the full ring, a click does not.
 markPointerFocus();
@@ -33,6 +34,12 @@ const withProviders: Decorator = (Story) => (
 
 const preview: Preview = {
   decorators: [withProviders, withTheme],
+  // Before the accessibility check, which Storybook runs after this: hooks run last to first, and
+  // the addon's comes before the project's. Only in the test run; the Storybook people open waits
+  // for every animation by itself.
+  afterEach: async () => {
+    if ("__vitest_browser__" in globalThis) await finishScriptAnimations();
+  },
   globalTypes: {
     theme: {
       description: "Color mode",

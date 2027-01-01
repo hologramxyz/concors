@@ -30,6 +30,11 @@ lands mid-animation and fails at random. Close a menu or dialog before `play` en
 open, Radix hides the rest of the page from assistive technology, and the accessibility check that
 runs after `play` reports the hidden trigger.
 
+The checks after `play` read the story at rest. Storybook finishes CSS animations and transitions
+before them, and `.storybook/script-animations.ts` does the same for the ones made in script
+(`element.animate`), which it leaves running: a story that ended during a fade was measured
+part-way through it, and failed on contrast only when the runner happened to catch the last frames.
+
 ## Writing a story
 
 Put `name.stories.tsx` beside the component. Cover the states that are hard to reach in the running
