@@ -662,12 +662,15 @@ export function Chat({
   useEffect(() => {
     if (changesOpen && sessionId) setPageBeside(sessionId, null);
   }, [changesOpen, sessionId]);
+  // The page is held whole in memory: it goes when the chat does, and a chat opens without it.
+  useEffect(() => () => setPageBeside(sessionId, null), [sessionId]);
   const pageBesideContext = useMemo(
     () =>
       pageTabs && sessionId
         ? {
             shown: pageBeside?.id ?? null,
             open: (page: PageToOpen) => {
+              setSubAgent(null);
               setChangesOpen(sessionId, false);
               setPageBeside(sessionId, page);
             },
@@ -848,8 +851,11 @@ export function Chat({
         return;
       const pane = root.current?.closest("[data-pane-id]");
       if (!pane?.contains(document.activeElement)) return;
-      // Escape there closes the sub-agent panel; it must not also stop the turn behind it.
-      if (document.activeElement?.closest(".sub-agent-panel, [data-side-panel-header]")) return;
+      // Escape there closes the sub-agent or page panel; it must not also stop the turn behind it.
+      if (
+        document.activeElement?.closest(".sub-agent-panel, .page-panel, [data-side-panel-header]")
+      )
+        return;
       // Escape dismisses menus, dialogs and shortcut sequences before stopping a turn.
       if (
         document.querySelector(

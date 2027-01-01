@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect, useRef } from "react";
 import { FileCode } from "lucide-react";
 
 import { SidePanel, SidePanelClose, SidePanelTitle } from "@/components/ui/side-panel";
@@ -12,6 +12,19 @@ const PageBody = lazy(() => import("@/files/page-tab").then((tab) => ({ default:
  * page tab's toolbar and sandboxed frame below its header. In a narrow pane it covers the chat.
  */
 export function PagePanel({ page, onClose }: { page: PageToOpen; onClose: () => void }) {
+  // Focus comes to the panel, so Escape closes it straight away, and goes back to where it was.
+  const body = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const opener = document.activeElement;
+    const node = body.current;
+    node?.focus({ preventScroll: true });
+    return () => {
+      const held = document.activeElement;
+      if (held && held !== document.body && !node?.contains(held)) return;
+      if (opener instanceof HTMLElement && opener.isConnected)
+        opener.focus({ preventScroll: true });
+    };
+  }, []);
   return (
     <SidePanel
       label={`Page ${page.name}`}
@@ -29,15 +42,17 @@ export function PagePanel({ page, onClose }: { page: PageToOpen; onClose: () => 
         </>
       }
     >
-      <Suspense
-        fallback={
-          <p role="status" className="p-4 text-sm text-muted-foreground">
-            Opening page…
-          </p>
-        }
-      >
-        <PageBody key={page.id} page={page} />
-      </Suspense>
+      <div ref={body} tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
+        <Suspense
+          fallback={
+            <p role="status" className="p-4 text-sm text-muted-foreground">
+              Opening page…
+            </p>
+          }
+        >
+          <PageBody key={page.id} page={page} />
+        </Suspense>
+      </div>
     </SidePanel>
   );
 }

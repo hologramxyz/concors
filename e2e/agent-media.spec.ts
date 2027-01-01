@@ -162,8 +162,8 @@ test("a page, a picture and a video an agent made show in its reply, on a comput
     await shot("agent-media-page-covering");
     await page.setViewportSize({ width: 1360, height: 850 });
 
-    // Closing it gives the chat its width back.
-    await page.getByRole("button", { name: "Close page" }).click();
+    // Escape closes it straight after Open, and gives the chat its width back.
+    await page.keyboard.press("Escape");
     await expect(page.getByRole("complementary", { name: /^Page / })).toHaveCount(0);
     await expect.poll(chatWidth).toBe(alone);
 
