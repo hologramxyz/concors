@@ -1279,6 +1279,25 @@ it("recovers an interrupted delegated turn reserved just before restart", async 
   ).toMatchObject({ status: "ok", queuedCompletion: { status: "interrupted" } });
 });
 
+it("does not call a follow-up interrupted when it was delivered before its removal arrived", async () => {
+  const { a, id } = await setup();
+  const queued = async (text: string) => {
+    const requestId = randomUUID();
+    await action(a, { kind: "queue-add", sessionId: id, text, trackCompletion: true }, requestId);
+    return requestId;
+  };
+  const completion = async (requestId: string) => {
+    await action(a, { kind: "queue-remove", sessionId: id, id: requestId });
+    return (await action(a, { kind: "queue-completion", sessionId: id, id: requestId })).outcome;
+  };
+  const delivered = await queued("go on");
+  await expect.poll(() => a.agents[0]?.status).toBe("working");
+  expect(await completion(delivered)).not.toHaveProperty("queuedCompletion");
+  expect(await completion(await queued("and then this"))).toMatchObject({
+    queuedCompletion: { status: "interrupted" },
+  });
+});
+
 it("keeps queued attachment bytes private and removes canceled follow-ups", async () => {
   const { a, id } = await setup();
   await action(a, { kind: "queue-pause", sessionId: id, paused: true });

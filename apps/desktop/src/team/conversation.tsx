@@ -1,6 +1,9 @@
 import { joinable } from "./addable-bots";
 import { ThreadPanel } from "./thread-panel";
 import { ThreadJobs } from "./thread-jobs";
+import { BotTask, BotTaskSkeleton, type TaskScope } from "./bot-task";
+import { taskChat } from "./task-chat";
+import { taskEnded, taskLive, threadTask, typedQuestion } from "./task-look";
 import { BotGreeting } from "./bot-greeting";
 import { BotStartersCard } from "./bot-starters-card";
 import { replyParts } from "./reply-parts";
@@ -20,9 +23,10 @@ import {
 import { JumpToLatest } from "@/components/ui/jump-to-latest";
 import { EmptyState } from "@/components/ui/empty-state";
 import { EditMessage, MessageActions, type MessageAction } from "./message-actions";
-import type { TeamRoomView, TeamMessage, TeamView } from "@concors/api-client";
+import type { TeamRoomView, TeamMessage, TeamTask, TeamView } from "@concors/api-client";
 import type { WorkspaceSnapshot } from "@concors/protocol";
 import {
+  ArrowLeft,
   Star,
   Bookmark,
   Pin,
@@ -64,6 +68,8 @@ import { ChannelSettingsDialog } from "./channel-settings";
 import { canStreamReplies, StreamingReply, WorkingRow } from "./streaming-reply";
 import { TYPING_LINE, TypingIndicator } from "./typing-indicator";
 import { addressedBots } from "./credits";
+import { namesSomeone } from "./names-someone";
+import { useFleet } from "@/machines/fleet-context";
 import { EditBotButton, ManagedBotRename } from "./rename-bot";
 import { BotAvatarButton } from "./bot-customize";
 import { TeamComposer } from "./composer";
@@ -87,6 +93,7 @@ import {
   type ChannelNotif,
 } from "./state";
 import { EdgeFade } from "@/components/ui/edge-fade";
+import { PaneHeaderButton } from "@/components/ui/pane-header";
 import { SidePanelClose, SidePanelPresence, SidePanelTitle } from "@/components/ui/side-panel";
 import { OwnMessage } from "@/components/ui/own-message";
 import { duration } from "@/lib/motion";
@@ -254,6 +261,7 @@ export function TeamConversation({
   workspace: WorkspaceSnapshot | null;
 }) {
   const { user: signedIn, data, home, markSeen, seen, starred, toggleStar, place } = useTeam();
+  const fleet = useFleet();
   const user = local ? (signedIn ?? "local") : signedIn;
   const onMachine = !!local;
   const compact = useContext(CompactLayoutContext);
@@ -309,6 +317,8 @@ export function TeamConversation({
     [threadError, setThreadError] = useState<{ threadId: string; text: string } | null>(null),
     [customizingBot, setCustomizingBot] = useState(false),
     [botSettingsOpen, setBotSettingsOpen] = useState(false),
+    [replyTask, setReplyTask] = useState<string>(),
+    [settingsFor, setSettingsFor] = useState<string>(),
     [channelSettings, setChannelSettings] = useState<"about" | "members" | "add" | null>(null),
     [notif, setNotif] = useState<ChannelNotif>(() => readChannelNotif(id, user)),
     [searchOpen, setSearchOpen] = useState(false),
@@ -520,6 +530,10 @@ export function TeamConversation({
           ),
       savedIds,
       reactions,
+      // The live page says how a task is now. An older page has it as it was when it loaded.
+      tasks: new Map<string, TeamTask>(
+        [...pages].reverse().flatMap((p) => (p.tasks ?? []).map((t) => [t.messageId, t] as const)),
+      ),
       actions: [
         ...new Map(
           [...pages].reverse().flatMap((p) => p.actions.map((a) => [a.id, a] as const)),
@@ -576,8 +590,13 @@ export function TeamConversation({
   for (const m of allMessages)
     for (const c of m.cards)
       if (c.kind === "action" && !actionHome.has(c.id)) actionHome.set(c.id, m.id);
+  const { tasks } = history;
   const cardsOf = (m: TeamMessage) =>
-    m.cards.filter((c) => c.kind !== "action" || actionHome.get(c.id) === m.id);
+    m.cards.filter(
+      (c) =>
+        c.kind !== "action" ||
+        (actionHome.get(c.id) === m.id && !tasks.get(m.id)?.actions.includes(c.id)),
+    );
 
   // A bot made a moment ago speaks first: its first turn starts once its new DM has loaded.
   const loaded = !!thread.data;
@@ -593,9 +612,15 @@ export function TeamConversation({
       .catch(() => undefined);
   }, [bot, loaded, id, teamId, target, threadResource]);
   const workingTurns = (thread.data?.turns ?? []).filter((t) => t.status === "reserved");
-  const mainWorking = workingTurns.filter((t) => !messageById.get(t.messageId)?.threadId);
+  // A task's own message says what its bot is doing, so its turn has no row of its own.
+  const onTask = new Set([...tasks.values()].map((task) => task.turnId));
+  const mainWorking = workingTurns.filter(
+    (t) => !messageById.get(t.messageId)?.threadId && !onTask.has(t.id),
+  );
   const threadWorking = activeThreadId
-    ? workingTurns.filter((t) => messageById.get(t.messageId)?.threadId === activeThreadId)
+    ? workingTurns.filter(
+        (t) => messageById.get(t.messageId)?.threadId === activeThreadId && !tasks.has(t.messageId),
+      )
     : [];
 
   // Keep one indicator from submission through the first poll, even if a poll beats the POST.
@@ -668,6 +693,7 @@ export function TeamConversation({
   const openThread = (threadId: string | null) => {
     if (activeShare) sharing?.select(null);
     setTab("Messages");
+    setReplyTask(undefined);
     setActiveThreadId(threadId);
   };
   const jumpToMessage = (m: TeamMessage) => {
@@ -683,6 +709,22 @@ export function TeamConversation({
   };
 
   if (!room) return <p className="p-6 text-muted-foreground">This conversation is unavailable.</p>;
+
+  // The task the open thread is about: pinned above it, and what a plain reply there is for.
+  const pinned = activeThreadId
+    ? threadTask(tasks.values(), activeThreadId, replyTask ?? threadEntry?.under?.task)
+    : undefined;
+  const replyBot =
+    pinned &&
+    view.bots.find((b) => b.id === pinned.botId && room.bots.includes(b.id) && !b.externalProvider);
+  const answerable = (() => {
+    // A task its host ended or paused shows no question, so a reply there is not an answer.
+    if (!pinned || !taskLive(pinned)) return undefined;
+    const { source, agent } = taskChat(pinned, user, fleet) ?? {};
+    const connection = source?.canEdit ? source.connection.transport : null;
+    const asked = typedQuestion(agent);
+    return agent && connection && asked ? { ...asked, sessionId: agent.id, connection } : undefined;
+  })();
 
   const name = roomName(room, view, user);
   // A new bot's DM, before the person has written: what it can be put to work on (Devin-style).
@@ -739,6 +781,15 @@ export function TeamConversation({
       return;
     }
     const botCount = local ? 0 : addressedBots(text, room, view);
+    // A plain reply to your bot's question goes straight to the chat that asked it. A question that
+    // arrived while someone typed an instruction must not take the instruction as its answer.
+    const asking =
+      threadId &&
+      replyBot &&
+      !namesSomeone(text, room, view) &&
+      answerable?.pending.id === submitted.under?.question
+        ? answerable
+        : undefined;
     const info = home.data;
     if (botCount && info && info.micros < info.turnReserve * botCount) {
       // The composer already shows the shortfall. Keyboard and dictation submits
@@ -770,12 +821,26 @@ export function TeamConversation({
         ref.current.key = "";
         return;
       }
+      if (asking) {
+        const { outcome } = await asking.connection.requestAgent(
+          {
+            kind: "respond",
+            sessionId: asking.sessionId,
+            pendingId: asking.pending.id,
+            answers: { [asking.question.id]: [text.trim()] },
+          },
+          ref.current.id,
+        );
+        if (outcome.status === "error") throw new Error(outcome.message);
+      }
       await api.sendTeamMessage(teamId, id, {
         id: ref.current.id,
         text,
         binding,
+        ...(asking ? { answer: true } : {}),
         ...(external ? { external } : {}),
-        ...(threadId ? { threadId } : {}),
+        // Names the task shown above the thread. The server files the reply under the same thread.
+        ...(threadId ? { threadId: pinned?.messageId ?? threadId } : {}),
       });
       if (threadId) clearReply(submitted);
       else clearDraft(submitted);
@@ -853,6 +918,18 @@ export function TeamConversation({
     onSettled: () => Promise.all([thread.refresh(), data.refresh()]),
   };
 
+  const taskScope: TaskScope = {
+    ...cardProps,
+    refresh: () => Promise.all([thread.refresh(), data.refresh()]),
+    reply: (task) => {
+      openThread(task.threadId);
+      setReplyTask(task.id);
+      // A phone's thread opens without its keyboard. Reply asks for it.
+      window.setTimeout(() => threadComposer.current?.focus({ preventScroll: true }), 50);
+    },
+    botSettings: setSettingsFor,
+  };
+
   const people = view.members.filter((m) => room.people.includes(m.id));
   const peer = people.find((p) => p.id !== user);
   const bots = view.bots.filter((b) => room.bots.includes(b.id));
@@ -865,6 +942,14 @@ export function TeamConversation({
   const activeParent = activeThreadId ? messageById.get(activeThreadId) : undefined;
   const activeReplies = activeThreadId ? (repliesByThread.get(activeThreadId) ?? []) : [];
 
+  // Opened from a stuck task, over the channel it is in.
+  const taskBot = view.bots.find((b) => b.id === settingsFor && b.owner === user);
+  // Its automations live in its own chat, not in the channel the task is in.
+  const taskBotRoom = view.rooms.find(
+    (r) =>
+      r.kind === "dm" && r.bots.includes(settingsFor ?? "") && !!user && r.people.includes(user),
+  );
+  const customized = bot ?? taskBot;
   const updateBotModel = async (botId: string, model: string) => {
     await api.teamCommand(teamId, { kind: "configure_bot", botId, model });
     await data.refresh();
@@ -1087,6 +1172,7 @@ export function TeamConversation({
       [],
     );
 
+    const task = m.deletedAt ? undefined : tasks.get(m.id);
     const mine = !!user && !m.botId && m.userId === user;
     const inThread = !options.allowReply;
     const currentDraft = inThread ? threadDraft : draft;
@@ -1374,6 +1460,8 @@ export function TeamConversation({
               }
               close={() => setEditing(null)}
             />
+          ) : task ? (
+            <BotTask task={task} scope={taskScope} inThread={inThread} />
           ) : (
             m.text && (
               <div
@@ -1792,7 +1880,13 @@ export function TeamConversation({
                     empty={!allMessages.length && !sending && !thread.error}
                   />
                 )}
-                {!topMessages.length && !bot && (
+                {!bot && room.kind === "channel" && !thread.data && !thread.error && (
+                  <div role="status" className="motion-safe:animate-pulse">
+                    <span className="sr-only">Loading conversation</span>
+                    <BotTaskSkeleton />
+                  </div>
+                )}
+                {!topMessages.length && !bot && (room.kind !== "channel" || !!thread.data) && (
                   <EmptyState
                     icon={
                       room.kind !== "channel" ? (
@@ -1988,8 +2082,16 @@ export function TeamConversation({
           />
         ) : activeParent ? (
           <ThreadPanel
-            header={
+            header={(beside) => (
               <>
+                {!beside && (
+                  <PaneHeaderButton
+                    aria-label="Back to conversation"
+                    onClick={() => setActiveThreadId(null)}
+                  >
+                    <ArrowLeft />
+                  </PaneHeaderButton>
+                )}
                 <SidePanelTitle
                   icon={<MessageSquare />}
                   detail={room.kind === "channel" ? <ChannelName channel={room} /> : name}
@@ -1998,8 +2100,15 @@ export function TeamConversation({
                 </SidePanelTitle>
                 <SidePanelClose label="Close thread" onClick={() => setActiveThreadId(null)} />
               </>
-            }
+            )}
           >
+            {pinned && (
+              // Above the replies rather than among them, so it says how the work goes however
+              // long they get.
+              <div className="shrink-0 border-b border-border-subtle bg-surface px-ds-4 py-ds-3">
+                <BotTask key={pinned.id} task={pinned} scope={taskScope} inThread />
+              </div>
+            )}
             <div className="relative flex min-h-0 flex-1 flex-col">
               <EdgeFade scroller={threadLog} size="large" className="flex-1 bg-surface">
                 <div
@@ -2013,16 +2122,19 @@ export function TeamConversation({
                     setAwayInThread(nearThreadEnd.current ? null : activeParent.id);
                   }}
                 >
-                  {renderMessage(activeParent, undefined, { allowReply: false })}
+                  {pinned?.messageId !== activeParent.id &&
+                    renderMessage(activeParent, undefined, { allowReply: false })}
                   {home.data?.botJobs &&
                     !local &&
                     room.kind === "channel" &&
-                    !activeParent.deletedAt && (
+                    !activeParent.deletedAt &&
+                    (!pinned || taskEnded(pinned)) && (
                       <ThreadJobs
                         key={activeParent.id}
                         teamId={teamId}
                         roomId={id}
                         threadId={activeParent.id}
+                        askOnly={!!thread.data?.tasks}
                       />
                     )}
                   <div className="my-3 flex items-center gap-3">
@@ -2034,10 +2146,12 @@ export function TeamConversation({
                     <span className="h-px flex-1 bg-border/70" />
                   </div>
                   {activeReplies.map((r, i) =>
-                    renderMessage(r, activeReplies[i - 1], {
-                      allowReply: false,
-                      next: activeReplies[i + 1],
-                    }),
+                    r.id === pinned?.messageId
+                      ? null
+                      : renderMessage(r, activeReplies[i - 1], {
+                          allowReply: false,
+                          next: activeReplies[i + 1],
+                        }),
                   )}
                   {renderWorking(true)}
                   <div ref={threadEnd} />
@@ -2075,22 +2189,46 @@ export function TeamConversation({
                 user={user}
                 onEditLast={() => editLast(activeReplies)}
                 draft={threadDraft}
-                onDraft={setThreadDraft}
+                onDraft={(text) =>
+                  setThreadDraft(
+                    text,
+                    pinned && { task: pinned.id, question: answerable?.pending.id },
+                  )
+                }
                 pending={!!threadPending}
                 onSend={() => void sendMessage(activeParent.id)}
-                placeholder="Reply…"
+                placeholder={replyBot ? "Reply to " + replyBot.name : "Reply…"}
+                goesTo={replyBot && !namesSomeone(threadDraft, room, view) ? replyBot : undefined}
               />
             </div>
           </ThreadPanel>
         ) : null}
       </SidePanelPresence>
 
-      {customizingBot && bot && bot.owner === user && (
+      {taskBot && (
+        <BotSettings
+          open
+          onOpenChange={(open) => !open && setSettingsFor(undefined)}
+          trigger={false}
+          teamId={teamId}
+          room={taskBotRoom?.id ?? id}
+          bot={taskBot}
+          view={view}
+          working={false}
+          onCustomize={() => setCustomizingBot(true)}
+          onModel={(model) => updateBotModel(taskBot.id, model)}
+        />
+      )}
+      {customizingBot && customized && customized.owner === user && (
         <CustomizeBotDialog
-          botName={bot.name}
-          initialAppearance={bot.appearance}
+          botName={customized.name}
+          initialAppearance={customized.appearance}
           onSave={async (appearance) => {
-            await api.teamCommand(teamId, { kind: "configure_bot", botId: bot.id, appearance });
+            await api.teamCommand(teamId, {
+              kind: "configure_bot",
+              botId: customized.id,
+              appearance,
+            });
             await data.refresh();
           }}
           onClose={() => setCustomizingBot(false)}

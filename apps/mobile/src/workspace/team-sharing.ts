@@ -24,6 +24,8 @@ async function needsPermission(call: MobileApiCall, api: Pick<ApiClient, "teamVi
         (command.kind === "enable" && command.enabled)
       );
     }
+    case "updateTeamTask":
+      return call.args[2].kind === "retry" || call.args[2].kind === "resume";
     // Handing a chat to a bot, restarting its job, and reporting a finished coding turn each
     // give the bot something to run inference on, as a bot action does.
     case "teamAction":

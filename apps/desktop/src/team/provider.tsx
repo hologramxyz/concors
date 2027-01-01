@@ -10,7 +10,7 @@ export function TeamProvider({
   user: string | null;
   personalKey: string | null;
   onOpen: () => void;
-  onOpenSettings: (page: "team" | "usage") => void;
+  onOpenSettings: (page: "team" | "usage" | "machines") => void;
   children: ReactNode;
 }) {
   return (

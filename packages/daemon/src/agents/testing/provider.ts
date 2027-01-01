@@ -1,3 +1,4 @@
+import { setTimeout as pause } from "node:timers/promises";
 import { agentProviderName, type AgentProviderId } from "@concors/protocol";
 import type { AgentPlanUsage } from "@concors/protocol";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -403,6 +404,35 @@ export class TestAgentProvider implements AgentProvider {
     if (this.tools?.env?.CONCORS_CONTROL_URL && text === "primitive-control-run") {
       const turnId = this.turnId;
       void this.supervisorControlRun(turnId).catch(() => this.finish("failed", turnId));
+      return { turn: { id: turnId, status: "inProgress", items: [] } };
+    }
+    if (text.startsWith("release-checklist")) {
+      const turnId = this.turnId;
+      void this.releaseChecklist(turnId, text.includes("without Linux")).catch(() =>
+        this.finish("failed", turnId),
+      );
+      return { turn: { id: turnId, status: "inProgress", items: [] } };
+    }
+    if (text.startsWith("Try that again")) {
+      // Long enough to be stopped.
+      const turnId = this.turnId;
+      setTimeout(() => this.reply(turnId, "The nightly build passes again."), 4000);
+      return { turn: { id: turnId, status: "inProgress", items: [] } };
+    }
+    if (text === "signed-out") {
+      const turnId = this.turnId;
+      setTimeout(
+        () =>
+          this.emit("turn/completed", {
+            turn: {
+              id: turnId,
+              status: "failed",
+              items: [],
+              error: { message: "Not logged in. Please run codex login." },
+            },
+          }),
+        1500,
+      );
       return { turn: { id: turnId, status: "inProgress", items: [] } };
     }
     if (text === "primitive-usage-limit") {
@@ -1174,6 +1204,49 @@ export class TestAgentProvider implements AgentProvider {
         }, 150);
     }
     return { turn: { id: this.turnId, status: "inProgress", items: [] } };
+  }
+  /** A bot's coding chat in a channel: a plan it works through, with one question on the way. */
+  private async releaseChecklist(turnId: string, followUp: boolean) {
+    if (followUp) {
+      await pause(1500);
+      return this.reply(turnId, "Checklist is ready: 8 items, Linux left out.");
+    }
+    const steps = ["Read open pull requests", "Check the runners", "Write the list", "Share it"];
+    const plan = (active: number) =>
+      this.emit("turn/plan/updated", {
+        plan: steps.map((step, index) => ({
+          step,
+          status: index < active ? "completed" : index === active ? "inProgress" : "pending",
+        })),
+      });
+    const read = { id: `release-read-${turnId}`, type: "fileRead", path: "CHANGELOG.md" };
+    const pace = Number(process.env["CONCORS_RELEASE_PACE_MS"] ?? 8000);
+    plan(0);
+    await pause(pace / 2);
+    plan(1);
+    this.emit("item/started", { item: { ...read, status: "inProgress" } });
+    await pause(pace);
+    this.emit("item/completed", { item: { ...read, output: "0.21" } });
+    plan(2);
+    await this.onRequest(
+      "item/tool/requestUserInput",
+      {
+        threadId: this.threadId,
+        turnId,
+        itemId: "release-question",
+        questions: [
+          {
+            id: "windows",
+            header: "Windows",
+            question: "Should the Windows runner failure block the release?",
+          },
+        ],
+      },
+      "release-question-1",
+    );
+    plan(3);
+    await pause(pace);
+    this.reply(turnId, "Checklist is ready: 9 items, 2 still failing on main.");
   }
   private async reviewWorkspace(turnId: string) {
     const itemId = `review-${turnId}`;

@@ -1,5 +1,5 @@
 import { it, expect, vi } from "vitest";
-import { isUnread, writeChannelNotif } from "./state";
+import { draftStore, isUnread, writeChannelNotif } from "./state";
 vi.mock("@/auth/api", () => ({ api: {} }));
 vi.mock("@/data/api-resource", () => ({}));
 it("limits unread dots to the chosen activity per account even without storage", () => {
@@ -25,4 +25,16 @@ it("limits unread dots to the chosen activity per account even without storage",
   expect(isUnread({ ...channel, lastMentionAt: channel.lastAt }, seen, "alex")).toBe(true);
   writeChannelNotif(channel.id, "all", "alex");
   expect(isUnread(channel, seen, "alex")).toBe(true);
+});
+
+it("keeps the task and the question a draft was started under", () => {
+  const drafts = draftStore(null);
+  const under = { task: "older", question: "first" };
+  drafts.write("a", "No, ship", under);
+  drafts.write("a", "No, ship it", { task: "newer", question: "second" });
+  expect(drafts.read("a")).toEqual({ text: "No, ship it", under });
+  drafts.write("a", "");
+  drafts.write("a", "Skip Linux", { task: "older" });
+  drafts.write("a", "Skip Linux too", under);
+  expect(drafts.read("a")?.under).toEqual({ task: "older" });
 });

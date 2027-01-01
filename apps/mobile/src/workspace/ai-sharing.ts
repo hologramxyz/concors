@@ -24,7 +24,15 @@ type Gated = Extract<
   ClientMessage,
   { type: "agent.request" | "provider.request" | "schedule.request" | "trigger.request" }
 >;
-const READ_ONLY = new Set(["list-messages", "seen", "pin", "delete", "interrupt", "queue-remove"]);
+const READ_ONLY = new Set([
+  "list-messages",
+  "seen",
+  "pin",
+  "delete",
+  "interrupt",
+  "queue-remove",
+  "queue-completion",
+]);
 
 function gated(message: ClientMessage): message is Gated {
   if (message.type === "agent.request") {

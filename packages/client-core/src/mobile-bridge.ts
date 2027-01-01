@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  TASK_ACTIVITIES,
   teamAutomationCommandSchema,
   teamCommandSchema,
   botSetupInputSchema,
@@ -72,6 +73,8 @@ export const MobileApiCallSchema = z.discriminatedUnion("method", [
         threadId: z.uuid().nullish(),
         // The server refuses a message to a connected bot that does not name its provider.
         external: z.enum(["devin", "grok-bot"]).optional(),
+        // It answers a question the task's chat already has, so its bot does not answer it again.
+        answer: z.boolean().optional(),
       }),
     ]),
   }),
@@ -132,6 +135,52 @@ export const MobileApiCallSchema = z.discriminatedUnion("method", [
     args: z.tuple([
       z.uuid(),
       z.strictObject({
+        machine: id,
+        project: z.uuid(),
+        sessionId: z.uuid(),
+        status: z.enum(["done", "failed", "interrupted"]),
+        result: z.string().max(7000).optional(),
+      }),
+    ]),
+  }),
+  // A bot task's own controls, and what its chat on this phone's machine is doing.
+  z.object({
+    method: z.literal("updateTeamTask"),
+    args: z.tuple([
+      z.uuid(),
+      z.uuid(),
+      z.discriminatedUnion("kind", [
+        z.object({ kind: z.enum(["pause", "resume", "stop", "done"]) }),
+        z.object({ kind: z.literal("edit"), doneWhen: z.string().min(1).max(4000) }),
+        z.object({
+          kind: z.literal("retry"),
+          binding: z.object({ machine: id, daemonId: z.uuid() }).nullable(),
+        }),
+      ]),
+    ]),
+  }),
+  z.object({
+    method: z.literal("teamActionProgress"),
+    args: z.tuple([
+      z.uuid(),
+      z.object({
+        machine: id,
+        project: z.uuid(),
+        sessionId: z.uuid(),
+        state: z.enum(["working", "needs_input"]),
+        waiting: z.enum(["question", "approval"]).optional(),
+        activity: z.enum(TASK_ACTIVITIES).optional(),
+        step: z
+          .object({ now: z.number().int().positive(), total: z.number().int().positive() })
+          .optional(),
+      }),
+    ]),
+  }),
+  z.object({
+    method: z.literal("teamSessionCompletion"),
+    args: z.tuple([
+      z.uuid(),
+      z.object({
         machine: id,
         project: z.uuid(),
         sessionId: z.uuid(),

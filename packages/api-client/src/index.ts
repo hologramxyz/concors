@@ -131,9 +131,13 @@ export type {
   TeamAction,
   TeamCard,
   TaskStage,
+  TeamTask,
+  TeamTaskTurn,
 } from "./team.ts";
 
 export {
+  TASK_ACTIVITIES,
+  teamTask,
   devinOrganizationIdSchema,
   teamAutomationCommandSchema,
   teamCommandSchema,

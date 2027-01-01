@@ -58,6 +58,17 @@ function setup(ask = vi.fn(async () => true)) {
 }
 
 describe("native team bot permission", () => {
+  it("asks before a task runs again, and not before it stops", async () => {
+    const state = setup();
+    const change = (kind: "stop" | "resume"): MobileApiCall => ({
+      method: "updateTeamTask",
+      args: ["team", "task", { kind }],
+    });
+    await state.authorize(change("stop"));
+    expect(state.ask).not.toHaveBeenCalled();
+    await state.authorize(change("resume"));
+    expect(state.ask).toHaveBeenCalledOnce();
+  });
   it("covers a bot DM without a machine, a delegated result and automation changes in the same session", async () => {
     const { authorize, permission, ask, api, change } = setup();
     expect(teamSharingDisclosure).toContain("OpenRouter");

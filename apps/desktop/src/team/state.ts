@@ -58,8 +58,13 @@ function readStars(user: string | null): string[] {
     return [];
   }
 }
-function draftStore(owner: string | null) {
-  const entries = new Map<string, { text: string }>();
+/** What a reply was started under: the bot task above it, and the question that task was asking. */
+export interface DraftUnder {
+  task: string;
+  question?: string | undefined;
+}
+export function draftStore(owner: string | null) {
+  const entries = new Map<string, { text: string; under?: DraftUnder | undefined }>();
   const listeners = new Set<() => void>();
   return {
     owner,
@@ -74,8 +79,10 @@ function draftStore(owner: string | null) {
         listeners.delete(notify);
       };
     },
-    write(key: string, text: string) {
-      if (text) entries.set(key, { text });
+    /** `under` is what shows now. A draft keeps what it was started under. */
+    write(key: string, text: string, under?: DraftUnder) {
+      const started = entries.get(key);
+      if (text) entries.set(key, { text, under: started?.text.trim() ? started.under : under });
       else entries.delete(key);
       for (const listener of listeners) listener();
     },
@@ -95,7 +102,7 @@ export function useTeamDraft(team: string, room: string, parent: string | null) 
   const entry = useSyncExternalStore(drafts.subscribe, () => drafts.read(key));
   return [
     entry,
-    (text: string) => drafts.write(key, text),
+    (text: string, under?: DraftUnder) => drafts.write(key, text, under),
     (sent: { text: string }) => {
       if (drafts.read(key) === sent) drafts.write(key, "");
     },
@@ -120,7 +127,7 @@ export function useTeamState({
   personalKey: string | null;
   open: () => void;
   /** Settings → Team: the team, its people and bots. */
-  openSettings: (page: "team" | "usage") => void;
+  openSettings: (page: "team" | "usage" | "machines") => void;
 }) {
   const personal = usePersonalChannels(personalKey);
   const drafts = useMemo(() => draftStore(user), [user]);
@@ -273,6 +280,7 @@ export function useTeamState({
       openSettings("team");
     },
     openUsage: () => openSettings("usage"),
+    openMachines: () => openSettings("machines"),
   };
 }
 /** Both conversations and task requests target the machine selected on this page. */
