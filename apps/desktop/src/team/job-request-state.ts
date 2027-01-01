@@ -60,7 +60,8 @@ export function answerVerb(answer: Pick<AgentAnswered, "decision" | "label">): s
   return lasting ? `allowed ${lasting[1]?.toLowerCase()}` : "allowed once";
 }
 
-const PLACES = { tasks: "in Tasks", chat: "in the coding chat", bot: "on another device" };
+// The machine knows which surface answered, not which device, so the place never names a device.
+const PLACES = { tasks: "in Tasks", chat: "in the coding chat", bot: "in the bot’s chat" };
 
 /**
  * The line a settled request folds to. Answered on this card it says "You allowed once"; answered

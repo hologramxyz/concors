@@ -301,6 +301,12 @@ function Settled({
   );
 }
 
+/**
+ * Requests answered from a card in this window. A card is drawn again whenever its chat is opened
+ * somewhere else, and it still says "You allowed once" for the answer it sent.
+ */
+const answeredHere = new Set<string>();
+
 /** What this card has seen of a request, which the chat forgets once it is answered. */
 interface Seen {
   chat: string;
@@ -328,10 +334,15 @@ export function JobRequests({
   /** When the person last wrote in the bot's chat: a message since the request is not an answer. */
   repliedAt?: string | undefined;
 }) {
-  const waiting: Waiting[] = chats.flatMap((chat) =>
-    chat.pending[0] ? [{ chat, pending: chat.pending[0] }] : [],
-  );
-  const arriving = chats.filter((chat) => chat.status === "needs_input" && !chat.pending.length);
+  // A stopped task asks nothing more: what its chat asks after that is for work started since.
+  const waiting: Waiting[] =
+    job.status === "stopped"
+      ? []
+      : chats.flatMap((chat) => (chat.pending[0] ? [{ chat, pending: chat.pending[0] }] : []));
+  const arriving =
+    job.status === "stopped"
+      ? []
+      : chats.filter((chat) => chat.status === "needs_input" && !chat.pending.length);
   const [seen, setSeen] = useState<Record<string, Seen>>({});
   const [chosen, choose] = useState<string>();
   // Noted as they arrive, while rendering: the chat forgets a request once it is answered.
@@ -377,7 +388,10 @@ export function JobRequests({
           canEdit={machine.canEdit}
           nudged={!!repliedAt && repliedAt > (seen[open.pending.id]?.at ?? repliedAt)}
           onOpen={() => visit(open.chat)}
-          onSent={() => mark(open.pending.id, { here: true })}
+          onSent={() => {
+            answeredHere.add(open.pending.id);
+            mark(open.pending.id, { here: true });
+          }}
           onFailed={() => mark(open.pending.id, { late: true })}
         />
       )}
@@ -431,7 +445,10 @@ export function JobRequests({
         settled && (
           <Settled
             answer={settled.answer}
-            here={!!seen[settled.answer.id]?.here}
+            here={
+              settled.answer.surface === "bot" &&
+              (!!seen[settled.answer.id]?.here || answeredHere.has(settled.answer.id))
+            }
             late={!!seen[settled.answer.id]?.late}
             command={seen[settled.answer.id]?.command}
           />
