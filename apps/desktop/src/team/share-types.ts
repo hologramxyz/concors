@@ -37,6 +37,8 @@ export interface ShareRecipient {
   appearance?: Record<string, unknown> | null | undefined;
   /** Why this one cannot be chosen yet, shown beside the name. */
   unavailable?: string | undefined;
+  /** The owner's Personal space, for a private bot: its chats and access stay there. */
+  team?: string | undefined;
 }
 
 export interface Sharing {

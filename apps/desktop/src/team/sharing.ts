@@ -42,7 +42,8 @@ export function useAudience(
       .filter((s) => s.machineId === machine && s.sessionId === session)
       .map((s) => {
         const here = s.teamId === sharing?.teamId;
-        const recipient = here ? named(sharing, s.to) : undefined;
+        // A private bot's share lives in the owner's Personal space, whatever team is open.
+        const recipient = named(sharing, s.to);
         const change = host.setAccess;
         return {
           id: s.id,

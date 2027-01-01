@@ -18,7 +18,8 @@ import { createShareSession, forkDraft } from "./share-session";
 import { HostJobsContext } from "./host-jobs";
 import { useHostIndex } from "./use-host-index";
 import { HostSharesContext, SharingContext } from "./sharing";
-import type { ShareChoice, ShareMachine, ShareRecipient, Sharing } from "./share-types";
+import type { ShareChoice, ShareMachine, Sharing } from "./share-types";
+import { shareRecipients } from "./share-choices";
 import { canWatch, grantWatch, revokeWatch, WatchPublisher } from "./watch-publisher";
 
 const fetchJobs = () => api.hostJobs();
@@ -28,17 +29,29 @@ interface Props {
   children: ReactNode;
 }
 export function SharingProvider({ children }: Props) {
-  const { home, activeTeam, user } = useTeam();
+  const { home, activeTeam, user, solo, soloData } = useTeam();
   const fleet = useFleet();
   const teamId = home.data?.chatShares && user && activeTeam && fleet ? activeTeam.id : "";
   const enabled = !!(home.data?.chatShares && user && fleet);
   const jobs = useHostIndex(home.data?.sessionJobs && user && fleet ? user : "", fetchJobs);
   const host = useHostIndex(enabled ? user : "", fetchShares);
-  const value = useTeamShares(teamId, user ?? "", fleet, host.refresh);
+  // A private bot is given a chat in its owner's Personal space, which nobody else can open.
+  const personalId = teamId && solo && soloData.data?.bots.some((b) => b.canDm) ? solo.id : "";
+  const personal = useShares(personalId, user ?? "");
+  const value = useTeamShares(teamId, user ?? "", fleet, async () => {
+    await Promise.all([host.refresh(), personalId && personal.refresh()]);
+  });
   return (
     <SharingContext value={value}>
       {value && fleet && (
         <WatchPublisher teamId={teamId} machineId={fleet.focused} shares={value.shares} />
+      )}
+      {value && fleet && personal.index && (
+        <WatchPublisher
+          teamId={personalId}
+          machineId={fleet.focused}
+          shares={personal.index.shares}
+        />
       )}
       <HostSharesContext
         value={
@@ -55,12 +68,16 @@ export function SharingProvider({ children }: Props) {
                     .transport;
                   if (canWatch(c)) void revokeWatch(c, s.id).catch(() => undefined);
                   apiCache().invalidate("team-room:" + s.teamId + ":" + s.roomId);
-                  await host.refresh();
+                  await Promise.all([host.refresh(), personalId && personal.refresh()]);
                 },
                 async setAccess(s, access) {
                   await api.setShareAccess(s.teamId, s.id, access);
                   apiCache().invalidate("team-room:" + s.teamId + ":" + s.roomId);
-                  await Promise.all([host.refresh(), value?.refresh?.()]);
+                  await Promise.all([
+                    host.refresh(),
+                    value?.refresh?.(),
+                    personalId && personal.refresh(),
+                  ]);
                 },
               }
             : null
@@ -150,28 +167,24 @@ function useTeamShares(
     return { source, c };
   };
   const view = state.data.data;
-  const recipients: ShareRecipient[] = [
-    ...(view?.members ?? [])
-      .filter((m) => m.id !== user)
-      .map((m) => ({ kind: "person" as const, id: m.id, name: m.name, image: m.image })),
-    ...(view?.bots ?? [])
-      .filter((b) => b.canDm)
-      .map((b) => ({
-        kind: "bot" as const,
-        id: b.id,
-        name: b.name,
-        appearance: b.appearance,
-        // Devin and Grok read a chat through their own service, which cannot follow one yet.
-        ...(b.externalProvider && { unavailable: "Not available yet" }),
-      })),
-  ];
+  const recipients = shareRecipients(
+    view,
+    state.solo && state.soloData.data && { id: state.solo.id, bots: state.soloData.data.bots },
+    user,
+  );
   // The machine's grant names a room, so a person's or a bot's private chat is found first.
   const roomFor = async (to: ShareTo) => {
     if (to.kind === "channel") return to.id;
     const recipient = recipients.find((r) => r.kind === to.kind && r.id === to.id);
     if (!view || !recipient || recipient.unavailable)
       throw new Error("Choose someone who can be given this chat.");
-    if (to.kind === "bot") return ensureBotRoom(teamId, view, user, to.id);
+    if (to.kind === "bot")
+      return ensureBotRoom(
+        recipient.team ?? teamId,
+        (recipient.team && state.soloData.data) || view,
+        user,
+        to.id,
+      );
     const direct = view.rooms.find(
       (r) =>
         r.kind === "dm" &&
@@ -201,6 +214,9 @@ function useTeamShares(
       throw new Error("Choose an available channel.");
     const { c } = machine(machineId);
     const roomId = await roomFor(to);
+    const team =
+      (to.kind === "bot" && recipients.find((r) => r.kind === "bot" && r.id === to.id)?.team) ||
+      teamId;
     const key = JSON.stringify([machineId, sessionId, roomId]);
     if (busy.current.has(key)) throw new Error("This chat is already being shared.");
     busy.current.add(key);
@@ -208,7 +224,7 @@ function useTeamShares(
       const target = { machineId, sessionId, projectId };
       const id = await grantWatch(
         c,
-        { ...target, roomId, teamId, hostId: user },
+        { ...target, roomId, teamId: team, hostId: user },
         !!state.home.data?.chatActivity,
       );
       const body: StartChatShare = {
@@ -227,8 +243,8 @@ function useTeamShares(
         ...(actionId ? { actionId } : {}),
       };
       try {
-        const receipt = await api.shareChat(teamId, body).catch((e) => {
-          if (e instanceof ApiNetworkError) return api.shareChat(teamId, body);
+        const receipt = await api.shareChat(team, body).catch((e) => {
+          if (e instanceof ApiNetworkError) return api.shareChat(team, body);
           throw e;
         });
         if (receipt.id !== id) await revokeWatch(c, id).catch(() => undefined);
@@ -236,6 +252,10 @@ function useTeamShares(
         if (!(e instanceof ApiNetworkError)) await revokeWatch(c, id).catch(() => undefined);
         throw e;
       } finally {
+        if (team !== teamId) {
+          apiCache().invalidate("team-room:" + team + ":" + roomId);
+          void state.soloData.refresh();
+        }
         await changed(roomId);
       }
     } finally {
