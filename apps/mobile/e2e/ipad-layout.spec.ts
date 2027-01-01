@@ -883,6 +883,32 @@ test("a phone has no bar over its chat: one row of buttons, and the chat starts 
 });
 
 for (const [name, pose] of [
+  ["a phone", { width: 390, height: 844, safe: { top: 0, bottom: 0, left: 0, right: 0 } }],
+  ["an unfolded iPhone Duo upright", duo.unfoldedPortrait],
+  ["an unfolded iPhone Duo on its side", duo.unfoldedLandscape],
+] as const)
+  test(`a chat on ${name} has no rail of message ticks, only the message button`, async ({
+    page,
+  }) => {
+    const ui = await openDuo(page, pose);
+    const collapse = ui.getByRole("button", { name: "Collapse sidebar", exact: true });
+    // The widest the chat gets: wider than the 640px where a desktop's rail appears, upright.
+    if (await collapse.isVisible()) await collapse.click();
+    const shell = ui.locator(".mobile-pane .chat-timeline-shell").filter({ visible: true }).first();
+    await expect(shell.locator("[data-message-id]").first()).toBeVisible();
+    // The rail is hidden by itself with one message to list, so ask what it would be with more.
+    expect(
+      await shell.locator(".message-rail").evaluate((rail: HTMLElement) => {
+        rail.hidden = false;
+        return getComputedStyle(rail).display;
+      }),
+    ).toBe("none");
+    await expect(
+      shell.getByRole("button", { name: "Browse your messages", exact: true }),
+    ).toBeVisible();
+  });
+
+for (const [name, pose] of [
   ["on its side", duo.unfoldedLandscape],
   ["upright", duo.unfoldedPortrait],
 ] as const)
