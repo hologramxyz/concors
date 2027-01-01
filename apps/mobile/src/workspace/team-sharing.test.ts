@@ -74,6 +74,49 @@ describe("native team bot permission", () => {
     await authorize(automation({ kind: "enable", id: "auto", enabled: true }));
     expect(ask).toHaveBeenCalledTimes(2);
   });
+  it("asks before handing a chat to a bot or resuming its job, and never from a finished turn", async () => {
+    const { authorize, permission, ask } = setup();
+    const completion: MobileApiCall = {
+      method: "teamSessionCompletion",
+      args: [
+        "action",
+        { machine: "machine", project: "project", sessionId: "chat", status: "done", result: "x" },
+      ],
+    };
+    const job = (kind: "pause" | "resume" | "stop"): MobileApiCall => ({
+      method: "updateBotJob",
+      args: ["team", "job", { kind }],
+    });
+    await expect(authorize(completion)).rejects.toThrow("Settings");
+    expect(ask).not.toHaveBeenCalled();
+    await authorize(job("pause"));
+    await authorize(job("stop"));
+    expect(ask).not.toHaveBeenCalled();
+    await authorize({
+      method: "assignSession",
+      args: [
+        "team",
+        {
+          id: "id",
+          botId: "bot",
+          sessionId: "chat",
+          machineId: "machine",
+          projectId: "project",
+          provider: "codex",
+          goal: "Ship",
+          doneWhen: "Shipped",
+          autoContinue: true,
+          maxSteps: 1,
+        },
+      ],
+    });
+    expect(ask).toHaveBeenCalledTimes(1);
+    await authorize(completion);
+    permission.withdraw();
+    await expect(authorize(completion)).rejects.toThrow("Settings");
+    await authorize(job("resume"));
+    expect(ask).toHaveBeenCalledTimes(2);
+  });
   it("keeps human DMs, reading, pausing and deletion available without sharing", async () => {
     const { authorize, room, ask } = setup();
     room.bots = [];

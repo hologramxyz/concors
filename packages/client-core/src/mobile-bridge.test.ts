@@ -55,6 +55,13 @@ describe("mobile host boundary", () => {
     for (const args of [[call.args[0]], [call.args[0], "bad"], [...call.args, { url: "x" }]])
       expect(MobileApiCallSchema.safeParse({ ...call, args }).success).toBe(false);
   });
+  it("lets a finished bot step name the chat it ran in, so the server can bind it to the job", () => {
+    const args = [crypto.randomUUID(), "local", crypto.randomUUID(), "done", "ok"];
+    const call = { method: "teamAction", args: [...args, crypto.randomUUID()] };
+    expect(MobileApiCallSchema.parse(call)).toEqual(call);
+    expect(MobileApiCallSchema.parse({ ...call, args })).toEqual({ ...call, args });
+    expect(MobileApiCallSchema.safeParse({ ...call, args: [...args, "bad"] }).success).toBe(false);
+  });
   it("forwards a team bot's originating daemon without sending workspace details", () => {
     const binding = { machine: "local", daemonId: crypto.randomUUID() };
     const message = { id: crypto.randomUUID(), text: "@agent review this", binding };

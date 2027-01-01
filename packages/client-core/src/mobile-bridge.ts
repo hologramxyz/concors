@@ -83,6 +83,60 @@ export const MobileApiCallSchema = z.discriminatedUnion("method", [
       z.enum(["claimed", "manual", "done", "failed"]),
       // What a read returned. A missing argument crosses the WebView as JSON null.
       z.string().max(20000).nullish(),
+      // The chat a bot job's first step started. Without it the server never binds the chat to
+      // the job, and the step's result is refused.
+      z.uuid().optional(),
+    ]),
+  }),
+  // Handing a chat to a bot, as the owner of a task does. The phone already runs a bot's steps on
+  // the machine it is connected to; these start, list and steer the job those steps belong to.
+  z.object({ method: z.literal("hostJobs"), args: empty }),
+  z.object({ method: z.literal("hostShares"), args: empty }),
+  z.object({
+    method: z.literal("assignSession"),
+    args: z.tuple([
+      z.uuid(),
+      z.strictObject({
+        id: z.uuid(),
+        botId: z.uuid(),
+        sessionId: z.uuid(),
+        machineId: z.string().min(1).max(128),
+        projectId: z.uuid(),
+        provider: z
+          .string()
+          .max(100)
+          .regex(/^[a-z][a-z0-9_-]*$/),
+        goal: z.string().min(1).max(1200),
+        doneWhen: z.string().min(1).max(600),
+        autoContinue: z.boolean(),
+        maxSteps: z.number().int().min(1).max(4),
+      }),
+    ]),
+  }),
+  z.object({
+    method: z.literal("updateBotJob"),
+    args: z.tuple([
+      z.uuid(),
+      z.uuid(),
+      z.union([
+        z.strictObject({ kind: z.enum(["pause", "resume", "stop", "done"]) }),
+        z.strictObject({ kind: z.literal("edit"), doneWhen: z.string().min(1).max(600) }),
+      ]),
+    ]),
+  }),
+  // The result of a coding turn this phone ran for a bot's step. Without it the bot never hears
+  // that the turn ended and its follow-ups stall.
+  z.object({
+    method: z.literal("teamSessionCompletion"),
+    args: z.tuple([
+      z.uuid(),
+      z.strictObject({
+        machine: id,
+        project: z.uuid(),
+        sessionId: z.uuid(),
+        status: z.enum(["done", "failed", "interrupted"]),
+        result: z.string().max(7000).optional(),
+      }),
     ]),
   }),
   z.object({ method: z.literal("getMachineCatalog"), args: empty }),
