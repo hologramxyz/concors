@@ -1,5 +1,5 @@
 import { ThreadPanel } from "./thread-panel";
-import { ThreadJobs } from "./thread-jobs";
+import { SharePaused, ThreadJobs } from "./thread-jobs";
 import { BotGreeting } from "./bot-greeting";
 import { BotStartersCard } from "./bot-starters-card";
 import { replyParts } from "./reply-parts";
@@ -1356,6 +1356,7 @@ export function TeamConversation({
               <ShareCard share={share} host={null} onOpen={() => sharing.select(share.id)} />
             </div>
           )}
+          {share && !m.deletedAt && mine && <SharePaused messageId={m.id} />}
           {m.followUpNeedsCredits && (
             <p className="mt-ds-1 text-xs text-fg-secondary">
               Only you can see this. The bot couldn’t follow up because you have insufficient
