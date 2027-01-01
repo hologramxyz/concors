@@ -239,8 +239,8 @@ test("share a chat with a teammate and a bot from a phone, and steer it from ano
     );
     await phone.screenshot({ path: info.outputPath("phone-bot.png") });
 
-    // The owner runs the bot's work from the phone: hold it, hand it back, change when it is
-    // done, and end it.
+    // The owner runs the bot's work from the phone: hold it, hand it back, change its note,
+    // and end it.
     const press = (name: string) => work.getByRole("button", { name, exact: true }).click();
     await press("Pause");
     await expect(work).toContainText("Paused");
@@ -248,9 +248,12 @@ test("share a chat with a teammate and a bot from a phone, and steer it from ano
     await press("Hand back");
     await expect(work.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
     await press("Edit");
-    await work.getByRole("textbox", { name: "Done when" }).fill("The notes match the manifest.");
+    // Edit changes the note the chat was shared with: there is no done condition to fill in.
+    await expect(work.getByRole("textbox")).toHaveCount(1);
+    await work.getByRole("textbox", { name: "Note" }).fill("Check the notes match the manifest");
     await press("Save");
-    await expect(work).toContainText("The notes match the manifest.");
+    await expect(work).toContainText("Check the notes match the manifest");
+    await expect(work).not.toContainText("Done when");
     await press("Stop");
     await expect(work).toContainText("Stopped");
     await expect(work.getByRole("button", { name: "Stop", exact: true })).toHaveCount(0);

@@ -30,4 +30,7 @@ export type StartBotJob = Pick<
   "id" | "roomId" | "threadId" | "botId" | "goal" | "doneWhen" | "autoContinue" | "maxSteps"
 > & { machineId: string; projectId: string; provider: "codex" | "claude" };
 export type UpdateBotJob =
-  { kind: "pause" | "resume" | "stop" | "done" } | { kind: "edit"; doneWhen: string };
+  | { kind: "pause" | "resume" | "stop" | "done" }
+  | { kind: "edit"; doneWhen: string }
+  // A shared chat has a note and no done condition to edit.
+  | { kind: "edit"; goal: string };

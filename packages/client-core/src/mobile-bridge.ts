@@ -158,6 +158,7 @@ export const MobileApiCallSchema = z.discriminatedUnion("method", [
       z.union([
         z.strictObject({ kind: z.enum(["pause", "resume", "stop", "done"]) }),
         z.strictObject({ kind: z.literal("edit"), doneWhen: z.string().min(1).max(600) }),
+        z.strictObject({ kind: z.literal("edit"), goal: z.string().min(1).max(1200) }),
       ]),
     ]),
   }),

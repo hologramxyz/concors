@@ -353,17 +353,22 @@ export function JobProgress({
           {needsInput ? jobLabels.needs_input : jobLabels[job.status]}
         </strong>
       </div>
-      <div className="font-medium">{job.goal}</div>
+      {!(inSession && editing && !terminalJob(job)) && (
+        <div className="font-medium">{job.goal}</div>
+      )}
       {editing && !terminalJob(job) ? (
-        <Field label="Done when">
+        // A chat is shared with a note and nothing else, so that note is what Edit changes.
+        <Field label={inSession ? "Note" : "Done when"}>
           <Textarea
             value={condition}
-            maxLength={600}
+            maxLength={inSession ? 1200 : 600}
             onChange={(e) => setCondition(e.currentTarget.value)}
           />
         </Field>
       ) : (
-        // One nobody typed is the server's to plan with, not the host's to read as theirs.
+        // One nobody typed is the server's to plan with, not the host's to read as theirs, and a
+        // shared chat shows none: an older one still goes to the bot.
+        !inSession &&
         !job.doneWhenUnset && (
           <p className="text-fg-secondary">
             <span className="font-medium text-fg-primary">Done when</span> {job.doneWhen}
@@ -404,7 +409,13 @@ export function JobProgress({
               <Button
                 size="sm"
                 disabled={busy || !condition.trim()}
-                onClick={() => update({ kind: "edit", doneWhen: condition.trim() })}
+                onClick={() =>
+                  update(
+                    inSession
+                      ? { kind: "edit", goal: condition.trim() }
+                      : { kind: "edit", doneWhen: condition.trim() },
+                  )
+                }
               >
                 Save
               </Button>
@@ -429,7 +440,7 @@ export function JobProgress({
                 variant="ghost"
                 disabled={busy}
                 onClick={() => {
-                  setCondition(job.doneWhenUnset ? "" : job.doneWhen);
+                  setCondition(inSession ? job.goal : job.doneWhenUnset ? "" : job.doneWhen);
                   edit(true);
                 }}
               >
