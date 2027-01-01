@@ -328,7 +328,14 @@ export function TopDock({
                 : {
                     pinned,
                     full: pinned.length >= pinLimit,
-                    toggle: (key) => setPins(togglePin(pinned, key)),
+                    // Pins of bots not in this list (another team's) are kept.
+                    toggle: (key) =>
+                      setPins([
+                        ...togglePin(pinned, key),
+                        ...(chosen ?? []).filter(
+                          (other) => !entries.some((entry) => entry.key === other),
+                        ),
+                      ]),
                   }
             }
             footer={
