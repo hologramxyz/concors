@@ -83,9 +83,12 @@ Source provenance, adaptation notes, and license locations are recorded in
   private daemon storage and are excluded from queue broadcasts. Messages
   include image/text attachment previews retrieved on demand, up to 20 MB.
   An agent's HTML attachment opens in a project tab on desktop and web, or a
-  separate view on mobile. These previews keep inline styling and embedded
-  images but disable scripts, forms, links, and remote resources. **Open in
-  browser** runs the interactive demo in a sandbox in the external browser.
+  separate view on mobile, from the saved file: no server runs, so it opens
+  after every dev server has stopped. Its inline scripts run, so tabs and
+  charts work, in a sandboxed frame with an opaque origin whose policy allows
+  no request, form submission, navigation or peer connection. When the page
+  tries to load something from the internet, a line above it says parts may
+  be missing. **Open in browser** opens the same page in the external browser.
   Desktop chats outside a project open that browser view directly. **Download**
   saves the original file.
 - Dictation uses the browser's SpeechRecognition API when available, with

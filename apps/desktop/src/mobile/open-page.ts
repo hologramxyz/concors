@@ -1,4 +1,4 @@
-import { htmlArtifactPreview } from "@/files/html-artifact-preview";
+import { demoDocument } from "@/agents/static-demo";
 import { transferAttachment } from "./transfer";
 /** The phone has no browser to hand a page to from here yet. */
 export const canOpenPages = false;
@@ -9,5 +9,5 @@ export async function openPage(_name: string, _page: Promise<string>): Promise<v
 }
 
 export async function openDemo(name: string, base64: Promise<string>) {
-  await transferAttachment("demo", name, htmlArtifactPreview(await base64));
+  await transferAttachment("demo", name, demoDocument(await base64));
 }

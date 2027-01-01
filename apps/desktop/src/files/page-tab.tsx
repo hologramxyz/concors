@@ -1,6 +1,14 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Globe, X } from "lucide-react";
 
+import {
+  DEMO_POLICY,
+  DEMO_SANDBOX,
+  PAGE_BLOCKED,
+  PAGE_BLOCKED_NOTICE,
+  demoDocument,
+  staticDemo,
+} from "@/agents/static-demo";
 import { useSave } from "@/agents/use-save";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { Button } from "@/components/ui/button";
@@ -8,14 +16,14 @@ import { canFrameMcpApps, openMcpAppPage } from "@/tauri";
 import { canOpenPages, openDemo } from "@/tauri/open-page";
 import { useFiles, type OpenPage } from "./context";
 import { FileTypeIcon } from "./file-type-icon";
-import { HTML_PREVIEW_POLICY, htmlArtifactPreview } from "./html-artifact-preview";
 import { useFilePrompts } from "./prompts";
 
 /**
  * A web page an agent attached, in a tab like a file's: named after the file, closed like one, with
  * Open in browser and Download above it.
  *
- * Keep the tab static. The browser can run the demo in its own sandbox, and
+ * The page runs from the saved file, so it opens with every server stopped. Its scripts run in a
+ * sandboxed frame that can reach neither Concors nor the network (see agents/static-demo.ts), and
  * Download always saves the original bytes.
  */
 export function PageTabLabel({ page }: { page: OpenPage }) {
@@ -57,7 +65,10 @@ export function PageTab({ page }: { page: OpenPage }) {
   const [opening, setOpening] = useState(false);
   const preview = useMemo(() => {
     try {
-      return { html: htmlArtifactPreview(page.data) };
+      // The desktop app serves the page itself and its own policy keeps the frame from leaving
+      // it. A browser has neither, so there the page sits one frame down, where a link or a
+      // script cannot send the frame anywhere else.
+      return { html: canFrameMcpApps() ? demoDocument(page.data) : staticDemo(page.data) };
     } catch (cause) {
       return { error: cause instanceof Error ? cause.message : "The page could not open." };
     }
@@ -87,15 +98,8 @@ export function PageTab({ page }: { page: OpenPage }) {
         >
           {page.name}
         </span>
-        {preview.html && <span className="text-xs text-muted-foreground">Static preview</span>}
         {canOpenPages && (
-          <Button
-            size="md"
-            variant="ghost"
-            title="Run the interactive demo in your browser"
-            disabled={opening}
-            onClick={openInBrowser}
-          >
+          <Button size="md" variant="ghost" disabled={opening} onClick={openInBrowser}>
             <Globe />
             {opening ? "Opening…" : "Open in browser"}
           </Button>
@@ -126,7 +130,7 @@ function PageFrame({ name, html }: { name: string; html: string }) {
     if (!served) return;
     let held: { close: () => void } | null = null;
     let gone = false;
-    openMcpAppPage(html, HTML_PREVIEW_POLICY).then(
+    openMcpAppPage(html, DEMO_POLICY).then(
       (opened) => {
         if (gone) return opened.close();
         held = opened;
@@ -140,6 +144,17 @@ function PageFrame({ name, html }: { name: string; html: string }) {
       held?.close();
     };
   }, [served, html]);
+  // The page can say one thing to the app: that its policy stopped it loading from the internet.
+  const frame = useRef<HTMLIFrameElement>(null);
+  const [blocked, setBlocked] = useState(false);
+  useEffect(() => {
+    const heard = (event: MessageEvent) => {
+      if (event.data === PAGE_BLOCKED && event.source === frame.current?.contentWindow)
+        setBlocked(true);
+    };
+    window.addEventListener("message", heard);
+    return () => window.removeEventListener("message", heard);
+  }, []);
   if (error)
     return (
       <p role="alert" className="p-4 text-sm text-muted-foreground">
@@ -153,14 +168,22 @@ function PageFrame({ name, html }: { name: string; html: string }) {
       </p>
     );
   return (
-    // A page is drawn on white, as a browser draws one, whatever the app's theme.
-    <iframe
-      title={name}
-      src={served ? (src ?? undefined) : undefined}
-      srcDoc={served ? undefined : html}
-      sandbox=""
-      referrerPolicy="no-referrer"
-      className="min-h-0 w-full flex-1 border-0 bg-white [color-scheme:light]"
-    />
+    <>
+      {blocked && (
+        <p role="status" className="border-b px-3 py-2 text-sm text-muted-foreground">
+          {PAGE_BLOCKED_NOTICE}
+        </p>
+      )}
+      {/* A page is drawn on white, as a browser draws one, whatever the app's theme. */}
+      <iframe
+        ref={frame}
+        title={name}
+        src={served ? (src ?? undefined) : undefined}
+        srcDoc={served ? undefined : html}
+        sandbox={DEMO_SANDBOX}
+        referrerPolicy="no-referrer"
+        className="min-h-0 w-full flex-1 border-0 bg-white [color-scheme:light]"
+      />
+    </>
   );
 }
