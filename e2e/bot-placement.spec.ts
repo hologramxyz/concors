@@ -243,20 +243,27 @@ test("bots sit top right: pinned faces, the list behind +N, and a chat in a pinn
   await page.screenshot({ path: testInfo.outputPath("float-third.png"), animations: "disabled" });
 });
 
-test("with no bots, one icon top right opens the list that offers the first", async ({
+test("with no bots, one New bot button top right opens the New bot dialog", async ({
   page,
 }, testInfo) => {
   await signedIn(page, "Maya", undefined, { teamPilot: true, botPlacement: "top" });
   await studio(page, []);
   const bar = page.getByRole("group", { name: "Bots", exact: true });
   await expect(bar.getByRole("button")).toHaveCount(1);
-  await bar.getByRole("button", { name: "New bot", exact: true }).click();
-  const list = page.getByRole("dialog", { name: "Bots", exact: true });
-  await expect(list.getByText("No bots yet", { exact: true })).toBeVisible();
-  await expect(list.getByRole("button", { name: "Manage bots" })).toHaveCount(0);
-  await page.screenshot({ path: testInfo.outputPath("top-empty.png"), animations: "disabled" });
-  await list.getByRole("button", { name: "New bot", exact: true }).click();
+  const first = bar.getByRole("button", { name: "New bot", exact: true });
+  // Alone, the icon carries its words, and does what they say with no list in between.
+  await expect(first).toHaveText("New bot");
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await page.screenshot({
+      path: testInfo.outputPath(`top-empty-${colorScheme}.png`),
+      animations: "disabled",
+    });
+  }
+  await first.click();
   await expect(page.locator("[data-new-bot]")).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Bots", exact: true })).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("top-empty-new.png"), animations: "disabled" });
 });
 
 test("Manage bots opens a connected bot's chat for its owner, and leaves others' bots alone", async ({

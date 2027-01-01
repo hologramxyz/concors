@@ -262,10 +262,17 @@ export function TopDock({
             aria-haspopup="dialog"
             aria-expanded={open}
             title={entries.length ? "All bots" : "New bot"}
-            className={cn(barButton, "text-xs font-medium tabular-nums")}
-            onClick={() => setList(!open)}
+            className={cn(
+              barButton,
+              "text-xs font-medium tabular-nums",
+              // With no bots the lone icon says what it does.
+              !entries.length && "w-auto gap-ds-2 px-ds-3",
+            )}
+            // Shown with no bots only to someone who can make one: the words go straight there.
+            onClick={() => (entries.length ? setList(!open) : onCreate())}
           >
             {rest.length ? `+${rest.length}` : <Bot aria-hidden className="size-ds-icon-md" />}
+            {!entries.length && "New bot"}
             {behind && <BotDot needsYou={behind.needsYou} place="top-0 right-0" />}
           </button>
         </PopoverAnchor>
