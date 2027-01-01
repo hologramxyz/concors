@@ -51,7 +51,16 @@ export function AttachmentDemo({ html, close }: { html: string; close: () => voi
         Close preview
       </button>
       {blocked && (
-        <p role="status" style={{ margin: 0, padding: "8px 12px", fontSize: 13, color: "#555" }}>
+        <p
+          role="status"
+          style={{
+            margin: 0,
+            padding: "8px 12px",
+            fontFamily: "system-ui, sans-serif",
+            fontSize: 13,
+            color: "#555",
+          }}
+        >
           {PAGE_BLOCKED_NOTICE}
         </p>
       )}
