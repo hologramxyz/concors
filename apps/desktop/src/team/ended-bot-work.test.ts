@@ -17,6 +17,7 @@ describe("endedBotWork", () => {
     expect(endedBotWork([job], [chat], [], "maya", "mac")).toEqual({
       remove: [{ kind: "queue-remove", sessionId: "chat", id: "bot-1" }],
       interrupt: [],
+      ask: [],
       resume: [],
       forget: [],
     });
@@ -59,6 +60,11 @@ describe("endedBotWork", () => {
     expect(endedBotWork([changed], [asking], delivered, "maya", "mac").interrupt).toEqual([
       { id: "bot-1", sessionId: "chat", turnId: "turn", noteChanged: "job" },
     ]);
+    // A window that did not hand the turn over asks the chat whose turn it is.
+    expect(endedBotWork([changed], [asking], [], "maya", "mac").ask).toEqual([
+      { sessionId: "chat", turnId: "turn", goal: "New note", noteChanged: "job" },
+    ]);
+    expect(endedBotWork([changed], [running], [], "maya", "mac").ask).toEqual([]);
     // A queue the host had already paused is theirs to resume.
     expect(
       endedBotWork([changed], [{ ...asking, queuePaused: true }], delivered, "maya", "mac")
@@ -124,6 +130,7 @@ describe("clearEndedBotWork", () => {
   const work = {
     remove: [{ kind: "queue-remove" as const, sessionId: "chat", id: "bot-1" }],
     interrupt: [{ id: "bot-2", sessionId: "chat", turnId: "turn" }],
+    ask: [],
     resume: [],
     forget: [],
   };
@@ -144,7 +151,7 @@ describe("clearEndedBotWork", () => {
     expect([...noteChanged]).toEqual([["chat", "job"]]);
     request.mockClear();
     await clearEndedBotWork(
-      { remove: [], interrupt: [], resume: ["chat"], forget: [] },
+      { remove: [], interrupt: [], ask: [], resume: ["chat"], forget: [] },
       request,
       noteChanged,
     );
@@ -152,6 +159,25 @@ describe("clearEndedBotWork", () => {
       { kind: "queue-pause", sessionId: "chat", paused: false },
     ]);
     expect(noteChanged.size).toBe(0);
+  });
+  it("ends an approval another window handed over only when it is the bot's old note", async () => {
+    const instruction = (note: string) =>
+      "From @reviewer, at the host’s request.\nWork only.\n" + note + "\nDo not merge.";
+    const ask = [{ sessionId: "chat", turnId: "turn", goal: "New note", noteChanged: "job" }];
+    const none = { remove: [], interrupt: [], ask, resume: [], forget: [] };
+    const run = async (text: string, turnId = "turn") => {
+      const request = vi.fn(async (_operation: unknown) => ({
+        status: "ok",
+        conversation: { items: [{ kind: "user", turnId, text }] },
+      }));
+      const noteChanged = new Map<string, string>();
+      await clearEndedBotWork(none, request, noteChanged);
+      return [request.mock.calls.map(([op]) => (op as { kind: string }).kind), noteChanged.size];
+    };
+    expect(await run(instruction("Old note"))).toEqual([["read", "interrupt"], 1]);
+    expect(await run(instruction("Old note"), "pending:1")).toEqual([["read", "interrupt"], 1]);
+    expect(await run(instruction("New note"))).toEqual([["read"], 0]);
+    expect(await run("The host's own message")).toEqual([["read"], 0]);
   });
   it("leaves the running turn when the bot's has already finished", async () => {
     const request = vi.fn(async () => ({ status: "ok", queuedCompletion: { status: "done" } }));
