@@ -464,8 +464,9 @@ body {
   overflow-y: auto;
   padding: 0 12px 0 max(12px, var(--mobile-safe-left));
 }
+/* A section's 44px heading already sets it apart, so the groups sit one small step apart. */
 .mobile-sidebar-content > * {
-  margin-bottom: 24px;
+  margin-bottom: var(--ds-space-2);
 }
 .mobile-sidebar-content button {
   min-height: 44px;
