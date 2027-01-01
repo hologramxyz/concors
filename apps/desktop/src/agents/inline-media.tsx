@@ -7,6 +7,7 @@ import { PageTabContext } from "@/files/context";
 import { canFrameMcpApps, saveAttachment } from "@/tauri";
 import { openDemo, pageTabs } from "@/tauri/open-page";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
+import { PageBesideContext } from "./page-beside";
 import { loadAttachment } from "./attachment-cache";
 import { attachmentKind, firstPageIndex } from "./attachment-kind";
 import { AttachmentPreview, InlineImage } from "./attachment-preview";
@@ -151,6 +152,11 @@ export function Problem({ name, children }: { name: string; children: ReactNode 
 function PageCard({ title, live, ...shown }: Shown & { title: string; live: boolean }) {
   const { item, attachment, index } = shown;
   const openTab = useContext(PageTabContext);
+  const beside = useContext(PageBesideContext);
+  const id = `page:${item.sessionId}:${item.id}:${index}`;
+  // Open beside the chat, the page is not also run in the reply: the card is what is left of it.
+  const besideNow = beside?.shown === id;
+  const running = live && !besideNow;
   const { file, error, load } = useAttachment(shown, live);
   const [opening, setOpening] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -173,14 +179,19 @@ function PageCard({ title, live, ...shown }: Shown & { title: string; live: bool
     setOpening(true);
     setFailure(null);
     try {
-      if (pageTabs && openTab) {
+      if (pageTabs && (beside || openTab)) {
+        if (besideNow) return;
         const page = await load();
-        openTab({
-          id: `page:${item.sessionId}:${item.id}:${index}`,
+        const opened = {
+          id,
           name: attachment.name,
+          ...(title === attachment.name ? {} : { title }),
           mime: page.mime,
           data: page.data,
-        });
+        };
+        // Beside the chat it came from; where there is no chat to sit beside, a tab of the project.
+        if (beside) beside.open(opened);
+        else openTab?.(opened);
       } else {
         // Called from the click itself, before anything is awaited: a browser only opens a tab then.
         await openDemo(
@@ -198,7 +209,7 @@ function PageCard({ title, live, ...shown }: Shown & { title: string; live: bool
     failure ?? save.error ?? error ?? (file && !html ? "The page could not open." : null);
   return (
     <span
-      data-inline-page={live ? "live" : "row"}
+      data-inline-page={running ? "live" : "row"}
       className={`${MEDIA.replace("max-w-md", "max-w-full")} bg-surface-raised`}
     >
       <span className="flex items-center gap-ds-2 py-ds-1 pr-ds-2 pl-ds-3">
@@ -211,6 +222,7 @@ function PageCard({ title, live, ...shown }: Shown & { title: string; live: bool
           size="sm"
           variant="secondary"
           disabled={opening}
+          aria-pressed={beside ? besideNow : undefined}
           aria-label={`Open ${title}`}
           onClick={() => void open()}
         >
@@ -222,7 +234,7 @@ function PageCard({ title, live, ...shown }: Shown & { title: string; live: bool
           {problem}
         </span>
       )}
-      {live && !error && (
+      {running && !error && (
         <span className="block border-t">
           {html ? (
             <Suspense fallback={<PageLoading title={title} />}>

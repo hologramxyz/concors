@@ -14,7 +14,7 @@ import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { Button } from "@/components/ui/button";
 import { canFrameMcpApps, openMcpAppPage } from "@/tauri";
 import { canOpenPages, openDemo } from "@/tauri/open-page";
-import { useFiles, type OpenPage } from "./context";
+import { useFiles, type OpenPage, type PageToOpen } from "./context";
 import { FileTypeIcon } from "./file-type-icon";
 import { useFilePrompts } from "./prompts";
 
@@ -60,6 +60,18 @@ export function PageTabLabel({ page }: { page: OpenPage }) {
 }
 
 export function PageTab({ page }: { page: OpenPage }) {
+  return (
+    <section
+      aria-label={`Page ${page.name}`}
+      className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden border-t"
+    >
+      <PageBody page={page} />
+    </section>
+  );
+}
+
+/** The page under its toolbar, for a page tab and for the panel beside a chat. */
+export function PageBody({ page }: { page: PageToOpen }) {
   const prompts = useFilePrompts();
   const save = useSave({ name: page.name, mime: page.mime, data: page.data });
   const [opening, setOpening] = useState(false);
@@ -84,10 +96,7 @@ export function PageTab({ page }: { page: OpenPage }) {
       .finally(() => setOpening(false));
   };
   return (
-    <section
-      aria-label={`Page ${page.name}`}
-      className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden border-t"
-    >
+    <>
       <div
         data-file-toolbar
         className="flex shrink-0 flex-wrap items-center gap-1.5 border-b px-3 py-2"
@@ -118,7 +127,7 @@ export function PageTab({ page }: { page: OpenPage }) {
           {preview.error}
         </p>
       )}
-    </section>
+    </>
   );
 }
 

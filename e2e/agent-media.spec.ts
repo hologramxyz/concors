@@ -105,16 +105,67 @@ test("a page, a picture and a video an agent made show in its reply, on a comput
       .toBeGreaterThan(0);
     await video.evaluate((node: HTMLVideoElement) => node.pause());
 
-    // The picture opens in the image viewer, and the page opens in a tab of the project.
+    // The picture opens in the image viewer.
     await picture.click();
     await expect(page.getByRole("dialog", { name: "Launch poster" })).toBeVisible();
     await shot("agent-media-image-viewer");
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    // A page opens beside the chat it was sent in, which stays open and half as wide.
+    const livePages = log.locator("[data-inline-page=live]");
+    const rowPages = log.locator("[data-inline-page=row]");
+    const lives = await livePages.count();
+    const rows = await rowPages.count();
+    const chatWidth = async () => (await log.boundingBox())?.width ?? 0;
+    const alone = await chatWidth();
+    await livePages
+      .first()
+      .getByRole("button", { name: /^Open / })
+      .click();
+    const beside = page.getByRole("complementary", { name: "Page report.html" });
+    await expect(beside).toBeVisible();
+    await expect(
+      beside
+        .frameLocator("iframe")
+        .frameLocator('iframe[title="Interactive demo"]')
+        .getByRole("heading", { name: "Launch report" }),
+    ).toBeVisible();
+    await expect(log).toBeVisible();
+    await expect.poll(chatWidth).toBeLessThan(alone * 0.6);
+    // Beside the chat, the page is not also run in the reply: its card is what is left there.
+    await expect(livePages).toHaveCount(lives - 1);
+    await expect(rowPages).toHaveCount(rows + 1);
+    await shot("agent-media-page-beside");
+    await page.emulateMedia({ colorScheme: "dark" });
+    await shot("agent-media-page-beside-dark");
+    await page.emulateMedia({ colorScheme: "light" });
+
+    // Another page takes its place, and the first runs in the reply again.
     await log.getByRole("button", { name: "Open Numbers" }).click();
-    await expect(page.getByRole("region", { name: "Page numbers.html" })).toBeVisible();
-    await shot("agent-media-page-tab");
-    await page.getByRole("button", { name: "Close numbers.html page" }).click();
+    await expect(page.getByRole("complementary", { name: "Page numbers.html" })).toBeVisible();
+    await expect(beside).toHaveCount(0);
+    await expect(livePages).toHaveCount(lives);
+
+    // In a pane too narrow for both, the page covers its chat until it is closed.
+    await page.setViewportSize({ width: 900, height: 800 });
+    const covering = page.getByRole("complementary", { name: "Page numbers.html" });
+    await expect
+      .poll(async () => {
+        const [panel, chat] = await Promise.all([
+          covering.boundingBox(),
+          page.locator(".chat-with-sub-agent").boundingBox(),
+        ]);
+        return panel && chat ? chat.width - panel.width : Infinity;
+      })
+      .toBeLessThanOrEqual(1);
+    await shot("agent-media-page-covering");
+    await page.setViewportSize({ width: 1360, height: 850 });
+
+    // Closing it gives the chat its width back.
+    await page.getByRole("button", { name: "Close page" }).click();
+    await expect(page.getByRole("complementary", { name: /^Page / })).toHaveCount(0);
+    await expect.poll(chatWidth).toBe(alone);
 
     // On a phone nothing is wider than the message.
     await page.setViewportSize({ width: 390, height: 844 });

@@ -84,6 +84,10 @@ import {
   type SubAgentTarget,
 } from "./sub-agent-context";
 import { ChangesPanel } from "@/changes/changes-panel";
+import { PageBesideContext, setPageBeside, usePageBeside } from "./page-beside";
+import { PagePanel } from "./page-panel";
+import type { PageToOpen } from "@/files/context";
+import { pageTabs } from "@/tauri/open-page";
 import { setChangesOpen, useChangesOpen } from "@/changes/open";
 import { SubAgentPanel } from "./sub-agent-view";
 import { EdgeFade } from "@/components/ui/edge-fade";
@@ -653,6 +657,24 @@ export function Chat({
   // The turn whose tasks the reader shut. The dock moves above a question and back, which mounts
   // it again, and the tasks stay as they were left.
   const changesOpen = useChangesOpen(sessionId);
+  const pageBeside = usePageBeside(sessionId);
+  // One panel at a time: the latest asked for is the one shown.
+  useEffect(() => {
+    if (changesOpen && sessionId) setPageBeside(sessionId, null);
+  }, [changesOpen, sessionId]);
+  const pageBesideContext = useMemo(
+    () =>
+      pageTabs && sessionId
+        ? {
+            shown: pageBeside?.id ?? null,
+            open: (page: PageToOpen) => {
+              setChangesOpen(sessionId, false);
+              setPageBeside(sessionId, page);
+            },
+          }
+        : null,
+    [sessionId, pageBeside?.id],
+  );
   const [tasksShut, setTasksShut] = useState<string | null>(null);
   // Where the queued messages show while a question is up: above it, so it stays on the composer.
   const [queueHost, setQueueHost] = useState<HTMLElement | null>(null);
@@ -1143,199 +1165,209 @@ export function Chat({
     </>
   );
   return (
-    <SubAgentViewContext value={agent?.controls?.childHistory ? setSubAgent : null}>
-      <PinnedRowsContext value={pinnedRows}>
-        <SubAgentStepsContext value={subAgentSteps}>
-          <div ref={root} className="chat-with-sub-agent relative flex min-h-0 min-w-0 flex-1">
-            <div
-              // A size container, so the composer can size its text box to the pane, not the window.
-              className={`relative flex min-h-0 min-w-0 flex-1 flex-col ${compact ? "" : "agent-conversation"}`}
-              aria-label="Agent conversation"
-            >
+    <PageBesideContext value={pageBesideContext}>
+      <SubAgentViewContext value={agent?.controls?.childHistory ? setSubAgent : null}>
+        <PinnedRowsContext value={pinnedRows}>
+          <SubAgentStepsContext value={subAgentSteps}>
+            <div ref={root} className="chat-with-sub-agent relative flex min-h-0 min-w-0 flex-1">
               <div
-                // Beside a composer that fills a very short pane, the messages keep a window to scroll.
-                className={`chat-timeline-shell relative flex flex-1 ${compact || fresh ? "min-h-0" : "min-h-12"}`}
+                // A size container, so the composer can size its text box to the pane, not the window.
+                className={`relative flex min-h-0 min-w-0 flex-1 flex-col ${compact ? "" : "agent-conversation"}`}
+                aria-label="Agent conversation"
               >
-                {agentHeader && <FloatingAgentHeader>{agentHeader}</FloatingAgentHeader>}
-                {/* Messages fade out at the pane's top and above the composer: over the short length on
-                a phone, whose header already covers the top of the chat. */}
-                <EdgeFade
-                  scroller={scroll}
-                  size={compact ? "small" : "large"}
-                  className="flex-1 bg-background"
+                <div
+                  // Beside a composer that fills a very short pane, the messages keep a window to scroll.
+                  className={`chat-timeline-shell relative flex flex-1 ${compact || fresh ? "min-h-0" : "min-h-12"}`}
                 >
-                  <div
-                    ref={scroll}
-                    role="log"
-                    aria-label="Chat timeline"
-                    aria-live="off"
-                    // Its own layer, so what is raised inside it (a bot's avatar over the toolbars, BubbleRow)
-                    // stays under the fades.
-                    className={`chat-scroll selectable relative isolate min-h-0 min-w-0 flex-1 overflow-y-auto ${compact ? "px-3" : "px-ds-6"} pt-4 pb-6 [overflow-anchor:none] ${HIDE_NATIVE_SCROLLBAR}`}
-                    data-agent-log={agentHeader ? "" : undefined}
-                    // Room for what floats there; a jump to a message stops below it too.
-                    style={agentHeader ? UNDER_AGENT_HEADER : undefined}
-                    tabIndex={0}
-                    {...historyInput}
-                    onScroll={onScroll}
+                  {agentHeader && <FloatingAgentHeader>{agentHeader}</FloatingAgentHeader>}
+                  {/* Messages fade out at the pane's top and above the composer: over the short length on
+                a phone, whose header already covers the top of the chat. */}
+                  <EdgeFade
+                    scroller={scroll}
+                    size={compact ? "small" : "large"}
+                    className="flex-1 bg-background"
                   >
-                    <ChatBotContext value={bot ?? null}>
-                      <ArrivalsContext value={arrivals}>
-                        <div className="mx-auto max-w-chat space-y-5">
-                          {canResume && agent && (
-                            <ProviderSwitchNotice agent={agent} disabled={!connected || busy} />
-                          )}
-                          {agent?.nativeImport &&
-                            agent.status === "starting" &&
-                            !conversation.items.length &&
-                            !conversation.loading && (
-                              // A resumed session's history arrives once its CLI has loaded it, as one page.
-                              <p
-                                className="py-6 text-center text-xs text-muted-foreground"
+                    <div
+                      ref={scroll}
+                      role="log"
+                      aria-label="Chat timeline"
+                      aria-live="off"
+                      // Its own layer, so what is raised inside it (a bot's avatar over the toolbars, BubbleRow)
+                      // stays under the fades.
+                      className={`chat-scroll selectable relative isolate min-h-0 min-w-0 flex-1 overflow-y-auto ${compact ? "px-3" : "px-ds-6"} pt-4 pb-6 [overflow-anchor:none] ${HIDE_NATIVE_SCROLLBAR}`}
+                      data-agent-log={agentHeader ? "" : undefined}
+                      // Room for what floats there; a jump to a message stops below it too.
+                      style={agentHeader ? UNDER_AGENT_HEADER : undefined}
+                      tabIndex={0}
+                      {...historyInput}
+                      onScroll={onScroll}
+                    >
+                      <ChatBotContext value={bot ?? null}>
+                        <ArrivalsContext value={arrivals}>
+                          <div className="mx-auto max-w-chat space-y-5">
+                            {canResume && agent && (
+                              <ProviderSwitchNotice agent={agent} disabled={!connected || busy} />
+                            )}
+                            {agent?.nativeImport &&
+                              agent.status === "starting" &&
+                              !conversation.items.length &&
+                              !conversation.loading && (
+                                // A resumed session's history arrives once its CLI has loaded it, as one page.
+                                <p
+                                  className="py-6 text-center text-xs text-muted-foreground"
+                                  role="status"
+                                >
+                                  Loading conversation…
+                                </p>
+                              )}
+                            {(conversation.hasEarlier || slowLoad) && (
+                              <div
+                                className="h-5 text-center text-xs text-muted-foreground"
                                 role="status"
                               >
-                                Loading conversation…
-                              </p>
+                                {conversation.loading === "earlier"
+                                  ? "Loading earlier messages…"
+                                  : slowLoad
+                                    ? "Loading messages…"
+                                    : ""}
+                              </div>
                             )}
-                          {(conversation.hasEarlier || slowLoad) && (
-                            <div
-                              className="h-5 text-center text-xs text-muted-foreground"
-                              role="status"
-                            >
-                              {conversation.loading === "earlier"
-                                ? "Loading earlier messages…"
-                                : slowLoad
-                                  ? "Loading messages…"
-                                  : ""}
-                            </div>
-                          )}
-                          {conversation.error && conversation.error.direction !== "newer" && (
-                            <HistoryError
-                              message={conversation.error.message}
-                              onRetry={() =>
-                                void conversation.load(conversation.error?.direction ?? "latest")
-                              }
-                            />
-                          )}
-                          {bot ? <div data-bubble-chat="">{timeline}</div> : timeline}
-                          {(conversation.hasNewer ||
-                            (conversation.behind !== null && conversation.loading === "newer")) && (
-                            <div
-                              className="h-5 text-center text-xs text-muted-foreground"
-                              role="status"
-                            >
-                              {conversation.loading === "newer" ? "Loading newer messages…" : ""}
-                            </div>
-                          )}
-                          {conversation.error?.direction === "newer" && (
-                            <HistoryError
-                              message={conversation.error.message}
-                              onRetry={() => void conversation.load("newer")}
-                            />
-                          )}
-                        </div>
-                      </ArrivalsContext>
-                    </ChatBotContext>
-                  </div>
-                </EdgeFade>
-                {/* Its thumb floats over the edge, so the chat never moves when it starts to scroll. */}
-                <OverlayScrollbar target={scroll} />
-                <MessageNavigation
-                  entries={messageIndex.entries}
-                  viewport={scroll}
-                  onJump={jumpToMessage}
-                  loading={messageIndex.loading}
-                  error={messageIndex.error}
-                  onRetry={messageIndex.retry}
-                  hasEarlier={
-                    !(
-                      connection?.state.status === "ready" &&
-                      connection.state.daemon.capabilities?.includes("agent-message-navigation")
-                    ) && conversation.hasEarlier
-                  }
-                  hasNewer={conversation.hasNewer}
-                />
-                <JumpToLatest show={!atBottom} label="Latest" onClick={latest} />
-              </div>
-              {start && agent && (fresh || landing) && (
-                <StartHeading provider={agent.provider} leaving={landing} />
-              )}
-              {fresh && welcome}
-              {compact ? (
-                // The footer gives way before the chat's header does: the phone keeps the room under
-                // its floating header for the timeline (mobile.css), what is above the composer scrolls
-                // in the room that leaves, and the status and the composer stay whole. When even those
-                // are taller than the room, they scroll too, so nothing in the footer is cut off below
-                // the screen.
-                <div data-chat-footer className="flex min-h-0 shrink flex-col px-3 pb-3">
-                  <div className="mx-auto flex min-h-0 w-full max-w-chat flex-col overflow-y-auto [&>:not([data-chat-prompts])]:shrink-0">
-                    {/* A long list keeps to a third of the screen, so the chat stays in view. A question
-                    may take all the room there is: it has to be answered. */}
-                    <div
-                      ref={promptsRef}
-                      data-chat-prompts
-                      className={`min-h-0 overflow-y-auto empty:hidden ${needsYou ? "" : "max-h-[35dvh]"}`}
-                    >
-                      {prompts}
+                            {conversation.error && conversation.error.direction !== "newer" && (
+                              <HistoryError
+                                message={conversation.error.message}
+                                onRetry={() =>
+                                  void conversation.load(conversation.error?.direction ?? "latest")
+                                }
+                              />
+                            )}
+                            {bot ? <div data-bubble-chat="">{timeline}</div> : timeline}
+                            {(conversation.hasNewer ||
+                              (conversation.behind !== null &&
+                                conversation.loading === "newer")) && (
+                              <div
+                                className="h-5 text-center text-xs text-muted-foreground"
+                                role="status"
+                              >
+                                {conversation.loading === "newer" ? "Loading newer messages…" : ""}
+                              </div>
+                            )}
+                            {conversation.error?.direction === "newer" && (
+                              <HistoryError
+                                message={conversation.error.message}
+                                onRetry={() => void conversation.load("newer")}
+                              />
+                            )}
+                          </div>
+                        </ArrivalsContext>
+                      </ChatBotContext>
                     </div>
-                    {!needsYou && statusDock}
-                    {composer}
-                  </div>
+                  </EdgeFade>
+                  {/* Its thumb floats over the edge, so the chat never moves when it starts to scroll. */}
+                  <OverlayScrollbar target={scroll} />
+                  <MessageNavigation
+                    entries={messageIndex.entries}
+                    viewport={scroll}
+                    onJump={jumpToMessage}
+                    loading={messageIndex.loading}
+                    error={messageIndex.error}
+                    onRetry={messageIndex.retry}
+                    hasEarlier={
+                      !(
+                        connection?.state.status === "ready" &&
+                        connection.state.daemon.capabilities?.includes("agent-message-navigation")
+                      ) && conversation.hasEarlier
+                    }
+                    hasNewer={conversation.hasNewer}
+                  />
+                  <JumpToLatest show={!atBottom} label="Latest" onClick={latest} />
                 </div>
-              ) : (
-                <>
-                  {/*
-                   * In a short pane the timeline gives up its room first, then the prompts and notices
-                   * above the composer scroll, and the composer stays whole and pinned. When there is
-                   * not even room for those, the conversation itself scrolls behind the composer. An
-                   * approval may take the timeline's room down to its least, so it shows whole.
-                   */}
-                  <div className="chat-prompts flex max-h-[max(calc(55cqh-8.5rem),3rem)] min-h-12 shrink overflow-y-auto px-ds-6 not-has-[>div>:not(:empty)]:hidden has-data-moving:min-h-0 has-[[data-pending-input]]:max-h-[max(calc(100cqh-11.5rem),3rem)]">
-                    <div className="dock-aware-composer mx-auto h-fit w-full max-w-chat min-w-0">
-                      {prompts}
-                    </div>
-                  </div>
-                  <div
-                    data-chat-footer
-                    className="agent-composer-dock sticky bottom-0 z-10 shrink-0 bg-background px-ds-6 pb-3"
-                  >
-                    <div className="dock-aware-composer mx-auto max-w-chat">
+                {start && agent && (fresh || landing) && (
+                  <StartHeading provider={agent.provider} leaving={landing} />
+                )}
+                {fresh && welcome}
+                {compact ? (
+                  // The footer gives way before the chat's header does: the phone keeps the room under
+                  // its floating header for the timeline (mobile.css), what is above the composer scrolls
+                  // in the room that leaves, and the status and the composer stay whole. When even those
+                  // are taller than the room, they scroll too, so nothing in the footer is cut off below
+                  // the screen.
+                  <div data-chat-footer className="flex min-h-0 shrink flex-col px-3 pb-3">
+                    <div className="mx-auto flex min-h-0 w-full max-w-chat flex-col overflow-y-auto [&>:not([data-chat-prompts])]:shrink-0">
+                      {/* A long list keeps to a third of the screen, so the chat stays in view. A question
+                    may take all the room there is: it has to be answered. */}
+                      <div
+                        ref={promptsRef}
+                        data-chat-prompts
+                        className={`min-h-0 overflow-y-auto empty:hidden ${needsYou ? "" : "max-h-[35dvh]"}`}
+                      >
+                        {prompts}
+                      </div>
                       {!needsYou && statusDock}
                       {composer}
                     </div>
                   </div>
-                </>
-              )}
-              {start && (
-                <StartSpace open={fresh} onClosed={() => setLanding(false)}>
-                  {(fresh || landing) && start}
-                </StartSpace>
-              )}
+                ) : (
+                  <>
+                    {/*
+                     * In a short pane the timeline gives up its room first, then the prompts and notices
+                     * above the composer scroll, and the composer stays whole and pinned. When there is
+                     * not even room for those, the conversation itself scrolls behind the composer. An
+                     * approval may take the timeline's room down to its least, so it shows whole.
+                     */}
+                    <div className="chat-prompts flex max-h-[max(calc(55cqh-8.5rem),3rem)] min-h-12 shrink overflow-y-auto px-ds-6 not-has-[>div>:not(:empty)]:hidden has-data-moving:min-h-0 has-[[data-pending-input]]:max-h-[max(calc(100cqh-11.5rem),3rem)]">
+                      <div className="dock-aware-composer mx-auto h-fit w-full max-w-chat min-w-0">
+                        {prompts}
+                      </div>
+                    </div>
+                    <div
+                      data-chat-footer
+                      className="agent-composer-dock sticky bottom-0 z-10 shrink-0 bg-background px-ds-6 pb-3"
+                    >
+                      <div className="dock-aware-composer mx-auto max-w-chat">
+                        {!needsYou && statusDock}
+                        {composer}
+                      </div>
+                    </div>
+                  </>
+                )}
+                {start && (
+                  <StartSpace open={fresh} onClosed={() => setLanding(false)}>
+                    {(fresh || landing) && start}
+                  </StartSpace>
+                )}
+              </div>
+              <SidePanelPresence>
+                {subAgent && (
+                  <SubAgentPanel
+                    key={`${subAgent.item.id}:${subAgent.childId}`}
+                    sessionId={sessionId}
+                    target={subAgent}
+                    item={subAgentRows.find((item) => item.id === subAgent.item.id)}
+                    turnActive={!!active}
+                    hasConversation={!!agent?.controls?.childHistory}
+                    onClose={() => setSubAgent(null)}
+                  />
+                )}
+                {pageBeside && sessionId && !subAgent && (
+                  <PagePanel
+                    key={pageBeside.id}
+                    page={pageBeside}
+                    onClose={() => setPageBeside(sessionId, null)}
+                  />
+                )}
+                {changesOpen && agent && !subAgent && !pageBeside && (
+                  <ChangesPanel
+                    key={`changes:${sessionId}`}
+                    agent={agent}
+                    onClose={() => setChangesOpen(sessionId, false)}
+                  />
+                )}
+              </SidePanelPresence>
             </div>
-            <SidePanelPresence>
-              {subAgent && (
-                <SubAgentPanel
-                  key={`${subAgent.item.id}:${subAgent.childId}`}
-                  sessionId={sessionId}
-                  target={subAgent}
-                  item={subAgentRows.find((item) => item.id === subAgent.item.id)}
-                  turnActive={!!active}
-                  hasConversation={!!agent?.controls?.childHistory}
-                  onClose={() => setSubAgent(null)}
-                />
-              )}
-              {changesOpen && agent && !subAgent && (
-                <ChangesPanel
-                  key={`changes:${sessionId}`}
-                  agent={agent}
-                  onClose={() => setChangesOpen(sessionId, false)}
-                />
-              )}
-            </SidePanelPresence>
-          </div>
-        </SubAgentStepsContext>
-      </PinnedRowsContext>
-    </SubAgentViewContext>
+          </SubAgentStepsContext>
+        </PinnedRowsContext>
+      </SubAgentViewContext>
+    </PageBesideContext>
   );
 }
 
