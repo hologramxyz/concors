@@ -30,8 +30,8 @@ type Index = Awaited<ReturnType<typeof api.chatShares>>;
 interface Props {
   children: ReactNode;
 }
-/** Chats whose queue was paused by ending a turn for a changed note, until handed back. */
-const noteChanged = new Set<string>();
+/** Chats whose queue was paused by ending a job's turn for a changed note, until handed back. */
+const noteChanged = new Map<string, string>();
 
 export function SharingProvider({ children }: Props) {
   const { home, activeTeam, user, solo, soloData } = useTeam();
