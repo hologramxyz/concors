@@ -1,5 +1,6 @@
 import { useContext, useEffect, useMemo, useState } from "react";
 import type { AgentItem, AgentMessageIndex } from "@concors/protocol";
+import { botInstruction } from "./bot-instruction";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 
 export type MessageEntry = AgentMessageIndex["messages"][number];
@@ -8,7 +9,7 @@ export function messageEntry(item: AgentItem): MessageEntry {
     id: item.id,
     position: item.position,
     preview: (
-      item.text.replace(/\s+/g, " ").trim() ||
+      (botInstruction(item.text)?.note ?? item.text).replace(/\s+/g, " ").trim() ||
       item.attachments?.[0]?.name ||
       "Attachment"
     ).slice(0, 240),
