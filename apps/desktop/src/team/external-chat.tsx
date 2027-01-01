@@ -6,7 +6,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { openExternal } from "@/tauri";
 import { ExternalReplies } from "./external-replies";
 import { BotSettingsPanel } from "./bot-settings-panel";
-import type { ExternalProvider } from "./external-provider";
+import { audience, type ExternalProvider } from "./external-provider";
 import { ShareBotDialog } from "./forms";
 import { useTeam } from "./state";
 
@@ -105,8 +105,12 @@ export function ExternalSettings({
   const owner = bot.owner === user;
   // Sharing needs teammates, so Personal has none to offer.
   const canShare = owner && activeTeam?.id === teamId;
-  const lender = data.data?.members.find((m) => m.id === bot.owner)?.name ?? "a teammate";
+  const lender = data.data?.members.find((m) => m.id === bot.owner)?.name || "a teammate";
   const shared = bot.sharedWith.length;
+  // Personal channels hold only their owner, so only a team's channels widen who can ask the bot.
+  const inChannel =
+    activeTeam?.id === teamId &&
+    !!data.data?.rooms.some((room) => room.kind === "channel" && room.bots.includes(bot.id));
   const disconnect = async () => {
     setBusy(true);
     try {
@@ -138,18 +142,12 @@ export function ExternalSettings({
               : "Grok Bot routine"}
           </h3>
           <p className="text-fg-secondary">
-            {!owner
-              ? "Shared by " +
-                lender +
-                ". This chat is private to you. Your messages use their provider account and cost no Concors credits."
-              : bot.sharedWithTeam
-                ? "Everyone in the team can message this bot, each in a private chat. It uses your provider account and costs no Concors credits."
-                : shared
-                  ? "You and " +
-                    shared +
-                    (shared === 1 ? " teammate" : " teammates") +
-                    " can message this bot, each in a private chat. It uses your provider account and costs no Concors credits."
-                  : "Only you can message this bot. It uses your provider account and costs no Concors credits."}
+            {audience({
+              ...(owner ? {} : { lender }),
+              everyone: !!bot.sharedWithTeam,
+              shared,
+              inChannel,
+            })}
           </p>
           {canShare && (
             <Button
