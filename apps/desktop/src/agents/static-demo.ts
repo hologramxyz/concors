@@ -27,14 +27,15 @@ export const PAGE_BLOCKED_NOTICE =
  *   frame's parent, or the phone's web view), which shows PAGE_BLOCKED_NOTICE. That one fixed word
  *   is all that crosses; nothing comes back in.
  * - Keys pressed in a frame never reach what holds it, so Escape the page did not use is passed up
- *   as one more fixed word: the panel a page is open in closes on it.
+ *   as one more fixed word: the panel a page is open in closes on it. It is sent once the page's
+ *   own listeners, which are added after this one, have had the key.
  * - Peer connections are not requests the policy's fetch rules see, so they are taken away too.
  */
 const GUARD = `(function(){
 addEventListener("click",function(e){var a=e.target&&e.target.closest&&e.target.closest("a[href],area[href]");if(a&&a.getAttribute("href").charAt(0)!=="#")e.preventDefault()},true);
 var told=false;
 document.addEventListener("securitypolicyviolation",function(e){if(told||!/^(https?|wss?):/i.test(e.blockedURI||""))return;told=true;try{if(window.ReactNativeWebView)window.ReactNativeWebView.postMessage("${PAGE_BLOCKED}");else parent.postMessage("${PAGE_BLOCKED}","*")}catch(_){}});
-addEventListener("keydown",function(e){if(e.key!=="Escape"||e.defaultPrevented||parent===self||window.ReactNativeWebView)return;try{parent.postMessage("${PAGE_ESCAPE}","*")}catch(_){}});
+addEventListener("keydown",function(e){if(e.key!=="Escape"||parent===self||window.ReactNativeWebView)return;setTimeout(function(){if(e.defaultPrevented)return;try{parent.postMessage("${PAGE_ESCAPE}","*")}catch(_){}})});
 ["RTCPeerConnection","webkitRTCPeerConnection","RTCDataChannel"].forEach(function(n){try{Object.defineProperty(window,n,{value:undefined,configurable:false,writable:false})}catch(_){}});
 })()`;
 
