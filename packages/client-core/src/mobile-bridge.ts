@@ -163,6 +163,15 @@ export const MobilePreferencesSchema = z.object({
     .optional(),
 });
 export type MobilePreferences = z.infer<typeof MobilePreferencesSchema>;
+/**
+ * One chat's unsent draft as the renderer serialises it, by the renderer's own storage key. The
+ * host keeps it as opaque text: only the renderer reads what is inside.
+ */
+export const MobileDraftKeySchema = z.string().min(1).max(500);
+export const MobileDraftValueSchema = z
+  .string()
+  .min(1)
+  .max(64 * 1024);
 export const MobileStateSchema = z.object({
   scope: id,
   me: MeSchema.nullable(),
@@ -224,6 +233,11 @@ export const MobileStateSchema = z.object({
   aiSharing: z.enum(["ask", "allowed", "blocked"]).optional(),
   teamSharing: z.boolean().optional(),
   target: MobileTargetSchema,
+  /**
+   * Unsent chat drafts kept by the host, because the renderer's frame has no localStorage to keep
+   * them in like desktop does. Absent until the host has read them, and where it keeps none.
+   */
+  drafts: z.record(MobileDraftKeySchema, MobileDraftValueSchema).optional(),
   /** The tab last opened on this phone on the current machine, reopened at launch. */
   lastTarget: MobileTargetSchema.nullable().optional(),
   lastChatTarget: MobileTargetSchema.nullable().optional(),
@@ -277,6 +291,12 @@ export const MobileActionSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("clipboard-has-image") }),
   z.object({ kind: z.literal("preferences"), preferences: MobilePreferencesSchema }),
   z.object({ kind: z.literal("remember-target"), target: MobileTargetSchema }),
+  /** Saves one chat's unsent draft, or forgets it when there is nothing left to keep. */
+  z.object({
+    kind: z.literal("draft"),
+    key: MobileDraftKeySchema,
+    value: MobileDraftValueSchema.nullable(),
+  }),
   z.object({ kind: z.literal("file-guard"), active: z.boolean() }),
   z.object({ kind: z.literal("dismiss-keyboard") }),
 ]);
