@@ -89,7 +89,7 @@ export function TaskCard({
       title="Dismiss task and keep chat"
       className={cn(
         "mobile-hit-area text-fg-secondary opacity-0 group-hover/task:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100",
-        list ? "relative" : "absolute top-ds-2 right-ds-2",
+        list ? "mobile-task-dismiss relative" : "absolute top-ds-2 right-ds-2",
       )}
       onClick={dismiss}
     >
@@ -174,7 +174,7 @@ export function TaskCard({
         data-session-card=""
         className={cn(
           taskCardClass({ list: true }),
-          "flex items-center gap-ds-2 px-ds-3 py-ds-2 text-ui",
+          "mobile-task-row flex items-center gap-ds-2 px-ds-3 py-ds-2 text-ui",
         )}
       >
         <button
@@ -214,6 +214,7 @@ export function TaskCard({
             </span>
           )}
           <span
+            data-task-details=""
             className={cn(
               "row-start-3 flex min-w-0 items-center gap-ds-1 empty:hidden @3xl:col-start-[-3] @3xl:row-start-1 @3xl:justify-end",
               owner ? "col-start-2" : "col-start-1",
@@ -231,7 +232,10 @@ export function TaskCard({
             )}
           </span>
           {showAge && (
-            <span className="col-start-[-2] row-start-1 text-right text-xs text-fg-secondary tabular-nums">
+            <span
+              data-task-age=""
+              className="col-start-[-2] row-start-1 text-right text-xs text-fg-secondary tabular-nums"
+            >
               {time}
             </span>
           )}

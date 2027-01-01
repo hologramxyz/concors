@@ -33,6 +33,8 @@ export function dispatchMobileApi(api: ApiClient, call: MobileApiCall) {
       return api.devinSessions(...call.args);
     case "grokTasks":
       return api.grokTasks(...call.args);
+    case "botTasks":
+      return api.botTasks(...call.args);
     case "teamAutomations":
       return api.teamAutomations(...call.args);
     case "changeTeamAutomation":
@@ -110,6 +112,7 @@ export function assertCompanionApiAllowed(call: MobileApiCall) {
       "teamKanban",
       "devinSessions",
       "grokTasks",
+      "botTasks",
       "teamAutomations",
       "changeTeamAutomation",
       "teamRoom",

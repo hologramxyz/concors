@@ -91,6 +91,50 @@ body {
 .mobile-row-spacer {
   width: 44px;
 }
+/* A row in the Tasks list. */
+.mobile-task-row {
+  min-height: 44px;
+}
+/* On a narrow list the button that dismisses a chat's task sits under the row's age, not beside
+   it, so the title keeps the row's width and every row's age ends at the same edge. A wide list
+   has one line a row and keeps the button at its end. */
+@container (width < 48rem) {
+  /* The row is tall enough for the button's 44px square to start under the title line and end
+     inside the row, so a tap on the age, the title or the next row never dismisses. */
+  .mobile-task-row:has(> .mobile-task-dismiss) {
+    align-items: flex-start;
+    min-height: calc(var(--ds-space-2) + var(--ds-font-leading-14) + 44px);
+  }
+  /* The square ends where the age does, the row's padding in from its edge, and so does its icon.
+     A touch just past a button still presses it, so the square keeps that far from the gutter. */
+  .mobile-task-row > .mobile-task-dismiss {
+    position: absolute;
+    right: var(--ds-space-3);
+    bottom: 0;
+    justify-content: flex-end;
+    padding: 0;
+  }
+  /* The hit area is the button's own square; the shared one would reach up over the age. */
+  .mobile-task-row > .mobile-task-dismiss::after {
+    content: none;
+  }
+  /* An owner with a second line makes the first row taller. The title and the age stay on its
+     first line, above the square, instead of centring down into it. */
+  .mobile-task-row:has(> .mobile-task-dismiss) :is([data-task-title], [data-task-age]) {
+    align-self: start;
+  }
+  .mobile-task-row:has(> .mobile-task-dismiss) [data-task-age] {
+    line-height: var(--ds-font-leading-14);
+  }
+  /* The lines under the title stop where the square starts, whatever the age's width. */
+  .mobile-task-row:has(> .mobile-task-dismiss) :is([data-task-summary], [data-task-details]) {
+    grid-column-end: -1;
+    margin-inline-end: 44px;
+  }
+  .mobile-task-row-end {
+    display: none;
+  }
+}
 /* Drawn at desktop's size and laid out as if it were, so a message's actions don't push its
    neighbours away. The square around the icon takes the tap. */
 .mobile-copy-button {

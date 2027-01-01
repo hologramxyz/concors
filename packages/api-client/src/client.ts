@@ -10,6 +10,7 @@ import {
   teamHome,
   devinSessions,
   grokTasks,
+  botTasks,
   teamAutomations,
   type TeamAutomationCommand,
   teamView,
@@ -768,6 +769,13 @@ export class ApiClient {
     return (
       await this.#request("GET", "/api/v1/team/" + encodeURIComponent(team) + "/grok-tasks", {
         schema: grokTasks,
+      })
+    ).data;
+  }
+  async botTasks(team: string) {
+    return (
+      await this.#request("GET", "/api/v1/team/" + encodeURIComponent(team) + "/bot-tasks", {
+        schema: botTasks,
       })
     ).data;
   }

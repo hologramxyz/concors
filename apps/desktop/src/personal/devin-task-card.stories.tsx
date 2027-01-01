@@ -13,7 +13,12 @@ const at = (minutes: number) => new Date(Date.parse("2026-12-20T10:00:00Z") - mi
 const now = at(0).getTime();
 const bot = (id: string, name: string, externalProvider: "devin" | "grok-bot") =>
   ({ id, name, appearance: null, externalProvider }) as never;
-const bots = [bot("devin", "engineer", "devin"), bot("grok", "writer", "grok-bot")];
+const bots = [
+  bot("devin", "engineer", "devin"),
+  bot("grok", "writer", "grok-bot"),
+  // Connected by its own prompt: no key, so its work is known by the messages sent to it.
+  bot("prompt", "helper", "devin"),
+];
 const rows = connectedTasks(
   devinTasks(
     [
@@ -45,6 +50,15 @@ const rows = connectedTasks(
         title: "Draft the launch post for the new Tasks list",
         stage: "Working",
         updatedAt: at(2).toISOString(),
+      },
+      {
+        id: "prompt-a",
+        botId: "prompt",
+        provider: "devin",
+        roomId: "room-helper",
+        title: "@helper Add a retry to the export job",
+        stage: "Working",
+        updatedAt: at(1).toISOString(),
       },
       {
         id: "grok-b",
@@ -115,6 +129,11 @@ export const List: StoryObj = {
       }),
     );
     await expect(canvas.getByText("Opened room room-writer")).toBeVisible();
+    // A Devin with no key has no session to leave for: its row opens its chat too.
+    await userEvent.click(
+      canvas.getByRole("button", { name: /^Open chat helper Add a retry to the export job/ }),
+    );
+    await expect(canvas.getByText("Opened room room-helper")).toBeVisible();
   },
 };
 export const Board: StoryObj = { render: () => <Rows list={false} /> };
