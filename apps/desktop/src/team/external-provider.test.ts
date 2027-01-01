@@ -1,6 +1,14 @@
 import { teamCommandSchema } from "@concors/api-client";
 import { expect, it } from "vitest";
-import { externalConfig, introduction, replySteps, setupSteps } from "./external-provider";
+import {
+  externalConfig,
+  introduction,
+  keepSetupLink,
+  keptSetupLinks,
+  replySteps,
+  setupSteps,
+  type SetupLink,
+} from "./external-provider";
 
 function devinForm(organization: string) {
   const form = new FormData();
@@ -70,4 +78,68 @@ it("counts replies as ready only once a test reply arrives", () => {
     "Send a test message in this chat",
   ]);
   expect(replySteps("verified").map((step) => step.status)).toEqual(["done", "done", "done"]);
+});
+
+it("keeps a link while its bot can still use it, for the place it was made in", () => {
+  const link: SetupLink = {
+    id: "one",
+    provider: "grok-bot",
+    space: "space",
+    inTeam: false,
+    name: "grok",
+    prompt: "Connect yourself",
+    copied: true,
+    state: "waiting",
+    detail: null,
+  };
+  const day = 24 * 60 * 60 * 1000;
+  keepSetupLink("morgan:personal", "grok-bot", link, 0);
+  expect(keptSetupLinks("morgan:personal", 1)).toEqual([link]);
+  // Another account, or another team, never sees it.
+  expect(keptSetupLinks("riley:personal", 1)).toEqual([]);
+  expect(keptSetupLinks("morgan:team", 1)).toEqual([]);
+  // Reading its state again does not give it another day.
+  const joined = { ...link, state: "joined" as const };
+  keepSetupLink("morgan:personal", "grok-bot", joined, day - 1);
+  expect(keptSetupLinks("morgan:personal", day - 1)).toEqual([joined]);
+  expect(keptSetupLinks("morgan:personal", day)).toEqual([]);
+  // A link that is used, dead or handed to a pasted webhook is not offered again.
+  for (const state of ["connected", "expired", "manual"] as const) {
+    keepSetupLink("morgan:personal", "grok-bot", link, 0);
+    keepSetupLink("morgan:personal", "grok-bot", { ...link, state }, 1);
+    expect(keptSetupLinks("morgan:personal", 1)).toEqual([]);
+  }
+  keepSetupLink("morgan:personal", "grok-bot", link, 0);
+  keepSetupLink("morgan:personal", "grok-bot", null, 1);
+  expect(keptSetupLinks("morgan:personal", 1)).toEqual([]);
+});
+
+it("keeps Devin's link and Grok Bot's apart, the latest made last", () => {
+  const link = (id: string, provider: SetupLink["provider"]): SetupLink => ({
+    id,
+    provider,
+    space: "space",
+    inTeam: false,
+    name: provider,
+    prompt: "Connect yourself as " + id,
+    copied: true,
+    state: "waiting",
+    detail: null,
+  });
+  const devin = link("one", "devin");
+  const grok = link("two", "grok-bot");
+  keepSetupLink("casey:personal", "devin", devin, 0);
+  keepSetupLink("casey:personal", "grok-bot", grok, 1);
+  expect(keptSetupLinks("casey:personal", 2)).toEqual([devin, grok]);
+  // A new prompt for one replaces only that one, and is then the latest.
+  const renewed = link("three", "devin");
+  keepSetupLink("casey:personal", "devin", renewed, 3);
+  expect(keptSetupLinks("casey:personal", 4)).toEqual([grok, renewed]);
+  // Reading a link's state does not make it the latest.
+  const joined = { ...grok, state: "joined" as const };
+  keepSetupLink("casey:personal", "grok-bot", joined, 5);
+  expect(keptSetupLinks("casey:personal", 6)).toEqual([joined, renewed]);
+  keepSetupLink("casey:personal", "grok-bot", null, 7);
+  expect(keptSetupLinks("casey:personal", 8)).toEqual([renewed]);
+  keepSetupLink("casey:personal", "devin", null, 9);
 });

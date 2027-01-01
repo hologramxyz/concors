@@ -83,6 +83,46 @@ export interface SetupLink {
   copied: boolean;
   state: BotSetup["state"];
   detail: string | null;
+  /** Who the link gives the bot to, as chosen when it was made. */
+  access?: { shared: boolean; people: string[]; everyone: boolean };
+}
+
+// Closing the dialog used to forget the link, so opening it again made another and retired the
+// one already pasted into the bot. A link still waiting on its bot is kept for the account and
+// place it was made in, one for each kind of bot, since Devin and Grok Bot are set up side by side.
+// Only in memory: it is a credential, and quitting the app drops it.
+const kept = new Map<string, { link: SetupLink; until: number }>();
+const linkLife = 24 * 60 * 60 * 1000;
+const keptKey = (scope: string, provider: ExternalProvider) => scope + ":" + provider;
+
+/** The links made earlier in `scope`, while their bots can still use them, the latest made last. */
+export function keptSetupLinks(scope: string, now = Date.now()): SetupLink[] {
+  const links: SetupLink[] = [];
+  for (const [key, entry] of kept) {
+    if (key !== keptKey(scope, entry.link.provider)) continue;
+    if (entry.until > now) links.push(entry.link);
+    else kept.delete(key);
+  }
+  return links;
+}
+
+/** Keeps a link that is still waiting on its bot, and drops one that is used, dead or replaced. */
+export function keepSetupLink(
+  scope: string,
+  provider: ExternalProvider,
+  link: SetupLink | null,
+  now = Date.now(),
+) {
+  const key = keptKey(scope, provider);
+  const before = kept.get(key);
+  if (!link || (link.state !== "waiting" && link.state !== "joined")) kept.delete(key);
+  // The same link keeps the expiry of the day it was made, however often its state is read.
+  else if (before?.link.id === link.id) before.link = link;
+  else {
+    // A new link goes last, as the one made latest.
+    kept.delete(key);
+    kept.set(key, { link, until: now + linkLife });
+  }
 }
 
 // A step is named for what has happened only once it has: until then it says what is awaited.

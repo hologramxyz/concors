@@ -21,12 +21,15 @@ import { runners, type Runner } from "./bot-runners";
 import {
   connectionMode,
   externalConfig,
+  keepSetupLink,
+  keptSetupLinks,
   markAppearance,
   type ConnectMode,
+  type ExternalProvider,
   type SetupLink,
 } from "./external-provider";
 import { ExternalSetup } from "./external-setup";
-import { copyText } from "@/lib/clipboard";
+import { writeClipboardText } from "@/tauri";
 import { useTeam } from "./state";
 import { useBotRuntime, type BotMachine } from "./use-bot-runtime";
 import { workspaceBots } from "./agent-bots";
@@ -76,8 +79,25 @@ export function CreateBotDialog({
 
   // Only remember the runtime, never access, connection fields or credentials.
   const preference = "concors:bot-runner:" + (user ?? "local");
-  const [shared, setShared] = useState(!personalBot);
+  // A link made before the dialog was closed is still the one the bot has: show it again, as the
+  // bot it was made for and with the access it was made with, since that is what the bot gets
+  // however the form reads. Devin and Grok Bot each have their own, so one can be set up beside
+  // the other.
+  const linkScope = (user ?? "local") + ":" + (activeTeam?.id ?? "personal");
+  // Only where that bot can still be connected, and where the form can show its access: Team
+  // Settings has no "Only me". Anywhere else it is left where it was made, out of this form.
+  const [links, setLinks] = useState<SetupLink[]>(() =>
+    keptSetupLinks(linkScope).filter(
+      (before) =>
+        options.includes(before.provider) && (!!personalBot || before.access?.shared !== false),
+    ),
+  );
+  const [opened] = useState(links);
+  // The dialog opens on the one made latest.
+  const again = opened.at(-1) ?? null;
+  const [shared, setShared] = useState(again?.access?.shared ?? !personalBot);
   const [runner, setRunner] = useState<Runner>(() => {
+    if (again) return again.provider;
     if (!personalBot) return "cloud";
     const saved = lastRunner(preference, options);
     if (saved && (saved !== "cloud" || privateCloud)) return saved;
@@ -87,8 +107,8 @@ export function CreateBotDialog({
   });
   const [pending, setPending] = useState<Runner | "share" | null>(null);
   const [appearance, setAppearance] = useState<Record<string, unknown> | null>(null);
-  const [people, setPeople] = useState<string[]>([]);
-  const [everyone, setEveryone] = useState(false);
+  const [people, setPeople] = useState<string[]>(again?.access?.people ?? []);
+  const [everyone, setEveryone] = useState(again?.access?.everyone ?? false);
   const peers = data.data?.members.filter((m) => m.id !== user) ?? [];
   const external = runner === "devin" || runner === "grok-bot" ? runner : null;
   const [lastProvider, setLastProvider] = useState<Runner>(external ?? "devin");
@@ -101,6 +121,18 @@ export function CreateBotDialog({
   const choose = (id: Runner) => {
     setPending(null);
     if (id === "devin" || id === "grok-bot") setLastProvider(id);
+    // A bot whose link is still out is shown with the access that link was made with.
+    const out = links.find((one) => one.provider === id);
+    // Its prompt is shown too, even when the other bot was switched to a pasted webhook.
+    if (out) setConnectMode("prompt");
+    const access = out?.access;
+    if (access) {
+      setShared(access.shared);
+      setPeople(access.people);
+      setEveryone(access.everyone);
+      setRunner(id);
+      return;
+    }
     const connects = (id === "devin" || id === "grok-bot") && teamConnect;
     if (shared && id !== "cloud" && !connects) setPending(id);
     else if (!shared && id === "cloud" && !privateCloud) setPending("share");
@@ -123,9 +155,28 @@ export function CreateBotDialog({
   // What was typed for each provider stays while the dialog is open, so looking at another choice
   // costs nothing, and one provider's key never shows under the other.
   const [drafts, setDrafts] = useState<Record<string, Record<string, string>>>({});
-  const [made, setLink] = useState<SetupLink | null>(null);
+  // Only what this dialog changes is written back: opening it must not drop a link it left out.
+  const changed = useRef(new Set<ExternalProvider>());
+  useEffect(() => {
+    for (const provider of ["devin", "grok-bot"] as const) {
+      const now = links.find((one) => one.provider === provider) ?? null;
+      const before = opened.find((one) => one.provider === provider) ?? null;
+      if (now !== before) changed.current.add(provider);
+      if (changed.current.has(provider)) keepSetupLink(linkScope, provider, now);
+    }
+  }, [linkScope, links, opened]);
   // A prompt written for one provider is no use to the other.
-  const link = made?.provider === external ? made : null;
+  const link = links.find((one) => one.provider === external) ?? null;
+  const setLink = (
+    provider: ExternalProvider,
+    next: (current: SetupLink | null) => SetupLink | null,
+  ) =>
+    setLinks((all) => {
+      const current = all.find((one) => one.provider === provider) ?? null;
+      const made = next(current);
+      if (made === current) return all;
+      return [...all.filter((one) => one !== current), ...(made ? [made] : [])];
+    });
   const prompting = !!external && selfConnect && connectMode === "prompt";
   // Pasted connection fields sit below the fold on a phone: the action waits for them, and says so.
   // Read from the fields themselves whenever they change, since choosing another provider or way to
@@ -228,12 +279,14 @@ export function CreateBotDialog({
         appearance: look,
         ...(shared ? (everyone ? { people: [], everyone: true } : { people }) : {}),
       });
+      // The desktop's own clipboard, not the page's: the web view refuses a copy that comes after
+      // the request for the link, once the click is no longer what asked for it.
       // The prompt stays on screen to copy by hand if the clipboard is refused.
-      const copied = await copyText(made.prompt).then(
+      const copied = await writeClipboardText(made.prompt).then(
         () => true,
         () => false,
       );
-      setLink({
+      setLink(external, () => ({
         ...made,
         provider: external,
         space,
@@ -242,7 +295,8 @@ export function CreateBotDialog({
         copied,
         state: "waiting",
         detail: null,
-      });
+        access: { shared, people, everyone },
+      }));
       // The choices made so far stay: the bot is still connecting.
       return false;
     }
@@ -251,7 +305,7 @@ export function CreateBotDialog({
       // If the bot got there first, the retire leaves it and that bot is the one to open.
       await api.cancelBotSetup(link.space, link.id);
       const done = await api.botSetup(link.space, link.id).catch(() => null);
-      setLink(null);
+      setLink(link.provider, () => null);
       if (done?.state === "connected" && done.botId) {
         await openChat(link.space, link.inTeam, done.botId, link.name);
         return;
@@ -291,7 +345,7 @@ export function CreateBotDialog({
     const check = async () => {
       const next = await api.botSetup(waiting.space, waiting.id).catch(() => null);
       if (stopped || !next) return;
-      setLink((current) =>
+      setLink(waiting.provider, (current) =>
         current?.id === next.id ? { ...current, state: next.state, detail: next.detail } : current,
       );
       if (next.state === "manual") setConnectMode("paste");
@@ -496,6 +550,7 @@ export function CreateBotDialog({
       }
       taken={taken}
       external={external ? (external === "devin" ? "devin" : "grok") : undefined}
+      resume={!!again}
       action={
         prompting
           ? // The prompt's own button, under the prompt, is the action: the footer has nothing to add.
