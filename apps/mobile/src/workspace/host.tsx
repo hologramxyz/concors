@@ -32,8 +32,9 @@ import {
   type MobileHostMessage,
   type MobileState,
   connectionNotice,
+  previewPageUrl,
 } from "@concors/client-core";
-import { createProtocolError } from "@concors/protocol";
+import { createProtocolError, PREVIEW_LOGIN_PATH } from "@concors/protocol";
 import { useAuth } from "../auth/provider";
 import { api } from "../auth/runtime";
 import { MachineSession, useMachine } from "../connection/provider";
@@ -620,20 +621,15 @@ function SignedInWorkspace() {
         return;
       }
       case "open-preview": {
+        // Not checked against the machine's process list first: that list is empty off Linux and
+        // lags a server that just started, so links to running previews were refused. The gateway
+        // answers for a port nothing listens on, with a way to restart it.
         if (!transport) throw new Error("Machine disconnected.");
-        const result = await transport.requestResource({ kind: "processes" }, newRequestId());
-        const confirmed =
-          result.outcome.status === "processes" &&
-          result.outcome.snapshot.processes.some((process) =>
-            process.previews.some(
-              (preview) =>
-                preview.port === action.preview.port &&
-                preview.protocol === action.preview.protocol,
-            ),
-          );
-        if (!confirmed) throw new Error("This preview is no longer available.");
-        const url = transport.previewUrl(action.preview);
-        if (!url) throw new Error("This machine connection does not support browser previews.");
+        const address = transport.previewUrl(action.preview);
+        if (!address) throw new Error("This machine connection does not support browser previews.");
+        const url = action.path
+          ? previewPageUrl(address, action.path, PREVIEW_LOGIN_PATH)
+          : address;
         if (Platform.OS === "web") await openExternalLink(url, true);
         else openPreviewInApp(url);
         return;

@@ -1465,6 +1465,15 @@ body {
   padding-block: 0;
   padding-inline: 16px 0;
 }
+/* Why a link did not open, under the header and above Files, whose previews have links too. */
+.mobile-link-toast {
+  position: fixed;
+  top: calc(var(--mobile-header-height) + var(--mobile-strip-height) + 4px);
+  left: 50%;
+  z-index: 80;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
 .mobile-terminal-controls {
   display: flex;
   flex-shrink: 0;

@@ -2,6 +2,7 @@ import { createRoot } from "react-dom/client";
 import { IconProvider } from "@/components/icon-provider";
 import { MobileApp } from "./shell";
 import { hostAction, sendHost } from "./bridge";
+import { openExternal } from "./external";
 import { markPointerFocus } from "@/lib/pointer-focus";
 import { installRandomUUID } from "./platform";
 import "../styles.css";
@@ -23,9 +24,7 @@ document.addEventListener("click", (event) => {
   const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
   if (!link) return;
   event.preventDefault();
-  void hostAction({ kind: "open-url", url: link.getAttribute("href") ?? "" }).catch(
-    () => undefined,
-  );
+  void openExternal(link.getAttribute("href") ?? "").catch(() => undefined);
 });
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing mobile UI root");
