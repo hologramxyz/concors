@@ -36,6 +36,11 @@ describe("endedBotWork", () => {
     expect(endedBotWork([job], [running], delivered, "maya", "mac").interrupt).toEqual([
       { id: "bot-2", sessionId: "chat", turnId: "turn" },
     ]);
+    // One still running, before it has asked for anything, is stopped the same way.
+    for (const status of ["starting", "working"] as const)
+      expect(
+        endedBotWork([job], [{ ...running, status }], delivered, "maya", "mac").interrupt,
+      ).toEqual([{ id: "bot-2", sessionId: "chat", turnId: "turn" }]);
     // The host's own turn, with the bot's instruction still queued behind it, keeps running.
     expect(
       endedBotWork([job], [{ ...running, queue: [queued("bot-2")] }], delivered, "maya", "mac")

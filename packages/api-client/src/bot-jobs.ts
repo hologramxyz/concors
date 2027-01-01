@@ -9,6 +9,8 @@ const job = z.object({
   hostId: id,
   goal: id,
   doneWhen: id,
+  /** The done condition is the server's own: nobody typed it, so it is not shown as theirs. */
+  doneWhenUnset: z.boolean().optional(),
   status: z.enum(["working", "needs_input", "paused", "waiting", "done", "stuck", "stopped"]),
   progress: z.string(),
   autoContinue: z.boolean(),

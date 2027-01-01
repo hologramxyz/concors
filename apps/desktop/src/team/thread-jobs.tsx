@@ -363,9 +363,12 @@ export function JobProgress({
           />
         </Field>
       ) : (
-        <p className="text-fg-secondary">
-          <span className="font-medium text-fg-primary">Done when</span> {job.doneWhen}
-        </p>
+        // One nobody typed is the server's to plan with, not the host's to read as theirs.
+        !job.doneWhenUnset && (
+          <p className="text-fg-secondary">
+            <span className="font-medium text-fg-primary">Done when</span> {job.doneWhen}
+          </p>
+        )
       )}
       {needsInput ? (
         <p>Review the decision in Tasks or open the coding chat.</p>
@@ -421,7 +424,7 @@ export function JobProgress({
                 variant="ghost"
                 disabled={busy}
                 onClick={() => {
-                  setCondition(job.doneWhen);
+                  setCondition(job.doneWhenUnset ? "" : job.doneWhen);
                   edit(true);
                 }}
               >
