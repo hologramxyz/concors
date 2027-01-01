@@ -7,6 +7,18 @@ export async function saveAttachment(name: string, data: string) {
   setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
 }
 
+/**
+ * The page one frame down, inside a wrapper whose policy allows only `data:` frames: its scripts
+ * run, but neither they nor a link can send the frame to another address.
+ */
+export function framedPage(html: string): string {
+  let binary = "";
+  const bytes = new TextEncoder().encode(html);
+  for (let i = 0; i < bytes.length; i += 0x8000)
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; frame-src data:"><style>html,body,iframe{width:100%;height:100%;margin:0;border:0;display:block}</style><iframe title="Page" sandbox="allow-scripts allow-forms" referrerpolicy="no-referrer" src="data:text/html;base64,${btoa(binary)}"></iframe>`;
+}
+
 export function AttachmentDemo({ html, close }: { html: string; close: () => void }) {
   return (
     <div
@@ -26,10 +38,10 @@ export function AttachmentDemo({ html, close }: { html: string; close: () => voi
       </button>
       <iframe
         title="HTML preview"
-        sandbox=""
+        sandbox="allow-scripts allow-forms"
         referrerPolicy="no-referrer"
         style={{ flex: 1, border: 0 }}
-        srcDoc={html}
+        srcDoc={framedPage(html)}
       />
     </div>
   );

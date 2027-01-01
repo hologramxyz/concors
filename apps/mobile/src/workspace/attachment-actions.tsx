@@ -29,7 +29,9 @@ export function AttachmentDemo({ html, close }: { html: string; close: () => voi
           domStorageEnabled={false}
           mixedContentMode="never"
           dataDetectorTypes="none"
-          javaScriptEnabled={false}
+          // The page carries a policy that allows no request (agents/static-demo.ts), and this view
+          // has no bridge to the app: scripts can only change the page itself.
+          javaScriptEnabled
           javaScriptCanOpenWindowsAutomatically={false}
           setSupportMultipleWindows={false}
         />

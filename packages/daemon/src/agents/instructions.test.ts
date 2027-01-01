@@ -31,3 +31,12 @@ it("tells agents on managed Linux machines how to make a preview restartable", (
   expect(agentInstructions("darwin")).not.toContain("preview-start");
   expect(agentInstructions("win32")).not.toContain("preview-start");
 });
+
+it("makes a saved file the default for pages, and a dev server only for apps that need one", () => {
+  const text = agentInstructions("linux");
+  expect(text).toContain("[Open the pricing mockup](attachment:dist/pricing.html)");
+  expect(text).toContain("Do not start a dev server for it.");
+  expect(text).toContain("Only for an app that needs a running server");
+  // The page comes before the server, so it is the first thing an agent reaches for.
+  expect(text.indexOf("attachment:dist/pricing.html")).toBeLessThan(text.indexOf("setsid nohup"));
+});

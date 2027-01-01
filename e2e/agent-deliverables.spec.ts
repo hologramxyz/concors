@@ -5,7 +5,7 @@ import { test, expect, signedIn } from "./signed-in.ts";
 import { seedProject } from "./support/projects.ts";
 import { chooseProvider } from "./support/agents.ts";
 
-test("saved agent links download, and open a read-only HTML preview in a tab, after source removal", async ({
+test("saved agent links download, and open an HTML page with working scripts in a tab, after source removal", async ({
   page,
 }) => {
   const directory = await mkdtemp(join(tmpdir(), "concors-deliverables-"));
@@ -87,30 +87,29 @@ test("saved agent links download, and open a read-only HTML preview in a tab, af
     );
     await expect(tab.getByRole("button", { name: "Open in browser" })).toBeVisible();
     await expect(tab.getByRole("button", { name: "Download demo.html" })).toBeVisible();
-    const verifyPreview = async () => {
-      await expect(tab.getByText("Static preview")).toBeVisible();
-      await expect(tab.locator("iframe")).toHaveAttribute("sandbox", "");
+    // The page runs from the saved file: its scripts work, and nothing reaches the network.
+    const verifyPreview = async (framed: boolean) => {
+      await expect(tab.getByText("Static preview")).toHaveCount(0);
+      await expect(tab.locator("iframe")).toHaveAttribute("sandbox", "allow-scripts allow-forms");
       await expect(tab.locator("iframe")).toHaveAttribute("referrerpolicy", "no-referrer");
-      const frame = tab.frameLocator('iframe[title="demo.html"]');
+      const outer = tab.frameLocator('iframe[title="demo.html"]');
+      const frame = framed ? outer.frameLocator('iframe[title="Interactive demo"]') : outer;
       const heading = frame.getByRole("heading", { name: "Pricing prototype ✓" });
       await expect(heading).toHaveCSS("color", "rgb(12, 34, 56)");
-      await frame.getByText("Details").click();
-      await expect(heading).toBeVisible();
-      await expect(frame.getByRole("link")).toHaveCount(0);
-      await expect(
-        frame.locator('script, form, input, iframe, meta[http-equiv="refresh"]'),
-      ).toHaveCount(0);
+      await expect(frame.getByText("Script ran")).toBeVisible();
+      await frame.getByRole("button", { name: "Try the demo" }).click();
+      await expect(frame.getByText("Demo worked in isolation")).toBeVisible();
       const image = frame.getByRole("img", { name: "Embedded image" });
       await expect(image).toHaveJSProperty("naturalWidth", 1);
-      await expect(image).toHaveAttribute("width", "10");
-      await expect(frame.locator('[src^="http"]')).toHaveCount(0);
-      await expect(frame.getByText("Script ran")).toHaveCount(0);
+      // A link out of the page does nothing: the page stays, and nothing is requested.
+      await frame.getByText("Details").click();
+      await expect(heading).toBeVisible();
       expect(requests).toEqual([]);
       expect(popups).toBe(0);
     };
-    await verifyPreview();
+    await verifyPreview(true);
 
-    // Running the demo requires an explicit browser action and stays in a separate sandbox.
+    // The browser gets the same page, in a sandbox of its own.
     const [popup] = await Promise.all([
       page.waitForEvent("popup"),
       tab.getByRole("button", { name: "Open in browser" }).click(),
@@ -162,9 +161,10 @@ test("saved agent links download, and open a read-only HTML preview in a tab, af
     });
     await log.getByRole("button", { name: "Try the demo" }).click();
     await expect(tab.locator("iframe")).toHaveAttribute("src", "http://mcpapp.localhost/preview");
-    await verifyPreview();
+    await verifyPreview(false);
     expect(served?.csp).toContain("default-src 'none'");
-    expect(served?.csp).not.toContain("script-src 'unsafe-inline'");
+    expect(served?.csp).toContain("script-src 'unsafe-inline'");
+    expect(served?.csp).not.toMatch(/connect-src|https?:/);
     await page.getByRole("button", { name: "Close demo.html page" }).click();
     await page.waitForFunction(() => Reflect.get(window, "previewClosed") === true);
   } finally {
