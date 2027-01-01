@@ -1,7 +1,7 @@
 import { McpAppHost } from "../mcp-apps/host.ts";
 import { isPersonalBotChat, sessionProjects, subscriptionEngine } from "@concors/protocol";
 import { runsUnattended, UNATTENDED_REFUSAL } from "../triggers/manager.ts";
-import { questionAnswers } from "./questions.ts";
+import { answeredWith, questionAnswers } from "./questions.ts";
 import { NativeSessions } from "./native-sessions.ts";
 import type { ProviderRequest, ProviderResult } from "@concors/protocol";
 import { approvalActions } from "./approval-actions.ts";
@@ -2442,6 +2442,7 @@ export class AgentManager {
         const next = {
           ...info,
           pending: remaining,
+          answered: answeredWith(info, pending.id, op, selectedAction?.label, decision),
           attention: remaining.length ? info.attention : null,
           status: remaining.some((p) => !p.asynchronous)
             ? ("needs_input" as const)
@@ -2560,6 +2561,7 @@ export class AgentManager {
       ...info,
       pending: info.pending.filter((p) => p.id !== pending.id),
       attention: info.pending.length > 1 ? info.attention : null,
+      answered: answeredWith(info, pending.id, op, undefined, op.decision),
       updatedAt: new Date().toISOString(),
       revision: info.revision + 1,
       ...(prompt && !steered

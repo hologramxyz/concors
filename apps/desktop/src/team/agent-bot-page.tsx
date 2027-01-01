@@ -455,7 +455,13 @@ function MachineConversation({
                   disabled={disabled || busy}
                   reveal
                   onRespond={(value) =>
-                    control({ kind: "respond", sessionId, pendingId: pending.id, ...value })
+                    control({
+                      kind: "respond",
+                      sessionId,
+                      pendingId: pending.id,
+                      ...value,
+                      surface: "chat",
+                    })
                   }
                 />
               ))}
