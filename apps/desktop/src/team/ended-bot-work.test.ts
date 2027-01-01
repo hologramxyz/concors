@@ -38,12 +38,18 @@ describe("endedBotWork", () => {
     expect(
       endedBotWork([paused], [{ ...chat, queue: [current] }], [], "maya", "mac").remove,
     ).toEqual([]);
-    // A turn it already started is the host's to stop.
+    // A turn it already started finishes, unless it waits on an approval for the old note.
     const running = { id: "chat", status: "working" as const, turnId: "turn", queue: [] };
-    expect(
-      endedBotWork([paused], [running], [{ id: "bot-1", sessionId: "chat" }], "maya", "mac")
-        .interrupt,
-    ).toEqual([]);
+    const delivered = [{ id: "bot-1", sessionId: "chat" }];
+    const changed = { ...paused, progress: "Note changed. Hand back to continue." };
+    expect(endedBotWork([changed], [running], delivered, "maya", "mac").interrupt).toEqual([]);
+    const asking = { ...running, status: "needs_input" as const };
+    expect(endedBotWork([changed], [asking], delivered, "maya", "mac").interrupt).toEqual([
+      { id: "bot-1", sessionId: "chat", turnId: "turn" },
+    ]);
+    // A plain pause keeps its approval.
+    const held = { ...paused, progress: "The host took over." };
+    expect(endedBotWork([held], [asking], delivered, "maya", "mac").interrupt).toEqual([]);
   });
 
   it("leaves other hosts, machines and chats alone", () => {

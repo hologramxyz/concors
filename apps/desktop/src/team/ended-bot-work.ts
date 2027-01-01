@@ -12,7 +12,7 @@ import type { AgentInfo, AgentOperation } from "@concors/protocol";
 import { botInstruction } from "@/agents/bot-instruction";
 
 type Job = Pick<BotJob, "hostId" | "machineId" | "status" | "actions" | "sessions"> &
-  Partial<Pick<BotJob, "shared" | "goal">>;
+  Partial<Pick<BotJob, "shared" | "goal" | "progress">>;
 type Chat = Pick<AgentInfo, "id" | "queue" | "status"> & { turnId?: AgentInfo["turnId"] };
 /** An instruction handed to a chat whose turn has not been reported as finished. */
 export interface Delivered {
@@ -50,15 +50,22 @@ export function endedBotWork(
       );
       for (const q of queued)
         work.remove.push({ kind: "queue-remove", sessionId: chat.id, id: q.id });
-      if (reworded) continue;
       // Only one turn runs at a time. An instruction that left the queue unfinished is it.
       const running = delivered.find(
         (d) =>
           d.sessionId === chat.id &&
           job.actions.includes(d.id) &&
-          !queued.some((q) => q.id === d.id),
+          !chat.queue?.some((q) => q.id === d.id),
       );
-      if (running && chat.turnId && ["starting", "working", "needs_input"].includes(chat.status))
+      // After a changed note, a turn still working is left to finish, but an approval it waits
+      // on would run the old note, so that one ends. Once it has, the job no longer says so.
+      const statuses =
+        !reworded || job.progress?.startsWith("Note changed")
+          ? reworded
+            ? ["needs_input"]
+            : ["starting", "working", "needs_input"]
+          : [];
+      if (running && chat.turnId && statuses.includes(chat.status))
         work.interrupt.push({ id: running.id, sessionId: chat.id, turnId: chat.turnId });
     }
   }
