@@ -59,6 +59,22 @@ it("dispatches the explicit team, GitHub and machine metadata methods", async ()
         },
       ],
     },
+    {
+      method: "shareChat",
+      args: [
+        "team",
+        {
+          id: "id",
+          botId: "bot",
+          access: "steer",
+          sessionId: "chat",
+          machineId: "machine",
+          projectId: "project",
+          title: "Chat",
+          projectName: "Project",
+        },
+      ],
+    },
     { method: "updateBotJob", args: ["team", "job", { kind: "stop" }] },
     {
       method: "teamSessionCompletion",

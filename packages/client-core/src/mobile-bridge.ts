@@ -4,6 +4,8 @@ import {
   teamAutomationCommandSchema,
   teamCommandSchema,
   botSetupInputSchema,
+  chatSnapshot,
+  shareAccess,
   MachineSchema,
   MachineIconSchema,
   MeSchema,
@@ -96,6 +98,65 @@ export const MobileApiCallSchema = z.discriminatedUnion("method", [
   // the machine it is connected to; these start, list and steer the job those steps belong to.
   z.object({ method: z.literal("hostJobs"), args: empty }),
   z.object({ method: z.literal("hostShares"), args: empty }),
+  // Sharing a chat, as desktop does it: one call names a channel, a person or a bot and what
+  // they may do. The phone also shows chats shared with it and lets a person with steer
+  // access write into one. The chat's text reaches the server only through the snapshot.
+  z.object({ method: z.literal("chatShares"), args: z.tuple([z.uuid()]) }),
+  z.object({
+    method: z.literal("shareChat"),
+    args: z.tuple([
+      z.uuid(),
+      z.strictObject({
+        id: z.uuid(),
+        roomId: z.uuid().optional(),
+        userId: id.max(128).optional(),
+        botId: z.uuid().optional(),
+        access: shareAccess.optional(),
+        machineId: z.string().min(1).max(128),
+        projectId: z.uuid(),
+        sessionId: z.uuid(),
+        title: z.string().min(1).max(180),
+        projectName: z.string().min(1).max(128),
+        repository: z.string().max(200).optional(),
+        provider: z.string().min(1).max(64).optional(),
+        note: z.string().max(4000).optional(),
+        threadId: z.uuid().optional(),
+        actionId: z.uuid().optional(),
+      }),
+    ]),
+  }),
+  z.object({ method: z.literal("stopChatShare"), args: z.tuple([z.uuid(), z.uuid()]) }),
+  z.object({
+    method: z.literal("saveChatShare"),
+    args: z.tuple([z.uuid(), z.uuid(), z.boolean()]),
+  }),
+  z.object({
+    method: z.literal("setShareAccess"),
+    args: z.tuple([z.uuid(), z.uuid(), shareAccess]),
+  }),
+  z.object({
+    method: z.literal("steerChat"),
+    args: z.tuple([
+      z.uuid(),
+      z.uuid(),
+      z.strictObject({ id: z.uuid(), text: z.string().min(1).max(8000) }),
+    ]),
+  }),
+  z.object({ method: z.literal("watchChat"), args: z.tuple([z.uuid(), z.uuid()]) }),
+  z.object({
+    method: z.literal("publishChatSnapshot"),
+    args: z.tuple([
+      z.uuid(),
+      z.uuid(),
+      chatSnapshot.extend({
+        machineId: z.string().min(1).max(128),
+        projectId: z.uuid(),
+        sessionId: z.uuid(),
+        // As many as the host keeps: fewer here refused every snapshot after a long exchange.
+        steered: z.array(z.uuid()).max(100).optional(),
+      }),
+    ]),
+  }),
   z.object({
     method: z.literal("assignSession"),
     args: z.tuple([
@@ -125,6 +186,7 @@ export const MobileApiCallSchema = z.discriminatedUnion("method", [
       z.union([
         z.strictObject({ kind: z.enum(["pause", "resume", "stop", "done"]) }),
         z.strictObject({ kind: z.literal("edit"), doneWhen: z.string().min(1).max(600) }),
+        z.strictObject({ kind: z.literal("edit"), goal: z.string().min(1).max(1200) }),
       ]),
     ]),
   }),

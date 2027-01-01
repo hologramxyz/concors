@@ -35,6 +35,22 @@ export function dispatchMobileApi(api: ApiClient, call: MobileApiCall) {
       return api.hostJobs();
     case "hostShares":
       return api.hostShares();
+    case "chatShares":
+      return api.chatShares(...call.args);
+    case "shareChat":
+      return api.shareChat(...call.args);
+    case "stopChatShare":
+      return api.stopChatShare(...call.args);
+    case "saveChatShare":
+      return api.saveChatShare(...call.args);
+    case "setShareAccess":
+      return api.setShareAccess(...call.args);
+    case "steerChat":
+      return api.steerChat(...call.args);
+    case "watchChat":
+      return api.watchChat(...call.args);
+    case "publishChatSnapshot":
+      return api.publishChatSnapshot(...call.args);
     case "assignSession":
       return api.assignSession(...call.args);
     case "updateBotJob":
@@ -125,6 +141,14 @@ export function assertCompanionApiAllowed(call: MobileApiCall) {
       "devinSessions",
       "hostJobs",
       "hostShares",
+      "chatShares",
+      "shareChat",
+      "stopChatShare",
+      "saveChatShare",
+      "setShareAccess",
+      "steerChat",
+      "watchChat",
+      "publishChatSnapshot",
       "assignSession",
       "updateBotJob",
       "teamSessionCompletion",

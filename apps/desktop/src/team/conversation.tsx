@@ -1691,13 +1691,18 @@ export function TeamConversation({
         tab={tab}
         change={setTab}
         header={!docked && header}
+        overlaid={!docked && !!bot && compact}
         jump={jumpToMessage}
         loadEarlier={moreResults}
         earlier={resultsFooter}
       >
         {searchOpen && (
           <div
-            className={cn("px-ds-gutter py-ds-2", bot && compact && "mt-ds-header")}
+            className={cn(
+              "px-ds-gutter py-ds-2",
+              // The tabs already start below the header when the room has them.
+              bot && compact && !sharing?.discovery && "mt-ds-header",
+            )}
             data-team-search=""
           >
             <div className="w-full">

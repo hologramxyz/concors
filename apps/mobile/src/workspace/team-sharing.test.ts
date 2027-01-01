@@ -128,6 +128,47 @@ describe("native team bot permission", () => {
     await authorize(job("resume"));
     expect(ask).toHaveBeenCalledTimes(2);
   });
+  it("asks before sharing a chat with a bot or resuming its job, and never from a finished turn", async () => {
+    const { authorize, permission, ask } = setup();
+    const completion: MobileApiCall = {
+      method: "teamSessionCompletion",
+      args: [
+        "action",
+        { machine: "machine", project: "project", sessionId: "chat", status: "done", result: "x" },
+      ],
+    };
+    const job = (kind: "pause" | "resume" | "stop"): MobileApiCall => ({
+      method: "updateBotJob",
+      args: ["team", "job", { kind }],
+    });
+    await expect(authorize(completion)).rejects.toThrow("Settings");
+    expect(ask).not.toHaveBeenCalled();
+    await authorize(job("pause"));
+    await authorize(job("stop"));
+    expect(ask).not.toHaveBeenCalled();
+    await authorize({
+      method: "shareChat",
+      args: [
+        "team",
+        {
+          id: "id",
+          botId: "bot",
+          access: "steer",
+          sessionId: "chat",
+          machineId: "machine",
+          projectId: "project",
+          title: "Chat",
+          projectName: "Project",
+        },
+      ],
+    });
+    expect(ask).toHaveBeenCalledTimes(1);
+    await authorize(completion);
+    permission.withdraw();
+    await expect(authorize(completion)).rejects.toThrow("Settings");
+    await authorize(job("resume"));
+    expect(ask).toHaveBeenCalledTimes(2);
+  });
   it("keeps human DMs, reading, pausing and deletion available without sharing", async () => {
     const { authorize, room, ask } = setup();
     room.bots = [];

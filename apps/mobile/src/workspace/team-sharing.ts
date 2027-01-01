@@ -26,12 +26,14 @@ async function needsPermission(call: MobileApiCall, api: Pick<ApiClient, "teamVi
     }
     case "updateTeamTask":
       return call.args[2].kind === "retry" || call.args[2].kind === "resume";
-    // Handing a chat to a bot, restarting its job, and reporting a finished coding turn each
+    // Handing or sharing a chat with a bot, restarting its job, and reporting a finished coding turn each
     // give the bot something to run inference on, as a bot action does.
     case "teamAction":
     case "assignSession":
     case "teamSessionCompletion":
       return true;
+    case "shareChat":
+      return !!call.args[1].botId;
     case "updateBotJob":
       return call.args[2].kind === "resume";
     default:

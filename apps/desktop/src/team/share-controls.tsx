@@ -1,11 +1,19 @@
 import { EmptyState } from "@/components/ui/empty-state";
-import { useState, type ReactNode } from "react";
+import { useContext, useState, type ReactNode } from "react";
 import { ChevronRight, Eye, EyeOff, GitFork, Lock, MessageSquare, Plus, X } from "lucide-react";
 import type { ChatShare, ShareAccess } from "@concors/api-client";
 import { useShareAction } from "./use-share-action";
 import { ProviderIcon } from "@/agents/provider-icon";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { CompactLayoutContext } from "@/components/compact-layout";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { Field, fieldStack } from "@/components/ui/form-field";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectOption } from "@/components/ui/select";
@@ -264,6 +272,7 @@ export function ChatVisibility({
   const focused = useFleet()?.focused;
   const machineId = machine ?? focused;
   const [open, setOpen] = useState(false);
+  const phone = useContext(CompactLayoutContext);
   const { busy, error, run } = useShareAction();
   const shared = useAudience(machineId, sessionId);
   if (!machineId) return null;
@@ -289,83 +298,134 @@ export function ChatVisibility({
         <Button
           size="sm"
           variant="ghost"
-          className="max-w-[26%] min-w-0"
+          // A phone's header has room for the mark only: a long title pushed what follows off it.
+          className={phone ? "shrink-0" : "max-w-[26%] min-w-0"}
+          aria-label={"Forked from " + source.title}
           onClick={() => sharing.select(source.id)}
         >
           <GitFork />
-          <span className="truncate">Forked from {source.title}</span>
+          {!phone && <span className="truncate">Forked from {source.title}</span>}
         </Button>
       )}
       {(first || canShare) && (
-        <Popover open={open} onOpenChange={setOpen}>
-          <PopoverTrigger asChild>
-            <Button size="sm" variant="ghost" className="max-w-[40%] min-w-0" title={visible}>
+        <AccessSurface
+          open={open}
+          onOpenChange={setOpen}
+          trigger={
+            // A phone's header has no room for who it is shared with, which shrank to one letter
+            // there: it says that the chat is shared, and the sheet says with whom.
+            <Button
+              size={phone && !first ? "icon-sm" : "sm"}
+              variant="ghost"
+              className={phone ? "shrink-0" : "max-w-[40%] min-w-0"}
+              title={visible}
+              aria-label={visible}
+            >
               {first ? <Eye /> : <Lock />}
-              <span className="truncate">{visible}</span>
+              {phone ? (
+                // Beside a bot's status the eye alone says it is shared: the tab keeps its name.
+                first && <span className="[[data-bot-work]~button>&]:hidden">Shared</span>
+              ) : (
+                <span className="truncate">{visible}</span>
+              )}
             </Button>
-          </PopoverTrigger>
-          <PopoverContent align="end" aria-label="Chat access" className={pickerClass}>
-            <div className={fieldStack}>
-              {sharing && chat && canShare && (
-                <ShareForm
-                  sharing={sharing}
-                  chat={chat}
-                  taken={shared}
-                  close={() => setOpen(false)}
-                />
-              )}
-              {first && (
-                <div role="group" aria-label="Who has access">
-                  <p className="pb-ds-1 text-xs text-fg-secondary">Who has access</p>
-                  <div className="flex min-h-(--ds-size-menu-item) items-center justify-between gap-ds-2">
-                    <span className="truncate">You</span>
-                    <span className="shrink-0 text-xs text-fg-secondary">Owner</span>
-                  </div>
-                  {shared.map((s) => (
-                    <div
-                      key={s.id}
-                      className="flex min-h-(--ds-size-menu-item) items-center gap-ds-2 py-ds-1"
-                    >
-                      {s.recipient && <PickMark pick={s.recipient} />}
-                      <span className="min-w-0 flex-1 truncate">{s.label}</span>
-                      {s.setAccess ? (
-                        <AccessSelect
-                          stop
-                          label={"Access for " + s.label}
-                          value={s.access}
-                          disabled={busy}
-                          onChange={(next) =>
-                            void run(async () => {
-                              if (next === "stop") await s.stop?.();
-                              else if (next !== s.access) await s.setAccess?.(next);
-                            })
-                          }
-                        />
-                      ) : (
-                        s.stop && (
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            disabled={busy}
-                            onClick={() => void run(async () => s.stop?.())}
-                          >
-                            Stop sharing
-                          </Button>
-                        )
-                      )}
-                    </div>
-                  ))}
-                  <p className="pt-ds-2 text-xs text-fg-secondary">
-                    Stopping access leaves the message and any private forks in place.
-                  </p>
-                  {error}
+          }
+        >
+          <div className={fieldStack}>
+            {sharing && chat && canShare && (
+              <ShareForm
+                sharing={sharing}
+                chat={chat}
+                taken={shared}
+                close={() => setOpen(false)}
+              />
+            )}
+            {first && (
+              <div role="group" aria-label="Who has access">
+                <p className="pb-ds-1 text-xs text-fg-secondary">Who has access</p>
+                <div className="flex min-h-(--ds-size-menu-item) items-center justify-between gap-ds-2">
+                  <span className="truncate">You</span>
+                  <span className="shrink-0 text-xs text-fg-secondary">Owner</span>
                 </div>
-              )}
-            </div>
-          </PopoverContent>
-        </Popover>
+                {shared.map((s) => (
+                  <div
+                    key={s.id}
+                    className="flex min-h-(--ds-size-menu-item) items-center gap-ds-2 py-ds-1"
+                  >
+                    {s.recipient && <PickMark pick={s.recipient} />}
+                    <span className="min-w-0 flex-1 truncate">{s.label}</span>
+                    {s.setAccess ? (
+                      <AccessSelect
+                        stop
+                        label={"Access for " + s.label}
+                        value={s.access}
+                        disabled={busy}
+                        onChange={(next) =>
+                          void run(async () => {
+                            if (next === "stop") await s.stop?.();
+                            else if (next !== s.access) await s.setAccess?.(next);
+                          })
+                        }
+                      />
+                    ) : (
+                      s.stop && (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          disabled={busy}
+                          onClick={() => void run(async () => s.stop?.())}
+                        >
+                          Stop sharing
+                        </Button>
+                      )
+                    )}
+                  </div>
+                ))}
+                <p className="pt-ds-2 text-xs text-fg-secondary">
+                  Stopping access leaves the message and any private forks in place.
+                </p>
+                {error}
+              </div>
+            )}
+          </div>
+        </AccessSurface>
       )}
     </>
+  );
+}
+
+/** A popover under its button, and a bottom sheet on a phone, where a popover has no room. */
+function AccessSurface({
+  open,
+  onOpenChange,
+  trigger,
+  children,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  trigger: ReactNode;
+  children: ReactNode;
+}) {
+  const phone = useContext(CompactLayoutContext);
+  if (phone)
+    return (
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogTrigger asChild>{trigger}</DialogTrigger>
+        <DialogContent aria-describedby={undefined}>
+          <DialogHeader>
+            <DialogTitle>Chat access</DialogTitle>
+          </DialogHeader>
+          {children}
+        </DialogContent>
+      </Dialog>
+    );
+  return (
+    <Popover open={open} onOpenChange={onOpenChange}>
+      <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+      <PopoverContent align="end" aria-label="Chat access" className={pickerClass}>
+        {children}
+      </PopoverContent>
+    </Popover>
   );
 }
 

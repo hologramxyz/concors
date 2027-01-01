@@ -29,6 +29,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useFleet } from "@/machines/fleet-context";
+import { CompactLayoutContext } from "@/components/compact-layout";
 import { TeamContext } from "./state";
 import { useAudience } from "./sharing";
 import { heldByQueue } from "./ended-bot-work";
@@ -70,6 +71,7 @@ export function SessionAssignment({
   const [open, setOpen] = useState<"request" | "progress" | null>(null);
   const [picked, pick] = useState<string>();
   const [sending, send] = useState<ConnectedBot>();
+  const phone = useContext(CompactLayoutContext);
   const ownerButton = useRef<HTMLButtonElement>(null);
   const close = () => {
     setOpen(null);
@@ -233,7 +235,8 @@ export function SessionAssignment({
             aria-label={label}
             title={active ? "Assigned to " + label : label}
             aria-haspopup="dialog"
-            className="max-w-[50%] min-w-0 gap-ds-1"
+            data-bot-work
+            className={phone ? "shrink-0 gap-ds-1" : "max-w-[50%] min-w-0 gap-ds-1"}
             onClick={() => setOpen(latest ? "progress" : "request")}
           >
             {current ? (
@@ -242,7 +245,10 @@ export function SessionAssignment({
               <Bot />
             )}
             <span className="truncate">
-              {status ? (
+              {/* On a phone the avatar says which bot, so the words left are how it is going. */}
+              {status && phone ? (
+                jobLabels[status]
+              ) : status ? (
                 <>
                   {current?.name ?? "Bot"}
                   <span className="font-normal text-fg-secondary"> · {jobLabels[status]}</span>

@@ -21,6 +21,7 @@ export type RelayConnection = Pick<
   | "subscribeWorkspace"
   | "onSchedules"
   | "requestSchedule"
+  | "requestWatch"
   | "onTriggers"
   | "requestTrigger"
   | "requestSupervisor"
@@ -201,6 +202,16 @@ export function createProtocolRelay(
         case "git.request":
           emit(await connection.requestGit(message.operation, message.requestId));
           break;
+        case "watch.request": {
+          // Sharing a chat from the phone asks the machine for the same grant desktop does.
+          const { requestId } = message;
+          await answer(
+            connection
+              .requestWatch(message.operation)
+              .then((outcome) => ({ type: "watch.result" as const, requestId, outcome })),
+          );
+          break;
+        }
         case "provider.request":
           await answer(connection.requestProvider(message.operation, message.requestId));
           break;
