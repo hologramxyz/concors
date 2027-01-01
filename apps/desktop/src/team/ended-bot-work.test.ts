@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { clearEndedBotWork, endedBotWork, heldByQueue } from "./ended-bot-work";
 
 const job = {
+  id: "job",
   hostId: "maya",
   machineId: "mac",
   status: "stopped" as const,
@@ -56,7 +57,7 @@ describe("endedBotWork", () => {
     expect(endedBotWork([changed], [running], delivered, "maya", "mac").interrupt).toEqual([]);
     const asking = { ...running, status: "needs_input" as const };
     expect(endedBotWork([changed], [asking], delivered, "maya", "mac").interrupt).toEqual([
-      { id: "bot-1", sessionId: "chat", turnId: "turn", noteChanged: true },
+      { id: "bot-1", sessionId: "chat", turnId: "turn", noteChanged: "job" },
     ]);
     // A queue the host had already paused is theirs to resume.
     expect(
@@ -75,13 +76,16 @@ describe("endedBotWork", () => {
       j: Parameters<typeof endedBotWork>[0][number],
       c: typeof stopped,
       ids: string[],
-    ) => endedBotWork([j], [c], [], "maya", "mac", new Set(ids));
+    ) => endedBotWork([j], [c], [], "maya", "mac", new Map(ids.map((id) => [id, "job"])));
     expect(look(working, stopped, ["chat"]).resume).toEqual(["chat"]);
     // Paused by the host, or before the note changed: not this app's to resume.
     expect(look(working, stopped, []).resume).toEqual([]);
     // Not until the bot is handed back.
     const paused = { ...working, status: "paused" as const };
     expect(look(paused, stopped, ["chat"])).toMatchObject({ resume: [], forget: [] });
+    // Stopped instead: another bot given the chat later does not resume it.
+    expect(look(job, stopped, ["chat"])).toMatchObject({ resume: [], forget: ["chat"] });
+    expect(look({ ...working, id: "next" }, stopped, ["chat"]).resume).toEqual([]);
     // The host resumed it meanwhile, so a pause after that is their own.
     expect(look(paused, { ...stopped, queuePaused: false }, ["chat"]).forget).toEqual(["chat"]);
   });
@@ -134,10 +138,10 @@ describe("clearEndedBotWork", () => {
   });
   it("remembers the queue a changed note paused and resumes it once", async () => {
     const request = vi.fn(async (_operation: unknown) => ({ status: "ok" }));
-    const noteChanged = new Set<string>();
-    const interrupt = [{ ...work.interrupt[0]!, noteChanged: true as const }];
+    const noteChanged = new Map<string, string>();
+    const interrupt = [{ ...work.interrupt[0]!, noteChanged: "job" }];
     await clearEndedBotWork({ ...work, remove: [], interrupt }, request, noteChanged);
-    expect([...noteChanged]).toEqual(["chat"]);
+    expect([...noteChanged]).toEqual([["chat", "job"]]);
     request.mockClear();
     await clearEndedBotWork(
       { remove: [], interrupt: [], resume: ["chat"], forget: [] },
