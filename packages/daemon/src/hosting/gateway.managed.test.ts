@@ -17,6 +17,21 @@ import { ensureSessionHost } from "./session-host.ts";
 import { lastLogLine, previewLaunchPath, registerPreviewLaunches } from "./preview-launch.ts";
 import { PREVIEW_RESTART_PATH, previewFailureMessage } from "./preview-proxy.ts";
 
+/** Ports whose local probe ends in something other than a refusal or a connection. */
+const unreachablePorts = vi.hoisted(() => new Set<number>());
+vi.mock(import("node:net"), async (importOriginal) => {
+  const net = await importOriginal();
+  const connect = ((...args: Parameters<typeof net.connect>) => {
+    if (!unreachablePorts.has(args[0] as unknown as number)) return net.connect(...args);
+    const socket = new net.Socket();
+    queueMicrotask(() =>
+      socket.destroy(Object.assign(new Error("unreachable"), { code: "EHOSTUNREACH" })),
+    );
+    return socket;
+  }) as typeof net.connect;
+  return { ...net, connect };
+});
+
 vi.mock(import("./session-host.ts"), async (importOriginal) => ({
   ...(await importOriginal()),
   ensureSessionHost: vi.fn(),
@@ -740,6 +755,19 @@ it("says why Restart did not bring the preview back and what to do next", async 
     );
   }
 
+  // A probe that neither connects nor is refused leaves the port's state unknown, and
+  // starting a second copy of the command on top of whatever holds it would be worse.
+  await register({ command: [process.execPath] });
+  unreachablePorts.add(port);
+  try {
+    expect(await restart()).toEqual({
+      status: 503,
+      message: previewFailureMessage({ port, protocol: "http" }, "port"),
+    });
+  } finally {
+    unreachablePorts.delete(port);
+  }
+
   vi.mocked(ensureSessionHost).mockRejectedValueOnce(new Error("still reconnecting"));
   expect(await restart()).toEqual({
     status: 503,
@@ -805,6 +833,11 @@ it("says why Restart did not bring the preview back and what to do next", async 
     ),
   ).toEqual({ text: "Port 1 is not answering.", disabled: false, reloads: 0 });
   expect((await click(async () => new Response(null, { status: 404 }))).reloads).toBe(1);
+  expect(await click(async () => new Response(null, { status: 401 }))).toEqual({
+    text: "Preview access expired. Open the link again from Concors.",
+    disabled: true,
+    reloads: 0,
+  });
   expect((await click(async () => new Response(null, { status: 502 }))).text).toContain(
     "Could not start the preview. Try again, or ask the agent",
   );
@@ -883,6 +916,16 @@ it("registers and restarts a preview that is still starting after the initial wa
   });
   try {
     await expect.poll(() => readFile(pidPath, "utf8").catch(() => "")).toMatch(/^\d+$/);
+    // The same port asked for over the other protocol is told so, not joined to this launch.
+    const conflict = await fetch(
+      new URL(previewLaunchPath({ port, protocol: "https" }), f.hostUrl),
+      {
+        method: "POST",
+        headers: { authorization: "Bearer host-secret" },
+      },
+    );
+    expect(conflict.status).toBe(409);
+    expect(await conflict.json()).toEqual({ reason: "protocol" });
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(Date.now() + 13_000);
     expect((await launch).status).toBe(202);
