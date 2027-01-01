@@ -298,11 +298,13 @@ export function ChatVisibility({
         <Button
           size="sm"
           variant="ghost"
-          className="max-w-[26%] min-w-0"
+          // A phone's header has room for the mark only: a long title pushed what follows off it.
+          className={phone ? "shrink-0" : "max-w-[26%] min-w-0"}
+          aria-label={"Forked from " + source.title}
           onClick={() => sharing.select(source.id)}
         >
           <GitFork />
-          <span className="truncate">Forked from {source.title}</span>
+          {!phone && <span className="truncate">Forked from {source.title}</span>}
         </Button>
       )}
       {(first || canShare) && (
