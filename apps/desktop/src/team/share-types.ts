@@ -1,5 +1,5 @@
 import type { Channel } from "./channel-label";
-import type { ChatShare, ChatTurn, ShareArtifact } from "@concors/api-client";
+import type { ChatShare, ChatTurn, ShareAccess, ShareArtifact, ShareTo } from "@concors/api-client";
 import type { AgentProviderId } from "@concors/protocol";
 
 export interface ShareChoice {
@@ -28,6 +28,17 @@ export interface Destination {
   agent: AgentProviderId;
 }
 
+/** Someone a chat can be given to. A channel is already in `channels`. */
+export interface ShareRecipient {
+  kind: "person" | "bot";
+  id: string;
+  name: string;
+  image?: string | null | undefined;
+  appearance?: Record<string, unknown> | null | undefined;
+  /** Why this one cannot be chosen yet, shown beside the name. */
+  unavailable?: string | undefined;
+}
+
 export interface Sharing {
   teamId: string;
   user: string;
@@ -38,8 +49,14 @@ export interface Sharing {
   destinations: readonly ShareMachine[];
   selectedId: string | null;
   select: (id: string | null) => void;
-  share: (chat: ShareChoice, roomId: string, note: string) => Promise<void>;
+  /** Teammates and bots, offered in the same list as channels. */
+  recipients?: readonly ShareRecipient[] | undefined;
+  share: (chat: ShareChoice, to: ShareTo, access: ShareAccess, note: string) => Promise<void>;
+  setAccess?: ((share: ChatShare, access: ShareAccess) => Promise<void>) | undefined;
+  /** A message from someone with steer access. The host's app puts it in the chat. */
+  steer?: ((share: ChatShare, text: string) => Promise<void>) | undefined;
   stop: (share: ChatShare) => Promise<void>;
+  refresh?: (() => Promise<void>) | undefined;
   save?: ((share: ChatShare, saved: boolean) => Promise<void>) | undefined;
   fork?:
     | ((share: ChatShare, destination: Destination, turns: readonly ChatTurn[]) => Promise<void>)

@@ -710,7 +710,7 @@ export function TeamConversation({
       setError("");
       setPublishing(true);
       try {
-        await sharing.share(chat, id, note.trim());
+        await sharing.share(chat, { kind: "channel", id }, "read", note.trim());
         if (submitted) clearDraft(submitted);
         setSelected((current) => (current === selected ? undefined : current));
         thread.resource.invalidate();

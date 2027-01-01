@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { ApiNetworkError, type ChatShare, type StartChatShare } from "@concors/api-client";
+import {
+  ApiNetworkError,
+  type ChatShare,
+  type ShareAccess,
+  type ShareTo,
+  type StartChatShare,
+} from "@concors/api-client";
+import { ensureBotRoom } from "./bot-room";
 import { useProviders } from "./use-share-providers";
 
 import { api } from "@/auth/api";
@@ -11,7 +18,7 @@ import { createShareSession, forkDraft } from "./share-session";
 import { HostJobsContext } from "./host-jobs";
 import { useHostIndex } from "./use-host-index";
 import { HostSharesContext, SharingContext } from "./sharing";
-import type { ShareChoice, ShareMachine, Sharing } from "./share-types";
+import type { ShareChoice, ShareMachine, ShareRecipient, Sharing } from "./share-types";
 import { canWatch, grantWatch, revokeWatch, WatchPublisher } from "./watch-publisher";
 
 const fetchJobs = () => api.hostJobs();
@@ -49,6 +56,11 @@ export function SharingProvider({ children }: Props) {
                   if (canWatch(c)) void revokeWatch(c, s.id).catch(() => undefined);
                   apiCache().invalidate("team-room:" + s.teamId + ":" + s.roomId);
                   await host.refresh();
+                },
+                async setAccess(s, access) {
+                  await api.setShareAccess(s.teamId, s.id, access);
+                  apiCache().invalidate("team-room:" + s.teamId + ":" + s.roomId);
+                  await Promise.all([host.refresh(), value?.refresh?.()]);
                 },
               }
             : null
@@ -137,25 +149,76 @@ function useTeamShares(
     if (!source || !canWatch(c)) throw new Error("Reconnect your machine and try again.");
     return { source, c };
   };
-  const publish = async (chat: ShareChoice, roomId: string, note: string) => {
+  const view = state.data.data;
+  const recipients: ShareRecipient[] = [
+    ...(view?.members ?? [])
+      .filter((m) => m.id !== user)
+      .map((m) => ({ kind: "person" as const, id: m.id, name: m.name, image: m.image })),
+    ...(view?.bots ?? [])
+      .filter((b) => b.canDm)
+      .map((b) => ({
+        kind: "bot" as const,
+        id: b.id,
+        name: b.name,
+        appearance: b.appearance,
+        // Devin and Grok read a chat through their own service, which cannot follow one yet.
+        ...(b.externalProvider && { unavailable: "Not available yet" }),
+      })),
+  ];
+  // The machine's grant names a room, so a person's or a bot's private chat is found first.
+  const roomFor = async (to: ShareTo) => {
+    if (to.kind === "channel") return to.id;
+    const recipient = recipients.find((r) => r.kind === to.kind && r.id === to.id);
+    if (!view || !recipient || recipient.unavailable)
+      throw new Error("Choose someone who can be given this chat.");
+    if (to.kind === "bot") return ensureBotRoom(teamId, view, user, to.id);
+    const direct = view.rooms.find(
+      (r) =>
+        r.kind === "dm" &&
+        !r.bots.length &&
+        r.people.length === 2 &&
+        r.people.includes(user) &&
+        r.people.includes(to.id),
+    );
+    if (direct) return direct.id;
+    return (
+      await api.teamCommand(teamId, {
+        kind: "room",
+        type: "dm",
+        name: recipient.name,
+        people: [to.id],
+        bots: [],
+      })
+    ).id;
+  };
+  const publish = async (chat: ShareChoice, to: ShareTo, access: ShareAccess, note: string) => {
     const { machineId, sessionId, projectId, projectName, title, provider, repository, actionId } =
       chat;
-    if (!channels.some((r) => r.id === roomId) || (chat.roomId && chat.roomId !== roomId))
+    if (
+      to.kind === "channel" &&
+      (!channels.some((r) => r.id === to.id) || (chat.roomId && chat.roomId !== to.id))
+    )
       throw new Error("Choose an available channel.");
     const { c } = machine(machineId);
+    const roomId = await roomFor(to);
     const key = JSON.stringify([machineId, sessionId, roomId]);
     if (busy.current.has(key)) throw new Error("This chat is already being shared.");
     busy.current.add(key);
     try {
-      const target = { roomId, machineId, sessionId, projectId };
+      const target = { machineId, sessionId, projectId };
       const id = await grantWatch(
         c,
-        { ...target, teamId, hostId: user },
+        { ...target, roomId, teamId, hostId: user },
         !!state.home.data?.chatActivity,
       );
       const body: StartChatShare = {
         id,
         ...target,
+        ...(to.kind === "channel"
+          ? { roomId }
+          : to.kind === "person"
+            ? { userId: to.id, access }
+            : { botId: to.id, access }),
         projectName,
         title,
         note,
@@ -185,6 +248,7 @@ function useTeamShares(
     teamId,
     user,
     channels,
+    recipients,
     chats,
     shares,
     artifacts,
@@ -197,6 +261,7 @@ function useTeamShares(
       setSelected(next);
       if (next) state.go("room", next.roomId);
     },
+    refresh: async () => void (await refresh()),
     share: publish,
     async stop(s) {
       await api.stopChatShare(teamId, s.id);
@@ -205,6 +270,13 @@ function useTeamShares(
         if (canWatch(c)) void revokeWatch(c, s.id).catch(() => undefined);
       }
       await changed(s.roomId);
+    },
+    async setAccess(s, access) {
+      await api.setShareAccess(teamId, s.id, access);
+      await changed(s.roomId);
+    },
+    async steer(s, text) {
+      await api.steerChat(teamId, s.id, { id: crypto.randomUUID(), text });
     },
     async save(s, saved) {
       await api.saveChatShare(teamId, s.id, saved);
