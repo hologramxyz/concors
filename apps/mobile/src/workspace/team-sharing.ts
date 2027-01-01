@@ -24,7 +24,10 @@ async function needsPermission(call: MobileApiCall, api: Pick<ApiClient, "teamVi
         (command.kind === "enable" && command.enabled)
       );
     }
+    case "updateTeamTask":
+      return call.args[2].kind === "retry" || call.args[2].kind === "resume";
     case "teamAction":
+    case "teamSessionCompletion":
       return true;
     default:
       return false;
@@ -79,7 +82,11 @@ export function createTeamSharingPermission(
       if (version !== generation) throw new Error("Team session changed. Try again.");
       if (!required) return;
       // Background claims and reports must never summon an unsolicited dialog.
-      if (call.method === "teamAction" && call.args[3] !== "manual" && !allowed)
+      if (
+        !allowed &&
+        (call.method === "teamSessionCompletion" ||
+          (call.method === "teamAction" && call.args[3] !== "manual"))
+      )
         throw new Error("Allow team bot sharing in Settings → Account to resume bot actions.");
       if (!(await review()) || !allowed || version !== generation)
         throw new Error("Team bot sharing was not allowed. Nothing was sent.");

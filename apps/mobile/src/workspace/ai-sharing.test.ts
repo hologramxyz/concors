@@ -63,6 +63,7 @@ describe("AI sharing permission at the native protocol boundary", () => {
     for (const operation of [
       { kind: "list-messages", sessionId: id },
       { kind: "interrupt", sessionId: id, turnId: "turn" },
+      { kind: "queue-completion", sessionId: id, id },
       { kind: "respond", sessionId: id, pendingId: id, decision: "decline" },
     ] as const) {
       expect(

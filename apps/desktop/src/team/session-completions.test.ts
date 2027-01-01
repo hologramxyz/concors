@@ -4,7 +4,9 @@ import { QUEUED_COMPLETION_CAPABILITY } from "@concors/protocol";
 import { api } from "@/auth/api";
 import { resumeSessionCompletions } from "./session-completions";
 
-vi.mock("@/auth/api", () => ({ api: { teamSessionCompletion: vi.fn() } }));
+vi.mock("@/auth/api", () => ({
+  api: { teamSessionCompletion: vi.fn(), teamActionProgress: vi.fn() },
+}));
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -34,6 +36,8 @@ it("restores a watch, waits for its exact result, and retries without a duplicat
   const daemon = {
     state: { status: "ready", daemon: { capabilities: [QUEUED_COMPLETION_CAPABILITY] } },
     workspace: { machineId: watch.daemonId },
+    agents: [{ id: watch.sessionId, status: "working", turnId: "turn", pending: [] }],
+    onAgent: vi.fn(() => () => undefined),
     requestAgent: vi.fn().mockResolvedValue({ outcome: { status: "ok" } }),
   };
   const send = vi.mocked(api.teamSessionCompletion);
@@ -48,6 +52,14 @@ it("restores a watch, waits for its exact result, and retries without a duplicat
       expect.any(String),
     );
     expect(send).not.toHaveBeenCalled();
+    // The channel hears once what the chat is doing, not on every check.
+    expect(api.teamActionProgress).toHaveBeenCalledExactlyOnceWith(watch.id, {
+      machine: "local",
+      project: watch.project,
+      sessionId: watch.sessionId,
+      state: "working",
+      activity: "thinking",
+    });
     daemon.requestAgent.mockResolvedValue({
       outcome: { status: "ok", queuedCompletion: { status: "done", result: "Audit complete." } },
     });

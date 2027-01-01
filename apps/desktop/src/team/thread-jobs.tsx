@@ -452,7 +452,13 @@ export function JobProgress({
   );
 }
 
-export function ThreadJobs(scope: Scope) {
+export function ThreadJobs({
+  askOnly = false,
+  ...scope
+}: Scope & {
+  /** The conversation already shows the thread's tasks (bot-task.tsx). */
+  askOnly?: boolean;
+}) {
   const { data, activeTeam, home } = useTeam();
   const { teamId, roomId, threadId } = scope;
   const [open, setOpen] = useState(false);
@@ -473,7 +479,7 @@ export function ThreadJobs(scope: Scope) {
     }
   }, [teamId, roomId, threadId, enabled]);
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || askOnly) return;
     const control = generation.current;
     let active = true;
     let timer: number;
@@ -487,18 +493,18 @@ export function ThreadJobs(scope: Scope) {
       control.value++;
       clearTimeout(timer);
     };
-  }, [load, enabled]);
+  }, [load, enabled, askOnly]);
   const refresh = () => {
     void load();
     void data.refresh();
     apiCache().invalidate("team-room:" + teamId + ":" + roomId);
   };
   const room = data.data?.rooms.find((r) => r.id === roomId && r.kind === "channel");
-  if (!enabled || !room || !rows) return null;
+  if (!enabled || !room || (!rows && !askOnly)) return null;
   const bots = data.data?.bots.filter((b) => room.bots.includes(b.id) && !b.externalProvider) ?? [];
   return (
     <>
-      {rows.map((job) => (
+      {rows?.map((job) => (
         <JobProgress
           key={job.id}
           job={job}

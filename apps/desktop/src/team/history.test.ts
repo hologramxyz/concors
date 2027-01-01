@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import type { TeamRoomView } from "@concors/api-client";
+import type { TeamRoomView, TeamTask } from "@concors/api-client";
 import { displacedPage } from "./history";
 
 function room(...ids: string[]): TeamRoomView {
@@ -25,6 +25,7 @@ function room(...ids: string[]): TeamRoomView {
     reactions: ids.map((messageId) => ({ messageId, userId: "user", emoji: "👍" })),
     turns: ids.map((id) => ({ id, messageId: id, botId: "bot", status: "done" })),
     savedIds: ids,
+    tasks: ids.map((messageId) => ({ messageId })) as TeamTask[],
   };
 }
 

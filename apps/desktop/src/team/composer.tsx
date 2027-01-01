@@ -30,6 +30,7 @@ import { useCommand } from "@/shortcuts/context";
 import { useShortcutLabels } from "@/shortcuts/preferences-context";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { Button } from "@/components/ui/button";
+import { BotAvatar } from "./avatars";
 import { ChannelName } from "./channel-name";
 import { EmojiPicker } from "./emoji-picker";
 import { useTyping } from "./typing";
@@ -104,6 +105,7 @@ export function TeamComposer({
   onSend,
   onEditLast,
   placeholder,
+  goesTo,
 }: {
   attachment?: ChatAttachment | undefined;
   teamId: string;
@@ -124,6 +126,8 @@ export function TeamComposer({
   onSend: (alternate?: boolean) => void;
   onEditLast?: () => void;
   placeholder: string;
+  /** The bot that gets this message with no @, because the thread is about its task. */
+  goesTo?: TeamView["bots"][number] | undefined;
 }) {
   const { home, openUsage } = useTeam();
   const balanceId = useId();
@@ -620,6 +624,15 @@ export function TeamComposer({
           </button>
           <span className="flex-1" />
           {usage}
+          {goesTo && !usage && (
+            <span
+              data-goes-to={goesTo.id}
+              className="flex min-w-0 items-center gap-ds-1 px-ds-1 text-xs text-fg-secondary"
+            >
+              <BotAvatar name={goesTo.name} appearance={goesTo.appearance} size={16} />
+              <span className="truncate">Goes to {goesTo.name}</span>
+            </span>
+          )}
           {microphone}
           {sendButton}
         </div>

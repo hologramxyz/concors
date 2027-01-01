@@ -48,6 +48,21 @@ it("dispatches the explicit team, GitHub and machine metadata methods", async ()
       method: "sendTeamMessage",
       args: ["team", "room", { id: "id", text: "hello", binding: null }],
     },
+    { method: "updateTeamTask", args: ["team", "task", { kind: "pause" }] },
+    {
+      method: "teamActionProgress",
+      args: [
+        "action",
+        { machine: "machine", project: "project", sessionId: "chat", state: "working" },
+      ],
+    },
+    {
+      method: "teamSessionCompletion",
+      args: [
+        "action",
+        { machine: "machine", project: "project", sessionId: "chat", status: "done" },
+      ],
+    },
     { method: "githubStatus", args: [] },
     { method: "connectGitHub", args: [] },
     { method: "disconnectGitHub", args: [] },

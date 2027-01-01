@@ -20,8 +20,8 @@ Switching to Personal or another team keeps existing grants active. Choose the a
 
 From a task or a project chat, choose **Assign to bot**. Pick a bot, describe the goal and specify how to tell when the work is done. Check the machine, project, automatic follow-ups and maximum cost. Assigning keeps the same chat, project and provider. The request and progress go to your bot DM. Existing channel shares of the coding chat still show new turns.
 
-A channel thread can also start a fresh coding request. Channel members see the goal and progress. You decide separately whether to share the conversation.
+A channel thread can also start a fresh coding request. One message in the channel follows the work from start to result. You decide separately whether to share the conversation.
 
-Each planning step can spend up to $0.25 in bot credits. Coding uses your own account. With automatic follow-ups, the bot receives the coding result and can request another pass or report completion. Your machine must stay connected. Approvals remain yours. Replying in the chat pauses further bot steps. To continue, open the assignment and choose **Hand back**. To cancel, stop the assignment and interrupt any already-running work in the chat.
+Each planning step can spend up to $0.25 in bot credits. Coding uses your own account. With automatic follow-ups, the bot receives the coding result and can request another pass or report completion. Your machine must stay connected. Approvals remain yours. Replying in the coding chat pauses further bot steps. Replying in the task’s channel thread does not: that reply goes to the bot. To continue, open the assignment and choose **Hand back**. To cancel, stop the assignment and interrupt any already-running work in the chat.
 
 The pilot has a four-step maximum and a 30-minute limit. Budget limits, missing results and failed checks may require your input. See [managed team pilot verification](managed-teams.md#pilot-verification) for setup and release checks.
