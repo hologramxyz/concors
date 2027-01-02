@@ -1,5 +1,9 @@
-import { mkdir } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
+import { chooseProvider } from "./support/agents";
 import { expect, signedIn, test } from "./signed-in";
 import { seedProject } from "./support/projects";
 
@@ -323,6 +327,7 @@ test("with bots top right, a page's actions follow its title and leave that corn
   expect(bar.x - (group.x + group.width)).toBeGreaterThan(200);
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
+    await page.waitForTimeout(1500);
     await page.screenshot({
       path: testInfo.outputPath(`top-actions-${colorScheme}.png`),
       animations: "disabled",
@@ -348,4 +353,64 @@ test("with bots top right, a page's actions follow its title and leave that corn
   const end = await rectOf(actions);
   const band = await rectOf(header);
   expect(band.x + band.width - (end.x + end.width)).toBeLessThan(8);
+});
+
+test("with bots top right, a coding chat's changes and actions follow its tabs", async ({
+  page,
+}, testInfo) => {
+  const root = await mkdtemp(join(tmpdir(), "concors-bots-top-"));
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: root, encoding: "utf8" });
+  git("init", "-b", "main");
+  git("config", "user.email", "test@example.test");
+  git("config", "user.name", "Test");
+  await writeFile(join(root, "money.ts"), "export const cents = 100;\n");
+  git("add", ".");
+  git("commit", "-m", "Start");
+  git("checkout", "-b", "checkout-copy");
+  await writeFile(join(root, "money.ts"), "export const cents = 2500;\n");
+  const prompt = "Say hello to the storefront checkout copy and tidy the money formatting helpers";
+  try {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await signedIn(page, "Maya", undefined, { teamPilot: true, botPlacement: "top" });
+    await studio(page, ["orchestrator", "scribe", "research", "reviewer", "planner"]);
+    await seedProject(page, "Storefront", root);
+    await page.getByRole("button", { name: "New tab options", exact: true }).click();
+    await page.getByRole("menuitem", { name: "New chat", exact: true }).click();
+    await chooseProvider(page);
+    await page.getByRole("textbox", { name: "Message Codex" }).fill(prompt);
+    await page.getByRole("button", { name: "Send message", exact: true }).click();
+    await expect(page.getByRole("log")).toContainText("Hello from");
+    const changes = page.getByRole("button", { name: "Changes", exact: true });
+    await expect(changes).toBeVisible({ timeout: 20_000 });
+    const more = page.getByRole("button", { name: "Pane actions", exact: true });
+    const branch = await rectOf(page.locator("[data-chat-branch]"));
+    const bar = await rectOf(page.getByRole("group", { name: "Bots", exact: true }));
+    const end = await rectOf(more);
+    expect((await rectOf(changes)).x - (branch.x + branch.width)).toBeLessThan(120);
+    expect(bar.x - (end.x + end.width)).toBeGreaterThan(200);
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme });
+      await page.waitForTimeout(1500);
+      await page.screenshot({
+        path: testInfo.outputPath(`top-coding-${colorScheme}.png`),
+        animations: "disabled",
+      });
+    }
+    // A narrow window: the long title gives way, and the chat's actions and the bots stay whole.
+    await page.setViewportSize({ width: 760, height: 700 });
+    await expect(changes).toBeVisible();
+    await expect(more).toBeVisible();
+    const narrowBar = await rectOf(page.getByRole("group", { name: "Bots", exact: true }));
+    const narrowEnd = await rectOf(more);
+    const close = await rectOf(page.getByRole("button", { name: "Close pane", exact: true }));
+    expect(narrowEnd.x + narrowEnd.width).toBeLessThanOrEqual(close.x);
+    expect(narrowBar.x + narrowBar.width).toBeLessThanOrEqual(760);
+    await page.waitForTimeout(1500);
+    await page.screenshot({
+      path: testInfo.outputPath("top-coding-narrow.png"),
+      animations: "disabled",
+    });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });

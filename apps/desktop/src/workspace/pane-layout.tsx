@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { SessionAssignment } from "@/team/session-assignment";
 import { ProjectFileLinks } from "@/files/provider";
 import { SidePanelSlotContext } from "@/components/ui/side-panel";
@@ -33,6 +34,7 @@ import {
 import { ChatPane } from "@/agents/chat";
 import { ChatVisibility } from "@/team/share-controls";
 import { BotStartedChatOwner } from "@/team/bot-started-chat";
+import { useBotPlacement } from "@/team/bot-placement";
 import { terminalPane } from "@/startup/desktop-chunks";
 import {
   Fragment,
@@ -737,6 +739,7 @@ function Pane({
   };
   // A single chat's tab already supplies its name and provider. Keep a separate
   // header when the user has given the tab a distinct name, or when panes split.
+  const botsAtEnd = useBotPlacement().placement === "top";
   const inline =
     toolbar &&
     node.profile === "chat" &&
@@ -813,7 +816,10 @@ function Pane({
               className="min-w-0 flex-1 rounded bg-background px-1.5 py-0.5 text-ui text-foreground ring-1 ring-ring outline-none"
             />
           ) : (
-            <div className="flex min-w-0 flex-1 items-center gap-ds-2" onDoubleClick={startRename}>
+            <div
+              className={cn("flex min-w-0 items-center gap-ds-2", !botsAtEnd && "flex-1")}
+              onDoubleClick={startRename}
+            >
               {!inline && (
                 <SidebarTooltip
                   place="title-bar"
@@ -1020,6 +1026,8 @@ function Pane({
           {agent && mcpOpen && (
             <McpStatusDialog agent={agent} open={mcpOpen} onOpenChange={setMcpOpen} />
           )}
+          {/* Bots placed top right sit over this corner: the pane's actions follow its title. */}
+          {botsAtEnd && renaming === null && <span className="min-w-0 flex-1" />}
           {/* The tab close button already closes the only pane in a merged header. */}
           {!inline && (
             <SidebarTooltip place="title-bar" content="Close pane" shortcut="close-pane">
