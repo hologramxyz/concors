@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import type { KeyboardEvent } from "react";
 import { FileDiff } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
@@ -62,6 +63,13 @@ export function ChangesToggle({
   }, [open]);
   const sized = !!summary && summary.files > 0;
   const described = sized ? describeChange(summary) : undefined;
+  // Opening it from here leaves the focus here, so Escape shuts it from here as it does inside it.
+  const keyDown = (event: KeyboardEvent) => {
+    if (event.key !== "Escape" || !open || event.defaultPrevented) return;
+    event.preventDefault();
+    event.stopPropagation();
+    setChangesOpen(sessionId, false);
+  };
   if (className)
     return (
       <button
@@ -69,15 +77,12 @@ export function ChangesToggle({
         className={className}
         data-sized={sized || undefined}
         aria-label="Changes"
+        data-changes-toggle=""
         aria-description={described}
         ref={button}
         aria-pressed={open}
         onClick={() => toggleChanges(sessionId)}
-        onKeyDown={(event) => {
-          if (event.key !== "Escape" || !open || event.defaultPrevented) return;
-          event.stopPropagation();
-          setChangesOpen(sessionId, false);
-        }}
+        onKeyDown={keyDown}
       >
         <FileDiff aria-hidden="true" />
         {sized && <ChangeSize summary={summary} />}
@@ -91,6 +96,7 @@ export function ChangesToggle({
     >
       <PaneHeaderButton
         aria-label="Changes"
+        data-changes-toggle=""
         aria-description={described}
         aria-pressed={open}
         className={cn(
@@ -98,6 +104,7 @@ export function ChangesToggle({
           open ? "bg-muted" : "text-muted-foreground hover:text-foreground",
         )}
         onClick={() => toggleChanges(sessionId)}
+        onKeyDown={keyDown}
       >
         <FileDiff />
         {sized && <ChangeSize summary={summary} />}
