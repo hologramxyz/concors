@@ -53,25 +53,28 @@ const openDuoSide = { width: 951, height: 669 };
  * Duo's size. The shell is told its safe area once, so a resize tells it again.
  */
 async function duoSafeArea(page: Page) {
-  await page.addInitScript((duo) => {
-    let last: MessageEvent | undefined;
-    window.addEventListener("message", (event) => {
-      const message = (event.data as { concorsMobile?: { type: string; state: object } } | null)
-        ?.concorsMobile;
-      if (window.parent === window || message?.type !== "state") return;
-      last = new MessageEvent("message", {
-        data: structuredClone(event.data),
-        origin: event.origin,
-        source: event.source,
+  await page.addInitScript(
+    (duo) => {
+      let last: MessageEvent | undefined;
+      window.addEventListener("message", (event) => {
+        const message = (event.data as { concorsMobile?: { type: string; state: object } } | null)
+          ?.concorsMobile;
+        if (window.parent === window || message?.type !== "state") return;
+        last = new MessageEvent("message", {
+          data: structuredClone(event.data),
+          origin: event.origin,
+          source: event.source,
+        });
+        const sizes = [window.innerWidth, window.innerHeight].sort().join();
+        if (duo.some((size) => sizes === [size.width, size.height].sort().join()))
+          Object.assign(message.state, { safeArea: { top: 0, bottom: 34, left: 0, right: 84 } });
       });
-      const sizes = [window.innerWidth, window.innerHeight].sort().join();
-      if (duo.some((size) => sizes === [size.width, size.height].sort().join()))
-        Object.assign(message.state, { safeArea: { top: 0, bottom: 34, left: 0, right: 84 } });
-    });
-    window.addEventListener("resize", () => {
-      if (last) window.dispatchEvent(last);
-    });
-  }, [closedDuo, openDuoSide]);
+      window.addEventListener("resize", () => {
+        if (last) window.dispatchEvent(last);
+      });
+    },
+    [closedDuo, openDuoSide],
+  );
 }
 
 test("share a chat with a teammate and a bot from a phone, and steer it from another", async ({
