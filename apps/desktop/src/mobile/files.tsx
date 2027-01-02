@@ -169,12 +169,26 @@ export function MobileFiles({
       setVisited(true);
     }
   }, [open]);
-  const close = () => {
-    files.sidebar.setOpen(false);
-    requestAnimationFrame(() =>
-      document.getElementById("mobile-files-toggle")?.focus({ preventScroll: true }),
-    );
-  };
+  // However it closes (its back button, Escape, a swipe), focus the closing panel held goes back
+  // to the button that opened it rather than to nothing.
+  const wasOpen = useRef(open);
+  useEffect(() => {
+    const closed = wasOpen.current && !open;
+    wasOpen.current = open;
+    if (!closed) return;
+    const frame = requestAnimationFrame(() => {
+      const held = document.activeElement;
+      if (held && held !== document.body && !panel.current?.contains(held)) return;
+      // A closed Duo held upright opens Files from "…", with no button of its own to go back to.
+      const toggle = document.getElementById("mobile-files-toggle");
+      const back = toggle?.checkVisibility()
+        ? toggle
+        : document.querySelector<HTMLElement>(".mobile-strip-more");
+      back?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [open]);
+  const close = () => files.sidebar.setOpen(false);
   return (
     <section
       ref={panel}

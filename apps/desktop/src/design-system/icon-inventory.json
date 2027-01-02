@@ -677,7 +677,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 15
+    "uses": 16
   },
   {
     "name": "ExternalLink",
@@ -757,7 +757,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 7
+    "uses": 8
   },
   {
     "name": "FileImage",
@@ -844,7 +844,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 16
+    "uses": 17
   },
   {
     "name": "FolderPlus",
@@ -998,12 +998,14 @@
   {
     "name": "Home",
     "sizes": [
-      "12"
+      "12",
+      "inherits"
     ],
     "colors": [
+      "inherits",
       "text-fg-secondary"
     ],
-    "uses": 1
+    "uses": 2
   },
   {
     "name": "ImageOff",
@@ -1269,7 +1271,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 1
+    "uses": 2
   },
   {
     "name": "MessageCircleQuestionMark",
@@ -1815,7 +1817,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 5
+    "uses": 6
   },
   {
     "name": "SquareTerminal",
@@ -1881,7 +1883,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 3
+    "uses": 4
   },
   {
     "name": "Trash2",
