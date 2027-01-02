@@ -760,7 +760,12 @@ test("an unfolded iPhone Duo held upright puts the header's controls beside the 
   // New tab sheet gives focus back to "…" when it closes.
   await more.click();
   const sheet = ui.getByRole("dialog", { name: "More", exact: true });
-  await expect(sheet.getByRole("menuitem")).toHaveText([/^New tab$/, /^Changes/, /^Files$/]);
+  await expect(sheet.getByRole("menuitem")).toHaveText([
+    /^New tab$/,
+    /^Changes/,
+    /^Files$/,
+    /^Messages$/,
+  ]);
   await page.screenshot({ path: test.info().outputPath("duo-upright-more.png") });
   await sheet.getByRole("menuitem", { name: "New tab", exact: true }).click();
   await expect(ui.getByRole("dialog", { name: "New tab", exact: true })).toBeVisible();
