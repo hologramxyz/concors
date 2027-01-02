@@ -111,7 +111,7 @@ export function useConversationScroll(
   const hold = useCallback(() => {
     const viewport = scroll.current;
     displaced.current = false;
-    if (!viewport || !anchor.current) return;
+    if (!viewport || !anchor.current) return 0;
     for (const saved of [anchor.current, anchor.current.fallback]) {
       if (!saved) continue;
       const item = findMessage(viewport, saved.id);
@@ -124,9 +124,12 @@ export function useConversationScroll(
       const offset = () => held.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
       const moved = offset() - top;
       if (moved) viewport.scrollTop += moved;
-      displaced.current = Math.abs(offset() - top) > 1;
-      break;
+      // Scrolling goes by whole pixels, so it lands beside where it aimed.
+      const off = offset() - top;
+      displaced.current = Math.abs(off) > 1;
+      return off;
     }
+    return 0;
   }, []);
   const remember = useCallback(() => {
     const viewport = scroll.current;
@@ -167,6 +170,21 @@ export function useConversationScroll(
     };
     readingPositions.set(history, anchor.current);
   }, [history]);
+  /** Remembers where a hold aimed, `off` from where it landed, so holds do not add up to a drift. */
+  const keep = useCallback(
+    (off: number) => {
+      if (displaced.current) return;
+      remember();
+      const kept = anchor.current;
+      if (!off || !kept) return;
+      for (const row of [kept, kept.fallback]) {
+        if (!row) continue;
+        row.top -= off;
+        if (row.block) row.block.top -= off;
+      }
+    },
+    [remember],
+  );
   // Movement is toward one particular page boundary. A prepend can leave us in
   // the buffer (even at the top) when calls fold together. Neither its resize
   // nor the scroll event from restoring the anchor asks for another page.
@@ -308,33 +326,35 @@ export function useConversationScroll(
           : null;
       following.current = !anchor.current && !hasNewer;
     }
+    let off = 0;
     if (following.current && !hasNewer) pin();
-    else hold();
+    else off = hold();
     lastTop.current = viewport.scrollTop;
     history.setFollowing(following.current && !hasNewer);
     setAtBottom(following.current && !hasNewer);
-    if (!displaced.current) remember();
-  }, [items, historyReset, hasNewer, history, visible, remember, pin, hold]);
+    keep(off);
+  }, [items, historyReset, hasNewer, history, visible, keep, pin, hold]);
   useEffect(() => {
     const viewport = scroll.current;
     const content = viewport?.firstElementChild;
     if (!viewport || !content || !visible) return;
     const observer = new ResizeObserver(() => {
+      let off = 0;
       if (following.current && !hasNewer) pin();
       // A pane that changes width rewraps every row above the reader: the same scrollTop is then
       // another message, or past the end. Their own scrolling is left alone.
       else if (!userScrolling()) {
-        hold();
+        off = hold();
         lastTop.current = viewport.scrollTop;
       }
-      if (!displaced.current) remember();
+      keep(off);
       edges();
     });
     observer.observe(content);
     observer.observe(viewport);
     edges();
     return () => observer.disconnect();
-  }, [visible, hasNewer, remember, edges, pin, hold, userScrolling]);
+  }, [visible, hasNewer, keep, edges, pin, hold, userScrolling]);
   useEffect(() => {
     const viewport = scroll.current;
     if (!viewport) return;

@@ -244,6 +244,15 @@ test("a long reply read partway down stays on that line when its pane changes wi
     await expect.poll(async () => Math.abs((await item()).nested - atEnd.nested)).toBeLessThan(3);
     await toggleSplit(false);
     await expect.poll(async () => Math.abs((await item()).nested - atEnd.nested)).toBeLessThan(3);
+    // Opened and closed again and again, it does not creep: each hold starts from the place read.
+    for (let round = 0; round < 4; round++) {
+      await toggleSplit(true);
+      await page.waitForTimeout(700);
+      expect(Math.abs((await item()).nested - atEnd.nested)).toBeLessThan(2);
+      await toggleSplit(false);
+      await page.waitForTimeout(700);
+      expect(Math.abs((await item()).nested - atEnd.nested)).toBeLessThan(2);
+    }
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
