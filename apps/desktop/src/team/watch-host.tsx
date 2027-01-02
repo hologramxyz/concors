@@ -10,6 +10,19 @@ import { useTeam } from "./state";
 
 import { canWatch, forbidden, supportsActivity } from "./watch-state";
 
+type PublishedShare = Pick<
+  ChatShare,
+  | "id"
+  | "teamId"
+  | "roomId"
+  | "hostId"
+  | "revoked"
+  | "machineId"
+  | "projectId"
+  | "sessionId"
+  | "access"
+>;
+
 /** The owner contributes only the named session on its original machine. The relay expires
  * in 15 seconds without a heartbeat and checks the audience on every read and write. */
 export function WatchPublisher({
@@ -19,7 +32,7 @@ export function WatchPublisher({
 }: {
   teamId: string;
   machineId: string;
-  shares: readonly ChatShare[];
+  shares: readonly PublishedShare[];
 }) {
   const { user, home, data } = useTeam();
   const local = useContext(TerminalConnectionContext);

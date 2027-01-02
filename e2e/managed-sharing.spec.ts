@@ -131,6 +131,15 @@ test("a teammate watches a live coding chat, forks privately and loses access on
       bots: [bot],
       introduce: false,
     });
+    // Personal has its own bot, which is given a chat there the way a team's bot is.
+    const personal = await post(owner, "personal", {});
+    await post(owner, personal + "/commands", {
+      kind: "bot",
+      name: "helper",
+      model: "fixture",
+      instructions: "Check release notes",
+      people: [],
+    });
     const design = await post(owner, "", { name: "Design" });
     await post(owner, design + "/commands", {
       kind: "room",
@@ -242,10 +251,33 @@ test("a teammate watches a live coding chat, forks privately and loses access on
     await change("Studio", "Design");
     await expect(button(page, "Shared in Studio / release")).toBeVisible();
     await expect(button(page, "Only you")).toHaveCount(0);
+    // The chat stays live for the channel while its owner has another team or Personal open.
+    await composer.fill("Sent from another team");
+    await button(page, "Send message").click();
+    await expect(log).toContainText("Sent from another team", { timeout: 15000 });
     await change("Design", "Personal");
+    await composer.fill("Sent from Personal");
+    await button(page, "Send message").click();
+    await expect(log).toContainText("Sent from Personal", { timeout: 15000 });
     await button(page, "Shared in Studio / release").click();
     await button(page, "Stop sharing").click();
     await expect(button(page, "Shared in Studio / release")).toHaveCount(0);
+    await test.step("give the chat to a bot from Personal", async () => {
+      // The access list stays open after Stop sharing, now offering Personal's bot.
+      const form = page.getByRole("dialog", { name: "Chat access" });
+      await expect(form.getByRole("group", { name: "Channels" })).toHaveCount(0);
+      await form
+        .getByRole("group", { name: "Bots" })
+        .getByRole("button", { name: "helper" })
+        .click();
+      await form.getByRole("textbox", { name: "Message" }).fill("Read along");
+      await form.getByRole("button", { name: "Share", exact: true }).click();
+      await expect(form).toHaveCount(0);
+      await button(page, "Shared with helper").click();
+      await page.getByRole("combobox", { name: "Access for helper" }).click();
+      await page.getByRole("option", { name: "Stop sharing" }).click();
+      await expect(button(page, "Only you")).toBeVisible();
+    });
     await change("Personal", "Studio");
     await expect(button(page, "Only you")).toBeVisible();
     await expect(log).toHaveCount(0, { timeout: 10000 });
