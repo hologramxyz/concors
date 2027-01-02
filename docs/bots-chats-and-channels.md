@@ -20,6 +20,8 @@ Switching to Personal or another team keeps existing grants active. Choose the a
 
 The chat's audience label lists channels, people and bots together. Pick one, choose **Can read** or **Can steer**, and add an optional message. A channel can only read. The chat goes to your private conversation with that person or bot, and a person also finds it under **Shared with you** in Projects. The same menu shows who has access, changes it, or stops it.
 
+A chat a bot started for you is yours: its header shows **Started by** the bot beside the same audience label, and you share it with any channel, person or bot like a chat you started. A machine that has not been updated shares it only with the channel that asked for it.
+
 **Can steer** lets a person send messages into your chat. Their message reaches the chat when your machine next reports, with their name on it, so your machine must stay connected.
 
 Giving a bot **Can steer** hands it the chat: the message is its instructions, and it keeps the same chat, project and provider. Progress goes to your bot DM and the bot stays on your personal Tasks board. Existing channel shares of the chat still show new turns. Devin and Grok cannot be given a chat yet.

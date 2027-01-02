@@ -4,6 +4,7 @@ import type { Source } from "@/machines/fleet-context";
 import { pullRequestKey, pullRequestStore } from "@/pull-requests/store";
 import type { ShareChoice } from "./share-types";
 import { canWatch } from "./watch-publisher";
+import { sharesBotStarts } from "./watch-state";
 
 export function projectsFor(source: Source) {
   const c = source.connection.transport;
@@ -27,13 +28,14 @@ export function shareChoice(
 ): ShareChoice | undefined {
   const project = projects.find((p) => p.id === agent.projectId);
   const start = agent.botStart;
-  if (
-    !project ||
-    agent.supervisor ||
-    isPersonalBotChat(agent) ||
-    (start && (start.userId !== user || start.teamId !== teamId || !start.roomId))
-  )
+  if (!project || agent.supervisor || isPersonalBotChat(agent) || (start && start.userId !== user))
     return;
+  // Its own channel lists it under the message that asked for it.
+  const origin = start?.teamId === teamId && start.roomId ? start : undefined;
+  // A chat a bot started belongs to the person it works for, who shares it like any other.
+  // A machine not yet updated still keeps it to that channel.
+  const roomOnly = !!start && !sharesBotStarts(source.connection.transport);
+  if (roomOnly && !origin) return;
   return {
     machineId: source.host.machineId,
     projectId: agent.projectId,
@@ -43,6 +45,8 @@ export function shareChoice(
     provider: agent.provider,
     status: agent.status,
     repository: project.repository,
-    ...(start ? { actionId: start.actionId, roomId: start.roomId } : {}),
+    ...(origin ? { actionId: origin.actionId, roomId: origin.roomId } : {}),
+    ...(start ? { startedBy: start.botId } : {}),
+    ...(roomOnly ? { roomOnly } : {}),
   };
 }

@@ -442,6 +442,41 @@ test("a teammate watches a live coding chat, forks privately and loses access on
       for (const field of ["machineId", "projectId", "sessions"])
         expect(jobs[0]).not.toHaveProperty(field);
     });
+
+    await test.step("a chat the bot started is its owner's to share, like their own", async () => {
+      await button(page, "release").click();
+      await page
+        .getByLabel("Message", { exact: true })
+        .fill("@reviewer start a QA session and create the release checklist");
+      await button(page, "Send message").click();
+      const started = page.locator('[data-team-action="start_session"]');
+      await expect(started).toContainText("Done", { timeout: 30000 });
+      await started.locator("[data-bot-started-chat-card]").click();
+      const pane = page.locator("[data-pane-id]");
+      await expect(pane.getByRole("img", { name: "Started by reviewer" })).toBeVisible();
+      await pane.getByRole("button", { name: "Only you", exact: true }).click();
+      const access = page.getByRole("dialog", { name: "Chat access" });
+      await expect(access.getByRole("group", { name: "Who has access" })).toContainText("Owner");
+      for (const colorScheme of ["light", "dark"] as const) {
+        await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+        await page.screenshot({
+          path: testInfo.outputPath("bot-started-" + colorScheme + ".png"),
+          animations: "disabled",
+        });
+      }
+      // Not only the channel that asked for it: a teammate gets it the same way.
+      await access
+        .getByRole("group", { name: "People" })
+        .getByRole("button", { name: viewer.name })
+        .click();
+      await access.getByRole("button", { name: "Share", exact: true }).click();
+      await expect(access).toHaveCount(0);
+      await expect(button(page, "Shared with " + viewer.name)).toBeVisible();
+      await expect(other.getByRole("region", { name: "Shared with you" })).toContainText(
+        "Can read",
+        { timeout: 20000 },
+      );
+    });
   } finally {
     // Both apps keep polling; stop forwarding before the control plane goes away.
     if (!page.isClosed()) await page.unrouteAll({ behavior: "ignoreErrors" });
