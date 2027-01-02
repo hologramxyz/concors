@@ -40,7 +40,7 @@ import type { View } from "@/navigation";
 import { type SignedInAuth } from "@/auth/auth-state";
 import { AccountMenu } from "@/components/account-menu";
 import type { AddBotAction } from "@/team/bot-connect";
-import { ExploreConcors } from "./explore-concors";
+import { ExploreCard, ExploreConcors } from "./explore-concors";
 import { SidebarTooltip } from "./sidebar-tooltip";
 import { SidebarItem } from "./ui/sidebar-item";
 import { SidebarList } from "@/components/ui/sidebar-card";
@@ -139,6 +139,13 @@ export function AppSidebar(props: AppSidebarProps) {
                 execute={props.execute}
               />
               <SidebarNotice />
+              {(props.guest || props.auth) && (
+                <ExploreCard
+                  addBot={props.addBot ?? null}
+                  onMachines={props.onViewCloud}
+                  whatsNew={props.guest ? props.whatsNew : undefined}
+                />
+              )}
             </>
           }
         >

@@ -7,6 +7,9 @@ import { useSyncExternalStore } from "react";
  */
 export const SETUP_KEY = "concors.setup.v1";
 
+/** Where the Explore Concors card is remembered; see `explorePinned`. */
+export const EXPLORE_KEY = "concors.explore.v1";
+
 export type SetupRecord =
   | { readonly status: "done"; readonly outcome: "finished" | "skipped" }
   | { readonly status: "open"; readonly replay?: true }
@@ -90,7 +93,7 @@ function write(record: SetupRecord) {
 function subscribe(listener: () => void) {
   listeners.add(listener);
   const onStorage = (event: StorageEvent) => {
-    if (event.key === SETUP_KEY || event.key === null) listener();
+    if (event.key === SETUP_KEY || event.key === EXPLORE_KEY || event.key === null) listener();
   };
   window.addEventListener("storage", onStorage);
   return () => {
@@ -110,6 +113,7 @@ export function startSetup() {
 
 export function startFirstRun() {
   write({ status: "open" });
+  pinExplore();
 }
 
 /** Project requests can finish after the prompt was skipped. */
@@ -119,4 +123,51 @@ export function finishProjectWelcome() {
 
 export function finishSetup(outcome: "finished" | "skipped") {
   write({ status: "done", outcome });
+}
+
+/**
+ * Whether Explore Concors is a card held open at the foot of the sidebar, rather than a row that
+ * opens a menu. It is pinned once, when first run starts, and stays until the person closes it:
+ * a device that never saw first run has nothing saved and keeps the row.
+ */
+export function explorePinned(raw: string | null): boolean {
+  return raw === "pinned";
+}
+
+// Without storage, it is remembered until the app reloads.
+let exploreFallback: string | null = null;
+
+function readExplore(): string | null {
+  try {
+    return window.localStorage.getItem(EXPLORE_KEY);
+  } catch {
+    return exploreFallback;
+  }
+}
+
+function writeExplore(value: "pinned" | "closed") {
+  exploreFallback = value;
+  try {
+    window.localStorage.setItem(EXPLORE_KEY, value);
+  } catch {
+    /* Kept in memory instead; see `exploreFallback`. */
+  }
+  for (const listener of listeners) listener();
+}
+
+/** A card the person closed stays closed, also when setup is replayed. */
+function pinExplore() {
+  if (readExplore() === null) writeExplore("pinned");
+}
+
+export function closeExplore() {
+  writeExplore("closed");
+}
+
+export function useExplorePinned(): boolean {
+  return useSyncExternalStore(
+    subscribe,
+    () => explorePinned(readExplore()),
+    () => false,
+  );
 }
