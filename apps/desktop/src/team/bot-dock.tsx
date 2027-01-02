@@ -127,7 +127,7 @@ type Props = PersonalWorkspace & {
    * upright): given the launcher, or nothing with no bots to show, and again over the open sheet
    * with the way to close it, so the pill stays where it was.
    */
-  places?: ((bot: ReactNode, leave: (() => void) | null) => ReactNode) | undefined;
+  places?: ((bot: ReactNode, over: boolean) => ReactNode) | undefined;
 };
 
 const launcherClass =
@@ -1104,7 +1104,7 @@ function Dock(props: Props & { page: string }) {
     wasOpen.current = open;
   }, [open]);
 
-  if (!available) return props.places?.(null, null) ?? null;
+  if (!available) return props.places?.(null, false) ?? null;
   const lookup = (keys: string[]) =>
     keys.flatMap((key) => entries.find((e) => e.key === key) ?? []);
   const active = lookup(windows.open);
@@ -1367,7 +1367,7 @@ function Dock(props: Props & { page: string }) {
   if (compact)
     return (
       <aside ref={dock} data-bot-dock="" aria-label="Bot chats">
-        {props.places ? props.places(launcher, null) : !onlyOnPage && launcher}
+        {props.places ? props.places(launcher, false) : !onlyOnPage && launcher}
         {creator}
         <Dialog open={open} onOpenChange={close}>
           <DialogContent
@@ -1389,7 +1389,7 @@ function Dock(props: Props & { page: string }) {
               <button type="button" className="mobile-place" aria-label="Bots">
                 <img src={botLauncher} width={28} height={28} alt="" draggable={false} />
               </button>,
-              close,
+              true,
             )}
           </DialogContent>
         </Dialog>

@@ -1,13 +1,14 @@
 import { cloneElement, isValidElement, type ReactElement, type ReactNode } from "react";
-import { Ellipsis, FileDiff, FolderOpen, House, SquareKanban, TextSearch } from "lucide-react";
+import { Ellipsis, FileDiff, FolderOpen, Home, SquareKanban, TextSearch } from "lucide-react";
 import { toggleChanges } from "@/changes/open";
+import { DialogClose } from "@/components/ui/dialog";
 import { RowMenuItem, RowMenuSheet } from "@/components/row-menu-sheet";
 import { useTeam } from "@/team/state";
 
-export type Place = "home" | "bots" | "tasks";
+type Place = "home" | "bots" | "tasks";
 
 /** Which of the pill's places a page is; none for the others (Pull requests, a channel). */
-export function placeOf(page: string | undefined, section: string): Place | null {
+function placeOf(page: string | undefined, section: string): Place | null {
   if (!page) return "home";
   if (page !== "teams") return null;
   return section === "personal" ? "tasks" : section === "agent-bot" ? "bots" : null;
@@ -19,52 +20,52 @@ export function placeOf(page: string | undefined, section: string): Place | null
  * where it is on every page and over the bots' sheet, so a place is always one tap away. What acts
  * on the chat itself (files, changes, its messages) is under "…" below the clock instead.
  *
- * `bot` is the bots' own launcher, which keeps its dot and its sheet; `leave` closes that sheet
- * when the pill is the copy drawn over it.
+ * `bot` is the bots' own launcher, which keeps its dot and its sheet.
  */
 export function Places({
   page,
   bot,
-  leave,
+  over,
   onHome,
 }: {
   page: string | undefined;
   bot: ReactNode;
-  leave: (() => void) | null;
+  /** Drawn over the bots' sheet, which leaving for another place closes. */
+  over: boolean;
   onHome: () => void;
 }) {
   const { place, go } = useTeam();
-  const current = leave ? "bots" : placeOf(page, place.section);
+  const current = over ? "bots" : placeOf(page, place.section);
+  const leaving = (button: ReactElement) =>
+    over ? <DialogClose asChild>{button}</DialogClose> : button;
   return (
     <nav className="mobile-places" aria-label="Places">
-      <button
-        type="button"
-        className="mobile-place"
-        aria-label="Home"
-        aria-current={current === "home" ? "page" : undefined}
-        onClick={() => {
-          leave?.();
-          onHome();
-        }}
-      >
-        <House />
-      </button>
+      {leaving(
+        <button
+          type="button"
+          className="mobile-place"
+          aria-label="Home"
+          aria-current={current === "home" ? "page" : undefined}
+          onClick={onHome}
+        >
+          <Home />
+        </button>,
+      )}
       {isValidElement(bot) &&
         cloneElement(bot as ReactElement<{ "aria-current"?: "page" | undefined }>, {
           "aria-current": current === "bots" ? "page" : undefined,
         })}
-      <button
-        type="button"
-        className="mobile-place"
-        aria-label="Tasks"
-        aria-current={current === "tasks" ? "page" : undefined}
-        onClick={() => {
-          leave?.();
-          go("personal");
-        }}
-      >
-        <SquareKanban />
-      </button>
+      {leaving(
+        <button
+          type="button"
+          className="mobile-place"
+          aria-label="Tasks"
+          aria-current={current === "tasks" ? "page" : undefined}
+          onClick={() => go("personal")}
+        >
+          <SquareKanban />
+        </button>,
+      )}
     </nav>
   );
 }

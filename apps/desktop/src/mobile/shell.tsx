@@ -1464,11 +1464,11 @@ function MobileWorkspaceContent({
                                 single={bare}
                                 places={
                                   strip
-                                    ? (bot, leave) => (
+                                    ? (bot, over) => (
                                         <Places
                                           page={page?.kind}
                                           bot={bot}
-                                          leave={leave}
+                                          over={over}
                                           onHome={() => setPage(null)}
                                         />
                                       )
