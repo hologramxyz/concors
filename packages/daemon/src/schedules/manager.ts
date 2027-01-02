@@ -27,6 +27,20 @@ const busy = (agent: AgentInfo) =>
   !!agent.pending.length;
 
 export class ScheduleManager {
+  /**
+   * Check-ins that ended before tasks could be marked done start done too, when their last run
+   * left nothing to act on. Once in a machine's life: after that each run marks itself, and a
+   * task the person moved back must stay back.
+   */
+  finishEarlierCheckIns() {
+    // Runs are kept newest first.
+    for (const { runs } of this.store.list()) {
+      const last = runs[0];
+      if (last?.status === "done" && last.sessionId && last.turnId)
+        this.agents.finishCheckIn(last.sessionId, last.turnId);
+    }
+  }
+
   private timer?: ReturnType<typeof setInterval>;
   private closed = false;
   private dispatching = new Set<string>();
@@ -68,15 +82,7 @@ export class ScheduleManager {
       moved?.(agents);
       this.followChats(agents);
     };
-    // Check-ins that ended before tasks could be marked done start done too, when their last run
-    // left nothing to act on.
-    if (workspace.once("check-ins-start-done"))
-      // Runs are kept newest first.
-      for (const { runs } of store.list()) {
-        const last = runs[0];
-        if (last?.status === "done" && last.sessionId && last.turnId)
-          agents.finishCheckIn(last.sessionId, last.turnId);
-      }
+    if (workspace.once("check-ins-start-done")) this.finishEarlierCheckIns();
     // A crash can occur after delivery but before the receipt is updated. Never replay it.
     for (const schedule of store.list()) {
       let interrupted = false;

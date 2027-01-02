@@ -162,6 +162,40 @@ it("runs without clients, selects the model, reuses the session and resumes it a
   expect(f.workspace.agents()).toHaveLength(1);
 });
 
+it("marks check-ins that ended before the change done once, and leaves answered ones alone", async () => {
+  const f = await setup();
+  f.create();
+  f.setNow("2026-09-16T13:00:00Z");
+  f.manager.tick();
+  f.manager.tick();
+  await expect.poll(() => f.workspace.agents()[0]?.status).toBe("done");
+  f.manager.tick();
+  await expect.poll(() => f.workspace.agents()[0]?.done).toBe(true);
+  const session = f.workspace.agents()[0]!;
+  const setDone = (done: boolean) =>
+    f.agents.request({
+      type: "agent.request",
+      requestId: randomUUID(),
+      operation: { kind: "done", sessionId: session.id, done },
+    });
+  // As a machine from before the change left it: the run ended, nothing marked it.
+  await setDone(false);
+  expect(f.workspace.agents()[0]?.done).toBeUndefined();
+  f.manager.finishEarlierCheckIns();
+  expect(f.workspace.agents()[0]?.done).toBe(true);
+  expect(f.workspace.agents()[0]?.updatedAt).toBe(session.updatedAt);
+  // The person moves it back; a restart is not a first start and leaves it waiting.
+  await setDone(false);
+  await f.restart();
+  expect(f.workspace.agents()[0]?.done).toBeUndefined();
+  // A check-in whose last run failed still needs the person.
+  const failed = f.manager.list()[0]!;
+  expect(failed.runs[0]?.status).toBe("done");
+  f.workspace.saveAgent({ ...f.workspace.agents()[0]!, status: "failed" });
+  f.manager.finishEarlierCheckIns();
+  expect(f.workspace.agents()[0]?.done).toBeUndefined();
+});
+
 it("moves a schedule with its chat to another workspace, and runs it there", async () => {
   const f = await setup();
   const changed = vi.fn();
