@@ -27,6 +27,7 @@ import type {
 } from "@concors/protocol";
 import { Button } from "@/components/ui/button";
 import { cn } from "cn";
+import { useBotPlacement } from "@/team/bot-placement";
 import { PaneLayout } from "./pane-layout";
 import { VisitedTab } from "./visited-tab";
 import { useRetainedProjects } from "./retained-projects";
@@ -111,6 +112,7 @@ export function ProjectWorkspace({
   const band = useContext(WindowBandContext);
   // Keep space for the tab, the new-tab menu and window dragging on narrow windows.
   const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
+  const botsAtEnd = useBotPlacement().placement === "top";
   const [roomForToolbar, setRoomForToolbar] = useState(false);
   useLayoutEffect(() => {
     if (!band) return;
@@ -358,7 +360,7 @@ export function ProjectWorkspace({
               className="flex min-w-0 flex-1 items-center gap-2 select-none"
             >
               <div
-                className="flex min-w-0 flex-1 items-center gap-1"
+                className={cn("flex min-w-0 items-center gap-1", !botsAtEnd && "flex-1")}
                 data-tauri-drag-region={titleBar ? "true" : undefined}
                 aria-label="Project tabs"
                 onDragOver={(event) => {
@@ -582,6 +584,13 @@ export function ProjectWorkspace({
                 ref={setToolbar}
                 className="flex max-w-[45%] min-w-0 items-center empty:hidden"
               />
+              {/* Bots placed top right have the band's end: the chat's actions follow its tabs. */}
+              {botsAtEnd && (
+                <div
+                  data-tauri-drag-region={titleBar ? "true" : undefined}
+                  className="h-full min-w-0 flex-1"
+                />
+              )}
             </div>,
             band,
           )}
