@@ -1,7 +1,8 @@
 import type { DaemonConnectionHandle } from "./use-daemon-connection";
 
 export interface ConnectionNotice {
-  readonly kind: "reconnecting" | "unreachable" | "revoked";
+  /** "offline" is this device having no network, which asking the machine again cannot mend. */
+  readonly kind: "reconnecting" | "unreachable" | "revoked" | "offline";
   readonly text: string;
 }
 

@@ -56,6 +56,8 @@ export function TerminalSurface({
   const [session, setSession] = useState<TerminalInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reconnecting, setReconnecting] = useState(false);
+  /** Whether the session has been running on this connection. */
+  const [alive, setAlive] = useState(false);
   const [dropping, setDropping] = useState(false);
   /** The link under the pointer, and the one a right-click menu was opened on. */
   const [link, setLink] = useState<string | null>(null);
@@ -68,8 +70,9 @@ export function TerminalSurface({
     ),
     () => connection?.state.status === "ready",
   );
-  // On desktop the line over the page speaks for a machine that is away, once for all its panes.
-  const restoring = compact ? isRecovering || reconnecting : isRecovering && online;
+  // The line over the page speaks for a machine that is away, once for all its panes. A session lost
+  // while its connection holds is a machine that is stopping, whose socket closes soon after.
+  const restoring = isRecovering && online && !alive;
 
   useLayoutEffect(() => {
     if (!host.current || !connection) return;
@@ -387,6 +390,7 @@ export function TerminalSurface({
         setSession(event.session);
         setError(null);
         setReconnecting(false);
+        if (running) setAlive(true);
         const early = earlyInput;
         earlyInput = "";
         if (running && early) {
@@ -412,6 +416,7 @@ export function TerminalSurface({
         setSession(event.session);
         running = event.session.status === "running";
         agent = (event.session.detectedAgent ?? event.session.profile) !== "shell";
+        if (running) setAlive(true);
         // A session still starting will run; its keys are held until the snapshot, not refused.
         if (!running && event.session.status !== "starting") terminal.options.disableStdin = true;
       } else if (event.type === "terminal.error" && event.sessionId === sessionId)
@@ -455,6 +460,7 @@ export function TerminalSurface({
     const unsubscribeState = connection.subscribe((state) => {
       if (state.status !== "ready") {
         setReconnecting(true);
+        setAlive(false);
         setError(null);
         terminal.options.disableStdin = true;
         queuedInput = "";

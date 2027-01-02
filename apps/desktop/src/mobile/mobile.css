@@ -1582,6 +1582,36 @@ body {
   min-height: 32px;
   color: var(--primary);
 }
+/* The line for a machine that is away: desktop's, on the page's own surface. It opens its own height,
+   so the room it takes is inside it. */
+.mobile-notice.mobile-connection-line {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  /* The line's own 8px at its end is inside the safe area, as the header's buttons are. */
+  padding: 0 max(0px, var(--mobile-safe-right) - 8px) 0 var(--mobile-safe-left);
+  background: none;
+}
+.mobile-connection-line span {
+  flex: initial;
+}
+.mobile-connection-line [role] > span:first-child {
+  flex: auto;
+}
+/* The actions keep their own padding apart, so a short machine name shares its row with them. */
+.mobile-connection-line [role] > span:last-child {
+  gap: 0;
+}
+.mobile-connection-line [data-slot="button"] {
+  position: relative;
+  overflow: visible;
+  min-height: 32px;
+}
+.mobile-connection-line [data-slot="button"]::after {
+  content: "";
+  position: absolute;
+  inset: -6px 0;
+}
 /* Desktop's undo toast, moved from under desktop's title bar to under the phone's header. */
 .mobile-undo-toast > [role="status"] {
   top: calc(var(--mobile-header-height) + var(--mobile-strip-height) + 4px);

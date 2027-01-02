@@ -18,6 +18,8 @@ export async function managedHost(
   let availability: "connectable" | "offline" | "provisioning" = "connectable";
   let name = "Second machine";
   let twin = false;
+  let reachable = true;
+  let attempts = 0;
   await page.route("**/api/v1/machines**", async (route) => {
     const request = route.request();
     const headers = {
@@ -92,6 +94,8 @@ export async function managedHost(
   });
   const sockets = new Set<{ close(): Promise<void> | void }>();
   await page.routeWebSocket("wss://second.example/ws", (client) => {
+    attempts++;
+    if (!reachable) return client.close({ code: 1011, reason: "Unavailable" });
     const server = new WebSocket("ws://127.0.0.1:7430/ws");
     sockets.add(client);
     const pending: (string | Buffer)[] = [];
@@ -142,6 +146,14 @@ export async function managedHost(
       for (const socket of sockets) await socket.close();
       sockets.clear();
     },
+    /** Takes the machine away, refusing every new socket, or brings it back. */
+    setReachable: async (value: boolean) => {
+      reachable = value;
+      if (value) return;
+      for (const socket of sockets) await socket.close();
+      sockets.clear();
+    },
+    attemptCount: () => attempts,
     /** Loses the machine's replies of one kind on the way to the app, on a socket that stays up. */
     lose: (type: string | undefined) => {
       losing = type;

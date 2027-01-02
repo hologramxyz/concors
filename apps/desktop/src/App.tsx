@@ -59,6 +59,7 @@ import { AuthScreen } from "@/auth/auth-screen";
 import { activeOrganization, describeAuthError } from "@/auth/auth-state";
 import { GUEST_PROFILE_USER } from "@concors/protocol";
 import { ConnectionLine } from "@/daemon/connection-line";
+import { connectionNotice } from "@/daemon/connection-notice";
 import { useAuth } from "@/auth/use-auth";
 import { useSignInOptions } from "@/auth/sign-in";
 import { AppSidebar } from "@/components/app-sidebar";
@@ -1068,8 +1069,16 @@ function AppContent() {
                                   <ConnectionLine
                                     host={selectedHost}
                                     organizationId={organizationId}
-                                    connection={connection}
-                                    refused={refused !== null}
+                                    notice={connectionNotice(
+                                      selectedHost.label,
+                                      connection,
+                                      refused !== null,
+                                    )}
+                                    trying={
+                                      connection.state.status === "connecting" ||
+                                      connection.state.status === "handshaking"
+                                    }
+                                    onRetry={connection.reconnectNow}
                                   />
                                   <main ref={mainScroll} className="min-h-0 flex-1 overflow-auto">
                                     {mainView === "settings" ? (

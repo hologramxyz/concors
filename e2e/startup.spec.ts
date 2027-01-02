@@ -491,26 +491,50 @@ test("a machine away for a minute is out of reach, and Retry now shows that it t
   await signedIn(page);
   let away = false;
   let attempts = 0;
-  let disconnect: () => void = () => undefined;
+  let stop: () => Promise<void> = async () => undefined;
   await page.routeWebSocket("**/ws", (client) => {
     attempts++;
     if (away) {
       void client.close({ code: 1011, reason: "Unavailable" });
       return;
     }
-    client.connectToServer();
-    disconnect = () => void client.close({ code: 1001, reason: "Test reconnect" });
+    let session: object | undefined;
+    const server = client.connectToServer();
+    client.onMessage((message) => {
+      if (!away) server.send(message);
+    });
+    server.onMessage((message) => {
+      const event = JSON.parse(String(message));
+      if (event.type === "terminal.snapshot") session = event.session;
+      client.send(message);
+    });
+    // As a daemon stops: it ends its sessions, and its socket closes once it has cleaned up.
+    stop = async () => {
+      if (!session) throw new Error("No terminal was shown");
+      away = true;
+      client.send(
+        JSON.stringify({ type: "terminal.state", session: { ...session, status: "interrupted" } }),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 1_500));
+      await client.close({ code: 1001, reason: "Test reconnect" });
+    };
   });
   try {
     await page.goto("/");
     await seedProject(page, "Out of reach", directory);
     const terminal = page.getByLabel("Terminal output").filter({ visible: true });
     await expect(terminal).toHaveAttribute("aria-busy", "false");
-    away = true;
-    disconnect();
+    await page.evaluate(() => {
+      new MutationObserver(() => {
+        for (const status of document.querySelectorAll("[role=status]"))
+          if (status.textContent === "Reconnecting…") document.body.dataset["flashed"] = "true";
+      }).observe(document.body, { childList: true, subtree: true });
+    });
+    await stop();
     // The line is the only thing that says so: the terminal below it does not repeat it.
     await expect(page.getByRole("status").filter({ hasText: "Reconnecting to" })).toBeVisible();
     await expect(page.getByText(/^Reconnecting/)).toHaveCount(1);
+    await expect(page.locator("body")).not.toHaveAttribute("data-flashed");
     await page.clock.fastForward(60_000);
     const line = page.getByRole("alert");
     await expect(line).toContainText("Can't reach This computer. Concors keeps retrying.");

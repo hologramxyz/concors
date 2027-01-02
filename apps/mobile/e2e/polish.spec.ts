@@ -67,7 +67,7 @@ test("opening and briefly reconnecting the project never flashes a reconnect not
   await phase("reconnecting");
   await page.clock.fastForward(2_100);
   await expect(ui.getByText(/Reconnecting/)).toHaveCount(1);
-  await expect(ui.locator(".mobile-notice")).toContainText("Saved project is read-only");
+  await expect(ui.locator(".mobile-notice")).toHaveText(/^Reconnecting to /);
   await phase("ready");
   await expect(ui.getByText(/Reconnecting/)).toHaveCount(0);
 });
