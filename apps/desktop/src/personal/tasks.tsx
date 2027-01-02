@@ -413,7 +413,7 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
             // A phone-wide window has no room to keep a column clear of the bot launcher. Rows use
             // the whole width there, and the room the launcher needs goes under the list instead,
             // so the last rows scroll clear of it.
-            "@container min-h-0 flex-1 overflow-auto py-ds-group pr-ds-gutter pb-[var(--bot-dock-gutter,var(--ds-space-12))] pl-ds-gutter sm:pr-[var(--bot-dock-gutter,var(--ds-layout-gutter))] sm:pb-12",
+            "@container min-h-0 flex-1 overflow-auto py-ds-group pr-ds-gutter pb-[var(--bot-dock-clearance,var(--ds-space-12))] pl-ds-gutter sm:pr-[var(--bot-dock-gutter,var(--ds-layout-gutter))] sm:pb-12",
             !list && "flex gap-ds-board-gap",
           )}
         >

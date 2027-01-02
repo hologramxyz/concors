@@ -1031,6 +1031,8 @@ function AppContent() {
                                   "workspace-surface relative mr-2 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg bg-background shadow-xs last:mb-2",
                                   // The launcher's own width: a circle, or a pill when it shows several bots.
                                   "has-[>[data-bot-dock]]:[--bot-dock-gutter:calc(var(--ds-space-8)+var(--bot-launcher-width,var(--ds-size-touch)))]",
+                                  // And its height, for a page that lets its content scroll clear of it.
+                                  "has-[>[data-bot-dock]]:[--bot-dock-clearance:calc(var(--ds-space-8)+var(--bot-launcher-height,var(--ds-size-touch)))]",
                                   // Only Resources has the machine status under it, so the others are
                                   // that much taller: the status's one line of 11px text, its
                                   // padding being the margin here (empty-position.ts).

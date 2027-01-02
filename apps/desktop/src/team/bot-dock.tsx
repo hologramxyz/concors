@@ -528,10 +528,15 @@ function Dock(props: Props & { page: string }) {
     gutterPanel.current = panel;
     if (panel.style.getPropertyValue("--bot-launcher-width") !== width + "px")
       panel.style.setProperty("--bot-launcher-width", width + "px");
+    // Several bots make a rail that grows upward; a page that scrolls under it needs its height.
+    const height = launcherRef.current?.offsetHeight + "px";
+    if (panel.style.getPropertyValue("--bot-launcher-height") !== height)
+      panel.style.setProperty("--bot-launcher-height", height);
   });
   useLayoutEffect(
     () => () => {
       gutterPanel.current?.style.removeProperty("--bot-launcher-width");
+      gutterPanel.current?.style.removeProperty("--bot-launcher-height");
     },
     [],
   );
