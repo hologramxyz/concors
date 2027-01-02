@@ -810,14 +810,23 @@
 :root[data-traffic-lights] .title-bar-start {
   padding-left: var(--traffic-lights-width);
 }
-/* Reserve both 28px controls and their half-step gap. The column has its own outer margin. */
+/* Reserve both 28px controls and their half-step gap, and 16pt after them: with the band's own 8pt
+   that is 24pt between the window's buttons and the page's icon and title, so the two read apart.
+   The column has its own outer margin. */
 :root[data-window-inset] .sidebar-shell[data-collapsed="true"] ~ .content-column .window-band {
-  padding-left: calc(var(--ds-space-2) + 2 * var(--ds-size-control) + var(--ds-space-1) / 2);
+  padding-left: calc(
+    var(--ds-space-2) + 2 * var(--ds-size-control) + var(--ds-space-1) / 2 + var(--ds-space-4)
+  );
 }
 :root[data-traffic-lights] .sidebar-shell[data-collapsed="true"] ~ .content-column .window-band {
   padding-left: calc(
-    var(--traffic-lights-width) + 2 * var(--ds-size-control) + var(--ds-space-1) / 2
+    var(--traffic-lights-width) + 2 * var(--ds-size-control) + var(--ds-space-1) / 2 +
+      var(--ds-space-4)
   );
+}
+/* Without a native title bar the same buttons lead the band itself, and keep the same 16pt. */
+.window-band .window-buttons {
+  margin-right: var(--ds-space-4);
 }
 .sidebar-rail-control {
   width: 32px;
