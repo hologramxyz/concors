@@ -508,14 +508,14 @@ test("a machine away for a minute is out of reach, and Retry now shows that it t
       if (event.type === "terminal.snapshot") session = event.session;
       client.send(message);
     });
-    // As a daemon stops: it ends its sessions, and its socket closes a moment later.
+    // As a daemon stops: it ends its sessions, and its socket closes once it has cleaned up.
     stop = async () => {
       if (!session) throw new Error("No terminal was shown");
       away = true;
       client.send(
         JSON.stringify({ type: "terminal.state", session: { ...session, status: "interrupted" } }),
       );
-      await new Promise((resolve) => setTimeout(resolve, 130));
+      await new Promise((resolve) => setTimeout(resolve, 1_500));
       await client.close({ code: 1001, reason: "Test reconnect" });
     };
   });
