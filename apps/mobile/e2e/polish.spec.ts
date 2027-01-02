@@ -352,7 +352,12 @@ test("a Tasks board card keeps its dismiss button in the corner and its labels a
   await ui.locator("#mobile-sidebar").getByRole("button", { name: "Tasks", exact: true }).click();
   await ui.getByRole("button", { name: "Display options" }).click();
   await ui.getByRole("button", { name: "Board", exact: true }).click();
-  const card = ui.locator("[data-task-board]").first();
+  // Work in progress has no button; a card that can be marked done has it.
+  const done = /^(Mark done|Move back to Needs you)/;
+  const card = ui
+    .locator("[data-task-board]")
+    .filter({ has: page.getByRole("button", { name: done }) })
+    .first();
   await expect(card).toBeVisible();
   const box = async (locator: Locator) => {
     const found = await locator.boundingBox();
@@ -360,8 +365,8 @@ test("a Tasks board card keeps its dismiss button in the corner and its labels a
     return found;
   };
   const cardBox = await box(card);
-  const dismiss = await box(card.getByRole("button", { name: /^Dismiss task/ }));
-  const icon = await box(card.getByRole("button", { name: /^Dismiss task/ }).locator("svg"));
+  const dismiss = await box(card.getByRole("button", { name: done }));
+  const icon = await box(card.getByRole("button", { name: done }).locator("svg"));
   expect(icon.width).toBeGreaterThan(12);
   expect(dismiss.y).toBeCloseTo(cardBox.y, 0);
   expect(dismiss.x + dismiss.width).toBeCloseTo(cardBox.x + cardBox.width, 0);
