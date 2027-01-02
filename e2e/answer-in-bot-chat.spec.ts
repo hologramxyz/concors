@@ -174,8 +174,12 @@ test("a request from a chat the bot started is answered once, in the bot's chat"
       const card = page
         .getByRole("region", { name: "Needs you", exact: true })
         .locator("[data-session-card]");
-      // The first chat's finished turn waits there too; the one to answer still asks.
-      await card.getByRole("button").filter({ hasText: "Decide whether to run" }).click();
+      // The first chat's finished turn waits there too; the one to answer still asks. The bot's
+      // floating chat can lie over the middle of the row, so the press goes to its left end.
+      await card
+        .getByRole("button")
+        .filter({ hasText: "Decide whether to run" })
+        .click({ position: { x: 8, y: 8 } });
       const review = page.getByRole("dialog", { name: "Review Needs you item" });
       await review.getByRole("button", { name: "Decline" }).click();
       await expect.poll(() => agent(second.id)?.answered?.[0]?.surface).toBe("tasks");
