@@ -222,7 +222,7 @@ export function AppSidebar(props: AppSidebarProps) {
                                       fold(host.machineId, false);
                                       void connection
                                         .execute({ kind: "project.reopen", projectId: p.id })
-                                        .catch(fleet.report);
+                                        .catch((reason: unknown) => fleet.report(reason, host));
                                     }}
                                   >
                                     {p.name}
@@ -274,7 +274,9 @@ export function AppSidebar(props: AppSidebarProps) {
                     const command = here
                       ? props.onCommand
                       : (operation: WorkspaceOperation) =>
-                          void execute(operation).catch(fleet.report);
+                          void execute(operation).catch((reason: unknown) =>
+                            fleet.report(reason, host),
+                          );
                     return (
                       <MachineScope source={source} key={host.machineId}>
                         <section
@@ -375,7 +377,7 @@ export function AppSidebar(props: AppSidebarProps) {
                                         id: project.id,
                                         tab: tabId,
                                       }),
-                                    fleet.report,
+                                    (reason: unknown) => fleet.report(reason, host),
                                   );
                                 }}
                               />

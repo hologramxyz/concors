@@ -44,7 +44,8 @@ export interface Fleet {
   }[];
   focused: string;
   visit: (host: Host, target: Destination) => void;
-  report: (error: unknown) => void;
+  /** What `host` could not do, for the app to show. */
+  report: (error: unknown, host: Host) => void;
 }
 export const FleetContext = createContext<Fleet | null>(null);
 export const useFleet = () => useContext(FleetContext);
