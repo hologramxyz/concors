@@ -2880,5 +2880,12 @@ body {
 :root[data-clock-strip]
   .mobile-main:not(:has(.mobile-notice))
   .mobile-pane:has([data-task-groups="list"]) {
-  padding-top: calc(var(--mobile-header-height) + var(--mobile-strip-height) - var(--ds-space-4));
+  padding-top: calc(
+    var(--mobile-header-height) + var(--mobile-strip-height) - var(--ds-space-4) - var(--ds-space-1)
+  );
+}
+/* 4pt of that is the list's own, over its first group: room for the group's focus ring, which is
+   drawn outside it. */
+:root[data-clock-strip] .mobile-pane [data-task-groups="list"] {
+  padding-top: var(--ds-space-1);
 }
