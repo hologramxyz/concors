@@ -383,7 +383,8 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
             </Button>
           }
         />
-      ) : !rows.length && !devin.length ? (
+      ) : // Tasks that are all done leave the page caught up, not new.
+      !all.length && !devin.length ? (
         <EmptyTasks {...props} />
       ) : (
         // Full width inside the page gutters, as the team board; columns sit the board gap apart.
@@ -406,8 +407,8 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
               ? ([showInactive, setShowInactive] as const)
               : ([showDone, setShowDone] as const);
             const visible = reminders
-              ? // In the order of the page, finished turns among the requests.
-                tasks.filter((task) => task.stage === "Ready for review" || waiting.includes(task))
+              ? // Requests first: a finished turn can wait longer than a question.
+                [...waiting, ...tasks.filter((task) => task.stage === "Ready for review")]
               : earlier && !showEarlier
                 ? tasks.slice(0, -earlier)
                 : tasks;

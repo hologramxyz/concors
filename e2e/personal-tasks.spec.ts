@@ -583,7 +583,10 @@ test("answer a personal task and follow up in the same session without a team", 
     await button("Confirm").click();
     await expect(dialog).toHaveCount(0);
     // The answered session finished: its result waits in Needs you.
-    const closed = waiting.locator("[data-session-card]").filter({ hasText: "Hello from" });
+    const closed = waiting
+      .locator("[data-session-card]")
+      .filter({ hasNotText: "Which color?" })
+      .first();
     await closed.getByRole("button").filter({ hasText: "Personal studio" }).click();
     await dialog.getByLabel("Message this session").fill("hello again");
     await dialog.getByRole("button", { name: "Send to session" }).click();
@@ -600,7 +603,8 @@ test("answer a personal task and follow up in the same session without a team", 
     await button("Interrupt agent").click();
     await button("Tasks").click();
     await expect(waiting.getByRole("button", { name: "Continue chat" })).toHaveCount(0);
-    await waiting.getByRole("button").filter({ hasText: "Personal studio" }).click();
+    // The stopped chat is a request, ahead of the finished turn.
+    await waiting.getByRole("button").filter({ hasText: "Personal studio" }).first().click();
     await expect(dialog).toContainText("Work stopped.");
     await expect(dialog).toContainText("Last update");
     await expect(dialog).toContainText("Hello from");
@@ -625,7 +629,7 @@ test("answer a personal task and follow up in the same session without a team", 
     await expect(page.getByRole("menuitem", { name: "Second machine", exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
     await button("Tasks").click();
-    await expect(closed).toContainText("Personal studio");
+    await expect(waiting.locator("[data-session-card]")).toHaveCount(2);
     expect(requests).toEqual([]);
   } finally {
     await rm(directory, { recursive: true, force: true });
@@ -870,7 +874,7 @@ for (const width of [1280, 390])
     }
   });
 
-test("filter sessions, step through requests and review an unread result once", async ({
+test("filter sessions, step through requests and mark a reviewed result done", async ({
   page,
 }, info) => {
   test.setTimeout(90000);
@@ -879,7 +883,7 @@ test("filter sessions, step through requests and review an unread result once", 
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   const tasks = page.locator("[data-team-page]");
   const waiting = tasks.getByRole("region", { name: "Needs you", exact: true });
-  const done = tasks.getByRole("region", { name: "Completed", exact: true });
+  const done = tasks.getByRole("region", { name: "Done", exact: true });
   const preview = "Open PR https://github.com/example/project/pull/42 and approve it.";
   const operations: string[] = [];
   let rejectDismiss = false;
@@ -891,13 +895,13 @@ test("filter sessions, step through requests and review an unread result once", 
         const message = JSON.parse(String(raw));
         if (message.type === "agent.request") {
           operations.push(message.operation.kind);
-          if (rejectDismiss && message.operation.kind === "seen") {
+          if (rejectDismiss && message.operation.kind === "done") {
             rejectDismiss = false;
             client.send(
               JSON.stringify({
                 type: "agent.result",
                 requestId: message.requestId,
-                outcome: { status: "error", message: "Could not dismiss this review." },
+                outcome: { status: "error", message: "Could not change this task." },
               }),
             );
             return;
@@ -958,8 +962,8 @@ test("filter sessions, step through requests and review an unread result once", 
     );
     // Nothing is in progress, so the list leaves that group out.
     await expect(tasks.getByRole("region", { name: "In progress", exact: true })).toHaveCount(0);
-    // An empty Completed is a label: it has nothing to open.
-    await expect(done.getByRole("button")).toHaveCount(0);
+    // Done is never a group of the page.
+    await expect(done).toHaveCount(0);
     await button("Display options").click();
     await expect(button("List")).toHaveAttribute("aria-pressed", "true");
     await captureTaskPopup(page, info, "task-display");
@@ -1062,36 +1066,14 @@ test("filter sessions, step through requests and review an unread result once", 
     await expect(waiting.locator("[data-task-project]")).toHaveText(["Desktop", "Website"]);
     await expect(waiting.getByRole("heading")).toHaveAccessibleName("Needs you 2");
     await waiting.getByRole("button", { name: "Allow once" }).click();
-    // The approval can settle before Playwright samples the intermediate working state.
-    await expect(done).toContainText("Desktop");
-    await expect(done.locator("[data-unread-results]")).toHaveText("1 unread");
-    await expect(cards).toHaveCount(1);
+    // The approved turn finishes and still waits for the person: nothing completes by itself.
     await expect(waiting.getByRole("button", { name: "Allow once" })).toHaveCount(0);
     await expect(dialog).toHaveCount(0);
-    await expect(waiting).not.toContainText("Desktop");
-    await done.getByRole("button").filter({ hasText: "Desktop" }).click();
+    const row = (name: string) => waiting.locator("[data-session-card]").filter({ hasText: name });
+    await expect(row("Desktop")).toContainText("The fixture test suite finished.");
+    await expect(done).toHaveCount(0);
+    await row("Desktop").getByRole("button").first().click();
     await expect(dialog.getByRole("group", { name: "Next steps" })).toHaveCount(0);
-    await dialog.getByRole("button", { name: "Open chat" }).click();
-    await expect(dialog).toHaveCount(0);
-    await expect(page.getByRole("log")).toContainText("All checks passed.");
-    await button("Tasks").click();
-    await expect(done).toContainText("Desktop");
-    await expect(done).toContainText("The fixture test suite finished.");
-    await expect(done.locator("[data-unread-results]")).toHaveCount(0);
-    await expect(waiting).toContainText("Website");
-    await expect(waiting).not.toContainText("Desktop");
-
-    await waiting.getByRole("button").filter({ hasText: "Website" }).click();
-    await expect(dialog.getByText("Ready for review", { exact: true })).toHaveCount(0);
-    await expect(dialog.locator("[data-task-project]")).toHaveText("Website");
-    await expect(dialog.locator("[data-task-owner] svg")).toBeVisible();
-    await expect(
-      dialog.locator("[data-overview-review-actions]").getByRole("button", { name: "Open chat" }),
-    ).toHaveCount(0);
-    await expect(dialog.getByRole("button", { name: "Update checkout only" })).toBeEnabled();
-    await captureTaskPopup(page, info, "ready-for-review");
-    await dialog.getByRole("button", { name: "Close task" }).click();
-    await done.getByRole("button").filter({ hasText: "Desktop" }).click();
     await expect(dialog).toContainText(preview);
     await expect(dialog.locator("[data-task-markdown] strong")).toHaveText("Results");
     await expect(dialog.locator("[data-task-markdown] li")).toHaveCount(2);
@@ -1107,32 +1089,46 @@ test("filter sessions, step through requests and review an unread result once", 
     await expect(
       dialog.getByRole("button", { name: /^(Open PR|Approve|Approve it)$/i }),
     ).toHaveCount(0);
-    await dialog.getByRole("button", { name: "Close task" }).click();
-
-    await waiting.getByRole("button").filter({ hasText: "Website" }).click();
-    const dismiss = dialog.getByRole("button", { name: "Dismiss", exact: true });
-    rejectDismiss = true;
-    await dismiss.click();
-    await expect(dialog.getByRole("alert")).toHaveText("Could not dismiss this review.");
-    await expect(dismiss).toBeEnabled();
-    const beforeReview = operations.length;
-    await dismiss.click();
+    await dialog.getByRole("button", { name: "Open chat" }).click();
     await expect(dialog).toHaveCount(0);
-    await expect(waiting).not.toContainText("Website");
+    await expect(page.getByRole("log")).toContainText("All checks passed.");
+    await button("Tasks").click();
+    // Reading the result does not close the task.
+    await expect(row("Desktop")).toHaveCount(1);
+
+    await row("Website").getByRole("button").first().click();
+    await expect(dialog.getByText("Ready for review", { exact: true })).toHaveCount(0);
+    await expect(dialog.locator("[data-task-project]")).toHaveText("Website");
+    await expect(dialog.locator("[data-task-owner] svg")).toBeVisible();
+    await expect(
+      dialog.locator("[data-overview-review-actions]").getByRole("button", { name: "Open chat" }),
+    ).toHaveCount(0);
+    await expect(dialog.getByRole("button", { name: "Update checkout only" })).toBeEnabled();
+    await captureTaskPopup(page, info, "ready-for-review");
+    const mark = dialog.getByRole("button", { name: "Mark done", exact: true });
+    rejectDismiss = true;
+    await mark.click();
+    await expect(dialog.getByRole("alert")).toHaveText("Could not change this task.");
+    await expect(mark).toBeEnabled();
+    const beforeDone = operations.length;
+    await mark.click();
+    await expect(dialog).toHaveCount(0);
+    await expect(row("Website")).toHaveCount(0);
+    expect(operations.slice(beforeDone).filter((kind) => kind !== "read")[0]).toBe("done");
+    // Done is behind the Status filter, where the task still opens.
+    await button("Filter tasks").click();
+    await page.getByRole("option", { name: "Status", exact: true }).click();
+    await page.getByRole("option", { name: "Done", exact: true }).click();
     await expect(done).toContainText("Website");
-    expect(operations.slice(beforeReview).filter((kind) => kind !== "read")).toEqual(["seen"]);
-    await done.getByRole("button").filter({ hasText: "Website" }).click();
-    await expect(dialog.getByText("Completed", { exact: true })).toBeVisible();
-    const beforeFollowUp = operations.length;
+    await expect(done).not.toContainText("Desktop");
+    await done.getByRole("button").filter({ hasText: "Website" }).first().click();
+    await expect(dialog.getByText("Done", { exact: true })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Mark done", exact: true })).toHaveCount(0);
     await expect(dialog.getByRole("button", { name: "Request update" })).toHaveCount(0);
     await expect(dialog.getByLabel("Message this session")).toHaveValue("");
     await captureTaskPopup(page, info, "done");
-    expect(operations.slice(beforeFollowUp).filter((kind) => kind !== "read")).toEqual([]);
     await dialog.getByRole("button", { name: "Close task" }).click();
     await expect(tasks).toBeVisible();
-    await expect(waiting).not.toContainText("Website");
-    await expect(done).toContainText("Website");
-    await expect(done).toContainText("Desktop");
   } finally {
     await rm(first, { recursive: true, force: true });
     await rm(second, { recursive: true, force: true });
@@ -1291,8 +1287,9 @@ test("confirming a request advances the review in place and closes it after the 
     await expect.poll(async () => (await button("Close review").boundingBox())?.y).toBe(top);
     await dialog.getByRole("button", { name: "Allow once" }).click();
     await expect(dialog).toHaveCount(0);
+    // The answered turns go on; nothing is left to approve.
     await expect(
-      page.getByRole("region", { name: "Needs you" }).locator("[data-session-card]"),
+      page.getByRole("region", { name: "Needs you" }).getByRole("button", { name: "Allow once" }),
     ).toHaveCount(0);
   } finally {
     await rm(dir, { recursive: true, force: true });
