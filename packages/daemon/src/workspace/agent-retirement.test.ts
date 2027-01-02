@@ -295,6 +295,21 @@ it("marks a chat's task done without counting it as activity, and moves it back"
     expect(store.agent(failed.id).done).toBe(true);
     agents["update"](failed.id, { turnId: "next", status: "failed" });
     expect(store.agent(failed.id).done).toBeUndefined();
+
+    // So does a paused queue, until another follow-up joins it.
+    const queued = (text: string) => ({
+      id: randomUUID(),
+      text,
+      attachments: [],
+      queuedAt: new Date().toISOString(),
+    });
+    const paused = closed(agent(2, { turnId: "turn", queuePaused: true, queue: [queued("One")] }));
+    agents.finishCheckIn(paused.id, "turn");
+    expect(store.agent(paused.id).done).toBeUndefined();
+    await request(agents, { kind: "done", sessionId: paused.id, done: true });
+    expect(store.agent(paused.id).done).toBe(true);
+    agents["update"](paused.id, { queue: [...store.agent(paused.id).queue!, queued("Two")] });
+    expect(store.agent(paused.id).done).toBeUndefined();
   } finally {
     await agents.close();
   }
