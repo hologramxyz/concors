@@ -2647,18 +2647,17 @@ body {
   .message-list-trigger {
   display: none;
 }
-@container (max-width: 639.98px) {
-  :root[data-unfolded-phone]
-    .mobile-main:has(> .mobile-header[data-tabs-in-sidebar] [data-more-trigger]):not(
-      :has(.mobile-notice)
-    )
-    .mobile-pane
-    .chat-timeline-shell
-    [aria-label="Chat timeline"]
-    > div
-    > :first-child {
-    margin-right: 0;
-  }
+/* At any width of the pane: its sidebar collapsed, it is as wide as the screen. */
+:root[data-unfolded-phone]
+  .mobile-main:has(> .mobile-header[data-tabs-in-sidebar] [data-more-trigger]):not(
+    :has(.mobile-notice)
+  )
+  .mobile-pane
+  .chat-timeline-shell
+  [aria-label="Chat timeline"]
+  > div
+  > :first-child {
+  margin-right: 0;
 }
 :root:has(.mobile-header[data-floating-buttons]) {
   --mobile-floating-buttons: 1;
