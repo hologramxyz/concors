@@ -44,6 +44,34 @@ async function asPerson(page: Page, url: string, person: Person) {
   });
 }
 
+const closedDuo = { width: 466, height: 678 };
+
+/**
+ * Gives the page a closed Duo's safe area (the clock's column on the right) while it has a closed
+ * Duo's size. The shell is told its safe area once, so a resize tells it again.
+ */
+async function duoSafeArea(page: Page) {
+  await page.addInitScript((duo) => {
+    let last: MessageEvent | undefined;
+    window.addEventListener("message", (event) => {
+      const message = (event.data as { concorsMobile?: { type: string; state: object } } | null)
+        ?.concorsMobile;
+      if (window.parent === window || message?.type !== "state") return;
+      last = new MessageEvent("message", {
+        data: structuredClone(event.data),
+        origin: event.origin,
+        source: event.source,
+      });
+      const sizes = [window.innerWidth, window.innerHeight].sort().join();
+      if (sizes === [duo.width, duo.height].sort().join())
+        Object.assign(message.state, { safeArea: { top: 0, bottom: 34, left: 0, right: 84 } });
+    });
+    window.addEventListener("resize", () => {
+      if (last) window.dispatchEvent(last);
+    });
+  }, closedDuo);
+}
+
 test("share a chat with a teammate and a bot from a phone, and steer it from another", async ({
   page: desktop,
   browser,
@@ -145,6 +173,7 @@ test("share a chat with a teammate and a bot from a phone, and steer it from ano
 
     await asPerson(phone, fixture.url, owner);
     await managedHost(phone);
+    await duoSafeArea(phone);
     await phone.goto("http://localhost:8088/?view=workspaces");
     const ui = phone.frameLocator('iframe[title="Concors project"]');
     await expect(ui.getByRole("log").first()).toContainText("Hello from Codex", {
@@ -190,6 +219,24 @@ test("share a chat with a teammate and a bot from a phone, and steer it from ano
     // Focus goes back to the button that opened the sheet, not to the sidebar's.
     await expect(sheet).toHaveCount(0);
     await expect(access).toBeFocused();
+
+    // A closed Duo held upright has no room for it beside the places: it is a row behind "…",
+    // opens the same sheet, and hands focus back to "…".
+    await phone.setViewportSize(closedDuo);
+    const more = ui.locator(".mobile-strip-more");
+    await expect(access).toBeHidden();
+    await more.click();
+    await ui
+      .getByRole("dialog", { name: "More", exact: true })
+      .getByRole("menuitem", { name: /^Shared with / })
+      .click();
+    await expect(sheet.getByRole("group", { name: "Who has access" })).toBeVisible();
+    await phone.screenshot({ path: info.outputPath("duo-access.png") });
+    await phone.keyboard.press("Escape");
+    await expect(sheet).toHaveCount(0);
+    await expect(more).toBeFocused();
+    await phone.setViewportSize(handset.viewport);
+    await expect(access).toBeVisible();
 
     // The teammate finds the chat in their own Projects and steers it from their phone.
     await asPerson(other, fixture.url, viewer);
