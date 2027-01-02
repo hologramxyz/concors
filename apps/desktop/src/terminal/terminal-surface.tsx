@@ -5,7 +5,14 @@ import { openableLink } from "./links";
 import { ATTACHMENT_LIMIT_BYTES, fileBase64, fitImage } from "@/agents/image-attachment";
 import { carriesFiles } from "@/window/file-drops";
 import { terminalTheme } from "./theme";
-import { useContext, useLayoutEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useTabVisible } from "@/workspace/tab-visibility";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
@@ -54,6 +61,15 @@ export function TerminalSurface({
   const [link, setLink] = useState<string | null>(null);
   const [menuLink, setMenuLink] = useState("");
   const isRecovering = recovering || session?.status === "interrupted";
+  const online = useSyncExternalStore(
+    useCallback(
+      (listener: () => void) => connection?.subscribe(listener) ?? (() => undefined),
+      [connection],
+    ),
+    () => connection?.state.status === "ready",
+  );
+  // On desktop the line over the page speaks for a machine that is away, once for all its panes.
+  const restoring = compact ? isRecovering || reconnecting : isRecovering && online;
 
   useLayoutEffect(() => {
     if (!host.current || !connection) return;
@@ -481,7 +497,7 @@ export function TerminalSurface({
 
   return (
     <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-      {(isRecovering || reconnecting) && !launchError && (
+      {restoring && !launchError && (
         <span
           role="status"
           className="absolute top-2 right-3 z-10 rounded bg-background/90 px-2 py-1 text-xs text-muted-foreground"

@@ -483,6 +483,52 @@ test("a click while the machine is away adds no second notice, and nothing is le
   }
 });
 
+test("a machine away for a minute is out of reach, and Retry now shows that it tried", async ({
+  page,
+}) => {
+  const directory = await mkdtemp(join(tmpdir(), "concors-out-of-reach-"));
+  await page.clock.install();
+  await signedIn(page);
+  let away = false;
+  let attempts = 0;
+  let disconnect: () => void = () => undefined;
+  await page.routeWebSocket("**/ws", (client) => {
+    attempts++;
+    if (away) {
+      void client.close({ code: 1011, reason: "Unavailable" });
+      return;
+    }
+    client.connectToServer();
+    disconnect = () => void client.close({ code: 1001, reason: "Test reconnect" });
+  });
+  try {
+    await page.goto("/");
+    await seedProject(page, "Out of reach", directory);
+    const terminal = page.getByLabel("Terminal output").filter({ visible: true });
+    await expect(terminal).toHaveAttribute("aria-busy", "false");
+    away = true;
+    disconnect();
+    // The line is the only thing that says so: the terminal below it does not repeat it.
+    await expect(page.getByRole("status").filter({ hasText: "Reconnecting to" })).toBeVisible();
+    await expect(page.getByText(/^Reconnecting/)).toHaveCount(1);
+    await page.clock.fastForward(60_000);
+    const line = page.getByRole("alert");
+    await expect(line).toContainText("Can't reach This computer. Concors keeps retrying.");
+    await expect(page.getByText(/^Reconnecting/)).toHaveCount(0);
+    await expect(terminal).toBeVisible();
+    const before = attempts;
+    await line.getByRole("button", { name: "Retry now" }).click();
+    await expect(line.getByRole("button", { name: "Retrying…" })).toBeVisible();
+    await expect.poll(() => attempts).toBeGreaterThan(before);
+    await expect(line.getByRole("button", { name: "Retry now" })).toBeVisible();
+    away = false;
+    await line.getByRole("button", { name: "Retry now" }).click();
+    await expect(line).toHaveCount(0);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 test("direct settings links can open without waiting for a workspace connection", async ({
   page,
 }) => {
