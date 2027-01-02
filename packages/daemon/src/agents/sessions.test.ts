@@ -3579,14 +3579,15 @@ it("carries a Codex bot on from the reset its rate limits name, and leaves a reg
   await new Promise((resolve) => setTimeout(resolve, 300));
   expect(agent().limit).toEqual({ resetsAt: null });
 
-  await limited(botId, "hold two", 500);
+  // Far enough ahead that a slow runner's failed turn lands before it.
+  await limited(botId, "hold two", 2000);
   await expect.poll(() => agent().limit?.continuesAt).toEqual(expect.any(String));
   await expect.poll(() => last(botId)).toBe("Continue from where you stopped.");
 
   // A regular chat learns the reset and still waits for its person.
-  await limited(id, "hold three", 300);
+  await limited(id, "hold three", 2000);
   await expect.poll(() => agent(id).limit).toEqual({ resetsAt: expect.any(String) });
-  await new Promise((resolve) => setTimeout(resolve, 600));
+  await new Promise((resolve) => setTimeout(resolve, 2300));
   expect(agent(id).status).toBe("failed");
   expect(await last(id)).toBe("hold three");
 });
