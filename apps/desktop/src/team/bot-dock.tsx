@@ -1794,23 +1794,21 @@ function Dock(props: Props & { page: string; onChat: boolean }) {
 }
 
 // One face fills the circle. Several, up to three (two on a narrow phone), in the Bots panel's
-// order, overlap a third, each on a solid circle that reads apart from the launcher in both themes
-// (sunken on the desktop's glass, raised on the phone's darker one), the face about three quarters
-// of it, each circle over the one before it: on the phone in a row, left to right; on the desktop
-// in the rail, top to bottom. The bots past them are one more such circle at the end, "+N",
-// neutral (attention is only ever the dot). Each circle has a 2px border, in the pill's own colour
-// on the side that lies over the one before it and clear all round else, so the ring shows only
-// where two meet and the pill's glass is untouched beside them. (A circle's quarter is just what the
-// overlap takes.) The negative margin keeps every size and place the circle's own, and it is
-// positioned so each stays over the one before it while they move. Hover moves nothing: the pill
-// takes the hover fill and each face plays its expression once (BotAvatar's glance).
+// order, each sit on a solid circle that reads apart from the launcher in both themes (sunken on
+// the desktop's glass, raised on the phone's darker one), the face about three quarters of it. The
+// bots past them are one more such circle at the end, "+N", neutral (attention is only ever the
+// dot). Hover moves nothing: the pill takes the hover fill and each face plays its expression once
+// (BotAvatar's glance). A connected bot's mark is drawn straight on the circle: its own disc,
+// smaller and a step lighter, would leave the circle showing round it as a ring.
 const stackCircle =
-  "relative box-content flex size-(--ds-size-control) shrink-0 items-center justify-center rounded-full border-2 border-transparent bg-clip-padding -m-[2px]";
+  "relative box-content flex size-(--ds-size-control) shrink-0 items-center justify-center rounded-full border-2 border-transparent bg-clip-padding -m-[2px] [&_[data-provider-mark]]:bg-transparent";
+// The phone's row has no room to spare, so its circles overlap a third, left to right, each over
+// the one before it with a 2px ring in the pill's own colour on the side where the two meet. (The
+// negative margin keeps every size and place the circle's own.)
 const rowCircle = "not-first:-ml-[calc(var(--ds-space-2)+2px)] not-first:border-l-(--glass-cover)";
-// The rail's circles also hold the gap the next one leaves in them, out of sight: while a new face
-// fades in over one that is moving, the gap goes with it (`moveFaces`).
-const railCircle =
-  "overflow-hidden not-first:-mt-[calc(var(--ds-space-2)+2px)] not-first:border-t-(--glass-cover) not-last:after:absolute not-last:after:-inset-x-[2px] not-last:after:top-[calc(var(--ds-size-control)-var(--ds-space-2)-2px)] not-last:after:h-[calc(var(--ds-size-control)+4px)] not-last:after:rounded-full not-last:after:bg-(--glass-cover) not-last:after:opacity-0 not-last:after:content-['']";
+// The desktop's rail has the height, so its circles stand apart, top to bottom: overlapping, each
+// cut into the one above it and covered the foot of that one's face.
+const railCircle = "not-first:mt-[calc(var(--ds-space-1)-2px)]";
 // About 75% of the 28px circle.
 const STACK_FACE = 21;
 function BotCluster({

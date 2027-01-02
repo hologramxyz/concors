@@ -24,7 +24,7 @@ import {
 } from "./bot-windows";
 
 it("leaves room below a narrow composer for the rail, including the extra count", () => {
-  expect([0, 1, 2, 3, 4, 13].map(railClearance)).toEqual([76, 76, 96, 116, 136, 136]);
+  expect([0, 1, 2, 3, 4, 13].map(railClearance)).toEqual([76, 76, 108, 140, 172, 172]);
 });
 
 it("ends the row of chats just left of the rail, or of the panel while it is open", () => {

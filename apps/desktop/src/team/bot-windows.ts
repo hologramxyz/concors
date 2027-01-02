@@ -21,7 +21,8 @@ export const railWidth = parseFloat(primitive.size.touch);
 // Reserve the full stack even when a face moves into a chat. Opening a chat
 // should never move the page underneath it, including in a narrow split.
 export function railClearance(bots: number) {
-  const step = parseFloat(primitive.size.control) - parseFloat(primitive.space[2]);
+  // Each circle past the first, and the gap above it.
+  const step = parseFloat(primitive.size.control) + parseFloat(primitive.space[1]);
   return 2 * margin + railWidth + Math.max(0, Math.min(bots - 1, clusterLimit)) * step;
 }
 
