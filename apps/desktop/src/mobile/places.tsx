@@ -107,10 +107,13 @@ export function Places({
   );
 }
 
-/** The chat on screen's own button for its messages, which the strip keeps out of sight. */
+/**
+ * The chat on screen's own button for its messages, which the strip keeps out of sight. A WebView
+ * too old to tell which column is on screen (before iPadOS 17.4) takes the first.
+ */
 function messagesTrigger() {
   return [...document.querySelectorAll<HTMLElement>(".mobile-pane .message-list-trigger")].find(
-    (trigger) => trigger.closest(".mobile-pane-column")?.checkVisibility() ?? true,
+    (trigger) => trigger.closest(".mobile-pane-column")?.checkVisibility?.() ?? true,
   );
 }
 
