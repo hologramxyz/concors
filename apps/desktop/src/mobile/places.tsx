@@ -1,4 +1,12 @@
-import { cloneElement, isValidElement, useState, type ReactElement, type ReactNode } from "react";
+import {
+  cloneElement,
+  isValidElement,
+  useEffect,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import {
   Ellipsis,
   Eye,
@@ -10,7 +18,7 @@ import {
   SquareKanban,
   TextSearch,
 } from "lucide-react";
-import { toggleChanges } from "@/changes/open";
+import { toggleChanges, useChangesOpen } from "@/changes/open";
 import { DialogClose } from "@/components/ui/dialog";
 import { RowMenuItem, RowMenuSheet } from "@/components/row-menu-sheet";
 import { useChatAccessRow } from "@/team/chat-access";
@@ -205,6 +213,21 @@ function ChatMoreMenu({
   onFiles: () => void;
   children: ReactNode;
 }) {
+  // Changes has no button of its own here, so however it closes (its "×", Escape, "…" again) the
+  // focus its panel held comes back to "…" rather than to nothing.
+  const changes = useChangesOpen(session);
+  const hadChanges = useRef(changes);
+  useEffect(() => {
+    const closed = hadChanges.current && !changes;
+    hadChanges.current = changes;
+    if (!closed) return;
+    const frame = requestAnimationFrame(() => {
+      const held = document.activeElement;
+      if (!held || held === document.body || held.closest(".changes-panel"))
+        document.querySelector<HTMLElement>(".mobile-strip-more")?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [changes]);
   return (
     <RowMenuSheet
       label="More"
