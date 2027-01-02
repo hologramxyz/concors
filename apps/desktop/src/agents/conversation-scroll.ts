@@ -71,6 +71,9 @@ export function useConversationScroll(
   const anchor = useRef<ReadingPosition | null>(null);
   const following = useRef(true);
   const lastTop = useRef(0);
+  // A chat that got shorter may end before the message being read can stand where it did. The
+  // position is kept, not replaced by the end it was pushed to, so a later layout can return to it.
+  const displaced = useRef(false);
   const jumping = useRef(false);
   const restored = useRef<{ history: ConversationHistory; reset: number } | null>(null);
   const newer = useRef(hasNewer);
@@ -93,9 +96,26 @@ export function useConversationScroll(
   const pin = useCallback(() => {
     const viewport = scroll.current;
     if (!viewport || holding()) return;
+    displaced.current = false;
     viewport.scrollTop = viewport.scrollHeight;
     lastTop.current = viewport.scrollTop;
   }, [holding]);
+  /** Puts the message being read back where it was, after a layout change moved it. */
+  const hold = useCallback(() => {
+    const viewport = scroll.current;
+    displaced.current = false;
+    if (!viewport || !anchor.current) return;
+    for (const saved of [anchor.current, anchor.current.fallback]) {
+      if (!saved) continue;
+      const item = findMessage(viewport, saved.id);
+      if (!item) continue;
+      const offset = () => item.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
+      const moved = offset() - saved.top;
+      if (moved) viewport.scrollTop += moved;
+      displaced.current = Math.abs(offset() - saved.top) > 1;
+      break;
+    }
+  }, []);
   const remember = useCallback(() => {
     const viewport = scroll.current;
     if (!viewport?.clientHeight) return;
@@ -209,6 +229,21 @@ export function useConversationScroll(
     if (!visible || !viewport?.clientHeight || jumping.current) return;
     const distance = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight;
     const user = userScrolling();
+    // Reaching the end by moving up is a clamp (the chat got shorter), not the reader arriving.
+    if (
+      !user &&
+      !following.current &&
+      !hasNewer &&
+      anchor.current &&
+      distance < 2 &&
+      viewport.scrollTop < lastTop.current
+    )
+      displaced.current = true;
+    if (user) displaced.current = false;
+    else if (displaced.current) {
+      lastTop.current = viewport.scrollTop;
+      return;
+    }
     if (user && viewport.scrollTop !== lastTop.current && first && last)
       travel.current =
         viewport.scrollTop < lastTop.current
@@ -244,35 +279,32 @@ export function useConversationScroll(
       following.current = !anchor.current && !hasNewer;
     }
     if (following.current && !hasNewer) pin();
-    else if (anchor.current) {
-      for (const saved of [anchor.current, anchor.current.fallback]) {
-        if (!saved) continue;
-        const item = findMessage(viewport, saved.id);
-        if (!item) continue;
-        const offset = item.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
-        if (offset !== saved.top) viewport.scrollTop += offset - saved.top;
-        break;
-      }
-    }
+    else hold();
     lastTop.current = viewport.scrollTop;
     history.setFollowing(following.current && !hasNewer);
     setAtBottom(following.current && !hasNewer);
-    remember();
-  }, [items, historyReset, hasNewer, history, visible, remember, pin]);
+    if (!displaced.current) remember();
+  }, [items, historyReset, hasNewer, history, visible, remember, pin, hold]);
   useEffect(() => {
     const viewport = scroll.current;
     const content = viewport?.firstElementChild;
     if (!viewport || !content || !visible) return;
     const observer = new ResizeObserver(() => {
       if (following.current && !hasNewer) pin();
-      remember();
+      // A pane that changes width rewraps every row above the reader: the same scrollTop is then
+      // another message, or past the end. Their own scrolling is left alone.
+      else if (!userScrolling()) {
+        hold();
+        lastTop.current = viewport.scrollTop;
+      }
+      if (!displaced.current) remember();
       edges();
     });
     observer.observe(content);
     observer.observe(viewport);
     edges();
     return () => observer.disconnect();
-  }, [visible, hasNewer, remember, edges, pin]);
+  }, [visible, hasNewer, remember, edges, pin, hold, userScrolling]);
   useEffect(() => {
     const viewport = scroll.current;
     if (!viewport) return;

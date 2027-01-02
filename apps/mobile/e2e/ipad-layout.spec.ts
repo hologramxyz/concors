@@ -677,6 +677,61 @@ for (const [name, pose] of [
     await expect(ui.locator(".mobile-scrim")).toHaveCount(0);
   });
 
+test("a chat read above its end stays on that message when the sidebar closes and opens", async ({
+  page,
+}) => {
+  const ui = await openDuo(page, duo.unfoldedPortrait);
+  const timeline = ui
+    .locator('.mobile-pane [aria-label="Chat timeline"]')
+    .filter({ visible: true })
+    .first();
+  await expect(timeline.locator("[data-message-id]").first()).toBeVisible();
+  // The first message on screen, and how far down the chat it stands.
+  const reading = () =>
+    timeline.evaluate((list) => {
+      const top = list.getBoundingClientRect().top;
+      const row = [...list.querySelectorAll<HTMLElement>("[data-message-id]")].find(
+        (item) => item.getBoundingClientRect().bottom > top,
+      );
+      if (!row) throw new Error("Missing message");
+      return { id: row.dataset.messageId, top: Math.round(row.getBoundingClientRect().top - top) };
+    });
+  const fromEnd = () =>
+    timeline.evaluate((list) => list.scrollHeight - list.clientHeight - list.scrollTop);
+  const sidebar = ui.locator(".mobile-sidebar");
+  const toggle = async (name: string, hidden: boolean) => {
+    await ui.getByRole("button", { name, exact: true }).click();
+    if (hidden) await expect(sidebar).toHaveAttribute("aria-hidden", "true");
+    else await expect(sidebar).not.toHaveAttribute("aria-hidden", "true");
+  };
+  const scrollUp = async (distance: number) => {
+    await timeline.hover();
+    await page.mouse.wheel(0, -distance);
+    await expect(ui.getByRole("button", { name: "Latest", exact: true })).toBeVisible();
+    // Let the wheel's scroll finish being the reader's own.
+    await page.waitForTimeout(600);
+  };
+
+  // Just above the end, the wider and shorter chat ends before that message can stand where it
+  // did. It shows its end, and comes back to the message when the sidebar does.
+  await scrollUp(50);
+  const near = await reading();
+  expect(await fromEnd()).toBeGreaterThan(2);
+  await toggle("Collapse sidebar", true);
+  await expect.poll(fromEnd).toBeLessThan(8);
+  await toggle("Expand sidebar", false);
+  await expect.poll(reading).toEqual(near);
+
+  // Further up, the pane widens and every row above rewraps: the same distance down is another
+  // message, or past the end.
+  await scrollUp(100);
+  const before = await reading();
+  await toggle("Collapse sidebar", true);
+  await expect.poll(reading).toEqual(before);
+  await toggle("Expand sidebar", false);
+  await expect.poll(reading).toEqual(before);
+});
+
 test("a drawer opened folded does not cover the chat of a collapsed sidebar unfolded", async ({
   page,
 }) => {
