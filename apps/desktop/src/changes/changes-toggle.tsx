@@ -54,7 +54,8 @@ export function ChangesToggle({
     const frame = requestAnimationFrame(() => {
       const held = document.activeElement;
       if (held && held !== document.body && !held.closest(".changes-panel")) return;
-      if (button.current?.checkVisibility()) button.current.focus({ preventScroll: true });
+      // Hidden where "…" holds Changes instead: focus goes back there, not here.
+      if (button.current?.getClientRects().length) button.current.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(frame);
   }, [open]);
