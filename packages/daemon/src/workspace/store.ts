@@ -178,7 +178,6 @@ export class WorkspaceStore {
           (agent.status === "done" || agent.status === "idle") &&
           !agent.pending.length &&
           // Follow-ups that wait to be resumed are a request, not a result.
-          !agent.queuePaused &&
           !agent.queue?.length &&
           !agent.done &&
           now - Date.parse(agent.updatedAt) > 24 * 60 * 60 * 1000

@@ -288,6 +288,13 @@ it("marks a chat's task done without counting it as activity, and moves it back"
     expect(store.agent(chat.id)).toMatchObject({ done: true, updatedAt: chat.updatedAt });
     await request(agents, { kind: "done", sessionId: chat.id, done: false });
     expect(store.agent(chat.id).done).toBeUndefined();
+
+    // A failed chat that has been dealt with can be done too, until it fails again.
+    const failed = closed(agent(1, { turnId: "turn", status: "failed" }));
+    await request(agents, { kind: "done", sessionId: failed.id, done: true });
+    expect(store.agent(failed.id).done).toBe(true);
+    agents["update"](failed.id, { turnId: "next", status: "failed" });
+    expect(store.agent(failed.id).done).toBeUndefined();
   } finally {
     await agents.close();
   }
@@ -323,6 +330,10 @@ it("starts turns that finished over a day ago as done, once", () => {
   const old = closed(agent(0, { updatedAt: ago(30) }));
   const recent = closed(agent(0, { updatedAt: ago(2) }));
   const failed = closed(agent(0, { updatedAt: ago(30), status: "failed" }));
+  const queue = [{ id: randomUUID(), text: "Then this", attachments: [], queuedAt: ago(30) }];
+  const paused = closed(agent(0, { updatedAt: ago(30), queuePaused: true, queue }));
+  // Nothing is left to resume once the last queued follow-up is removed.
+  const emptied = closed(agent(0, { updatedAt: ago(30), queuePaused: true }));
   // As a store from before tasks waited to be marked done.
   db.exec("DELETE FROM one_time_changes");
   store.close();
@@ -330,6 +341,8 @@ it("starts turns that finished over a day ago as done, once", () => {
   expect(store.agent(old.id).done).toBe(true);
   expect(store.agent(recent.id).done).toBeUndefined();
   expect(store.agent(failed.id).done).toBeUndefined();
+  expect(store.agent(paused.id).done).toBeUndefined();
+  expect(store.agent(emptied.id).done).toBe(true);
 
   // The rule is a starting point: a later start leaves what the person moved back.
   store.saveAgent({ ...store.agent(old.id), done: undefined });
