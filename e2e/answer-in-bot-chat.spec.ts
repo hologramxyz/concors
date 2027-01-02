@@ -169,7 +169,11 @@ test("a request from a chat the bot started is answered once, in the bot's chat"
       const card = page
         .getByRole("region", { name: "Needs you", exact: true })
         .locator("[data-session-card]");
-      await card.getByRole("button").filter({ hasText: "Storefront" }).click();
+      // The bot's floating chat can lie over the middle of the row, so the press goes to its left end.
+      await card
+        .getByRole("button")
+        .filter({ hasText: "Storefront" })
+        .click({ position: { x: 8, y: 8 } });
       const review = page.getByRole("dialog", { name: "Review Needs you item" });
       await review.getByRole("button", { name: "Decline" }).click();
       await expect.poll(() => agent(second.id)?.answered?.[0]?.surface).toBe("tasks");
