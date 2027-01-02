@@ -211,7 +211,7 @@ test("the send button stays inside the composer in a pane of any width", async (
   }
 });
 
-test("project replies stay centered and clear of the Bots launcher across splits", async ({
+test("project replies stay at the foot, clear of the Bots launcher, across splits", async ({
   page,
 }) => {
   const directory = await mkdtemp(join(tmpdir(), "concors-composer-gutters-"));
@@ -243,7 +243,8 @@ test("project replies stay centered and clear of the Bots launcher across splits
         };
       }, rail);
     };
-    await expect.poll(placement).toEqual({ centered: true, clear: true, aboveLauncher: true });
+    // Too narrow to be centred beside the launcher, the reply ends beside it, still at the foot.
+    await expect.poll(placement).toEqual({ centered: false, clear: true, aboveLauncher: false });
     await page.setViewportSize({ width: 1745, height: 800 });
     await expect.poll(placement).toEqual({ centered: true, clear: true, aboveLauncher: false });
     await page.getByRole("button", { name: "Pane actions" }).click();

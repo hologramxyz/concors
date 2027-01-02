@@ -536,7 +536,7 @@ export function ChangesView({
           </div>
           {(drafting || compact) && (
             // The Bots launcher floats over this corner of the page: end where it starts.
-            <div className="changes-footer flex shrink-0 flex-col gap-ds-2 pr-[var(--bot-dock-gutter,var(--ds-space-3))] pb-ds-3 pl-ds-3">
+            <div className="changes-footer flex shrink-0 flex-col gap-ds-2 pr-[var(--bot-rail-inset,var(--ds-space-3))] pb-ds-3 pl-ds-3">
               {unsent && (
                 <Notice
                   tone="danger"

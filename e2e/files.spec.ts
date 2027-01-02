@@ -692,7 +692,10 @@ test("files behave as a full-height resizable sidebar with readable type", async
     const rect = await bounds(tree);
     expect(rect.y).toBe(0);
     expect(rect.height).toBe(page.viewportSize()?.height);
-    await expect.poll(async () => Math.round(before.x - (await bounds(toggle)).x)).toBe(320);
+    // The toggle stays beside the tabs, left of the sidebar it opened.
+    const after = await bounds(toggle);
+    expect(after.y).toBe(before.y);
+    expect(after.x + after.width).toBeLessThanOrEqual(rect.x);
     const fontSize = (selector: string) =>
       page
         .locator(selector)

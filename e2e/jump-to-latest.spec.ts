@@ -38,7 +38,13 @@ test("Jump to latest is centred 16 above the composer, in a channel, a bot chat 
       const [button, box] = [await jumps.nth(index).boundingBox(), await composer.boundingBox()];
       if (!button || !box) throw new Error("Not on screen");
       expect(box.y - (button.y + button.height)).toBeCloseTo(16, 0);
-      expect(button.x + button.width / 2).toBeCloseTo(box.x + box.width / 2, 0);
+      // In the corner with the bots a thread's reply box ends beside them; the button stays over
+      // the middle of the messages.
+      const beside = await composer.evaluate((element) => {
+        const style = element.parentElement && getComputedStyle(element.parentElement);
+        return style ? parseFloat(style.paddingRight) - parseFloat(style.paddingLeft) : 0;
+      });
+      expect(button.x + button.width / 2).toBeCloseTo(box.x + (box.width + beside) / 2, 0);
     }
     await jumps.last().click();
     await expect(jumps).toHaveCount(1);

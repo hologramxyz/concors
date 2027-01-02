@@ -26,21 +26,12 @@ export function railClearance(bots: number) {
 }
 
 /**
- * How far the row of floating chats stays from the pane's right edge. The chats are anchored to the
- * launcher like the Bots panel: over it, their right edge on its own. While the panel is open in
- * the launcher's place the row ends just left of it instead. Nothing in the row passes it.
+ * How far the row of floating chats stays from the pane's right edge. The chats rise from the
+ * pane's foot beside the launcher, as Facebook's do: the row ends just left of it, or just left of
+ * the Bots panel while that is open in the launcher's place. Nothing in the row passes either.
  */
 export function rowRight(panelOpen: boolean) {
-  return panelOpen ? margin + directoryWidth + gap : margin;
-}
-
-/**
- * How far the row is lifted from the pane's foot: over the launcher, `rail` tall, by the gap.
- * Beside the open panel (the launcher is away) it rests on the foot. The page's input never
- * lifts it: a chat covers what is behind it until closed.
- */
-export function rowLift(rail: number, panelOpen: boolean) {
-  return panelOpen ? 0 : rail + gap;
+  return margin + (panelOpen ? directoryWidth : railWidth) + gap;
 }
 
 /** The row's width in a pane this wide: from the pane's left margin to its right edge. */
@@ -100,9 +91,16 @@ export function inGap(
 // The parent is the workspace pane, which can resize independently of the app window. Too narrow
 // for one chat at its minimum over the rail, the dock is as it always was there: one surface at a
 // time, a chat in the rail's place with its way back to the list.
-export function dockLayout(pane: number) {
+export function dockLayout(pane: number, panelOpen = false) {
   const narrow = rowWidth(pane, false) < floatMin.width;
-  return { narrow, capacity: narrow ? 1 : Infinity };
+  // As many chats as fit side by side at their own width: one more puts the oldest back in its
+  // icon rather than off the row's end. The Bots list, wider than the rail it opens from, takes
+  // its width from the row while it is open.
+  const row = rowWidth(pane, panelOpen);
+  return {
+    narrow,
+    capacity: narrow ? 1 : Math.max(1, Math.floor((row + gap) / (floatWidth + gap))),
+  };
 }
 
 /**
@@ -217,6 +215,8 @@ export interface FloatSize {
 export type Edge = "n" | "w" | "nw";
 
 // Small enough to sit beside a page, big enough for a few bubbles over the composer.
+/** A floating chat's own width: two thirds of the reading width. */
+export const floatWidth = (parseFloat(layout.reading) * 2) / 3;
 export const floatMin = { width: 320, height: 360 } as const;
 // The margin a floating chat keeps from the pane's edges, as it does in its corner, and the page
 // header it never covers.
@@ -237,9 +237,9 @@ export function floatRoom(
   };
 }
 
-/** The tallest a chat in its corner can be in a pane this tall: from its margin to the header's. */
+/** The tallest a chat can be in a pane this tall: from the pane's foot to the header's margin. */
 export function floatMaxHeight(pane: number) {
-  return Math.max(0, pane - floatTop - 2 * floatMargin);
+  return Math.max(0, pane - floatTop - floatMargin);
 }
 
 /** `size` inside `room`: at least the minimum, unless the room itself is smaller. */

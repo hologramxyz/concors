@@ -212,13 +212,14 @@
     "sizes": [
       "12",
       "14",
+      "16",
       "inherits",
       "prop"
     ],
     "colors": [
       "inherits"
     ],
-    "uses": 12
+    "uses": 13
   },
   {
     "name": "Box",
@@ -297,7 +298,7 @@
       "text-on-action",
       "text-status-success-mark"
     ],
-    "uses": 48
+    "uses": 49
   },
   {
     "name": "CheckCircle2",
@@ -332,7 +333,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 3
+    "uses": 4
   },
   {
     "name": "ChevronRight",
@@ -1480,7 +1481,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 8
+    "uses": 9
   },
   {
     "name": "PinOff",
@@ -1530,7 +1531,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 43
+    "uses": 44
   },
   {
     "name": "Presentation",
@@ -2040,7 +2041,7 @@
       "text-fg-secondary",
       "text-status-danger-mark"
     ],
-    "uses": 43
+    "uses": 45
   },
   {
     "name": "Zap",
