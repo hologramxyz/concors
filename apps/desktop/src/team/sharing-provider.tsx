@@ -18,7 +18,7 @@ import { useTeam } from "./state";
 import { projectsFor, shareChoice } from "./share-inventory";
 import { createShareSession, forkDraft } from "./share-session";
 import { clearEndedBotWork, endedBotWork } from "./ended-bot-work";
-import { HostJobsContext } from "./host-jobs";
+import { HostJobsContext, hostIndexes } from "./host-jobs";
 import { deliveredTo } from "./session-completions";
 import { useHostIndex } from "./use-host-index";
 import { HostSharesContext, SharingContext } from "./sharing";
@@ -41,7 +41,8 @@ export function SharingProvider({ children }: Props) {
   const enabled = !!(home.data?.chatShares && user && fleet);
   // In Personal a chat is still given to a bot, through the person's own space.
   const teamId = enabled ? (activeTeam?.id ?? solo?.id ?? "") : "";
-  const jobs = useHostIndex(home.data?.sessionJobs && user && fleet ? user : "", fetchJobs);
+  // Bot jobs load without chat sharing: a stuck bot stays answerable when the team shares no chats.
+  const jobs = useHostIndex(hostIndexes(home.data, fleet ? user : null).jobs, fetchJobs);
   const host = useHostIndex(enabled ? user : "", fetchShares);
   // A private bot is given a chat in its owner's Personal space, which nobody else can open.
   const personalId =

@@ -852,7 +852,15 @@ export function Chat({
         disabled={!connected || busy}
         reveal={atBottom}
         onRespond={(value) =>
-          run(() => perform({ kind: "respond", sessionId, pendingId: pending.id, ...value }))
+          run(() =>
+            perform({
+              kind: "respond",
+              sessionId,
+              pendingId: pending.id,
+              ...value,
+              surface: "chat",
+            }),
+          )
         }
       />
     </div>

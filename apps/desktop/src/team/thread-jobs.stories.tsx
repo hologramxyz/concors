@@ -56,6 +56,7 @@ const source = {
       id: "check",
       name: "Release checks",
       projectId: "site",
+      pending: [],
       botStart: { teamId: scope.teamId, userId: ids.you, actionId: ids.actionDone, botId: ids.bot },
     },
   ],
