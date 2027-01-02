@@ -17,7 +17,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { createDaemonServer, type DaemonServer } from "../server.ts";
 import { loadDaemonConfig } from "../config.ts";
 import { McpAppHost } from "../mcp-apps/host.ts";
-import { AgentManager } from "./manager.ts";
+import { AgentManager, exhaustedReset } from "./manager.ts";
 import { TestAgentProvider } from "./testing/provider.ts";
 import { TestAccountBackend } from "./testing/account.ts";
 import { ProviderRegistry } from "./providers/registry.ts";
@@ -3530,4 +3530,123 @@ it("carries a bot on by itself once its plan limit resets, unless its person can
   await expect.poll(() => agent().error).toBe("Reopen this chat to send messages.");
   expect(agent().limit).toEqual({ resetsAt: expect.any(String), continuesAt: null });
   expect(agent().status).toBe("failed");
+});
+it("carries a Codex bot on from the reset its rate limits name, and leaves a regular chat", async () => {
+  vi.spyOn(ProviderRegistry.prototype, "installed").mockReturnValue(true);
+  vi.stubEnv("CONCORS_LIMIT_RESET_MARGIN_MS", "0");
+  const { a, id } = await setup();
+  const created = await action(a, {
+    kind: "create-personal-bot",
+    epoch: a.workspace!.epoch,
+    profile: { name: "editor", role: "Copy editor", instructions: "Check every draft." },
+    provider: "codex",
+  });
+  if (created.outcome.status !== "ok") throw new Error(created.outcome.message);
+  const botId = created.outcome.conversation.agent.id;
+  const agent = (sessionId = botId) => a.agents.find((agent) => agent.id === sessionId)!;
+  await expect.poll(() => agent()?.status).toBe("idle");
+  const last = async (sessionId: string) => {
+    const read = await action(a, { kind: "read", sessionId });
+    if (read.outcome.status !== "ok") throw new Error(read.outcome.message);
+    return read.outcome.conversation.items.findLast((item) => item.kind === "user")?.text;
+  };
+  /** Runs a turn that fails as Codex's does at the limit, its session window full for `wait` ms. */
+  const limited = async (sessionId: string, text: string, wait: number | null) => {
+    const sent = await a.requestAgent({ kind: "send", sessionId, text }, randomUUID());
+    expect(sent.outcome.status).toBe("ok");
+    await expect.poll(() => agent(sessionId).status).toBe("working");
+    const runtime = providers.findLast((p) => p.turnId === agent(sessionId).turnId)!;
+    const usage = await runtime.planUsage();
+    vi.spyOn(runtime, "planUsage").mockResolvedValue({
+      ...usage,
+      windows: usage.windows.map((window) =>
+        window.id === "five-hour" && wait !== null
+          ? { ...window, usedPercent: 100, resetsAt: new Date(Date.now() + wait).toISOString() }
+          : window,
+      ),
+    });
+    runtime.emit("turn/completed", {
+      turn: {
+        id: runtime.turnId,
+        status: "failed",
+        items: [],
+        error: { message: "You've hit your usage limit.", codexErrorInfo: "usageLimitExceeded" },
+      },
+    });
+    await expect.poll(() => agent(sessionId).status).toBe("failed");
+  };
+
+  // No window is full: the reset stays unknown and the bot waits for its person.
+  await limited(botId, "hold one", null);
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  expect(agent().limit).toEqual({ resetsAt: null });
+
+  // Far enough ahead that a slow runner's failed turn lands before it.
+  await limited(botId, "hold two", 2000);
+  await expect.poll(() => agent().limit?.continuesAt).toEqual(expect.any(String));
+  await expect.poll(() => last(botId)).toBe("Continue from where you stopped.");
+
+  // A regular chat learns the reset and still waits for its person.
+  await limited(id, "hold three", 2000);
+  await expect.poll(() => agent(id).limit).toEqual({ resetsAt: expect.any(String) });
+  await new Promise((resolve) => setTimeout(resolve, 2300));
+  expect(agent(id).status).toBe("failed");
+  expect(await last(id)).toBe("hold three");
+});
+it("reads a Codex limit's reset as the latest among the windows used up", () => {
+  const now = Date.parse("2027-01-01T10:00:00.000Z");
+  const usage = (windows: [number | null, string | null][]) => ({
+    provider: "codex",
+    status: "available" as const,
+    planLabel: null,
+    message: null,
+    windows: windows.map(([usedPercent, resetsAt], index) => ({
+      id: String(index),
+      label: String(index),
+      usedPercent,
+      resetsAt,
+    })),
+    fetchedAt: now,
+  });
+  const soon = "2027-01-01T12:40:00.000Z",
+    later = "2027-01-04T00:00:00.000Z";
+  expect(
+    exhaustedReset(
+      usage([
+        [100, soon],
+        [60, later],
+      ]),
+      now,
+    ),
+  ).toBe(soon);
+  expect(
+    exhaustedReset(
+      usage([
+        [100, soon],
+        [100, later],
+      ]),
+      now,
+    ),
+  ).toBe(later);
+  // Nothing full, a full window with no date, or a reset already past: no time to wait for.
+  expect(
+    exhaustedReset(
+      usage([
+        [99, soon],
+        [null, later],
+      ]),
+      now,
+    ),
+  ).toBeNull();
+  expect(
+    exhaustedReset(
+      usage([
+        [100, soon],
+        [100, null],
+      ]),
+      now,
+    ),
+  ).toBeNull();
+  expect(exhaustedReset(usage([[100, "2027-01-01T09:00:00.000Z"]]), now)).toBeNull();
+  expect(exhaustedReset({ ...usage([[100, soon]]), status: "unsupported" }, now)).toBeNull();
 });
