@@ -2499,6 +2499,16 @@ body {
   right: auto;
   left: calc(max(12px, var(--mobile-safe-left)) + 54px);
 }
+/* A bot's status beside Share fills the row on a phone, so the message button drops under the
+   sidebar's button instead of standing behind the status. */
+.mobile-main:has(> .mobile-header[data-floating-buttons] [data-chat-access] button ~ button):not(
+    :has(.mobile-notice)
+  )
+  .mobile-pane
+  .message-list-trigger {
+  top: calc(var(--mobile-header-top) + 66px);
+  left: max(12px, var(--mobile-safe-left));
+}
 :root:has(.mobile-header[data-floating-buttons]) {
   --mobile-floating-buttons: 1;
 }

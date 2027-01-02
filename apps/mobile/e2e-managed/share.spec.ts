@@ -290,6 +290,19 @@ test("share a chat with a teammate and a bot from a phone, and steer it from ano
     await expect(sheet).toHaveCount(0, { timeout: 45000 });
     const bot = ui.getByRole("button", { name: /^reviewer / });
     await expect(bot).toBeVisible({ timeout: 45000 });
+    // Its status is as wide as what it says, and nothing in the row stands behind it.
+    const messages = ui.getByRole("button", { name: "Browse your messages" });
+    await expect(messages).toBeVisible();
+    const box = (control: typeof bot) =>
+      control.evaluate((element) => {
+        const { left, right, top, bottom } = element.getBoundingClientRect();
+        return { left, right, top, bottom };
+      });
+    const [status, list] = [await box(bot), await box(messages)];
+    expect(
+      status.right <= list.left || list.right <= status.left || list.top >= status.bottom,
+    ).toBe(true);
+    await phone.screenshot({ path: info.outputPath("phone-bot-row.png") });
     await bot.click();
     const work = ui.getByRole("dialog", { name: "reviewer in this chat" });
     await expect(work).toBeVisible();
