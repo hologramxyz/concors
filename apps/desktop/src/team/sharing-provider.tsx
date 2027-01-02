@@ -2,11 +2,13 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import {
   ApiNetworkError,
   type ChatShare,
+  type HostShare,
   type ShareAccess,
   type ShareTo,
   type StartChatShare,
 } from "@concors/api-client";
 import { ensureBotRoom } from "./bot-room";
+import { forkOrigin, rememberForkOrigin } from "./fork-origin";
 import { useProviders } from "./use-share-providers";
 
 import { api } from "@/auth/api";
@@ -36,12 +38,14 @@ const noteChanged = new Map<string, string>();
 export function SharingProvider({ children }: Props) {
   const { home, activeTeam, user, solo, soloData } = useTeam();
   const fleet = useFleet();
-  const teamId = home.data?.chatShares && user && activeTeam && fleet ? activeTeam.id : "";
   const enabled = !!(home.data?.chatShares && user && fleet);
+  // In Personal a chat is still given to a bot, through the person's own space.
+  const teamId = enabled ? (activeTeam?.id ?? solo?.id ?? "") : "";
   const jobs = useHostIndex(home.data?.sessionJobs && user && fleet ? user : "", fetchJobs);
   const host = useHostIndex(enabled ? user : "", fetchShares);
   // A private bot is given a chat in its owner's Personal space, which nobody else can open.
-  const personalId = teamId && solo && soloData.data?.bots.some((b) => b.canDm) ? solo.id : "";
+  const personalId =
+    activeTeam && teamId && solo && soloData.data?.bots.some((b) => b.canDm) ? solo.id : "";
   const personal = useShares(personalId, user ?? "");
   const value = useTeamShares(teamId, user ?? "", fleet, async () => {
     await Promise.all([host.refresh(), jobs.refresh(), personalId && personal.refresh()]);
@@ -70,11 +74,35 @@ export function SharingProvider({ children }: Props) {
         );
     }
   }, [ended, fleet, user]);
+  // A shared chat stays live, and teammates' messages still reach it, while its owner has
+  // another team or Personal open: those shares come from the owner's own list.
+  const elsewhere = new Map<string, HostShare[]>();
+  for (const s of (fleet && user && host.data) || []) {
+    if (s.teamId === teamId || s.teamId === personalId) continue;
+    elsewhere.set(s.teamId, [...(elsewhere.get(s.teamId) ?? []), s]);
+  }
+  const project = (s: HostShare) =>
+    fleet?.sources
+      .find((x) => !x.indexed && x.host.machineId === s.machineId)
+      ?.agents.find((a) => a.id === s.sessionId)?.projectId;
   return (
     <SharingContext value={value}>
       {value && fleet && (
         <WatchPublisher teamId={teamId} machineId={fleet.focused} shares={value.shares} />
       )}
+      {fleet &&
+        user &&
+        [...elsewhere].map(([team, shares]) => (
+          <WatchPublisher
+            key={team}
+            teamId={team}
+            machineId={fleet.focused}
+            shares={shares.flatMap((s) => {
+              const projectId = project(s);
+              return projectId ? [{ ...s, hostId: user, revoked: false, projectId }] : [];
+            })}
+          />
+        ))}
       {value && fleet && personal.index && (
         <WatchPublisher
           teamId={personalId}
@@ -171,7 +199,10 @@ function useTeamShares(
   if (selected && (selected.teamId !== teamId || selected.roomId !== room)) setSelected(null);
   if (!fleet || !teamId || !index) return null;
   const { shares, artifacts } = index;
-  const channels = (state.data.data?.rooms ?? []).filter((r) => r.kind === "channel");
+  // Personal has nobody else in it: a chat there goes to a bot, through the same control.
+  const personal = !state.activeTeam;
+  const space = personal ? state.soloData : state.data;
+  const channels = personal ? [] : (space.data?.rooms ?? []).filter((r) => r.kind === "channel");
   const chats: ShareChoice[] = [];
   const destinations: ShareMachine[] = [];
   for (const source of fleet.sources) {
@@ -192,7 +223,7 @@ function useTeamShares(
   }
   const changed = (roomId: string) => {
     apiCache().invalidate("team-room:" + teamId + ":" + roomId);
-    void state.data.refresh();
+    void space.refresh();
     return Promise.all([refresh(), refreshHost()]);
   };
   const machine = (id: string) => {
@@ -201,10 +232,12 @@ function useTeamShares(
     if (!source || !canWatch(c)) throw new Error("Reconnect your machine and try again.");
     return { source, c };
   };
-  const view = state.data.data;
+  const view = space.data;
   const recipients = shareRecipients(
     view,
-    state.solo && state.soloData.data && { id: state.solo.id, bots: state.soloData.data.bots },
+    personal
+      ? null
+      : state.solo && state.soloData.data && { id: state.solo.id, bots: state.soloData.data.bots },
     user,
   );
   // The machine's grant names a room, so a person's or a bot's private chat is found first.
@@ -362,20 +395,12 @@ function useTeamShares(
         throw new Error("Check the destination project and agent.");
       const title = ("Fork of " + s.title).slice(0, 100);
       const agent = await createShareSession(c, d, title, forkDraft(turns));
-      try {
-        localStorage.setItem(origin(d.machineId, agent.id), s.id);
-      } catch {
-        /* Optional backlink. */
-      }
+      rememberForkOrigin(origin(d.machineId, agent.id), s.id);
       fleet.visit(source.host, { kind: "agent", id: agent.id });
     },
     source(machine, id) {
-      try {
-        const key = localStorage.getItem(origin(machine, id));
-        return shares.find((s) => s.id === key && !s.revoked);
-      } catch {
-        return undefined;
-      }
+      const key = forkOrigin(origin(machine, id));
+      return shares.find((s) => s.id === key && !s.revoked);
     },
     clone(id) {
       fleet.visit(machine(id).source.host, { kind: "clone" });
