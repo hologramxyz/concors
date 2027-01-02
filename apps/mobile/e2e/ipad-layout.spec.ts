@@ -537,7 +537,13 @@ test("a closed iPhone Duo held upright moves between the chat, the bots and Task
   await expect(ui.getByRole("menuitem")).toHaveText(["Files", "Changes", "Messages"]);
   await ui.getByRole("menuitem", { name: "Messages" }).click();
   await expect(ui.getByRole("dialog", { name: "Your messages" })).toBeVisible();
+  // Closed, focus is back on "…": the buttons these would return it to are out of sight.
   await page.keyboard.press("Escape");
+  await expect(ui.locator(".mobile-header .mobile-strip-more")).toBeFocused();
+  await ui.locator(".mobile-header .mobile-strip-more").click();
+  await ui.getByRole("menuitem", { name: "Files" }).click();
+  await ui.getByRole("button", { name: "Back to chat" }).click();
+  await expect(ui.locator(".mobile-header .mobile-strip-more")).toBeFocused();
   await ui.locator(".mobile-header .mobile-strip-more").click();
   await ui.getByRole("menuitem", { name: "Changes" }).click();
   await expect(ui.locator('.mobile-pane [aria-label="Changes"]').first()).toBeVisible();
@@ -563,6 +569,16 @@ test("a closed iPhone Duo held upright moves between the chat, the bots and Task
   await expect(current(over)).toHaveAccessibleName("Bots");
   await expect.poll(() => over.boundingBox()).toEqual(pill);
   await page.screenshot({ path: test.info().outputPath("places-bots.png") });
+
+  // A bot's chat is a page: the bots stay marked, and with no "…" there its message navigation
+  // stands in that place under the sidebar's button.
+  await sheet.getByText("scout").click();
+  await expect(sheet).toBeHidden();
+  await expect(current(places)).toHaveAccessibleName(/^Bots/);
+  await expect(ui.locator(".mobile-header .mobile-strip-more")).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath("places-bot-chat.png") });
+  await places.getByRole("button", { name: /^Bots/ }).click();
+  await expect(sheet).toBeVisible();
 
   // Home closes the sheet and returns to the open chat.
   await over.getByRole("button", { name: "Home" }).click();

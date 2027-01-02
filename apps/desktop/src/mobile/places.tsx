@@ -78,6 +78,34 @@ function messagesTrigger() {
 }
 
 /**
+ * Opens the chat's messages from "…". Focus goes back to "…" when they close, since the button
+ * they would return it to is out of sight.
+ */
+function openMessages() {
+  const trigger = messagesTrigger();
+  if (!trigger) return;
+  trigger.click();
+  const closed = new MutationObserver(() => {
+    if (trigger.dataset.state !== "closed") return;
+    closed.disconnect();
+    requestAnimationFrame(() =>
+      document.querySelector<HTMLElement>(".mobile-strip-more")?.focus({ preventScroll: true }),
+    );
+  });
+  closed.observe(trigger, { attributes: true, attributeFilter: ["data-state"] });
+}
+
+/** The row for the chat's messages, which a chat has once there is one to jump to. */
+function MessagesItem() {
+  if (!messagesTrigger()) return null;
+  return (
+    <RowMenuItem icon={<TextSearch />} onSelect={openMessages}>
+      Messages
+    </RowMenuItem>
+  );
+}
+
+/**
  * "…" under the clock on a closed Duo held upright: what acts on the chat on screen, so the strip
  * keeps one button for all of it and the pill at its foot has the room.
  */
@@ -104,11 +132,7 @@ export function ChatMore({
           Changes
         </RowMenuItem>
       )}
-      {session && (
-        <RowMenuItem icon={<TextSearch />} onSelect={() => messagesTrigger()?.click()}>
-          Messages
-        </RowMenuItem>
-      )}
+      {session && <MessagesItem />}
     </RowMenuSheet>
   );
 }
