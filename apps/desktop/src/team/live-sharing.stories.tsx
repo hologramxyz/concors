@@ -3,10 +3,12 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, spyOn, waitFor, within } from "storybook/test";
 import type { ChatShare, ChatTurn } from "@concors/api-client";
 import { api } from "@/auth/api";
+import { CompactLayoutContext } from "@/components/compact-layout";
 import { FleetContext } from "@/machines/fleet-context";
 import { ChannelDiscovery } from "./channel-discovery";
 import { ShareDestination } from "./share-destination";
 import { ChatVisibility, AttachChat, AttachedChat, ShareCard } from "./share-controls";
+import { useChatAccessRow } from "./chat-access";
 import { channelChoices } from "./share-choices";
 import type { ShareChoice, Sharing } from "./share-types";
 import { SharedChatPanel } from "./shared-chat-panel";
@@ -214,6 +216,53 @@ export const WhoHasAccess: StoryObj = {
     await userEvent.click(await screen.findByRole("option", { name: "Stop sharing" }));
     await expect(stop).toHaveBeenCalledWith(expect.objectContaining({ id: "scout" }));
     await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+  },
+};
+
+/** Where a header has no room for the button, a menu's row says the same and opens the same sheet. */
+function MenuRow() {
+  const row = useChatAccessRow("launch");
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      {row && (
+        <button type="button" onClick={() => setOpen(true)}>
+          {row.label}
+        </button>
+      )}
+      <div data-testid="header">
+        <ChatVisibility sessionId="launch" surface={{ open, onOpenChange: setOpen }} />
+      </div>
+    </>
+  );
+}
+
+export const ShareFromMenu: StoryObj = {
+  render: () => (
+    <FleetContext
+      value={{ sources: [], unavailable: [], focused: "local", visit: fn(), report: fn() }}
+    >
+      <SharingContext value={{ ...sharing, shares: [] }}>
+        <CompactLayoutContext value>
+          <MenuRow />
+        </CompactLayoutContext>
+      </SharingContext>
+    </FleetContext>
+  ),
+  play: async ({ canvas, userEvent }) => {
+    // The header keeps no button of its own.
+    await expect(canvas.getByTestId("header")).toBeEmptyDOMElement();
+    await userEvent.click(canvas.getByRole("button", { name: "Share" }));
+    const picker = within(await screen.findByRole("dialog", { name: "Chat access" }));
+    await userEvent.click(picker.getByRole("button", { name: "#design" }));
+    await userEvent.click(picker.getByRole("button", { name: "Share" }));
+    await expect(publish).toHaveBeenCalledWith(
+      choice,
+      { kind: "channel", id: ids.design },
+      "read",
+      "",
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   },
 };
 
