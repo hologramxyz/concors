@@ -27,20 +27,34 @@ const busy = (agent: AgentInfo) =>
   !!agent.pending.length;
 
 export class ScheduleManager {
+  /**
+   * Check-ins that ended before tasks could be marked done start done too, when their last run
+   * left nothing to act on. Once in a machine's life: after that each run marks itself, and a
+   * task the person moved back must stay back.
+   */
+  finishEarlierCheckIns() {
+    // Runs are kept newest first.
+    for (const { runs } of this.store.list()) {
+      const last = runs[0];
+      if (last?.status === "done" && last.sessionId && last.turnId)
+        this.agents.finishCheckIn(last.sessionId, last.turnId);
+    }
+  }
+
   private timer?: ReturnType<typeof setInterval>;
   private closed = false;
   private dispatching = new Set<string>();
   private jobs = new Set<Promise<void>>();
   private readonly store: ScheduleStore;
   private readonly workspace: WorkspaceStore;
-  private readonly agents: Pick<AgentManager, "request" | "startScheduled">;
+  private readonly agents: Pick<AgentManager, "request" | "startScheduled" | "finishCheckIn">;
   private readonly providers: Pick<ProviderRegistry, "config" | "installed">;
   private readonly changed: (schedules: AgentSchedule[]) => void;
   private readonly clock: () => Date;
   constructor(
     store: ScheduleStore,
     workspace: WorkspaceStore,
-    agents: Pick<AgentManager, "request" | "startScheduled">,
+    agents: Pick<AgentManager, "request" | "startScheduled" | "finishCheckIn">,
     providers: Pick<ProviderRegistry, "config" | "installed">,
     changed: (schedules: AgentSchedule[]) => void,
     clock: () => Date = () => new Date(),
@@ -89,6 +103,9 @@ export class ScheduleManager {
     return this.store.list();
   }
   start() {
+    // Not in the constructor: marking a chat tells clients, through listeners that are only
+    // ready once the daemon has finished wiring its managers together.
+    if (this.workspace.once("check-ins-start-done")) this.finishEarlierCheckIns();
     this.timer ??= setInterval(() => this.tick(), 5000);
     this.timer.unref();
     this.tick();
@@ -291,6 +308,9 @@ export class ScheduleManager {
           if (!active(run)) {
             run.finishedAt = this.now();
             run.message = agent.error;
+            // After this event settles, so the turn's own proposal is saved first.
+            if (status === "done")
+              queueMicrotask(() => this.agents.finishCheckIn(agent.id, actualTurn));
           }
           changed = true;
         }
@@ -327,6 +347,8 @@ export class ScheduleManager {
         } else {
           run.status = agent.status === "idle" ? "done" : agent.status;
           run.message = agent.error;
+          if (run.status === "done" && agent.turnId)
+            this.agents.finishCheckIn(agent.id, agent.turnId);
         }
         run.finishedAt = this.now();
         changed = true;

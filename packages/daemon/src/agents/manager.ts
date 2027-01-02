@@ -192,6 +192,23 @@ export function exhaustedReset(usage: AgentPlanUsage, now = Date.now()): string 
 const LIMIT_RESET_OWNER = "limit-reset";
 const FILE_TOOLS = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"]);
 
+/**
+ * Done describes the turn it was marked on. True when `next` holds new work or a new request,
+ * which brings the task back.
+ */
+export function reopens(prior: AgentInfo, next: AgentInfo): boolean {
+  return (
+    !!prior.done &&
+    (next.turnId !== prior.turnId ||
+      // Any change away from a finished turn, a follow-up that failed to start included.
+      (next.status !== prior.status && next.status !== "done" && next.status !== "idle") ||
+      (!!next.queuePaused && !prior.queuePaused) ||
+      // A follow-up added to a queue that waits to be resumed.
+      (!!next.queuePaused && (next.queue?.length ?? 0) > (prior.queue?.length ?? 0)) ||
+      next.pending.some((p) => !prior.pending.some((old) => old.id === p.id)))
+  );
+}
+
 export class AgentManager {
   readonly #store: WorkspaceStore;
   readonly #emit: (event: AgentEvent) => void;
@@ -407,7 +424,7 @@ export class AgentManager {
         queue: (current.queue ?? []).filter((entry) => entry.id !== queued.remove),
         revision: current.revision + 1,
       };
-      this.#store.reserveAgentAction(queued.request, next, { remove: queued.remove });
+      this.reserve(queued.request, next, { remove: queued.remove });
       this.#emit({ type: "agent.state", agent: next });
     }
     const itemId = `steer:${requestId}`;
@@ -437,9 +454,29 @@ export class AgentManager {
    * opened it: the chat keeps its time and its place among the recent ones. The time is read here
    * rather than passed in, because a message sent while the CLI starts has already moved it on.
    */
+  /** A scheduled check-in that ended with nothing to choose from needs no one: it marks itself done. */
+  finishCheckIn(id: string, turnId: string) {
+    const info = this.#store.agents().find((agent) => agent.id === id);
+    if (!info || info.done || info.turnId !== turnId || info.pending.length) return;
+    if (info.status !== "done" && info.status !== "idle") return;
+    // Follow-ups that wait to be resumed still need someone.
+    if (info.queue?.length) return;
+    if (this.#store.taskProposal(id, turnId)?.nextSteps?.length) return;
+    this.update(id, { done: true, updatedAt: info.updatedAt });
+  }
   private updateQuietly(id: string, patch: Partial<AgentInfo>): AgentInfo {
     return this.update(id, { ...patch, updatedAt: this.#store.agent(id).updatedAt });
   }
+  /** Saves an action with the agent it leaves behind, out of Done if the action brings new work. */
+  private reserve(
+    request: AgentRequest,
+    info: AgentInfo,
+    queue?: Parameters<WorkspaceStore["reserveAgentAction"]>[2],
+  ): void {
+    if (info.done && reopens(this.#store.agent(info.id), info)) delete info.done;
+    this.#store.reserveAgentAction(request, info, queue);
+  }
+
   private update(id: string, patch: Partial<AgentInfo>): AgentInfo {
     const prior = this.#store.agent(id);
     const next = {
@@ -460,6 +497,8 @@ export class AgentManager {
     else if (next.status === "done" && (prior.status !== "done" || next.turnId !== prior.turnId))
       next.attention = { id: randomUUID(), kind: "done", createdAt: next.updatedAt, seen: false };
     else if (!["done", "needs_input"].includes(next.status)) next.attention = null;
+    // A failure reported again on the same turn, such as a retry that could not start, is news too.
+    if (reopens(prior, next) || (prior.done && typeof patch.error === "string")) delete next.done;
     if (
       prior.turnId === next.turnId &&
       (next.status === "done" || next.status === "failed" || next.status === "interrupted")
@@ -1320,7 +1359,7 @@ export class AgentManager {
           "This card action was already submitted. Check the result on the server before trying again.",
       );
     }
-    this.#store.reserveAgentAction(request, info);
+    this.reserve(request, info);
     const call = this.mcpApps.call(op.server, op.tool, op.arguments);
     this.cardCalls.set(id, call);
     try {
@@ -1366,7 +1405,7 @@ export class AgentManager {
           throw new Error("Remove this bot from Bot settings first.");
         if (
           current.privateBotHistory &&
-          !["read", "list-messages", "seen", "delete", "pin"].includes(original.kind) &&
+          !["read", "list-messages", "seen", "delete", "pin", "done"].includes(original.kind) &&
           !this.#store.agentReceipt(request)
         )
           throw new Error(
@@ -1524,6 +1563,13 @@ export class AgentManager {
         // Pinning is not activity: the chat keeps its place among the recent ones.
         if (!!info.pinned !== op.pinned)
           this.update(info.id, { pinned: op.pinned || undefined, updatedAt: info.updatedAt });
+        return this.result(request, op.sessionId);
+      }
+      if (op.kind === "done") {
+        const info = this.#store.agent(op.sessionId);
+        // Like pinning, marking done is not activity.
+        if (!!info.done !== op.done)
+          this.update(info.id, { done: op.done || undefined, updatedAt: info.updatedAt });
         return this.result(request, op.sessionId);
       }
       if (op.kind === "move") {
@@ -1745,7 +1791,7 @@ export class AgentManager {
           privateBotHistory: op.profile ? undefined : (true as const),
           revision: info.revision + 1,
         };
-        this.#store.reserveAgentAction(request, next);
+        this.reserve(request, next);
         this.#emit({ type: "agent.state", agent: next });
         return this.result(request, info.id);
       }
@@ -2083,7 +2129,7 @@ export class AgentManager {
           throw new Error(
             "This agent cannot take attachments mid-turn. Queue the message instead.",
           );
-        this.#store.reserveAgentAction(request, info);
+        this.reserve(request, info);
         const runtime = this.#runtimes.get(info.id);
         if (!runtime) throw new Error("Agent disconnected. The steering message was not replayed.");
         await this.steer(info, runtime, op.turnId, request.requestId, op.text, op);
@@ -2103,7 +2149,7 @@ export class AgentManager {
         mutation = info.id;
         this.mutations.add(info.id);
         const provider = await this.provider(info.id);
-        this.#store.reserveAgentAction(request, {
+        this.reserve(request, {
           ...this.#store.agent(info.id),
           queuePaused: true,
         });
@@ -2233,7 +2279,7 @@ export class AgentManager {
           ...(resume ? { status: "idle" as const, error: null } : {}),
           revision: info.revision + 1,
         };
-        this.#store.reserveAgentAction(request, next, {
+        this.reserve(request, next, {
           ...(delivery ? { add: delivery } : {}),
           ...(op.kind === "queue-remove" ? { remove: op.id } : {}),
         });
@@ -2303,7 +2349,7 @@ export class AgentManager {
           !model?.serviceTiers?.some((tier) => tier.id === op.settings.serviceTier)
         )
           throw new Error("That speed is not supported by this model.");
-        this.#store.reserveAgentAction(request, {
+        this.reserve(request, {
           ...info,
           settings: op.settings,
           revision: info.revision + 1,
@@ -2362,7 +2408,7 @@ export class AgentManager {
         };
         const queueId = this.deliveries.get(request.requestId);
         if (queueId) next.queue = (info.queue ?? []).filter((entry) => entry.id !== queueId);
-        this.#store.reserveAgentAction(request, next, queueId ? { remove: queueId } : undefined);
+        this.reserve(request, next, queueId ? { remove: queueId } : undefined);
         this.#emit({ type: "agent.state", agent: next });
         const files = messageFiles(op);
         const trigger =
@@ -2390,7 +2436,7 @@ export class AgentManager {
           throw new Error("The turn is still starting; interrupt once it connects");
         const runtime = this.#runtimes.get(info.id);
         if (!runtime) throw new Error("Agent connection is no longer active");
-        this.#store.reserveAgentAction(request, info);
+        this.reserve(request, info);
         await this.interrupt(info.id, runtime, op.turnId);
       } else {
         const pending = info.pending.find((p) => p.id === op.pendingId);
@@ -2450,7 +2496,7 @@ export class AgentManager {
           revision: info.revision + 1,
           updatedAt: new Date().toISOString(),
         };
-        this.#store.reserveAgentAction(request, next);
+        this.reserve(request, next);
         const cancel = decision === "cancel";
         if (cancel) runtime.cancelledTurn = pending.turnId;
         runtime.pending.delete(pending.id);
@@ -2599,7 +2645,7 @@ export class AgentManager {
       detail: "",
       status: "completed",
     };
-    this.#store.reserveAgentAction(request, next, {
+    this.reserve(request, next, {
       ...(delivery ? { add: delivery } : {}),
       resolution,
     });

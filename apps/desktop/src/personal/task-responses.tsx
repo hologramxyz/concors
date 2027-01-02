@@ -61,6 +61,8 @@ export function ReviewRequest(
     choices: ReturnType<typeof quickChoices>;
     /** The suggested answer to an approval, marked on its button. */
     pick: string | undefined;
+    /** A quiet action that is not an answer, before the answers. */
+    aside?: ReactNode;
   },
 ) {
   const { pending, recommended, suggested, choices, pick } = props;
@@ -87,6 +89,7 @@ export function ReviewRequest(
       )}
       {error}
       <ReviewActions>
+        {props.aside}
         {question ? (
           <div ref={setActions} className="flex flex-wrap items-center gap-ds-2" />
         ) : choices ? (

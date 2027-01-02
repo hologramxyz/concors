@@ -1,6 +1,6 @@
 import { ChatVisibility } from "@/team/share-controls";
 import { SessionAssignment } from "@/team/session-assignment";
-import { useContext, useRef, useCallback, useEffect, useState, type CSSProperties } from "react";
+import { useRef, useCallback, useEffect, useState, type CSSProperties } from "react";
 import type { SupervisorBrief } from "@concors/protocol";
 import { OpenTaskChat, TaskMachine, TaskOwner, TaskProject, type TaskOrigin } from "./task-labels";
 import type { WorkspaceImage } from "@/workspace/use-project-icons";
@@ -17,8 +17,8 @@ import { groupForStage, taskSummary, taskTitle, currentBrief, type PersonalTask 
 import type { ReviewState } from "./task-review";
 import { needsYouSpot } from "./needs-you-spot";
 import { OverviewReview } from "./overview-review";
-import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { TaskMedia } from "./task-media";
+import { MarkDone } from "./task-done";
 
 /** The desktop Needs you queue from Overview. Only the request changes as you step
  * through it. Opening the linked chat always takes you back to its project and machine. */
@@ -33,6 +33,8 @@ export function TaskDialog({
   projectImage,
   now,
   canEdit,
+  setDone,
+  marked,
 }: {
   active: PersonalTask & { source: Source | undefined; origin?: TaskOrigin | undefined };
   keys: string[];
@@ -44,6 +46,9 @@ export function TaskDialog({
   projectImage: WorkspaceImage | null;
   now: number;
   canEdit: boolean;
+  setDone?: ((done: boolean) => void) | undefined;
+  /** The task was marked done from here; the page closes this and offers Undo. */
+  marked?: () => void;
 }) {
   const position = keys.indexOf(review.key);
   const opener = useRef<HTMLElement | null>(null);
@@ -145,6 +150,9 @@ export function TaskDialog({
     close();
     open();
   };
+  const markDone = (
+    <MarkDone agent={agent} local={setDone} canEdit={canEdit} onDone={() => marked?.()} />
+  );
   return (
     <Dialog open onOpenChange={(visible) => !visible && close()}>
       <DialogContent
@@ -206,6 +214,7 @@ export function TaskDialog({
                 step={review}
                 onClose={close}
                 onOpen={openChat}
+                done={markDone}
               />
             ) : (
               <div className="grid gap-ds-3 pb-ds-4">
@@ -249,20 +258,7 @@ export function TaskDialog({
                 ) : null}
                 <TaskMedia key={agent.id} agent={agent} names={task?.attachmentNames} />
                 {steps && <div ref={setNextStepActions} />}
-                {active.stage === "Ready for review" &&
-                  agent.attention?.kind === "done" &&
-                  !agent.attention.seen && (
-                    <DismissReview
-                      key={agent.attention.id}
-                      sessionId={agent.id}
-                      attentionId={agent.attention.id}
-                      canEdit={canEdit}
-                      onDismissed={() => {
-                        // A late acknowledgement must not close a different task.
-                        if (node.current) close();
-                      }}
-                    />
-                  )}
+                {active.stage === "Ready for review" && markDone}
               </div>
             )}
           </div>
@@ -279,62 +275,5 @@ export function TaskDialog({
         </MachineScope>
       </DialogContent>
     </Dialog>
-  );
-}
-
-function DismissReview({
-  sessionId,
-  attentionId,
-  canEdit,
-  onDismissed,
-}: {
-  sessionId: string;
-  attentionId: string;
-  canEdit: boolean;
-  onDismissed: () => void;
-}) {
-  const connection = useContext(TerminalConnectionContext);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const sending = useRef(false);
-  const state = connection?.state;
-  const supported =
-    state?.status === "ready" && state.daemon.capabilities?.includes("agent-attention");
-  const dismissReview = async () => {
-    if (!connection || !supported || !canEdit || sending.current) return;
-    sending.current = true;
-    setBusy(true);
-    setError("");
-    try {
-      const result = await connection.requestAgent(
-        { kind: "seen", sessionId, attentionId },
-        crypto.randomUUID(),
-      );
-      if (result.outcome.status === "error") throw new Error(result.outcome.message);
-      onDismissed();
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not dismiss this review.");
-    } finally {
-      sending.current = false;
-      setBusy(false);
-    }
-  };
-  if (state?.status === "ready" && !supported) return null;
-  return (
-    <div className="flex flex-wrap justify-end gap-ds-2">
-      <Button
-        variant="outline"
-        disabled={!supported || !canEdit || busy}
-        title="Mark as read"
-        onClick={() => void dismissReview()}
-      >
-        Dismiss
-      </Button>
-      {error && (
-        <p role="alert" className="basis-full text-xs wrap-anywhere text-status-danger">
-          {error}
-        </p>
-      )}
-    </div>
   );
 }

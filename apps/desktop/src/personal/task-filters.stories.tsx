@@ -29,7 +29,7 @@ function Toolbar() {
       <ActiveFilters {...filters} />
       <span className="flex-1" />
       <TaskFilter {...filters} />
-      <TaskDisplay display={display} hidden={[]} restore={() => undefined} />
+      <TaskDisplay display={display} />
     </div>
   );
 }

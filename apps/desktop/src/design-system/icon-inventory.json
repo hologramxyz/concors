@@ -18,7 +18,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 4
+    "uses": 3
   },
   {
     "name": "ArchiveRestore",
@@ -28,7 +28,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 5
+    "uses": 2
   },
   {
     "name": "ArrowBigUp",
@@ -298,7 +298,7 @@
       "text-on-action",
       "text-status-success-mark"
     ],
-    "uses": 46
+    "uses": 48
   },
   {
     "name": "CheckCircle2",
@@ -1920,7 +1920,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 1
+    "uses": 2
   },
   {
     "name": "User",

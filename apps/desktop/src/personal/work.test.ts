@@ -1,4 +1,10 @@
-import { activityKey, changeDismissal, readDismissals } from "./dismissed-tasks";
+import {
+  activityKey,
+  changeDismissal,
+  locallyDone,
+  readDismissals,
+  setLocallyDone,
+} from "./dismissed-tasks";
 import { AgentControlsSchema } from "@concors/protocol";
 import { taskOperation } from "./task-operation";
 import { expect, it } from "vitest";
@@ -119,7 +125,7 @@ it("follows live state, including queued and background work", () => {
   expect(stageFor({ ...session, queue, queuePaused: true })).toBe("Needs you");
   for (const status of ["needs_input", "interrupted", "failed"] as const)
     expect(stageFor({ ...session, status })).toBe("Needs you");
-  expect(stageFor({ ...session, status: "done" })).toBe("Done");
+  expect(stageFor({ ...session, status: "done" })).toBe("Ready for review");
 });
 
 it("shows only the matching turn's summary and prioritizes the live question", () => {
@@ -217,7 +223,7 @@ it("keeps background work and queued messages on one session card", () => {
   ).toEqual([[]]);
 });
 
-it("only promotes unread results with explicit choices for the current turn", () => {
+it("keeps a finished turn for the person until it is marked done", () => {
   const finished = { ...session, status: "done" as const };
   const attention = {
     kind: "done" as const,
@@ -225,33 +231,25 @@ it("only promotes unread results with explicit choices for the current turn", ()
     createdAt: session.updatedAt,
     seen: false,
   };
-  const report = {
-    sessionId: finished.id,
-    turnId: finished.turnId,
-    prompt: "Free some space",
-    reply: "I cleared 3 GB. The disk is still 89% full.",
-    task: { title: "Storage cleanup", oneLiner: "3 GB cleared", summary: "Cleanup complete." },
-  };
-  const proposal = {
-    ...report,
-    nextSteps: [
-      {
-        id: "inspect",
-        label: "List large files",
-        reply: "List the largest files without deleting them.",
-      },
-    ],
-  };
   const unread = { ...finished, attention };
-  expect(stageFor(unread)).toBe("Done");
-  expect(stageFor(unread, report)).toBe("Done");
-  expect(stageFor(unread, { ...proposal, turnId: "old" })).toBe("Done");
-  expect(stageFor(unread, { ...proposal, sessionId: "other" })).toBe("Done");
-  expect(stageFor(unread, proposal)).toBe("Ready for review");
-  expect(stageFor({ ...finished, attention: { ...attention, seen: true } }, proposal)).toBe("Done");
-  expect(stageFor({ ...unread, backgroundAgents: 1 }, proposal)).toBe("Working");
-  expect(stageFor({ ...unread, status: "needs_input" }, proposal)).toBe("Needs you");
-  expect(stageFor(finished)).toBe("Done");
+  // A finished turn waits for the person whether or not it is read or proposes a next step.
+  expect(stageFor(unread)).toBe("Ready for review");
+  expect(stageFor({ ...finished, attention: { ...attention, seen: true } })).toBe(
+    "Ready for review",
+  );
+  expect(stageFor({ ...unread, backgroundAgents: 1 })).toBe("Working");
+  expect(stageFor({ ...unread, status: "needs_input" })).toBe("Needs you");
+  expect(stageFor(finished)).toBe("Ready for review");
+  // Only a mark makes it done, and never while the chat is working again.
+  const stages = (agent: AgentInfo) => personalTasks([agent], workspace).map((t) => t.stage);
+  const queue = [{ id: "next", text: "Then this", attachments: [], queuedAt: session.updatedAt }];
+  expect(stages(finished)).toEqual(["Ready for review"]);
+  expect(stages({ ...finished, done: true })).toEqual(["Done"]);
+  // A failed chat or a paused queue the person has dealt with can be done too; the machine
+  // clears the mark when a new one arrives.
+  expect(stages({ ...finished, done: true, status: "failed" })).toEqual(["Done"]);
+  expect(stages({ ...finished, done: true, queuePaused: true, queue })).toEqual(["Done"]);
+  expect(stages({ ...finished, done: true, status: "working" })).toEqual(["Working"]);
 });
 
 it("keeps a brief to a short update and omits stale or private text", () => {
@@ -295,7 +293,7 @@ it("keeps a brief to a short update and omits stale or private text", () => {
 
 it("folds older history while keeping unread results and the latest finishes visible", () => {
   const now = Date.parse("2026-12-15T10:00:00Z");
-  const done = personalTasks([{ ...session, status: "done" }], workspace)[0]!;
+  const done = personalTasks([{ ...session, status: "done", done: true }], workspace)[0]!;
   const recent = { ...done, agent: { ...done.agent, updatedAt: new Date(now).toISOString() } };
   expect(earlierCount([recent, done], now)).toBe(1);
   expect(earlierCount([done], now)).toBe(0);
@@ -501,4 +499,29 @@ it("uses the completed turn's task copy without renaming a user's chat or replac
   expect(taskTitle(row, { ...brief, turnId: "old" })).toBe(session.name);
   expect(taskCardSummary({ ...row, stage: "Working" }, brief)).toBe("Test invites");
   expect(taskCardSummary(row, { ...brief, sessionId: "other" })).not.toBe("Choose a recovery flow");
+});
+
+it("keeps Done on this device for a machine that cannot keep it on the chat", () => {
+  const now = Date.parse(session.updatedAt) + 60_000;
+  const old = now + 25 * 60 * 60 * 1000;
+  const row = personalTasks([{ ...session, status: "done", turnId: "turn" }], workspace)[0]!;
+  expect(locallyDone(new Map(), "mac/chat", row, now)).toBe(false);
+  // Turns that finished a day before this device first used the rule start done; the last
+  // argument is that moment, so later turns never age into done.
+  expect(locallyDone(new Map(), "mac/chat", row, old)).toBe(true);
+  const marked = changeDismissal(new Map(), "mac/chat", setLocallyDone(row, true));
+  expect(locallyDone(marked, "mac/chat", row, now)).toBe(true);
+  // Moving it back holds even once the turn is a day old, and uses the key it was marked with.
+  const back = changeDismissal(
+    marked,
+    "mac/chat",
+    setLocallyDone({ ...row, stage: "Done" }, false),
+  );
+  expect(locallyDone(back, "mac/chat", row, old)).toBe(false);
+  // A new turn is a new task.
+  const next = { ...row, agent: { ...row.agent, turnId: "next" } };
+  expect(locallyDone(marked, "mac/chat", next, now)).toBe(false);
+  // A request never starts done by age.
+  const asking = personalTasks([{ ...session, status: "failed" }], workspace)[0]!;
+  expect(locallyDone(new Map(), "mac/chat", asking, old)).toBe(false);
 });

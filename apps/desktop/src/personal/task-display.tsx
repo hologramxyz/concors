@@ -1,5 +1,4 @@
 import {
-  ArchiveRestore,
   ArrowDownWideNarrow,
   ArrowUpNarrowWide,
   LayoutGrid,
@@ -12,24 +11,9 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Select, SelectOption } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { groupings, orderings, properties, type useTaskDisplay } from "./task-view";
 
-export function TaskDisplay({
-  display,
-  hidden,
-  restore,
-}: {
-  display: ReturnType<typeof useTaskDisplay>;
-  hidden: { key: string; title: string; project: string; origin?: { label: string } | undefined }[];
-  restore: (key: string) => void;
-}) {
+export function TaskDisplay({ display }: { display: ReturnType<typeof useTaskDisplay> }) {
   const [open, setOpen] = useState(false);
   const { view, setView, reverse, setReverse } = display;
   const mode = (key: typeof view, label: string, icon: ReactNode) => (
@@ -132,46 +116,6 @@ export function TaskDisplay({
             ))}
           </div>
         </div>
-        {hidden.length > 0 && (
-          <div className="p-ds-2">
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="ghost"
-                  className="w-full justify-start"
-                  aria-label={`Dismissed tasks (${hidden.length})`}
-                >
-                  <ArchiveRestore /> Dismissed tasks{" "}
-                  <span className="ml-auto text-fg-secondary">{hidden.length}</span>
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent
-                align="end"
-                className="max-h-80 w-72 max-w-[85vw] overflow-y-auto"
-              >
-                <DropdownMenuLabel>Restore a task</DropdownMenuLabel>
-                {hidden.map((row) => (
-                  <DropdownMenuItem
-                    key={row.key}
-                    onSelect={() => {
-                      restore(row.key);
-                      setOpen(false);
-                    }}
-                  >
-                    <ArchiveRestore />
-                    <span className="flex min-w-0 flex-col">
-                      <span className="truncate">{row.title}</span>
-                      <span className="truncate text-xs text-fg-secondary">
-                        {row.project}
-                        {row.origin && ` / ${row.origin.label}`}
-                      </span>
-                    </span>
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-        )}
       </PopoverContent>
     </Popover>
   );

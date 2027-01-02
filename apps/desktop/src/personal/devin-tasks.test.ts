@@ -82,10 +82,15 @@ it("keeps Devin-only sections visible without putting finished reports in Needs 
   );
   const choices = taskChoices([], ["Devin"]);
   const groups = sectionsFor([], choices, filters, { group: "Status", empty: false }, sessions);
-  expect(groups.map((g) => [g.title, g.sessions[0]?.id])).toEqual([
-    ["In progress", session.id],
-    ["Completed", "result"],
-  ]);
+  expect(groups.map((g) => [g.title, g.sessions[0]?.id])).toEqual([["In progress", session.id]]);
+  // A finished Devin session is done: it shows once the Status filter asks for Done.
+  const done = { ...filters, Status: "Done" };
+  expect(
+    sectionsFor([], choices, done, { group: "Status", empty: false }, sessions).map((g) => [
+      g.title,
+      g.sessions[0]?.id,
+    ]),
+  ).toEqual([["Done", "result"]]);
   for (const group of ["None", "Agent", "Project", "Machine"] as const) {
     const sections = sectionsFor([], choices, filters, { group, empty: false }, sessions);
     expect(sections.flatMap((s) => s.sessions)).toEqual(sessions);

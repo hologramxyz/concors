@@ -349,6 +349,11 @@ export const AgentInfoSchema = z.object({
   /** Kept at the top of its workspace, and never removed to make room for a new chat. */
   pinned: z.boolean().optional(),
   /**
+   * The person marked this chat's task done, or a scheduled check-in with nothing to act on did.
+   * It leaves Tasks until the chat has a new turn or asks for something, which clears it.
+   */
+  done: z.boolean().optional(),
+  /**
    * Sub-agents the chat left working in the background. They outlive the turn that started them,
    * so a chat can be done, and free to take a message, while some still run.
    */
@@ -680,6 +685,8 @@ export const AgentOperationSchema = z.discriminatedUnion("kind", [
   }),
   z.object({ kind: z.literal("seen"), sessionId: Id, attentionId: Id }),
   z.object({ kind: z.literal("pin"), sessionId: Id, pinned: z.boolean() }),
+  /** Marks the chat's task done, or moves it back to Needs you. */
+  z.object({ kind: z.literal("done"), sessionId: Id, done: z.boolean() }),
   /** Lists a chat that no pane shows under another workspace. It keeps running in its own folder. */
   z.object({ kind: z.literal("move"), sessionId: Id, projectId: Id }),
   /** Deletes a chat that no pane shows, with its messages, images and attachments. */
@@ -768,6 +775,8 @@ export const AGENT_SESSION_LIMIT = 128;
 export const AGENT_SESSION_WARNING = 110;
 /** The daemon accepts `pin` and `delete`, and skips pinned chats when it makes room. */
 export const AGENT_PIN_DELETE_CAPABILITY = "agent-pin-delete";
+/** The daemon accepts `done`, keeps it on the chat, and clears it when the chat moves again. */
+export const AGENT_DONE_CAPABILITY = "agent-done";
 /** The daemon accepts `mcp-app-view`, `mcp-app-call` and `mcp-app-read`, and fills `mcpResult`. */
 export const MCP_APPS_CAPABILITY = "mcp-apps";
 /** The daemon accepts `mcp-reload`. */

@@ -1,4 +1,5 @@
-import { Archive, Clock3 } from "lucide-react";
+import { Check, Clock3, Undo2 } from "lucide-react";
+import { useTaskDone } from "./use-task-done";
 import { agentProviderName, type SupervisorBrief } from "@concors/protocol";
 import { cn } from "cn";
 import { formatDuration } from "@/agents/duration";
@@ -46,7 +47,8 @@ export function TaskCard({
   now,
   canEdit,
   open,
-  dismiss,
+  setDone,
+  marked,
   review,
 }: {
   task: PersonalTask;
@@ -61,12 +63,14 @@ export function TaskCard({
   now: number;
   canEdit: boolean;
   open: () => void;
-  dismiss?: () => void;
+  /** Remembers Done on this device, for a machine that does not keep it on the chat. */
+  setDone?: ((done: boolean) => void) | undefined;
+  marked?: (done: boolean) => void;
   review: (() => void) | undefined;
 }) {
   const { agent, stage, project } = task;
   const title = taskTitle(task, brief);
-  const unread = task.stage === "Done" && unreadResult(agent) && (
+  const unread = task.stage === "Ready for review" && unreadResult(agent) && (
     <span
       role="img"
       aria-label="Unread result"
@@ -80,20 +84,24 @@ export function TaskCard({
   );
   const showSummary = properties?.Summary !== false;
   const showAge = properties?.Age !== false;
+  const done = useTaskDone(agent, setDone, marked);
+  const back = stage === "Done";
+  // Work in progress cannot be done; a new turn would bring it straight back.
+  const dismiss = stage !== "Working" && done.available && canEdit;
   const dismissButton = dismiss && (
     <Button
       type="button"
       variant="ghost"
       size="icon-sm"
-      aria-label={`Dismiss task: ${title}`}
-      title="Dismiss task and keep chat"
+      aria-label={`${back ? "Move back to Needs you" : "Mark done"}: ${title}`}
+      title={back ? "Move back to Needs you" : "Mark done"}
       className={cn(
         "mobile-hit-area text-fg-secondary opacity-0 group-hover/task:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100",
         list ? "mobile-task-dismiss relative" : "absolute top-ds-2 right-ds-2",
       )}
-      onClick={dismiss}
+      onClick={() => void done.set(!back)}
     >
-      <Archive />
+      {back ? <Undo2 /> : <Check />}
     </Button>
   );
   const heading = origin?.project ?? project;

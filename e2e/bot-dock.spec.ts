@@ -236,12 +236,10 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
     if (!(await dock.getByRole("searchbox", { name: "Search bots" }).isVisible())) await openAll();
     await dock.getByRole("button", { name, exact: true }).click();
   };
-  const done = page.getByRole("region", { name: "Completed", exact: true });
-  const dismiss = done.getByRole("button", { name: /Dismiss task:/ });
-  const toggle = done.getByRole("button", { name: /^Completed\s*1$/ });
-  await expect(toggle).toHaveAttribute("aria-expanded", "false");
-  await expect(dismiss).toHaveCount(0);
-  await toggle.click();
+  // The finished turn waits in Needs you, open, with its Mark done button.
+  const done = page.getByRole("region", { name: "Needs you", exact: true });
+  const dismiss = done.getByRole("button", { name: /Mark done:/ });
+  const toggle = done.getByRole("button", { name: /^Needs you\s*1$/ });
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
   await expect(dismiss).toHaveCount(1);
   await expect(faces).toHaveCount(3);
