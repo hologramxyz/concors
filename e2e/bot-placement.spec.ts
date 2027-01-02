@@ -324,6 +324,8 @@ test("with bots top right, a page's actions follow its title and leave that corn
   await expect(page.locator("[data-bot-face] [data-bot-avatar]")).toHaveCount(3);
   // Beside the title, and well clear of the bots.
   expect(group.x - (title.x + title.width)).toBeLessThan(80);
+  // Further from the title than its buttons are from each other (12pt), so they read as a group.
+  expect(group.x - (title.x + title.width)).toBe(24);
   expect(bar.x - (group.x + group.width)).toBeGreaterThan(200);
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
