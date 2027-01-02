@@ -107,10 +107,13 @@ export function Places({
   );
 }
 
-/** The chat on screen's own button for its messages, which the strip keeps out of sight. */
+/**
+ * The chat on screen's own button for its messages, which the strip keeps out of sight. A WebView
+ * too old to tell which column is on screen (before iPadOS 17.4) takes the first.
+ */
 function messagesTrigger() {
   return [...document.querySelectorAll<HTMLElement>(".mobile-pane .message-list-trigger")].find(
-    (trigger) => trigger.closest(".mobile-pane-column")?.checkVisibility() ?? true,
+    (trigger) => trigger.closest(".mobile-pane-column")?.checkVisibility?.() ?? true,
   );
 }
 
@@ -128,23 +131,26 @@ function focusMore() {
  * Opens the chat's messages from "…". Focus goes back to "…" when they close, since the button
  * they would return it to is out of sight.
  */
-function openMessages() {
+function openMessages(returnFocus: () => void) {
   const trigger = messagesTrigger();
   if (!trigger) return;
   trigger.click();
   const closed = new MutationObserver(() => {
     if (trigger.dataset.state !== "closed") return;
     closed.disconnect();
-    focusMore();
+    returnFocus();
   });
   closed.observe(trigger, { attributes: true, attributeFilter: ["data-state"] });
 }
 
-/** The row for the chat's messages, which a chat has once there is one to jump to. */
-function MessagesItem() {
+/**
+ * The row for the chat's messages, which a chat has once there is one to jump to. `returnFocus`
+ * names the "…" it is behind, where that is not the strip's.
+ */
+export function MessagesItem({ returnFocus = focusMore }: { returnFocus?: () => void }) {
   if (!messagesTrigger()) return null;
   return (
-    <RowMenuItem icon={<TextSearch />} onSelect={openMessages}>
+    <RowMenuItem icon={<TextSearch />} onSelect={() => openMessages(returnFocus)}>
       Messages
     </RowMenuItem>
   );
