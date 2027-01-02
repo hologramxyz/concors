@@ -1,9 +1,10 @@
+import { useEffect, useRef } from "react";
 import { FileDiff } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { PaneHeaderButton } from "@/components/ui/pane-header";
 import { describeChange, type ChangeSummary } from "./change-summary";
-import { toggleChanges, useChangesOpen } from "./open";
+import { setChangesOpen, toggleChanges, useChangesOpen } from "./open";
 
 /** The size of a change as its lines added and removed, or its files when there are no lines. */
 export function ChangeSize({ summary }: { summary: ChangeSummary }) {
@@ -43,6 +44,22 @@ export function ChangesToggle({
   summary?: ChangeSummary | null;
 }) {
   const open = useChangesOpen(sessionId);
+  // On a phone the panel opens beside or under the chat and the button keeps the focus, outside the
+  // panel's own Escape. However the panel closes, focus it held comes back here, not to nothing.
+  const button = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(open);
+  useEffect(() => {
+    const closed = wasOpen.current && !open;
+    wasOpen.current = open;
+    if (!closed) return;
+    const frame = requestAnimationFrame(() => {
+      const held = document.activeElement;
+      if (held && held !== document.body && !held.closest(".changes-panel")) return;
+      // Hidden where "…" holds Changes instead: focus goes back there, not here.
+      if (button.current?.getClientRects().length) button.current.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [open]);
   const sized = !!summary && summary.files > 0;
   const described = sized ? describeChange(summary) : undefined;
   if (className)
@@ -53,8 +70,14 @@ export function ChangesToggle({
         data-sized={sized || undefined}
         aria-label="Changes"
         aria-description={described}
+        ref={button}
         aria-pressed={open}
         onClick={() => toggleChanges(sessionId)}
+        onKeyDown={(event) => {
+          if (event.key !== "Escape" || !open || event.defaultPrevented) return;
+          event.stopPropagation();
+          setChangesOpen(sessionId, false);
+        }}
       >
         <FileDiff aria-hidden="true" />
         {sized && <ChangeSize summary={summary} />}
