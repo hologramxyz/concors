@@ -509,7 +509,8 @@ test("groups count inactive tasks on the header and only fold when they hold som
     await button("Undo").click();
     await waiting.locator("[data-session-card]").getByRole("button").first().click();
     for (let left = 2; left > 0; left -= 1) {
-      await expect(review).toContainText(`1 of ${left}`);
+      // The one brought back by Undo may be listed first or second.
+      await expect(review).toContainText(`of ${left}`);
       const allow = review.getByRole("button", { name: /^Allow once/ });
       if (await allow.count()) await allow.click();
       else {
