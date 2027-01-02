@@ -30,10 +30,14 @@ export interface DaemonConnectionHandle {
   /**
    * What to tell the user. A dropped connection that is being restored stays "connected" for
    * `RECONNECT_NOTICE_MS` so routine blips (token rotation) never flash a notice, then turns
-   * "reconnecting". Gate edits on `state`, not on this.
+   * "reconnecting", and "offline" once it has lasted `UNREACHABLE_MS`. Gate edits on `state`, not
+   * on this.
    */
   readonly link: "connected" | "reconnecting" | "offline";
-  /** A failure that needs the user; transient errors while reconnecting are not reported. */
+  /**
+   * A failure that needs the user; transient errors while reconnecting are not reported. It holds
+   * through the retries that follow, so what is said about it does not come and go with each.
+   */
   readonly error: string | null;
   /**
    * This machine could not be reached, as opposed to still being reached at launch. It holds
@@ -45,6 +49,8 @@ export interface DaemonConnectionHandle {
 }
 
 const RECONNECT_NOTICE_MS = 2_000;
+/** A restart or an update is over by now; a machine away longer is out of reach. */
+const UNREACHABLE_MS = 60_000;
 /** A tick this late means the device slept or the app was suspended, even with the window up. */
 const WAKE_TICK_MS = 10_000;
 const WAKE_GAP_MS = 30_000;
@@ -140,23 +146,32 @@ export function useDaemonConnection(
   // Runs after any connection released in the same commit, so those are closed, not kept.
   useEffect(() => pool.setScope(scope), [scope]);
 
-  const [noticed, setNoticed] = useState<string | null>(null);
-  const restoring = snapshot.restoringSince === null ? null : `${key}:${snapshot.restoringSince}`;
+  const { state: current, transport, restoringSince } = snapshot;
+  const [drop, setDrop] = useState<{ id: string; link: "reconnecting" | "offline" } | null>(null);
+  const restoring = restoringSince === null ? null : `${key}:${restoringSince}`;
   useEffect(() => {
-    if (restoring === null || snapshot.restoringSince === null) return;
-    const timer = setTimeout(
-      () => setNoticed(restoring),
-      Math.max(0, snapshot.restoringSince + RECONNECT_NOTICE_MS - Date.now()),
-    );
-    return () => clearTimeout(timer);
-  }, [restoring, snapshot.restoringSince]);
+    if (restoring === null || restoringSince === null) return;
+    const after = (ms: number, link: "reconnecting" | "offline") =>
+      setTimeout(
+        () => setDrop({ id: restoring, link }),
+        Math.max(0, restoringSince + ms - Date.now()),
+      );
+    const timers = [after(RECONNECT_NOTICE_MS, "reconnecting"), after(UNREACHABLE_MS, "offline")];
+    return () => timers.forEach(clearTimeout);
+  }, [restoring, restoringSince]);
+  const dropped = restoring !== null && drop?.id === restoring ? drop.link : null;
 
-  const { state: current, transport } = snapshot;
-  const error = current.status === "error" && restoring === null ? current.error.message : null;
-  const failing = error !== null || (restoring !== null && noticed === restoring);
-  const [failedKey, setFailedKey] = useState<string | null>(null);
-  if (failing && failedKey !== key) setFailedKey(key);
-  else if (current.status === "ready" && failedKey === key) setFailedKey(null);
+  const message = current.status === "error" && restoring === null ? current.error.message : null;
+  const [failure, setFailure] = useState<{ key: string; message: string | null } | null>(null);
+  const known = failure?.key === key ? failure : null;
+  if (current.status === "ready") {
+    if (known) setFailure(null);
+  } else if (message !== null ? known?.message !== message : dropped !== null && !known)
+    setFailure({ key, message });
+  // A retry that got past the failure and lost the machine anyway is a drop like any other.
+  const held = current.status === "ready" || dropped !== null ? null : known?.message;
+  const error = message ?? held ?? null;
+  const failed = error !== null || dropped !== null || known !== null;
   return useMemo<DaemonConnectionHandle>(
     () => ({
       state: current,
@@ -180,25 +195,12 @@ export function useDaemonConnection(
           ? "connected"
           : restoring === null
             ? "offline"
-            : noticed === restoring
-              ? "reconnecting"
-              : "connected",
+            : (dropped ?? "connected"),
       error,
-      failed: failing || failedKey === key,
+      failed,
       reconnectNow: () => pool.reconnect(key),
     }),
-    [
-      key,
-      current,
-      transport,
-      endpoint?.url,
-      snapshot,
-      restoring,
-      noticed,
-      error,
-      failing,
-      failedKey,
-    ],
+    [key, current, transport, endpoint?.url, snapshot, restoring, dropped, error, failed],
   );
 }
 
