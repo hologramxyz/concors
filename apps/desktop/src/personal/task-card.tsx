@@ -192,7 +192,9 @@ export function TaskCard({
             focus,
             "grid flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-ds-3 gap-y-ds-1 after:rounded-ds-sm [&>[data-task-owner]]:col-start-1 [&>[data-task-owner]]:row-start-1",
             owner && "grid-cols-[min(30%,4*var(--ds-size-control-lg))_minmax(0,1fr)_auto]",
-            stage === "Working" && "[--task-age-width:calc(2*var(--ds-size-control-lg))]",
+            // One width for every row, wide enough for a running turn's clock, so the columns
+            // line up from one group to the next.
+            "[--task-age-width:calc(2*var(--ds-size-control-lg))]",
             owner && "@3xl:[--task-owner:calc(4*var(--ds-size-control-lg))]",
             showSummary && "@3xl:[--task-title:min(28%,8*var(--ds-size-control-lg))]",
             "@3xl:grid-cols-[var(--task-owner,)_var(--task-title,)_minmax(0,1fr)_fit-content(min(30%,8*var(--ds-size-control-lg)))_var(--task-age-width,var(--ds-size-control))]",
@@ -244,7 +246,10 @@ export function TaskCard({
             </span>
           )}
         </button>
-        {dismissButton}
+        {dismissButton || (
+          // Rows without the button keep its place, or their columns would sit further right.
+          <span aria-hidden className="size-(--ds-size-control-sm) shrink-0" />
+        )}
       </article>
     );
   return (
