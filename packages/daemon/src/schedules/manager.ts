@@ -82,7 +82,6 @@ export class ScheduleManager {
       moved?.(agents);
       this.followChats(agents);
     };
-    if (workspace.once("check-ins-start-done")) this.finishEarlierCheckIns();
     // A crash can occur after delivery but before the receipt is updated. Never replay it.
     for (const schedule of store.list()) {
       let interrupted = false;
@@ -104,6 +103,9 @@ export class ScheduleManager {
     return this.store.list();
   }
   start() {
+    // Not in the constructor: marking a chat tells clients, through listeners that are only
+    // ready once the daemon has finished wiring its managers together.
+    if (this.workspace.once("check-ins-start-done")) this.finishEarlierCheckIns();
     this.timer ??= setInterval(() => this.tick(), 5000);
     this.timer.unref();
     this.tick();

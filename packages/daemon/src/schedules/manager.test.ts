@@ -181,12 +181,18 @@ it("marks check-ins that ended before the change done once, and leaves answered 
   // As a machine from before the change left it: the run ended, nothing marked it.
   await setDone(false);
   expect(f.workspace.agents()[0]?.done).toBeUndefined();
-  f.manager.finishEarlierCheckIns();
+  // Building the manager marks nothing: the daemon's listeners for a changed chat are not ready
+  // until all its managers exist, and a mark made earlier stopped the daemon from starting.
+  const early = vi.spyOn(f.agents, "finishCheckIn");
+  await f.restart();
+  expect(early).not.toHaveBeenCalled();
+  f.manager.start();
   expect(f.workspace.agents()[0]?.done).toBe(true);
   expect(f.workspace.agents()[0]?.updatedAt).toBe(session.updatedAt);
-  // The person moves it back; a restart is not a first start and leaves it waiting.
+  // The person moves it back; the next start is not a first start and leaves it waiting.
   await setDone(false);
   await f.restart();
+  f.manager.start();
   expect(f.workspace.agents()[0]?.done).toBeUndefined();
   // A check-in whose last run failed still needs the person.
   const failed = f.manager.list()[0]!;
