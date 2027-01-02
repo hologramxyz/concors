@@ -2843,3 +2843,8 @@ body {
   margin-right: var(--ds-layout-gutter);
   pointer-events: auto;
 }
+/* With the controls up on the title's row, the row's own height is the space over the first group
+   (personal/tasks.tsx). */
+:root[data-clock-strip] .mobile-pane [data-task-groups] {
+  padding-top: 0;
+}
