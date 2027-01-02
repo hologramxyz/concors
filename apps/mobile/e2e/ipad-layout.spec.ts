@@ -497,40 +497,62 @@ test("an unfolded iPhone Duo held upright puts the header's controls beside the 
   const pose = duo.unfoldedPortrait;
   const ui = await openDuo(page, pose);
   const row = await ui.locator("#mobile-sidebar-toggle").boundingBox();
-  const files = await ui.locator("#mobile-files-toggle").boundingBox();
-  const strip = await ui.locator(".mobile-header .mobile-tab-strip").boundingBox();
-  const head = await ui.locator(".mobile-sidebar-head > :first-child").boundingBox();
-  if (!row || !files || !strip || !head) throw new Error("Missing header");
-  // The controls end where the status bar's strip does, level with the sidebar's.
-  expect(row.y + row.height).toBeLessThanOrEqual(pose.safe.top);
-  expect(row.y).toBeGreaterThanOrEqual(12);
-  expect(head.y + head.height).toBeLessThanOrEqual(pose.safe.top);
-  // They stop short of the clock in the corner. Beside the open sidebar the row has no room for
-  // the tabs, and the sidebar lists them: the header keeps one row, with New tab and no tabs.
-  expect(files.x + files.width).toBeLessThanOrEqual(pose.width - 132);
   const header = ui.locator(".mobile-header");
+  const more = header.getByRole("button", { name: "More", exact: true });
+  const end = await more.boundingBox();
+  const head = await ui.locator(".mobile-sidebar-head > :first-child").boundingBox();
+  if (!row || !end || !head) throw new Error("Missing header");
+  // The sidebar's own controls sit in the status bar's strip. Beside the open sidebar the clock,
+  // the signal and two live activities leave the chat's header no room there, so its row runs the
+  // pane's whole width under the strip. The sidebar lists the tabs: the header keeps one row,
+  // ending in one "…" that holds New tab, Changes and Files in place of a button each.
+  expect(head.y + head.height).toBeLessThanOrEqual(pose.safe.top);
+  expect(row.y).toBeGreaterThanOrEqual(pose.safe.top);
+  expect(end.y).toBe(row.y);
+  expect(end.x + end.width).toBeGreaterThan(pose.width - 228);
+  expect(end.x + end.width).toBeLessThanOrEqual(pose.width - 12);
   await expect(header.locator(".mobile-tab-strip [data-pane-choice]").first()).toBeHidden();
-  const plus = await header.locator("[data-new-tab-trigger]").boundingBox();
-  if (!plus) throw new Error("Missing New tab");
-  expect(plus.y + plus.height).toBeLessThanOrEqual(pose.safe.top);
-  expect(plus.x + plus.width).toBeLessThanOrEqual(files.x);
-  expect(strip.y + strip.height).toBeLessThanOrEqual(pose.safe.top);
+  await expect(ui.locator("#mobile-files-toggle")).toBeHidden();
+  await expect(header.getByRole("button", { name: "New tab", exact: true })).toHaveCount(0);
+  await expect(header.getByRole("button", { name: "Changes", exact: true })).toHaveCount(0);
   await expect(
     ui.locator(".mobile-sidebar [data-sidebar-row]").filter({ visible: true }).first(),
   ).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("duo-upright-header.png") });
   // Collapsing the sidebar leaves the tabs out of the row the clock shares: it names the tab on
   // screen, in the room between the sidebar button and New tab, and is still one row.
-  await ui.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
+  // The row moves up beside the clock; what was typed and where the chat was scrolled to stay.
+  const draft = ui.locator(".mobile-pane form").last().getByRole("textbox");
+  await draft.fill("Half a thought");
+  const timeline = ui
+    .locator('.mobile-pane [aria-label="Chat timeline"]')
+    .filter({ visible: true });
+  const fromEnd = () =>
+    timeline.first().evaluate((list) => list.scrollHeight - list.clientHeight - list.scrollTop);
+  const scrolled = await fromEnd();
+  const collapse = ui.getByRole("button", { name: "Collapse sidebar", exact: true });
+  await collapse.focus();
+  await page.keyboard.press("Enter");
+  await expect(ui.locator("#mobile-sidebar-toggle")).toBeFocused();
+  await expect(draft).toHaveValue("Half a thought");
+  expect(Math.abs((await fromEnd()) - scrolled)).toBeLessThanOrEqual(1);
+  await draft.fill("");
   await expect(header.locator(".mobile-tab-strip [data-pane-choice]").first()).toBeHidden();
   const title = header.getByRole("heading", { level: 1 });
   await expect(title).toHaveText(/\S/);
   const name = await title.boundingBox();
   const toggle = await ui.locator("#mobile-sidebar-toggle").boundingBox();
-  const moved = await header.locator("[data-new-tab-trigger]").boundingBox();
-  if (!name || !toggle || !moved) throw new Error("Missing title");
+  const moved = await more.boundingBox();
+  const pill = await title.getByRole("button").boundingBox();
+  if (!name || !toggle || !moved || !pill) throw new Error("Missing title");
   expect(name.x).toBeGreaterThanOrEqual(toggle.x + toggle.width);
   expect(name.x + name.width).toBeLessThanOrEqual(moved.x);
+  // The clock, the signal and two live activities take the corner, so the name gives up the middle
+  // of the screen and stands as near it as "…" lets it.
+  expect(pill.x + pill.width).toBeLessThanOrEqual(moved.x - 8);
+  expect(moved.x + moved.width).toBeLessThanOrEqual(pose.width - 228);
+  expect(moved.y + moved.height).toBeLessThanOrEqual(pose.safe.top);
+  expect(toggle.y).toBeGreaterThanOrEqual(12);
   expect((await header.boundingBox())?.height).toBe(pose.safe.top);
   await page.screenshot({ path: test.info().outputPath("duo-upright-collapsed.png") });
   // With no tab to hold, the name opens the tab's menu, and a chevron beside it says so.
@@ -542,6 +564,39 @@ test("an unfolded iPhone Duo held upright puts the header's controls beside the 
   await expect(menu.getByRole("menuitem", { name: "Close tab", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
+  // "…" opens one sheet with what had a button each, and each row does what its button did. The
+  // New tab sheet gives focus back to "…" when it closes.
+  await more.click();
+  const sheet = ui.getByRole("dialog", { name: "More", exact: true });
+  await expect(sheet.getByRole("menuitem")).toHaveText([/^New tab$/, /^Changes/, /^Files$/]);
+  await page.screenshot({ path: test.info().outputPath("duo-upright-more.png") });
+  await sheet.getByRole("menuitem", { name: "New tab", exact: true }).click();
+  await expect(ui.getByRole("dialog", { name: "New tab", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(more).toBeFocused();
+  await more.click();
+  await sheet.getByRole("menuitem", { name: "Changes" }).click();
+  const changes = ui.getByRole("complementary", { name: "Changes" });
+  await expect(changes).toBeVisible();
+  await expect(more).toBeFocused();
+  await changes.getByRole("button", { name: "Close changes", exact: true }).click();
+  await expect(more).toBeFocused();
+  // Escape closes the panel while focus is still on "…", which opened it.
+  await more.click();
+  await sheet.getByRole("menuitem", { name: "Changes" }).click();
+  await expect(changes).toBeVisible();
+  await expect(more).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(changes).toBeHidden();
+  await expect(more).toBeFocused();
+  await more.click();
+  await sheet.getByRole("menuitem", { name: "Files", exact: true }).click();
+  await expect(ui.locator("#mobile-project-files")).toBeVisible();
+  await ui
+    .locator("#mobile-project-files")
+    .getByRole("button", { name: "Back to chat", exact: true })
+    .click();
+  await expect(more).toBeFocused();
   // The sidebar it opens again lists the tabs, and the title leaves with it.
   await ui.getByRole("button", { name: "Expand sidebar", exact: true }).click();
   await expect(title).toHaveCount(0);
@@ -639,7 +694,8 @@ test("a tab picked upright is the one on screen when an unfolded iPhone Duo turn
 }) => {
   const ui = await openDuo(page, duo.unfoldedPortrait, duo.unfoldedLandscape);
   for (let added = 0; added < 3; added += 1) {
-    await ui.getByRole("button", { name: "New tab", exact: true }).click();
+    await ui.getByRole("button", { name: "More", exact: true }).click();
+    await ui.getByRole("menuitem", { name: "New tab", exact: true }).click();
     await ui
       .getByRole("dialog", { name: "New tab", exact: true })
       .getByRole("button", { name: "New chat", exact: true })
@@ -739,7 +795,9 @@ async function chatStart(ui: ReturnType<Page["frameLocator"]>) {
     const button = box(
       list.closest(".chat-timeline-shell")?.querySelector(".message-list-trigger"),
     );
-    const header = box(document.querySelector(".mobile-header-actions, .mobile-icon"));
+    const header = box(
+      document.querySelector(".mobile-header :is(.mobile-header-actions, .mobile-icon)"),
+    );
     if (!first || !header) throw new Error("Missing the chat's first row or the header");
     return {
       gap: Math.round(first.top - header.bottom),
@@ -761,16 +819,11 @@ for (const [name, pose] of [["upright", duo.unfoldedPortrait]] as const)
     // 16px under the header, whose buttons end 12px above its edge; the message button, where a
     // pane is narrow enough to have one, is beside the first row and not over it.
     await expect.poll(() => chatStart(ui)).toEqual({ gap: 28, covered: false });
-    // Beside the open sidebar the row has no name to shorten, so Changes keeps to its icon's width
-    // and never reaches the sidebar's button; with the name back it shows the change's size again.
-    const changes = ui.locator('.mobile-header .mobile-tab-strip-new[aria-label="Changes"]');
-    await expect(changes).toHaveClass(/mobile-icon/);
     await ui.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
     await expect(ui.locator(".mobile-sidebar")).toHaveAttribute("aria-hidden", "true");
     await expect.poll(() => chatStart(ui)).toEqual({ gap: 28, covered: false });
-    await expect(changes).not.toHaveClass(/mobile-icon/);
     // Scrolled up, the chat runs behind the row to the screen's edge and only dims on the way, so
-    // what it passes behind stands on glass: the tab's name, Changes and New tab.
+    // what it passes behind stands on glass: the tab's name and "…".
     expect(
       await ui.locator(".mobile-pane .chat-timeline-shell .ds-edge-fade").evaluate((element) => {
         const style = getComputedStyle(element);
@@ -782,8 +835,7 @@ for (const [name, pose] of [["upright", duo.unfoldedPortrait]] as const)
     ).toEqual([`${-pose.safe.top}px`, `${2 * pose.safe.top}px`]);
     for (const control of [
       ui.locator(".mobile-header [data-tab-title]"),
-      ui.locator('.mobile-header .mobile-tab-strip-new[aria-label="Changes"]'),
-      ui.locator(".mobile-header [data-new-tab-trigger]"),
+      ui.locator('.mobile-header .mobile-tab-strip-new[aria-label="More"]'),
     ])
       await expect(control).toHaveClass(/mobile-glass/);
   });

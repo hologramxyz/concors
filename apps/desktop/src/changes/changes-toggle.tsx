@@ -5,11 +5,8 @@ import { PaneHeaderButton } from "@/components/ui/pane-header";
 import { describeChange, type ChangeSummary } from "./change-summary";
 import { toggleChanges, useChangesOpen } from "./open";
 
-/**
- * Opens and shuts a chat's Changes panel: in a pane's header on a desktop, and in the tab strip on a
- * phone, which passes the strip's own button class.
- */
-function ChangeSize({ summary }: { summary: ChangeSummary }) {
+/** The size of a change as its lines added and removed, or its files when there are no lines. */
+export function ChangeSize({ summary }: { summary: ChangeSummary }) {
   const lines = summary.additions + summary.deletions;
   return (
     <span data-change-size className="text-xs tabular-nums">
@@ -31,6 +28,10 @@ function ChangeSize({ summary }: { summary: ChangeSummary }) {
   );
 }
 
+/**
+ * Opens and shuts a chat's Changes panel: in a pane's header on a desktop, and in the tab strip on a
+ * phone, which passes the strip's own button class.
+ */
 export function ChangesToggle({
   sessionId,
   className,
