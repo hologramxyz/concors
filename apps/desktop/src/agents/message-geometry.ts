@@ -15,3 +15,20 @@ export function firstBelow(
   }
   return low;
 }
+
+/** Where a message stood in the chat's viewport, and the size it had there. */
+export interface RowOffset {
+  id: string;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/** Where a remembered message's top belongs now. A message read partway down that was rewrapped
+ * to another width keeps the same share of itself above the fold, so the line being read stays
+ * put and not just the message's top. A message that only grew (a reply still being written)
+ * keeps its top: what was added is below the reader. */
+export function heldTop(saved: RowOffset, now: Pick<DOMRect, "width" | "height">) {
+  if (saved.top >= 0 || !saved.height || Math.abs(now.width - saved.width) < 1) return saved.top;
+  return (saved.top * now.height) / saved.height;
+}

@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { firstBelow } from "./message-geometry";
+import { firstBelow, heldTop } from "./message-geometry";
 
 it("distinguishes partially visible rows from prompts starting below the reading line", () => {
   const rows = [0, 15.5, 15.5, 92, 110].map((top, i, offsets) => ({
@@ -18,4 +18,15 @@ it("locates a message near the end of a full window within eight layout reads", 
   const rows = Array.from({ length: 240 }, (_, i) => ({ getBoundingClientRect: () => measure(i) }));
   expect(firstBelow(rows, 9300, "bottom")).toBe(232);
   expect(measure.mock.calls.length).toBeLessThanOrEqual(8);
+});
+
+it("keeps the line being read in place when a message is rewrapped to another width", () => {
+  const saved = { id: "reply", top: -300, width: 400, height: 900 };
+  // A third of the reply was above the fold, and still is at its new height.
+  expect(heldTop(saved, { width: 640, height: 600 })).toBe(-200);
+  expect(heldTop({ ...saved, top: -200, width: 640, height: 600 }, saved)).toBe(-300);
+  // A reply still being written grows below the reader.
+  expect(heldTop(saved, { width: 400, height: 1200 })).toBe(-300);
+  // A message that starts on screen is held by its top.
+  expect(heldTop({ ...saved, top: 24 }, { width: 640, height: 600 })).toBe(24);
 });

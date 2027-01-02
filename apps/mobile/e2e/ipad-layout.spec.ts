@@ -1,12 +1,13 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { drag, hold } from "./support/swipe";
+import { LONG_REPLY_FLAG, longReplyId } from "../src/demo/fixtures";
 
 // The app runs on iPad, so the workspace must use a landscape screen without stretching
 // phone-shaped pieces across it: the chat keeps its readable column and sheets stay centered.
 test.use({ viewport: { width: 1180, height: 820 } });
 
-async function openDemoProject(page: Page) {
-  await page.goto("/?view=workspaces");
+async function openDemoProject(page: Page, flag?: string) {
+  await page.goto(flag ? `/?view=workspaces&${flag}` : "/?view=workspaces");
   await page.getByRole("button", { name: "Explore demo" }).click();
   return page.frameLocator('iframe[title="Concors project"]');
 }
@@ -75,7 +76,7 @@ const duo = {
 type DuoPose = (typeof duo)[keyof typeof duo];
 
 /** `turned` is the pose a test turns the phone to, whose safe area the window then reports. */
-async function openDuo(page: Page, pose: DuoPose, turned?: DuoPose) {
+async function openDuo(page: Page, pose: DuoPose, turned?: DuoPose, flag?: string) {
   await page.setViewportSize({ width: pose.width, height: pose.height });
   await page.addInitScript(
     ({ pose, turned }) => {
@@ -91,7 +92,7 @@ async function openDuo(page: Page, pose: DuoPose, turned?: DuoPose) {
     },
     { pose, turned },
   );
-  const ui = await openDemoProject(page);
+  const ui = await openDemoProject(page, flag);
   await expect(ui.locator(".mobile-shell")).toBeVisible();
   return ui;
 }
@@ -734,6 +735,51 @@ test("a chat read above its end stays on that message when the sidebar closes an
   await expect.poll(reading).toEqual(before);
   await toggle("Expand sidebar", false);
   await expect.poll(reading).toEqual(before);
+});
+
+test("a long reply read partway down stays on that line when the sidebar closes and opens", async ({
+  page,
+}) => {
+  const ui = await openDuo(page, duo.unfoldedPortrait, undefined, LONG_REPLY_FLAG);
+  const timeline = ui
+    .locator('.mobile-pane [aria-label="Chat timeline"]')
+    .filter({ visible: true })
+    .first();
+  const reply = timeline.locator(`[data-message-id="${longReplyId}"]`);
+  await expect(reply).toBeVisible();
+  await timeline.hover();
+  await page.mouse.wheel(0, -900);
+  await expect(ui.getByRole("button", { name: "Latest", exact: true })).toBeVisible();
+  await page.waitForTimeout(600);
+  // The numbered paragraph at the top of the chat, and how far down the chat it stands.
+  const reading = () =>
+    timeline.evaluate((list, id) => {
+      const top = list.getBoundingClientRect().top;
+      const lines = [...list.querySelectorAll<HTMLElement>(`[data-message-id="${id}"] li`)];
+      const line = lines.findIndex((item) => item.getBoundingClientRect().bottom > top);
+      const item = lines[line];
+      if (!item) throw new Error("Missing line");
+      return { line, top: item.getBoundingClientRect().top - top };
+    }, longReplyId);
+  const height = async () => (await reply.boundingBox())?.height ?? 0;
+  const sidebar = ui.locator(".mobile-sidebar");
+  const before = await reading();
+  const narrow = await height();
+  // The reply starts above the screen: its top alone says nothing about the line on screen.
+  expect(await reply.evaluate((row) => row.getBoundingClientRect().top)).toBeLessThan(-200);
+
+  await ui.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
+  await expect(sidebar).toHaveAttribute("aria-hidden", "true");
+  await expect.poll(height).toBeLessThan(narrow - 200);
+  // Within a line of text of where it was: the paragraphs above it wrap to other line counts.
+  await expect.poll(async () => (await reading()).line).toBe(before.line);
+  expect(Math.abs((await reading()).top - before.top)).toBeLessThan(40);
+
+  await ui.getByRole("button", { name: "Expand sidebar", exact: true }).click();
+  await expect(sidebar).not.toHaveAttribute("aria-hidden", "true");
+  await expect.poll(height).toBe(narrow);
+  await expect.poll(async () => (await reading()).line).toBe(before.line);
+  expect(Math.abs((await reading()).top - before.top)).toBeLessThan(40);
 });
 
 test("a drawer opened folded does not cover the chat of a collapsed sidebar unfolded", async ({

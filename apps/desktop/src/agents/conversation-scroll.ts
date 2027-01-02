@@ -6,17 +6,12 @@ import {
   type ConversationHistory,
 } from "./conversation-history";
 import { atHistoryEdge, useHistoryInput } from "./history-input";
-import { firstBelow } from "./message-geometry";
+import { firstBelow, heldTop, type RowOffset } from "./message-geometry";
 import type { MessageEntry } from "./message-index";
 
 /** How long after a wheel or key press its scroll (smooth or kinetic) is still the user's. */
 const INPUT = 400;
 const UP_KEYS = new Set(["ArrowUp", "PageUp", "Home"]);
-
-interface RowOffset {
-  id: string;
-  top: number;
-}
 
 interface ReadingPosition extends RowOffset {
   fallback: RowOffset | undefined;
@@ -110,9 +105,10 @@ export function useConversationScroll(
       const item = findMessage(viewport, saved.id);
       if (!item) continue;
       const offset = () => item.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
-      const moved = offset() - saved.top;
+      const top = heldTop(saved, item.getBoundingClientRect());
+      const moved = offset() - top;
       if (moved) viewport.scrollTop += moved;
-      displaced.current = Math.abs(offset() - saved.top) > 1;
+      displaced.current = Math.abs(offset() - top) > 1;
       break;
     }
   }, []);
@@ -132,12 +128,13 @@ export function useConversationScroll(
     // A page can start mid-turn. When earlier calls join its first folded group,
     // the header takes a new ID. The next row still identifies the same place.
     const next = index === 0 ? rows[1] : undefined;
+    const place = (row: HTMLElement, id: string): RowOffset => {
+      const rect = row.getBoundingClientRect();
+      return { id, top: rect.top - top, width: rect.width, height: rect.height };
+    };
     anchor.current = {
-      id: item.dataset.messageId,
-      top: item.getBoundingClientRect().top - top,
-      fallback: next?.dataset.messageId
-        ? { id: next.dataset.messageId, top: next.getBoundingClientRect().top - top }
-        : undefined,
+      ...place(item, item.dataset.messageId),
+      fallback: next?.dataset.messageId ? place(next, next.dataset.messageId) : undefined,
       reset: restored.current.reset,
     };
     readingPositions.set(history, anchor.current);
