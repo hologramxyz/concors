@@ -87,7 +87,7 @@ const sharing: Sharing = {
   chats: [
     choice,
     { ...choice, sessionId: "build", title: "Build website", status: "working" },
-    { ...choice, sessionId: "bot", title: "Bot request", actionId: "request" },
+    { ...choice, sessionId: "bot", title: "Bot request", actionId: "request", roomId: ids.design },
     { ...choice, sessionId: "started", title: "Prepare a release checklist", startedBy: ids.bot },
   ],
   destinations: [
