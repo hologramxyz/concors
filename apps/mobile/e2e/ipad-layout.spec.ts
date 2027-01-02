@@ -539,18 +539,72 @@ test("a closed iPhone Duo held upright moves between the chat, the bots and Task
   await expect(ui.getByRole("menuitem")).toHaveText(["Files", "Changes", "Messages"]);
   await ui.getByRole("menuitem", { name: "Messages" }).click();
   await expect(ui.getByRole("dialog", { name: "Your messages" })).toBeVisible();
-  // Closed, focus is back on "…": the buttons these would return it to are out of sight.
+  // However each closes, focus is back on "…": the buttons these would return it to are out of
+  // sight, and nothing on a closed Duo may leave the keyboard on the page's body.
+  const more = ui.locator(".mobile-header .mobile-strip-more");
+  const messages = ui.getByRole("dialog", { name: "Your messages" });
   await page.keyboard.press("Escape");
-  await expect(ui.locator(".mobile-header .mobile-strip-more")).toBeFocused();
-  await ui.locator(".mobile-header .mobile-strip-more").click();
+  await expect(more).toBeFocused();
+  await more.click();
+  await ui.getByRole("menuitem", { name: "Messages" }).click();
+  await messages.getByRole("button", { name: "Close messages" }).click();
+  await expect(more).toBeFocused();
+  await more.click();
+  await ui.getByRole("menuitem", { name: "Messages" }).click();
+  await messages.locator("button:not([aria-label])").first().click();
+  await expect(messages).toBeHidden();
+  await expect(more).toBeFocused();
+
+  const files = ui.locator("#mobile-project-files");
+  await more.click();
   await ui.getByRole("menuitem", { name: "Files" }).click();
   await ui.getByRole("button", { name: "Back to chat" }).click();
-  await expect(ui.locator(".mobile-header .mobile-strip-more")).toBeFocused();
-  await ui.locator(".mobile-header .mobile-strip-more").click();
+  await expect(more).toBeFocused();
+  await more.click();
+  await ui.getByRole("menuitem", { name: "Files" }).click();
+  await expect(files.locator(":focus")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(more).toBeFocused();
+  await more.click();
+  await ui.getByRole("menuitem", { name: "Files" }).click();
+  await expect(files.locator(":focus")).toHaveCount(1);
+  await ui
+    .locator("body")
+    .evaluate(() =>
+      document.dispatchEvent(new CustomEvent("concors-native-swipe", { detail: "right" })),
+    );
+  await expect(files).toHaveAttribute("data-open", "false");
+  await expect(more).toBeFocused();
+
+  // Changes opens beside the chat and takes no focus of its own, so "…" keeps it.
+  const changes = ui.locator('.mobile-pane [aria-label="Changes"]').first();
+  await more.click();
   await ui.getByRole("menuitem", { name: "Changes" }).click();
-  await expect(ui.locator('.mobile-pane [aria-label="Changes"]').first()).toBeVisible();
-  await ui.locator(".mobile-header .mobile-strip-more").click();
+  await expect(changes).toBeVisible();
+  await expect(more).toBeFocused();
+  await more.click();
   await ui.getByRole("menuitem", { name: "Changes" }).click();
+  await expect(changes).toBeHidden();
+  await expect(more).toBeFocused();
+  // Escape closes it from "…" too, where focus is left once it opens.
+  await more.click();
+  await ui.getByRole("menuitem", { name: "Changes" }).click();
+  await expect(changes).toBeVisible();
+  await expect(more).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(changes).toBeHidden();
+  await expect(more).toBeFocused();
+  await more.click();
+  await ui.getByRole("menuitem", { name: "Changes" }).click();
+  await changes.getByRole("button", { name: "Close changes" }).click();
+  await expect(changes).toBeHidden();
+  await expect(more).toBeFocused();
+  await more.click();
+  await ui.getByRole("menuitem", { name: "Changes" }).click();
+  await changes.getByRole("button", { name: "Close changes" }).focus();
+  await page.keyboard.press("Escape");
+  await expect(changes).toBeHidden();
+  await expect(more).toBeFocused();
 
   // Tasks keeps the pill in place and marks itself; the sidebar's button stays under the clock and
   // "…" goes, with no chat for it to act on.
@@ -635,15 +689,15 @@ test("an unfolded iPhone Duo held upright puts the header's controls beside the 
   const end = await more.boundingBox();
   const head = await ui.locator(".mobile-sidebar-head > :first-child").boundingBox();
   if (!row || !end || !head) throw new Error("Missing header");
-  // The controls end where the status bar's strip does, level with the sidebar's.
-  expect(row.y + row.height).toBeLessThanOrEqual(pose.safe.top);
-  expect(row.y).toBeGreaterThanOrEqual(12);
+  // The sidebar's own controls sit in the status bar's strip. Beside the open sidebar the clock,
+  // the signal and two live activities leave the chat's header no room there, so its row runs the
+  // pane's whole width under the strip. The sidebar lists the tabs: the header keeps one row,
+  // ending in one "…" that holds New tab, Changes and Files in place of a button each.
   expect(head.y + head.height).toBeLessThanOrEqual(pose.safe.top);
-  // They stop short of the clock in the corner. Beside the open sidebar the row has no room for
-  // the tabs, and the sidebar lists them: the header keeps one row, ending in one "…" that holds
-  // New tab, Changes and Files in place of a button each.
-  expect(end.x + end.width).toBeLessThanOrEqual(pose.width - 132);
-  expect(end.y + end.height).toBeLessThanOrEqual(pose.safe.top);
+  expect(row.y).toBeGreaterThanOrEqual(pose.safe.top);
+  expect(end.y).toBe(row.y);
+  expect(end.x + end.width).toBeGreaterThan(pose.width - 228);
+  expect(end.x + end.width).toBeLessThanOrEqual(pose.width - 12);
   await expect(header.locator(".mobile-tab-strip [data-pane-choice]").first()).toBeHidden();
   await expect(ui.locator("#mobile-files-toggle")).toBeHidden();
   await expect(header.getByRole("button", { name: "New tab", exact: true })).toHaveCount(0);
@@ -654,7 +708,22 @@ test("an unfolded iPhone Duo held upright puts the header's controls beside the 
   await page.screenshot({ path: test.info().outputPath("duo-upright-header.png") });
   // Collapsing the sidebar leaves the tabs out of the row the clock shares: it names the tab on
   // screen, in the room between the sidebar button and New tab, and is still one row.
-  await ui.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
+  // The row moves up beside the clock; what was typed and where the chat was scrolled to stay.
+  const draft = ui.locator(".mobile-pane form").last().getByRole("textbox");
+  await draft.fill("Half a thought");
+  const timeline = ui
+    .locator('.mobile-pane [aria-label="Chat timeline"]')
+    .filter({ visible: true });
+  const fromEnd = () =>
+    timeline.first().evaluate((list) => list.scrollHeight - list.clientHeight - list.scrollTop);
+  const scrolled = await fromEnd();
+  const collapse = ui.getByRole("button", { name: "Collapse sidebar", exact: true });
+  await collapse.focus();
+  await page.keyboard.press("Enter");
+  await expect(ui.locator("#mobile-sidebar-toggle")).toBeFocused();
+  await expect(draft).toHaveValue("Half a thought");
+  expect(Math.abs((await fromEnd()) - scrolled)).toBeLessThanOrEqual(1);
+  await draft.fill("");
   await expect(header.locator(".mobile-tab-strip [data-pane-choice]").first()).toBeHidden();
   const title = header.getByRole("heading", { level: 1 });
   await expect(title).toHaveText(/\S/);
@@ -666,10 +735,14 @@ test("an unfolded iPhone Duo held upright puts the header's controls beside the 
   expect(name.x).toBeGreaterThanOrEqual(toggle.x + toggle.width);
   expect(name.x + name.width).toBeLessThanOrEqual(moved.x);
   // Share is a row behind "…" where the chat can be shared, never a button that pushes the name
-  // off the middle.
+  // further aside.
   await expect(header.locator("[data-chat-access]")).toBeHidden();
-  // The name is in the middle of the screen, not of the room the buttons leave it.
-  expect(Math.abs(pill.x + pill.width / 2 - pose.width / 2)).toBeLessThanOrEqual(8);
+  // The clock, the signal and two live activities take the corner, so the name gives up the middle
+  // of the screen and stands as near it as "…" lets it.
+  expect(pill.x + pill.width).toBeLessThanOrEqual(moved.x - 8);
+  expect(moved.x + moved.width).toBeLessThanOrEqual(pose.width - 228);
+  expect(moved.y + moved.height).toBeLessThanOrEqual(pose.safe.top);
+  expect(toggle.y).toBeGreaterThanOrEqual(12);
   expect((await header.boundingBox())?.height).toBe(pose.safe.top);
   await page.screenshot({ path: test.info().outputPath("duo-upright-collapsed.png") });
   // With no tab to hold, the name opens the tab's menu, and a chevron beside it says so.
@@ -697,6 +770,14 @@ test("an unfolded iPhone Duo held upright puts the header's controls beside the 
   await expect(changes).toBeVisible();
   await expect(more).toBeFocused();
   await changes.getByRole("button", { name: "Close changes", exact: true }).click();
+  await expect(more).toBeFocused();
+  // Escape closes the panel while focus is still on "…", which opened it.
+  await more.click();
+  await sheet.getByRole("menuitem", { name: "Changes" }).click();
+  await expect(changes).toBeVisible();
+  await expect(more).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(changes).toBeHidden();
   await expect(more).toBeFocused();
   await more.click();
   await sheet.getByRole("menuitem", { name: "Files", exact: true }).click();
@@ -862,13 +943,14 @@ test("a folded iPhone Duo on its side has no bar over the chat and picks its pan
   const column = pose.width - pose.safe.right;
   await expect(ui.locator(".mobile-header [data-pane-choice]").first()).toBeHidden();
   expect((await ui.locator(".mobile-header").boundingBox())?.height).toBe(0);
-  // The project's buttons stand under the clock, clear of the chat and the composer.
+  // The project's buttons stand under the clock, clear of the chat and the composer. Files,
+  // changes and message navigation are behind "…", as upright: the screen is too short for a
+  // button over the chat's top.
+  for (const folded of ["#mobile-files-toggle", '.mobile-header [aria-label="Changes"]'])
+    await expect(ui.locator(folded).first()).toBeHidden();
+  await expect(ui.locator(".mobile-pane .message-list-trigger").first()).toBeHidden();
   let foot = 160;
-  for (const selector of [
-    "#mobile-sidebar-toggle",
-    "#mobile-files-toggle",
-    '.mobile-header [aria-label="Changes"]',
-  ]) {
+  for (const selector of ["#mobile-sidebar-toggle", ".mobile-header .mobile-strip-more"]) {
     const button = await ui.locator(selector).first().boundingBox();
     if (!button) throw new Error(`Missing ${selector}`);
     expect(button.x).toBeGreaterThanOrEqual(column);
@@ -904,7 +986,9 @@ async function chatStart(ui: ReturnType<Page["frameLocator"]>) {
     const button = box(
       list.closest(".chat-timeline-shell")?.querySelector(".message-list-trigger"),
     );
-    const header = box(document.querySelector(".mobile-header-actions, .mobile-icon"));
+    const header = box(
+      document.querySelector(".mobile-header :is(.mobile-header-actions, .mobile-icon)"),
+    );
     if (!first || !header) throw new Error("Missing the chat's first row or the header");
     return {
       gap: Math.round(first.top - header.bottom),
@@ -968,13 +1052,14 @@ for (const [name, pose] of [
       if (!first || !button) throw new Error("Missing the chat's first row or its message button");
       return {
         top: Math.round(first.top),
-        button: Math.round(button.top),
-        clear: first.top >= button.bottom || first.right <= button.left,
+        button: button.height ? Math.round(button.top) : null,
+        clear: !button.height || first.top >= button.bottom || first.right <= button.left,
       };
     });
     // No bar: the message button keeps the pane's gap from the top edge, and the first row is under
-    // it or, where the pane has room, beside it.
-    expect(start.button).toBe(12);
+    // it or, where the pane has room, beside it. Folded, message navigation is behind "…" and
+    // nothing stands over the chat.
+    expect(start.button).toBe(pose === duo.foldedLandscape ? null : 12);
     expect(start.top).toBeLessThan(108);
     expect(start.clear).toBe(true);
     // The buttons are under the clock, so nothing fades or blurs the chat's top as it scrolls.

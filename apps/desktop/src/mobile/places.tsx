@@ -1,8 +1,28 @@
-import { cloneElement, isValidElement, type ReactElement, type ReactNode } from "react";
-import { Ellipsis, FileDiff, FolderOpen, Home, Menu, SquareKanban, TextSearch } from "lucide-react";
-import { toggleChanges } from "@/changes/open";
+import {
+  cloneElement,
+  isValidElement,
+  useEffect,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from "react";
+import {
+  Ellipsis,
+  Eye,
+  FileDiff,
+  FolderOpen,
+  Home,
+  Lock,
+  Menu,
+  SquareKanban,
+  TextSearch,
+} from "lucide-react";
+import { setChangesOpen, toggleChanges, useChangesOpen } from "@/changes/open";
 import { DialogClose } from "@/components/ui/dialog";
 import { RowMenuItem, RowMenuSheet } from "@/components/row-menu-sheet";
+import { useChatAccessRow } from "@/team/chat-access";
+import { ChatVisibility } from "@/team/share-controls";
 import { useTeam } from "@/team/state";
 
 type Place = "home" | "bots" | "tasks";
@@ -95,6 +115,16 @@ function messagesTrigger() {
 }
 
 /**
+ * Puts focus back on "…" once a row's step is done: the row took it, and the button that would
+ * otherwise get it back is out of sight.
+ */
+function focusMore() {
+  requestAnimationFrame(() =>
+    document.querySelector<HTMLElement>(".mobile-strip-more")?.focus({ preventScroll: true }),
+  );
+}
+
+/**
  * Opens the chat's messages from "…". Focus goes back to "…" when they close, since the button
  * they would return it to is out of sight.
  */
@@ -105,9 +135,7 @@ function openMessages() {
   const closed = new MutationObserver(() => {
     if (trigger.dataset.state !== "closed") return;
     closed.disconnect();
-    requestAnimationFrame(() =>
-      document.querySelector<HTMLElement>(".mobile-strip-more")?.focus({ preventScroll: true }),
-    );
+    focusMore();
   });
   closed.observe(trigger, { attributes: true, attributeFilter: ["data-state"] });
 }
@@ -124,16 +152,96 @@ function MessagesItem() {
 
 /**
  * "…" under the clock on a closed Duo held upright: what acts on the chat on screen, so the strip
- * keeps one button for all of it and the pill at its foot has the room.
+ * keeps one button for all of it and the pill at its foot has the room. A phone's row shows it
+ * while a bot's status is there, which leaves no room for files, changes and messages (mobile.css).
  */
 export function ChatMore({
   session,
   onFiles,
+  share = true,
 }: {
   /** The chat on screen, whose changes and messages it opens; none on a terminal. */
   session: string | undefined;
   onFiles: () => void;
+  /** Whether Share is one of its rows: not where the row keeps its own Share button. */
+  share?: boolean;
 }) {
+  const access = useChatAccessRow(share ? session : undefined);
+  const [accessOpen, setAccessOpen] = useState(false);
+  // The sheet goes with its row: another chat, or nothing left to share, must not find it open.
+  const accessKey = access ? session : undefined;
+  const [accessFor, setAccessFor] = useState(accessKey);
+  if (accessFor !== accessKey) {
+    setAccessFor(accessKey);
+    setAccessOpen(false);
+  }
+  return (
+    <>
+      {session && share && (
+        <ChatVisibility
+          key={session}
+          sessionId={session}
+          parts="sheet"
+          surface={{
+            open: accessOpen,
+            onOpenChange: setAccessOpen,
+            // "…" opened it, so focus goes back there.
+            returnFocus: () => document.querySelector<HTMLElement>(".mobile-strip-more"),
+          }}
+        />
+      )}
+      <ChatMoreMenu session={session} onFiles={onFiles}>
+        {access && (
+          <RowMenuItem
+            icon={access.shared ? <Eye /> : <Lock />}
+            onSelect={() => setAccessOpen(true)}
+          >
+            {access.label}
+          </RowMenuItem>
+        )}
+      </ChatMoreMenu>
+    </>
+  );
+}
+
+function ChatMoreMenu({
+  session,
+  onFiles,
+  children,
+}: {
+  session: string | undefined;
+  onFiles: () => void;
+  children: ReactNode;
+}) {
+  // Changes has no button of its own here, so however it closes (its "×", Escape, "…" again) the
+  // focus its panel held comes back to "…" rather than to nothing.
+  const changes = useChangesOpen(session);
+  const hadChanges = useRef(changes);
+  useEffect(() => {
+    const closed = hadChanges.current && !changes;
+    hadChanges.current = changes;
+    if (!closed) return;
+    const frame = requestAnimationFrame(() => {
+      const held = document.activeElement;
+      if (!held || held === document.body || held.closest(".changes-panel"))
+        document.querySelector<HTMLElement>(".mobile-strip-more")?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [changes]);
+  // Focus stays on "…" once it has opened the panel, outside the panel's own Escape, so Escape
+  // there closes the panel too.
+  const openChanges = changes ? session : undefined;
+  useEffect(() => {
+    if (!openChanges) return;
+    const close = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (!document.activeElement?.matches(".mobile-strip-more")) return;
+      event.preventDefault();
+      setChangesOpen(openChanges, false);
+    };
+    document.addEventListener("keydown", close);
+    return () => document.removeEventListener("keydown", close);
+  }, [openChanges]);
   return (
     <RowMenuSheet
       label="More"
@@ -145,11 +253,18 @@ export function ChatMore({
         Files
       </RowMenuItem>
       {session && (
-        <RowMenuItem icon={<FileDiff />} onSelect={() => toggleChanges(session)}>
+        <RowMenuItem
+          icon={<FileDiff />}
+          onSelect={() => {
+            toggleChanges(session);
+            focusMore();
+          }}
+        >
           Changes
         </RowMenuItem>
       )}
       {session && <MessagesItem />}
+      {children}
     </RowMenuSheet>
   );
 }

@@ -28,7 +28,14 @@
    leaving the strip empty above them; only the row under them starts below it. */
 :root[data-status-corner] {
   --mobile-header-top: calc(var(--mobile-safe-top) - 68px);
-  --mobile-status-corner: 132px;
+  --mobile-status-corner: 228px;
+}
+/* Beside an open sidebar the clock's corner leaves a page's title and a project's bots no room, so
+   there the header goes back under the status bar and runs the pane's whole width. */
+:root[data-status-corner] .mobile-shell[data-sidebar-docked="true"] .mobile-workspace {
+  --mobile-header-top: var(--mobile-safe-top);
+  --mobile-header-height: calc(68px + var(--mobile-header-top));
+  --mobile-status-corner: 0px;
 }
 :root:has(.mobile-header .mobile-tab-strip) {
   --mobile-strip-height: 44px;
@@ -2456,7 +2463,8 @@ body {
 }
 /* Glass to match the web header's controls, so it stays on web and Android beside them.
    Rows run the full width, so a narrower chat column would cost every message for one button. */
-.mobile-main:not(:has(.mobile-header [data-native-surface="true"])) .message-list-trigger {
+.mobile-main:not(:has(.mobile-header [data-native-surface="true"])) .message-list-trigger,
+.mobile-header:is([data-floating-buttons], [data-no-top-bar]) [data-chat-access] button {
   border-color: color-mix(in srgb, var(--border) 50%, transparent);
   box-shadow:
     inset 0 1px 0 #ffffff38,
@@ -2464,14 +2472,16 @@ body {
     0 1px 3px #00000008;
 }
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .mobile-main:not(:has(.mobile-header [data-native-surface="true"])) .message-list-trigger {
+  .mobile-main:not(:has(.mobile-header [data-native-surface="true"])) .message-list-trigger,
+  .mobile-header:is([data-floating-buttons], [data-no-top-bar]) [data-chat-access] button {
     background: color-mix(in srgb, var(--background) 38%, transparent);
     -webkit-backdrop-filter: blur(24px) saturate(1.6);
     backdrop-filter: blur(24px) saturate(1.6);
   }
 }
 @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
-  .mobile-main:not(:has(.mobile-header [data-native-surface="true"])) .message-list-trigger {
+  .mobile-main:not(:has(.mobile-header [data-native-surface="true"])) .message-list-trigger,
+  .mobile-header:is([data-floating-buttons], [data-no-top-bar]) [data-chat-access] button {
     background: var(--background);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
@@ -2572,10 +2582,31 @@ body {
 .mobile-header[data-floating-buttons] .mobile-tab-strip > [data-chat-access] {
   pointer-events: auto;
 }
-/* Combined branch only: who has the chat stays in the row, as phone sharing puts it in the strip. */
+/* Who has the chat (Share, a bot's status, where it was forked from) stays in the row with
+   Changes: the tabs went to the sidebar, and these have nowhere else on a phone. */
 .mobile-header[data-floating-buttons]
   .mobile-tab-strip
   > :not(.mobile-tab-strip-new[aria-label="Changes"], [data-chat-access]) {
+  display: none;
+}
+/* They are as wide as what they say ("Shared", a bot's status), so the message button cannot count
+   its way past them: it stands after the sidebar's button instead. */
+.mobile-main:has(> .mobile-header[data-floating-buttons] [data-chat-access] button):not(
+    :has(.mobile-notice)
+  )
+  .mobile-pane
+  .message-list-trigger {
+  right: auto;
+  left: calc(max(12px, var(--mobile-safe-left)) + 54px);
+}
+/* A bot's status fills the row on a phone: with it, files, changes and the message button have no
+   room, and go behind "…" as they do on a closed Duo. Nothing moves down onto the chat. */
+.mobile-header[data-floating-buttons]:not(:has([data-bot-work])) .mobile-strip-more,
+.mobile-header[data-floating-buttons]:has([data-bot-work])
+  :is(#mobile-files-toggle, .mobile-tab-strip-new[aria-label="Changes"]),
+.mobile-main:has(> .mobile-header[data-floating-buttons] [data-bot-work])
+  .mobile-pane
+  .message-list-trigger {
   display: none;
 }
 :root:has(.mobile-header[data-floating-buttons]) {
@@ -2613,21 +2644,6 @@ body {
           var(--mobile-floating-bot, 0)
       )
   );
-}
-/* Combined branch only: who has the chat is as wide as it says ("Shared", a bot's status), so the
-   message button cannot count its way past it: it stands after the sidebar button instead. */
-.mobile-main:has(> .mobile-header[data-floating-buttons] [data-chat-access] button):not(
-    :has(.mobile-notice)
-  )
-  .mobile-pane
-  .message-list-trigger {
-  right: auto;
-  left: calc(max(12px, var(--mobile-safe-left)) + 54px);
-}
-/* Combined branch only: a bot at work shows its face and no words here ("Needs you" is as wide as
-   the room between the message button and Changes); its name and status stay in the label. */
-.mobile-header[data-floating-buttons] [data-chat-access] [data-bot-work] > .truncate {
-  display: none;
 }
 .mobile-main:has(> .mobile-header[data-floating-buttons]):not(:has(.mobile-notice))
   .mobile-pane
@@ -2753,8 +2769,69 @@ body {
   display: contents;
 }
 .mobile-header[data-no-top-bar]
-  :is(.mobile-header-space, .mobile-tab-strip > :not(.mobile-tab-strip-new[aria-label="Changes"])) {
+  :is(
+    .mobile-header-space,
+    .mobile-tab-strip > :not(.mobile-tab-strip-new[aria-label="Changes"], [data-chat-access])
+  ) {
   display: none;
+}
+/* Who has the chat (Share, a bot's status, where it was forked from) has no bar to stand in and is
+   too wide for the strip, so it stands over the chat's top corner, beside the message button. */
+.mobile-header[data-no-top-bar] .mobile-tab-strip > [data-chat-access] {
+  position: absolute;
+  z-index: 30;
+  top: calc(var(--mobile-safe-top) + 12px);
+  right: calc(var(--mobile-safe-right) + 68px);
+  height: 44px;
+  pointer-events: auto;
+}
+/* On a closed Duo the strip has room under "…": a bot's status is its avatar there, with the dot when it
+   needs the person, and a fork's mark stands under it. Neither covers a message. */
+.mobile-header[data-no-top-bar][data-strip-more] .mobile-tab-strip > [data-chat-access] {
+  top: calc(var(--mobile-clock-strip-top) + 104px);
+  right: var(--mobile-clock-strip-inset);
+  flex-direction: column;
+  gap: 8px;
+  height: auto;
+}
+.mobile-header[data-strip-more] [data-chat-access] button {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 9999px;
+  /* The dot stands on the circle's edge, as on the bots' button. */
+  overflow: visible;
+}
+.mobile-header[data-strip-more] [data-bot-work] > :is(.truncate, svg:last-of-type) {
+  display: none;
+}
+.mobile-header[data-strip-more] [data-bot-needs] {
+  display: contents;
+}
+.mobile-header[data-strip-more] [data-bot-needs] > span {
+  top: 5px;
+  right: 5px;
+}
+/* On its side the bots' button is in the strip too, under "…", and these come after it. */
+.mobile-header[data-no-top-bar][data-strip-more]:not([data-places])
+  .mobile-tab-strip
+  > [data-chat-access] {
+  top: calc(var(--mobile-clock-strip-top) + 156px);
+}
+.mobile-header[data-strip-more]:not([data-places])
+  :is(#mobile-files-toggle, .mobile-tab-strip-new[aria-label="Changes"]),
+.mobile-main:has(> .mobile-header[data-strip-more]:not([data-places]))
+  .mobile-pane
+  .message-list-trigger {
+  display: none;
+}
+.mobile-header[data-strip-more]:not([data-places]) .mobile-strip-more {
+  position: absolute;
+  z-index: 30;
+  top: calc(var(--mobile-clock-strip-top) + 52px);
+  right: var(--mobile-clock-strip-inset);
+  pointer-events: auto;
 }
 .mobile-header[data-no-top-bar]
   :where(
@@ -2954,6 +3031,23 @@ body {
   [data-chat-latest] {
   inset-block: calc(var(--mobile-clock-strip-top) + 104px) auto;
 }
+/* A bot's status and a fork's mark come before it. */
+:root[data-clock-strip]:has(.mobile-header[data-places] [data-chat-access] button):not(
+    :has(.mobile-pane form[data-expanded="true"])
+  )
+  .mobile-pane
+  [aria-label="Agent conversation"]
+  [data-chat-latest] {
+  inset-block: calc(var(--mobile-clock-strip-top) + 156px) auto;
+}
+:root[data-clock-strip]:has(.mobile-header[data-places] [data-chat-access] button ~ button):not(
+    :has(.mobile-pane form[data-expanded="true"])
+  )
+  .mobile-pane
+  [aria-label="Agent conversation"]
+  [data-chat-latest] {
+  inset-block: calc(var(--mobile-clock-strip-top) + 208px) auto;
+}
 /* Three 44pt places 4pt apart inside a hairline, centred on the clock like the buttons above, its
    foot level with the reply box's. Placed from the screen's height: the header it is in has none. */
 .mobile-places {
@@ -3014,7 +3108,7 @@ body {
    with the buttons above. */
 :root:has(.mobile-pane form[data-expanded="true"])
   .mobile-header[data-places]
-  :is(#mobile-sidebar-toggle, .mobile-strip-more, .mobile-places) {
+  :is(#mobile-sidebar-toggle, .mobile-strip-more, .mobile-places, [data-chat-access]) {
   display: none;
 }
 

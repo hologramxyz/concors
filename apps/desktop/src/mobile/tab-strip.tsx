@@ -5,7 +5,7 @@ import type { MobileTarget } from "@concors/client-core";
 import type { WorkspaceOperation, WorkspaceProject, WorkspaceTab } from "@concors/protocol";
 import { useAgents } from "@/agents/context";
 import { ChangeSize, ChangesToggle } from "@/changes/changes-toggle";
-import { toggleChanges, useChangesOpen } from "@/changes/open";
+import { setChangesOpen, toggleChanges, useChangesOpen } from "@/changes/open";
 import { RowMenuItem, RowMenuSheet } from "@/components/row-menu-sheet";
 import { SessionAssignment } from "@/team/session-assignment";
 import { useChatAccessRow } from "@/team/chat-access";
@@ -82,6 +82,7 @@ export function MobileTabStrip({
   newTabAlone = false,
   changesAside = false,
   onFiles,
+  shareElsewhere,
   titled = false,
 }: {
   project: WorkspaceProject;
@@ -109,6 +110,8 @@ export function MobileTabStrip({
    * then share one "…" menu, so the row keeps the sidebar button, the tab's name and the bots.
    */
   onFiles?: (() => void) | undefined;
+  /** Share is a row of a "…" elsewhere (a closed Duo held upright): the row keeps the chat's marks. */
+  shareElsewhere?: boolean | undefined;
 }) {
   const list = useRef<HTMLDivElement>(null);
   const changesSession = pane?.profile === "chat" ? pane.sessionId : undefined;
@@ -175,6 +178,21 @@ export function MobileTabStrip({
     });
     return () => cancelAnimationFrame(frame);
   }, [changesOpen, onFiles]);
+  // Focus stays on "…" once it has opened the panel, outside the panel's own Escape, so Escape there
+  // closes the panel too.
+  const openChanges = changesOpen ? changesSession : undefined;
+  useEffect(() => {
+    if (!openChanges || !onFiles) return;
+    const close = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      const more = document.querySelector(".mobile-header [data-more-trigger]");
+      if (!more || document.activeElement !== more) return;
+      event.preventDefault();
+      setChangesOpen(openChanges, false);
+    };
+    document.addEventListener("keydown", close);
+    return () => document.removeEventListener("keydown", close);
+  }, [openChanges, onFiles]);
   const active = tab && pane ? paneKey(tab.id, pane.id) : undefined;
   const current = entries.find((entry) => paneKey(entry.tab.id, entry.pane.id) === active);
   const menuEntry =
@@ -434,6 +452,7 @@ export function MobileTabStrip({
             <ChatVisibility
               key={agent.id}
               sessionId={agent.id}
+              parts={shareElsewhere ? "marks" : undefined}
               surface={
                 onFiles
                   ? {

@@ -1368,7 +1368,7 @@ test("glass controls retain their shape and composer height animates with reduce
   const header = ui.locator(".mobile-header-row");
   // A phone's header is the sidebar and files buttons; its projects are the sidebar's.
   await expect(header.getByRole("button")).toHaveCount(2);
-  await expect(header.locator(".mobile-glass")).toHaveCount(2);
+  await expect(header.locator(".mobile-glass:visible")).toHaveCount(2);
   await expect(header.getByRole("button", { name: "New tab", exact: true })).toHaveCount(0);
   const normal = await ui.locator("#mobile-sidebar-toggle").evaluate((el) => ({
     background: getComputedStyle(el).backgroundColor,

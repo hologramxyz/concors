@@ -704,7 +704,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 10
+    "uses": 11
   },
   {
     "name": "EyeOff",
@@ -1199,7 +1199,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 18
+    "uses": 19
   },
   {
     "name": "LogIn",

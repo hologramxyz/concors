@@ -44,6 +44,34 @@ async function asPerson(page: Page, url: string, person: Person) {
   });
 }
 
+const closedDuo = { width: 466, height: 678 };
+
+/**
+ * Gives the page a closed Duo's safe area (the clock's column on the right) while it has a closed
+ * Duo's size. The shell is told its safe area once, so a resize tells it again.
+ */
+async function duoSafeArea(page: Page) {
+  await page.addInitScript((duo) => {
+    let last: MessageEvent | undefined;
+    window.addEventListener("message", (event) => {
+      const message = (event.data as { concorsMobile?: { type: string; state: object } } | null)
+        ?.concorsMobile;
+      if (window.parent === window || message?.type !== "state") return;
+      last = new MessageEvent("message", {
+        data: structuredClone(event.data),
+        origin: event.origin,
+        source: event.source,
+      });
+      const sizes = [window.innerWidth, window.innerHeight].sort().join();
+      if (sizes === [duo.width, duo.height].sort().join())
+        Object.assign(message.state, { safeArea: { top: 0, bottom: 34, left: 0, right: 84 } });
+    });
+    window.addEventListener("resize", () => {
+      if (last) window.dispatchEvent(last);
+    });
+  }, closedDuo);
+}
+
 test("share a chat with a teammate and a bot from a phone, and steer it from another", async ({
   page: desktop,
   browser,
@@ -145,6 +173,7 @@ test("share a chat with a teammate and a bot from a phone, and steer it from ano
 
     await asPerson(phone, fixture.url, owner);
     await managedHost(phone);
+    await duoSafeArea(phone);
     await phone.goto("http://localhost:8088/?view=workspaces");
     const ui = phone.frameLocator('iframe[title="Concors project"]');
     await expect(ui.getByRole("log").first()).toContainText("Hello from Codex", {
@@ -187,6 +216,27 @@ test("share a chat with a teammate and a bot from a phone, and steer it from ano
     await expect(sheet.getByRole("group", { name: "Who has access" })).toBeVisible();
     await phone.screenshot({ path: info.outputPath("phone-access.png") });
     await phone.keyboard.press("Escape");
+    // Focus goes back to the button that opened the sheet, not to the sidebar's.
+    await expect(sheet).toHaveCount(0);
+    await expect(access).toBeFocused();
+
+    // A closed Duo held upright has no room for it beside the places: it is a row behind "…",
+    // opens the same sheet, and hands focus back to "…".
+    await phone.setViewportSize(closedDuo);
+    const strip = ui.locator(".mobile-strip-more");
+    await expect(access).toBeHidden();
+    await strip.click();
+    await ui
+      .getByRole("dialog", { name: "More", exact: true })
+      .getByRole("menuitem", { name: /^Shared with / })
+      .click();
+    await expect(sheet.getByRole("group", { name: "Who has access" })).toBeVisible();
+    await phone.screenshot({ path: info.outputPath("duo-access.png") });
+    await phone.keyboard.press("Escape");
+    await expect(sheet).toHaveCount(0);
+    await expect(strip).toBeFocused();
+    await phone.setViewportSize(handset.viewport);
+    await expect(access).toBeVisible();
 
     // The teammate finds the chat in their own Projects and steers it from their phone.
     await asPerson(other, fixture.url, viewer);
@@ -242,6 +292,48 @@ test("share a chat with a teammate and a bot from a phone, and steer it from ano
     await expect(sheet).toHaveCount(0, { timeout: 45000 });
     const bot = ui.getByRole("button", { name: /^reviewer / });
     await expect(bot).toBeVisible({ timeout: 45000 });
+    // Its status is as wide as what it says and fills the row: files, changes and the chat's
+    // messages go behind "…" while it shows, and nothing moves down onto the chat.
+    const messages = ui.getByRole("button", { name: "Browse your messages" });
+    const more = ui.locator(".mobile-strip-more");
+    for (const folded of [messages, ui.getByRole("button", { name: "Changes", exact: true })])
+      await expect(folded).toBeHidden();
+    await expect(ui.getByRole("button", { name: "Project files" })).toBeHidden();
+    await expect(access).toBeVisible();
+    await more.click();
+    const rows = ui.getByRole("dialog", { name: "More", exact: true }).getByRole("menuitem");
+    await expect(rows).toHaveText(["Files", "Changes", "Messages"]);
+    await phone.screenshot({ path: info.outputPath("phone-bot-more.png") });
+    await rows.filter({ hasText: "Messages" }).click();
+    await expect(ui.getByRole("dialog", { name: "Your messages" })).toBeVisible();
+    await phone.keyboard.press("Escape");
+    await expect(more).toBeFocused();
+    await phone.screenshot({ path: info.outputPath("phone-bot-row.png") });
+    // On a closed Duo the status is a button of the strip under the clock, below "…", so it
+    // covers no message; it opens the same sheet.
+    await phone.setViewportSize(closedDuo);
+    const [under, status] = await Promise.all(
+      [strip, bot].map((control) =>
+        control.evaluate((element) => {
+          const { left, top, bottom, width, height } = element.getBoundingClientRect();
+          return { left, top, bottom, width, height };
+        }),
+      ),
+    );
+    expect(status).toMatchObject({ left: under?.left, width: 44, height: 44 });
+    expect(status?.top).toBeGreaterThanOrEqual(under?.bottom ?? 0);
+    await phone.screenshot({ path: info.outputPath("duo-bot-strip.png") });
+    // On its side the screen is too short for anything over the chat's top: Share is behind "…"
+    // there too, and the status stands in the strip, clear of the bot's note.
+    await phone.setViewportSize({ width: closedDuo.height, height: closedDuo.width });
+    await expect(access).toBeHidden();
+    await expect(ui.getByRole("button", { name: "Browse your messages" })).toBeHidden();
+    const note = await ui.locator(".mobile-user-bubble").last().boundingBox();
+    const aside = await bot.boundingBox();
+    expect(aside).toMatchObject({ width: 44, height: 44 });
+    expect(aside?.x).toBeGreaterThanOrEqual((note?.x ?? 0) + (note?.width ?? 0));
+    await phone.screenshot({ path: info.outputPath("duo-side-bot-strip.png") });
+    await phone.setViewportSize(handset.viewport);
     await bot.click();
     const work = ui.getByRole("dialog", { name: "reviewer in this chat" });
     await expect(work).toBeVisible();

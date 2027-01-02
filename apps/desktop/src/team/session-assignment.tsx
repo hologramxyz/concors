@@ -3,6 +3,7 @@ import type { TeamView } from "@concors/api-client";
 import { api } from "@/auth/api";
 import { ArrowUpRight, Bot, ChevronDown } from "lucide-react";
 import { BotAvatar } from "./avatars";
+import { BotDot } from "./bot-directory";
 import {
   BOT_JOB_CAPABILITY,
   QUEUED_COMPLETION_CAPABILITY,
@@ -258,6 +259,13 @@ export function SessionAssignment({
               )}
             </span>
             {status && <ChevronDown className="size-ds-icon-xs text-fg-secondary" />}
+            {/* Where there is room for the avatar alone (a closed Duo's strip), the dot says it needs
+                the person, as it does on the bots' button. */}
+            {status === "needs_input" && (
+              <span data-bot-needs className="hidden">
+                <BotDot needsYou place="top-0.5 right-0.5" />
+              </span>
+            )}
           </Button>
         </>
       )}
