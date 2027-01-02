@@ -59,7 +59,7 @@ test("iPad keeps the chat and its sheets at a readable width", async ({ page }) 
 test("a phone's sheets still span the screen", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const ui = await openDemoProject(page);
-  await ui.locator(".mobile-header .mobile-picker").click();
+  await ui.locator(".mobile-pane .message-list-trigger").click();
   await expect
     .poll(async () => (await ui.locator("[data-mobile-drawer]").boundingBox())?.width)
     .toBe(390);
@@ -795,13 +795,64 @@ for (const [name, pose] of [
     expect(under).toBe(25);
   });
 
-test("a phone keeps its project button and its row of tabs", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  const ui = await openDemoProject(page);
-  const picker = await ui.locator(".mobile-header .mobile-picker").boundingBox();
-  const strip = await ui.locator(".mobile-header .mobile-tab-strip").boundingBox();
-  if (!picker || !strip) throw new Error("Missing header");
-  expect(strip.y).toBeGreaterThanOrEqual(picker.y + picker.height);
+test("a phone has no bar over its chat: one row of buttons, and the chat starts at its foot", async ({
+  page,
+}) => {
+  const phone = { width: 390, height: 844, safe: { top: 59, bottom: 34, left: 0, right: 0 } };
+  const ui = await openDuo(page, phone);
+  // The project and its tabs are the sidebar's: the header shows neither.
+  await expect(ui.locator(".mobile-header .mobile-picker")).toHaveCount(0);
+  await expect(ui.locator(".mobile-header .tab-strip")).toBeHidden();
+  // Sidebar at the start, then message navigation, changes and files at the end, level under the
+  // status bar and a fingertip each.
+  const row = await Promise.all(
+    [
+      "#mobile-sidebar-toggle",
+      ".mobile-pane .message-list-trigger",
+      '.mobile-header .mobile-tab-strip-new[aria-label="Changes"]',
+      "#mobile-files-toggle",
+    ].map((selector) => ui.locator(selector).boundingBox()),
+  );
+  let end = 0;
+  for (const button of row) {
+    if (!button) throw new Error("Missing button");
+    expect(button).toMatchObject({ y: phone.safe.top + 12, width: 44, height: 44 });
+    expect(button.x).toBeGreaterThanOrEqual(end);
+    end = button.x + button.width;
+  }
+  expect(end).toBeLessThanOrEqual(phone.width - 12);
+  // The chat starts at the row's foot, and scrolled up nothing of it shows between the buttons.
+  const timeline = ui.locator('.mobile-pane [aria-label="Chat timeline"]');
+  expect(await timeline.evaluate((list) => parseFloat(getComputedStyle(list).paddingTop))).toBe(
+    phone.safe.top + 68,
+  );
+  const fade = ui.locator(".mobile-pane .chat-timeline-shell .ds-edge-fade");
+  expect(
+    await fade.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return [style.getPropertyValue("--edge-inset-start"), style.getPropertyValue("--edge-start")];
+    }),
+  ).toEqual(["115px", "12px"]);
+  // Under the reply box is the home indicator's 34pt and the footer's 4.
+  const under = await ui
+    .locator(".mobile-pane form")
+    .last()
+    .evaluate((form) => Math.round(window.innerHeight - form.getBoundingClientRect().bottom));
+  expect(under).toBe(38);
+  // The sidebar picks the tab's chat and terminal, and its row menus hold what the tabs' did.
+  await ui.locator("#mobile-sidebar-toggle").click();
+  const sidebar = ui.locator(".mobile-sidebar");
+  await expect(sidebar.locator("[data-sidebar-session]")).toHaveAttribute("aria-current", "true");
+  const terminal = sidebar.locator("[data-sidebar-pane]");
+  await terminal
+    .locator("xpath=..")
+    .getByRole("button", { name: /^Actions for/ })
+    .click();
+  await expect(ui.getByRole("menuitem", { name: "Close tab", exact: true })).toBeVisible();
+  await ui.getByRole("menu").press("Escape");
+  await terminal.click();
+  await expect(sidebar).toHaveAttribute("aria-hidden", "true");
+  await expect(ui.getByLabel("Terminal output", { exact: true })).toBeVisible();
 });
 
 for (const [name, pose] of [

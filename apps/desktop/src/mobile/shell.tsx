@@ -64,7 +64,7 @@ import {
 import { NotificationProvider } from "@/notifications/provider";
 import { setNotificationPreferences } from "@/notifications/preferences";
 import { MobileWorkspaceTree } from "./workspace-tree";
-import { PaneMenuItems, WorkspaceActions } from "./workspace-actions";
+import { PaneMenuItems, WorkspaceActions, type TabStep } from "./workspace-actions";
 import { ChatMenuProvider } from "./chat-menu";
 import { ChatPane } from "@/agents/chat";
 import { AgentDraftScopeContext } from "@/agents/draft";
@@ -418,7 +418,11 @@ function MobileWorkspaceContent({
   }, [strip]);
   // With the clock down the side, the buttons stand under it and there is no bar over the chat:
   // the tabs and New tab are the sidebar's.
-  const bare = sideClock(host?.safeArea?.right ?? 0);
+  const clockAside = sideClock(host?.safeArea?.right ?? 0);
+  // A phone has no column beside its clock: its buttons keep their one row under the status bar and
+  // the chat scrolls under them. The project and its tabs are the sidebar's there too.
+  const floating = dockedWidth === null && !clockAside;
+  const bare = clockAside || floating;
   const besideSidebar = docked && !files.sidebar.open ? dockedWidth : 0;
   const headerTabs = useHeaderTabs(unfolded, besideSidebar, host?.safeArea?.top ?? 0);
   const paneEntries = project ? projectPanes(project) : [];
@@ -799,10 +803,13 @@ function MobileWorkspaceContent({
     select(target);
   };
   // With no bar there is no tab strip, whose menu changes a tab's type, puts it on a side and
-  // closes it: the sidebar's row menus hold those. Closing asks first, in a dialog of its own.
-  const [closingPane, setClosingPane] = useState<{ target: MobileTarget; count: number } | null>(
-    null,
-  );
+  // closes it: the sidebar's row menus hold those, and the name of one pane of a split tab. Closing
+  // asks first and renaming asks the name, each in a dialog of its own.
+  const [closingPane, setClosingPane] = useState<{
+    target: MobileTarget;
+    count: number;
+    step: TabStep;
+  } | null>(null);
   // Resolving falls back to a pane that is still there; one closed elsewhere meanwhile has nothing
   // left to confirm.
   const resolved =
@@ -828,10 +835,25 @@ function MobileWorkspaceContent({
               }))
             : undefined
         }
+        onRename={() =>
+          setClosingPane((current) => ({
+            target: { projectId, tabId, paneId },
+            count: (current?.count ?? 0) + 1,
+            step: "rename",
+          }))
+        }
+        onDelete={() =>
+          setClosingPane((current) => ({
+            target: { projectId, tabId, paneId },
+            count: (current?.count ?? 0) + 1,
+            step: "delete",
+          }))
+        }
         onClose={() =>
           setClosingPane((current) => ({
             target: { projectId, tabId, paneId },
             count: (current?.count ?? 0) + 1,
+            step: "close",
           }))
         }
       />
@@ -1274,7 +1296,11 @@ function MobileWorkspaceContent({
                               {closingPane && closing?.pane && (
                                 <WorkspaceActions
                                   key={closingPane.count}
-                                  label="Close tab"
+                                  label={
+                                    { rename: "Rename", close: "Close tab", delete: "Delete" }[
+                                      closingPane.step
+                                    ]
+                                  }
                                   title={closing.tab.name}
                                   project={closing.project}
                                   tab={closing.tab}
@@ -1285,7 +1311,7 @@ function MobileWorkspaceContent({
                                   onSelect={select}
                                   selected={closing.pane.id === pane?.id}
                                   showTrigger={false}
-                                  step="close"
+                                  step={closingPane.step}
                                 />
                               )}
                               <IndexedProjects />
@@ -1365,7 +1391,8 @@ function MobileWorkspaceContent({
                                 ? ""
                                 : undefined
                             }
-                            data-no-top-bar={bare && !page && project ? "" : undefined}
+                            data-no-top-bar={clockAside && !page && project ? "" : undefined}
+                            data-floating-buttons={floating && !page && project ? "" : undefined}
                             data-tabs-in-sidebar={
                               headerTabs.inSidebar && !page && project ? "" : undefined
                             }

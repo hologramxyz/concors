@@ -77,14 +77,6 @@ for (const mode of ["light", "dark"] as const) {
         "border-radius",
         controlRadius,
       );
-      // The strip's selected fill is shaped as the header's controls are.
-      await expect
-        .poll(() =>
-          ui
-            .locator(".mobile-tab-strip [data-active-tab]")
-            .evaluate((el) => getComputedStyle(el, "::before").borderTopLeftRadius),
-        )
-        .toBe(controlRadius);
       await expect(input).toHaveValue("Shape changes keep this draft");
       await input.click();
       await expect(ui.locator(".mobile-composer-primary button:not([inert] *)")).toHaveCSS(
@@ -98,19 +90,16 @@ for (const mode of ["light", "dark"] as const) {
       );
       if (square) await assertSquare(ui.locator("body"));
 
-      await ui.getByRole("button", { name: /^Project: / }).click();
-      if (square) await assertSquare(ui.locator("body"));
-      const workspaces = ui.getByRole("dialog", { name: "Projects", exact: true });
-      await expect(workspaces.getByRole("button", { name: "Close", exact: true })).toHaveCSS(
-        "border-radius",
-        controlRadius,
-      );
-      await workspaces.getByRole("button", { name: "Close", exact: true }).click();
-      await expect(workspaces).toHaveCount(0);
-      await ui
-        .getByRole("group", { name: "Tabs", exact: true })
-        .getByRole("button", { name: "New tab", exact: true })
-        .click();
+      // A phone's project and tabs are the sidebar's: New tab is in the project's menu there.
+      await ui.getByRole("log", { name: "Chat timeline" }).click({ position: { x: 180, y: 250 } });
+      await ui.locator("#mobile-sidebar-toggle").click();
+      await ui.getByRole("button", { name: "Actions for Concors", exact: true }).first().click();
+      await ui.getByRole("menuitem", { name: "New tab", exact: true }).click();
+      await expect(
+        ui
+          .getByRole("dialog", { name: "New tab", exact: true })
+          .getByRole("button", { name: "Close", exact: true }),
+      ).toHaveCSS("border-radius", controlRadius);
       if (square) await assertSquare(ui.locator("body"));
       await ui
         .getByRole("dialog", { name: "New tab", exact: true })
