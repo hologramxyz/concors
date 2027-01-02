@@ -1259,6 +1259,11 @@ export function TeamConversation({
             below={
               <>
                 <MessageCards cards={cardsOf(m)} {...cardProps} />
+                {sharing && share && !m.deletedAt && (
+                  <div className="mt-ds-1">
+                    <ShareCard share={share} host={null} onOpen={() => sharing.select(share.id)} />
+                  </div>
+                )}
                 {!m.deletedAt && mine && <SharePaused messageId={m.id} />}
                 {m.followUpNeedsCredits && (
                   <p className="mt-ds-1 text-xs text-fg-secondary">
