@@ -406,13 +406,13 @@ test("design system latest capture: Tasks", async ({ page }) => {
       else await expect(page.getByRole("log").last()).toContainText("Hello from");
     }
     await openTasks(page);
-    // Completed reports without decisions are already closed.
+    // A finished report waits in Needs you until it is marked done.
     for (const theme of themes) {
       await inTheme(page, theme);
       await openTasks(page);
       await button("Display options").click();
       await button("Board").click();
-      await expect(tasks.getByRole("region", { name: "Completed", exact: true })).toContainText(
+      await expect(tasks.getByRole("region", { name: "Needs you", exact: true })).toContainText(
         "Docs",
       );
       await expect(tasks.getByRole("region", { name: "In progress", exact: true })).toContainText(

@@ -42,6 +42,7 @@ export function OverviewReview({
   waited,
   step,
   canEdit,
+  done,
 }: {
   row: PersonalTask;
   project: ReactNode;
@@ -56,6 +57,8 @@ export function OverviewReview({
   waited: string;
   step: ReviewState;
   canEdit: boolean;
+  /** Mark done, the quiet action beside the item's own. */
+  done?: ReactNode;
 }) {
   const short = useShortPath();
   const { title, rest: lead } = reviewTitle(row);
@@ -294,9 +297,11 @@ export function OverviewReview({
             suggested={explanation.status === "pending" ? undefined : explanation.answer}
             choices={choices}
             pick={decided ? pick : undefined}
+            aside={done}
           />
         ) : (
           <ReviewActions alignStart={paused || !!stopped}>
+            {!(paused || stopped) && done}
             {failed && canEdit ? (
               <TryAgain agent={agent} canEdit={canEdit} />
             ) : (
@@ -306,6 +311,7 @@ export function OverviewReview({
                 </Button>
               )
             )}
+            {(paused || stopped) && done}
           </ReviewActions>
         )}
       </Step>

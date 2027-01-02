@@ -137,6 +137,7 @@ export class WorkspaceStore {
         CREATE TABLE IF NOT EXISTS agent_requests (id TEXT PRIMARY KEY, request TEXT NOT NULL, session_id TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS agent_item_images (session_id TEXT NOT NULL, item_id TEXT NOT NULL, position INTEGER NOT NULL, attachment TEXT NOT NULL, PRIMARY KEY (session_id, item_id, position));
         CREATE TABLE IF NOT EXISTS supervisor_records (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS one_time_changes (name TEXT PRIMARY KEY);
         CREATE TABLE IF NOT EXISTS agent_defaults (provider TEXT PRIMARY KEY, settings TEXT NOT NULL, used_at INTEGER NOT NULL);
         PRAGMA user_version = ${version === 5 ? 5 : 4};
       `);
@@ -157,10 +158,38 @@ export class WorkspaceStore {
       this.#closeStrandedChats();
       // Stores from before receipts were bounded can hold any number of them.
       this.#pruneReceipts();
+      this.#startTasksDone();
     } catch (error) {
       this.#db.close();
       throw error;
     }
+  }
+
+  /**
+   * Tasks used to call every finished turn completed. Now a task stays until the person marks it
+   * done, so on the first start with that rule the turns that finished over a day ago begin done,
+   * and only recent results wait for an answer.
+   */
+  #startTasksDone(now = Date.now()) {
+    this.transaction(() => {
+      if (!this.once("tasks-start-done")) return;
+      for (const agent of this.agents())
+        if (
+          (agent.status === "done" || agent.status === "idle") &&
+          !agent.pending.length &&
+          // Follow-ups that wait to be resumed are a request, not a result.
+          !agent.queue?.length &&
+          !agent.done &&
+          now - Date.parse(agent.updatedAt) > 24 * 60 * 60 * 1000
+        )
+          this.saveAgent({ ...agent, done: true, revision: agent.revision + 1 });
+    });
+  }
+
+  /** True the first time it is asked about a change, for what a store does once in its life. */
+  once(name: string) {
+    return !!this.#db.prepare("INSERT OR IGNORE INTO one_time_changes (name) VALUES (?)").run(name)
+      .changes;
   }
 
   snapshot(): WorkspaceSnapshot {

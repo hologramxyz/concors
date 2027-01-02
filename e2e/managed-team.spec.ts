@@ -215,13 +215,7 @@ test("two teammates have separate session boards and can chat in the dock withou
       page.locator("[data-bot-started-chat-card], [data-bot-started-chat-row]"),
     ).toHaveCount(0);
     await button(page, "Tasks").click();
-    // The Completed group starts collapsed.
-    const showCompleted = async (client: Page) => {
-      const completed = client.getByRole("region", { name: "Completed", exact: true });
-      const toggle = completed.getByRole("button", { name: /^Completed/ });
-      if ((await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
-    };
-    await showCompleted(page);
+    // A finished turn waits in Needs you, which is open.
     const personalCard = page
       .locator("[data-team-page]")
       .getByRole("button")
@@ -593,7 +587,6 @@ test("two teammates have separate session boards and can chat in the dock withou
     expect((await sent).postDataJSON()).toMatchObject({ binding: null });
     await expect(page.getByRole("log")).toContainText("can you check?");
     await button(other, "Tasks").click();
-    await showCompleted(other);
     const sessions = other.locator("[data-team-page]");
     const session = sessions.getByRole("button").filter({ hasText: "Personal QA" });
     await expect(session).toContainText("Team QA");
@@ -603,7 +596,6 @@ test("two teammates have separate session boards and can chat in the dock withou
     await expect(sessions).not.toContainText("Release checklist");
     await expect(sessions.getByRole("button", { name: /^(Task board:|New task)/ })).toHaveCount(0);
     await button(page, "Tasks").click();
-    await showCompleted(page);
     await expect(personalCard).toBeVisible();
     await expect(page.locator("[data-team-page]")).not.toContainText("Personal QA");
     await checkStoredTasks(other, fixture, caller, false);
