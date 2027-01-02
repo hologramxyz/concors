@@ -95,6 +95,16 @@ function messagesTrigger() {
 }
 
 /**
+ * Puts focus back on "…" once a row's step is done: the row took it, and the button that would
+ * otherwise get it back is out of sight.
+ */
+function focusMore() {
+  requestAnimationFrame(() =>
+    document.querySelector<HTMLElement>(".mobile-strip-more")?.focus({ preventScroll: true }),
+  );
+}
+
+/**
  * Opens the chat's messages from "…". Focus goes back to "…" when they close, since the button
  * they would return it to is out of sight.
  */
@@ -105,9 +115,7 @@ function openMessages() {
   const closed = new MutationObserver(() => {
     if (trigger.dataset.state !== "closed") return;
     closed.disconnect();
-    requestAnimationFrame(() =>
-      document.querySelector<HTMLElement>(".mobile-strip-more")?.focus({ preventScroll: true }),
-    );
+    focusMore();
   });
   closed.observe(trigger, { attributes: true, attributeFilter: ["data-state"] });
 }
@@ -145,7 +153,13 @@ export function ChatMore({
         Files
       </RowMenuItem>
       {session && (
-        <RowMenuItem icon={<FileDiff />} onSelect={() => toggleChanges(session)}>
+        <RowMenuItem
+          icon={<FileDiff />}
+          onSelect={() => {
+            toggleChanges(session);
+            focusMore();
+          }}
+        >
           Changes
         </RowMenuItem>
       )}

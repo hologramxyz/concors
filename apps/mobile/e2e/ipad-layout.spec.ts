@@ -549,8 +549,11 @@ test("a closed iPhone Duo held upright moves between the chat, the bots and Task
   await ui.locator(".mobile-header .mobile-strip-more").click();
   await ui.getByRole("menuitem", { name: "Changes" }).click();
   await expect(ui.locator('.mobile-pane [aria-label="Changes"]').first()).toBeVisible();
+  // Changes opens beside the chat and takes no focus of its own, so "…" keeps it, open or shut.
+  await expect(ui.locator(".mobile-header .mobile-strip-more")).toBeFocused();
   await ui.locator(".mobile-header .mobile-strip-more").click();
   await ui.getByRole("menuitem", { name: "Changes" }).click();
+  await expect(ui.locator(".mobile-header .mobile-strip-more")).toBeFocused();
 
   // Tasks keeps the pill in place and marks itself; the sidebar's button stays under the clock and
   // "…" goes, with no chat for it to act on.
