@@ -280,6 +280,41 @@ test("a teammate watches a live coding chat, forks privately and loses access on
     });
     await change("Personal", "Studio");
     await expect(button(page, "Only you")).toBeVisible();
+    await test.step("a teammate steers the chat while its owner has another team open", async () => {
+      await button(page, "Only you").click();
+      const form = page.getByRole("dialog", { name: "Chat access" });
+      await form
+        .getByRole("group", { name: "People" })
+        .getByRole("button", { name: viewer.name })
+        .click();
+      await form.getByRole("combobox", { name: "Access for " + viewer.name }).click();
+      await page.getByRole("option", { name: "Can steer" }).click();
+      await form.getByRole("button", { name: "Share", exact: true }).click();
+      await expect(form).toHaveCount(0);
+      const given = other.getByRole("region", { name: "Shared with you" });
+      await expect(given).toContainText("Can steer", { timeout: 20000 });
+      await given.getByRole("button").first().click();
+      const steer = other.getByRole("textbox", { name: "Message this chat" });
+      await expect(steer).toBeVisible();
+      await change("Studio", "Design");
+      await steer.fill("Add the rollback step");
+      await other.getByRole("button", { name: "Send", exact: true }).click();
+      const note = other.getByText("Sent. It appears here once the host’s machine picks it up.");
+      // The owner's app names who sent it, though that team is not the one open.
+      const sentBy = viewer.name + " (shared chat): Add the rollback step";
+      await expect(page.getByRole("log").first()).toContainText(sentBy, { timeout: 30000 });
+      await expect(other.getByRole("log", { name: "Shared messages" })).toContainText(sentBy, {
+        timeout: 15000,
+      });
+      // The note has done its job once the message shows.
+      await expect(note).toHaveCount(0);
+      await change("Design", "Studio");
+      await button(page, "Shared with " + viewer.name).click();
+      await page.getByRole("combobox", { name: "Access for " + viewer.name }).click();
+      await page.getByRole("option", { name: "Stop sharing" }).click();
+      await expect(button(page, "Only you")).toBeVisible();
+      await page.keyboard.press("Escape");
+    });
     await expect(log).toHaveCount(0, { timeout: 10000 });
     await expect(other.locator('[data-chat-card="stopped"]')).toBeVisible();
     await expect(other.locator("[data-channel-chat]")).toHaveCount(0);
