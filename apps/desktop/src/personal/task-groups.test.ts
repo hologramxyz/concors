@@ -12,6 +12,10 @@ describe("groupShape", () => {
       "line",
     );
     expect(groupShape({ list: true, status: "Needs you", rows: 2 }).inactive).toBeNull();
+    // A board column cannot be pressed, so its inactive tasks stay behind the line.
+    expect(groupShape({ list: false, status: "Needs you", rows: 0, inactive: 5 }).inactive).toBe(
+      "line",
+    );
   });
 
   it("makes an empty group a label and hides an empty In progress in the list", () => {

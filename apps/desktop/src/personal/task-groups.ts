@@ -28,7 +28,8 @@ export function groupShape({
     // A header that opens nothing is a label, not a button.
     folds: list && rows + held > 0,
     // Said once: on the header while nothing else waits, else on a line under the waiting rows.
-    inactive: held === 0 ? null : rows === 0 ? ("header" as const) : ("line" as const),
+    // A board column has no header to press, so it always keeps the line.
+    inactive: held === 0 ? null : list && rows === 0 ? ("header" as const) : ("line" as const),
     caughtUp: list && waiting && rows === 0 && held === 0 && !busy,
   };
 }
