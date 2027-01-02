@@ -11,11 +11,11 @@ export interface ConnectionNotice {
  */
 export function connectionNotice(
   label: string,
-  { link, error }: Pick<DaemonConnectionHandle, "link" | "error">,
+  { link, error, failed }: Pick<DaemonConnectionHandle, "link" | "error" | "failed">,
   refused: boolean,
 ): ConnectionNotice | null {
   if (error === "Access revoked") return { kind: "revoked", text: error };
-  if (error !== null)
+  if (error !== null || (link === "offline" && failed))
     return { kind: "unreachable", text: `Can't reach ${label}. Concors keeps retrying.` };
   if (link === "reconnecting" || refused)
     return { kind: "reconnecting", text: `Reconnecting to ${label}…` };
