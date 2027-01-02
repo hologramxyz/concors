@@ -82,6 +82,20 @@ body {
 [data-slot="button"] {
   min-width: 44px;
 }
+/* A board column on a phone is about 160px wide. The card's dismiss button is a full tap target
+   here, so it sits in the card's corner over its own room (`.mobile-hit-area` would otherwise put
+   it back in the flow, below the card). */
+[data-task-board] > .mobile-hit-area[data-slot="button"] {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+/* Whatever the card starts with, labels or its title, keeps clear of the button: a tap beside
+   it opens the task, and one line of labels is shorter than the button. */
+[data-task-board]:has(> .mobile-hit-area) > button:not(.mobile-hit-area) > :first-child {
+  min-height: 32px;
+  padding-right: 32px;
+}
 /* The shared size for controls desktop draws smaller. Only this stylesheet gives these classes
    any style, so shared components can carry them without changing desktop. */
 .mobile-tap-target {

@@ -122,6 +122,8 @@ export function TaskCard({
       data-task-metadata=""
       className={cn(
         "flex min-w-0 items-center gap-ds-2 text-xs text-fg-secondary",
+        // A narrow board column gives each label its own line rather than squeezing them to nothing.
+        !list && "flex-wrap content-start gap-y-ds-1",
         !list && dismiss && "pr-ds-6",
       )}
       title={[heading, provider, origin?.label].filter(Boolean).join(" / ")}
@@ -129,7 +131,12 @@ export function TaskCard({
       {projectPill}
       {owner}
       {status}
-      {showMachine && (origin ? <TaskMachine origin={origin} /> : machineName)}
+      {showMachine &&
+        (origin ? (
+          <TaskMachine origin={origin} />
+        ) : (
+          <span className="truncate">{machineName}</span>
+        ))}
     </span>
   );
   const workingSince = stage === "Working" && agent.status === "working" && agent.turnStartedAt;
@@ -242,6 +249,7 @@ export function TaskCard({
   return (
     <article
       data-session-card=""
+      data-task-board=""
       className={cn(taskCardClass({ list: false }), "flex flex-col gap-ds-2 p-ds-3 text-ui")}
     >
       <button
