@@ -6,7 +6,7 @@ import {
   type ConversationHistory,
 } from "./conversation-history";
 import { atHistoryEdge, useHistoryInput } from "./history-input";
-import { firstBelow, heldTop, type RowOffset } from "./message-geometry";
+import { blockAcross, blockAt, firstBelow, heldTop, type RowOffset } from "./message-geometry";
 import type { MessageEntry } from "./message-index";
 
 /** Sent to what scrolls inside a pane once the pane is in its new place in the page. */
@@ -109,8 +109,12 @@ export function useConversationScroll(
       if (!saved) continue;
       const item = findMessage(viewport, saved.id);
       if (!item) continue;
-      const offset = () => item.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
-      const top = heldTop(saved, item.getBoundingClientRect());
+      // A message whose elements changed since is held by its own top.
+      const block = saved.block && blockAt(item, saved.block.path);
+      const held = block ?? item;
+      const top =
+        block && saved.block ? heldTop(saved.block, block.getBoundingClientRect()) : saved.top;
+      const offset = () => held.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
       const moved = offset() - top;
       if (moved) viewport.scrollTop += moved;
       displaced.current = Math.abs(offset() - top) > 1;
@@ -135,8 +139,19 @@ export function useConversationScroll(
     // the header takes a new ID. The next row still identifies the same place.
     const next = index === 0 ? rows[1] : undefined;
     const place = (row: HTMLElement, id: string): RowOffset => {
-      const rect = row.getBoundingClientRect();
-      return { id, top: rect.top - top, width: rect.width, height: rect.height };
+      const across = blockAcross(row, top);
+      const rect = across?.block.getBoundingClientRect();
+      return {
+        id,
+        top: row.getBoundingClientRect().top - top,
+        block: across &&
+          rect && {
+            path: across.path,
+            top: rect.top - top,
+            width: rect.width,
+            height: rect.height,
+          },
+      };
     };
     anchor.current = {
       ...place(item, item.dataset.messageId),

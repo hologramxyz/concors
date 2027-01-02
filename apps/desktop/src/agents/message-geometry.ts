@@ -16,19 +16,52 @@ export function firstBelow(
   return low;
 }
 
-/** Where a message stood in the chat's viewport, and the size it had there. */
-export interface RowOffset {
-  id: string;
+/** Where something stood in the chat's viewport, and the size it had there. */
+export interface Placed {
   top: number;
   width: number;
   height: number;
 }
 
-/** Where a remembered message's top belongs now. A message read partway down that was rewrapped
+/** Where a message stood, and the part of it the top of the viewport cut through: a paragraph,
+ * list item or code block, found again by its place among the message's elements. */
+export interface RowOffset {
+  id: string;
+  top: number;
+  block: (Placed & { path: number[] }) | undefined;
+}
+
+/** The deepest block of a message that a line cuts through, as child indexes from the message.
+ * A long reply is held by the paragraph being read: its top says nothing about it once the
+ * paragraphs between rewrap, and code between them does not rewrap at all. */
+export function blockAcross(row: Element, line: number, depth = 8) {
+  const path: number[] = [];
+  let block = row;
+  while (path.length < depth && block.getBoundingClientRect().top < line) {
+    const index = firstBelow(block.children, line, "bottom");
+    const child = block.children[index];
+    if (!child?.getBoundingClientRect().height) break;
+    const { display, position } = getComputedStyle(child);
+    // Text runs move sideways when their paragraph rewraps, and a code block's header sticks to
+    // the top of the chat: neither is a place in the message. What holds them is.
+    if (display.startsWith("inline") || (position !== "static" && position !== "relative")) break;
+    path.push(index);
+    block = child;
+  }
+  return path.length ? { path, block } : undefined;
+}
+
+export function blockAt(row: Element, path: number[]) {
+  let block: Element | undefined = row;
+  for (const index of path) block = block?.children[index];
+  return block;
+}
+
+/** Where a remembered block's top belongs now. One cut by the top of the viewport and rewrapped
  * to another width keeps the same share of itself above the fold, so the line being read stays
- * put and not just the message's top. A message that only grew (a reply still being written)
- * keeps its top: what was added is below the reader. */
-export function heldTop(saved: RowOffset, now: Pick<DOMRect, "width" | "height">) {
+ * put. One that only grew (a reply still being written) keeps its top: what was added is below
+ * the reader. */
+export function heldTop(saved: Placed, now: Pick<DOMRect, "width" | "height">) {
   if (saved.top >= 0 || !saved.height || Math.abs(now.width - saved.width) < 1) return saved.top;
   return (saved.top * now.height) / saved.height;
 }
