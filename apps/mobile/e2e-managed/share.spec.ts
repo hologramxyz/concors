@@ -323,6 +323,16 @@ test("share a chat with a teammate and a bot from a phone, and steer it from ano
     expect(status).toMatchObject({ left: under?.left, width: 44, height: 44 });
     expect(status?.top).toBeGreaterThanOrEqual(under?.bottom ?? 0);
     await phone.screenshot({ path: info.outputPath("duo-bot-strip.png") });
+    // On its side the screen is too short for anything over the chat's top: Share is behind "…"
+    // there too, and the status stands in the strip, clear of the bot's note.
+    await phone.setViewportSize({ width: closedDuo.height, height: closedDuo.width });
+    await expect(access).toBeHidden();
+    await expect(ui.getByRole("button", { name: "Browse your messages" })).toBeHidden();
+    const note = await ui.locator(".mobile-user-bubble").last().boundingBox();
+    const aside = await bot.boundingBox();
+    expect(aside).toMatchObject({ width: 44, height: 44 });
+    expect(aside?.x).toBeGreaterThanOrEqual((note?.x ?? 0) + (note?.width ?? 0));
+    await phone.screenshot({ path: info.outputPath("duo-side-bot-strip.png") });
     await phone.setViewportSize(handset.viewport);
     await bot.click();
     const work = ui.getByRole("dialog", { name: "reviewer in this chat" });

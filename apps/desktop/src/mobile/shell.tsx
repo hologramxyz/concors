@@ -426,6 +426,9 @@ function MobileWorkspaceContent({
   // the chat scrolls under them. The project and its tabs are the sidebar's there too.
   const floating = dockedWidth === null && !clockAside;
   const bare = clockAside || floating;
+  // A closed Duo keeps files, changes, messages and Share behind "…" either way up: on its side the
+  // screen is too short for anything to stand over the chat's top.
+  const more = strip || (clockAside && !unfolded);
   const besideSidebar = docked && !files.sidebar.open ? dockedWidth : 0;
   const headerTabs = useHeaderTabs(unfolded, besideSidebar, host?.safeArea?.top ?? 0);
   const paneEntries = project ? projectPanes(project) : [];
@@ -1404,6 +1407,7 @@ function MobileWorkspaceContent({
                             // Upright, the strip has the sidebar's button and "…" under the clock
                             // and the places at its foot, on a page as over the chat.
                             data-places={strip ? "" : undefined}
+                            data-strip-more={more && !page && project ? "" : undefined}
                             data-floating-buttons={floating && !page && project ? "" : undefined}
                             data-tabs-in-sidebar={
                               headerTabs.inSidebar && !page && project ? "" : undefined
@@ -1483,9 +1487,9 @@ function MobileWorkspaceContent({
                                     : undefined
                                 }
                               />
-                              {(strip || floating) && !page && project && (
+                              {(more || floating) && !page && project && (
                                 <ChatMore
-                                  share={strip}
+                                  share={more}
                                   session={
                                     pane?.profile === "chat"
                                       ? (pane.sessionId ?? undefined)
@@ -1526,7 +1530,7 @@ function MobileWorkspaceContent({
                                   return (
                                     <MobileTabStrip
                                       project={project}
-                                      shareElsewhere={strip}
+                                      shareElsewhere={more}
                                       tab={tab}
                                       pane={pane}
                                       shown={shownIds}

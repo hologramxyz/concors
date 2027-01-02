@@ -2689,16 +2689,16 @@ body {
   height: 44px;
   pointer-events: auto;
 }
-/* Upright, the strip has room under "…": a bot's status is its avatar there, with the dot when it
+/* On a closed Duo the strip has room under "…": a bot's status is its avatar there, with the dot when it
    needs the person, and a fork's mark stands under it. Neither covers a message. */
-.mobile-header[data-no-top-bar][data-places] .mobile-tab-strip > [data-chat-access] {
+.mobile-header[data-no-top-bar][data-strip-more] .mobile-tab-strip > [data-chat-access] {
   top: calc(var(--mobile-clock-strip-top) + 104px);
   right: var(--mobile-clock-strip-inset);
   flex-direction: column;
   gap: 8px;
   height: auto;
 }
-.mobile-header[data-no-top-bar][data-places] [data-chat-access] button {
+.mobile-header[data-strip-more] [data-chat-access] button {
   position: relative;
   width: 44px;
   height: 44px;
@@ -2707,15 +2707,35 @@ body {
   /* The dot stands on the circle's edge, as on the bots' button. */
   overflow: visible;
 }
-.mobile-header[data-no-top-bar][data-places] [data-bot-work] > :is(.truncate, svg:last-of-type) {
+.mobile-header[data-strip-more] [data-bot-work] > :is(.truncate, svg:last-of-type) {
   display: none;
 }
-.mobile-header[data-no-top-bar][data-places] [data-bot-needs] {
+.mobile-header[data-strip-more] [data-bot-needs] {
   display: contents;
 }
-.mobile-header[data-no-top-bar][data-places] [data-bot-needs] > span {
+.mobile-header[data-strip-more] [data-bot-needs] > span {
   top: 5px;
   right: 5px;
+}
+/* On its side the bots' button is in the strip too, under "…", and these come after it. */
+.mobile-header[data-no-top-bar][data-strip-more]:not([data-places])
+  .mobile-tab-strip
+  > [data-chat-access] {
+  top: calc(var(--mobile-clock-strip-top) + 156px);
+}
+.mobile-header[data-strip-more]:not([data-places])
+  :is(#mobile-files-toggle, .mobile-tab-strip-new[aria-label="Changes"]),
+.mobile-main:has(> .mobile-header[data-strip-more]:not([data-places]))
+  .mobile-pane
+  .message-list-trigger {
+  display: none;
+}
+.mobile-header[data-strip-more]:not([data-places]) .mobile-strip-more {
+  position: absolute;
+  z-index: 30;
+  top: calc(var(--mobile-clock-strip-top) + 52px);
+  right: var(--mobile-clock-strip-inset);
+  pointer-events: auto;
 }
 .mobile-header[data-no-top-bar]
   :where(
