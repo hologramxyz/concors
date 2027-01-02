@@ -677,7 +677,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 14
+    "uses": 15
   },
   {
     "name": "ExternalLink",

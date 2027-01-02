@@ -54,6 +54,7 @@ export function WorkspaceBotDock(
     returnHere?: (() => void) | undefined;
     onTeams?: boolean;
     page?: string;
+    single?: boolean;
   },
 ) {
   const binding = useBinding(props);
