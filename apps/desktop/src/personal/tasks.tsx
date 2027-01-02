@@ -410,7 +410,9 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
             // A running turn's clock is wider than an age. Every row makes room for it while one
             // shows, so the columns line up from one group to the next.
             "has-[[data-task-clock]]:[--task-age-width:calc(2*var(--ds-size-control-lg))]",
-            "@container min-h-0 flex-1 overflow-auto py-ds-group pr-[var(--bot-dock-gutter,var(--ds-layout-gutter))] pl-ds-gutter sm:pb-12",
+            // A phone-wide window has no room to keep a column clear of the bot launcher. Rows use
+            // the whole width there, and the space under the list lets the last ones scroll past it.
+            "@container min-h-0 flex-1 overflow-auto py-ds-group pr-ds-gutter pb-16 pl-ds-gutter sm:pr-[var(--bot-dock-gutter,var(--ds-layout-gutter))] sm:pb-12",
             !list && "flex gap-ds-board-gap",
           )}
         >

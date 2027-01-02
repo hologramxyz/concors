@@ -581,6 +581,29 @@ test("answer a personal task and follow up in the same session without a team", 
       }
     }
     await page.setViewportSize({ width: 1360, height: 850 });
+    // A working row's clock sits on the same line as its title.
+    const lines = await page.locator("[data-session-card]").evaluateAll((rows) =>
+      rows.map((row) =>
+        ["[data-task-title] .truncate", "time"].map((part) => {
+          const box = row.querySelector(part)!.getBoundingClientRect();
+          return box.y + box.height / 2;
+        }),
+      ),
+    );
+    for (const [title, age] of lines) expect(Math.abs(title - age)).toBeLessThan(0.5);
+    // A phone-wide window keeps no column clear of the bot launcher: rows reach the right edge.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await button("Collapse sidebar").click();
+    for (const row of await page.locator("[data-session-card]").all()) {
+      const box = (await row.boundingBox())!;
+      expect(390 - (box.x + box.width)).toBeLessThan(40);
+    }
+    await page.screenshot({ path: info.outputPath("tasks-phone-width.png") });
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.screenshot({ path: info.outputPath("tasks-phone-width-dark.png") });
+    await page.emulateMedia({ colorScheme: "light" });
+    await button("Expand sidebar").click();
+    await page.setViewportSize({ width: 1360, height: 850 });
     await button("Display options").click();
     await button("Board").click();
     const working = page.getByRole("region", { name: "In progress", exact: true });
