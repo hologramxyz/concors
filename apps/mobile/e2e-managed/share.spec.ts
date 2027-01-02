@@ -224,6 +224,8 @@ test("share a chat with a teammate and a bot from a phone, and steer it from ano
     await expect(theirs.getByRole("textbox", { name: "Message Codex" })).toHaveValue(
       /> Assistant\n> Hello from Codex/,
     );
+    // The fork says where it came from, though the phone's webview has no storage to keep it in.
+    await expect(theirs.getByRole("button", { name: /^Forked from / })).toBeVisible();
     await other.screenshot({ path: info.outputPath("viewer-fork.png") });
 
     // A bot gets the chat the same way, and its work is run from the chat's header.
