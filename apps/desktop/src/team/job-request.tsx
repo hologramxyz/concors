@@ -148,6 +148,9 @@ function OpenRequest({
     canEdit,
     surface: "bot",
   });
+  // A machine that is back but has not sent its projects yet is still away, not one the person may
+  // only read: who may only read a task is shown ReadOnlyRequest, and never this card.
+  const away = offline || !canEdit;
   const kind = requestKind(pending);
   const asker = chat.providerLabel ?? agentProviderName(chat.provider);
   const explanation = useExplanation(chat, "request");
@@ -203,9 +206,9 @@ function OpenRequest({
           onRespond={send}
         />
       )}
-      {offline ? (
+      {away ? (
         <Line icon={<CircleOff aria-hidden />}>Offline. Reconnect to answer.</Line>
-      ) : !canEdit ? null : failure ? (
+      ) : failure ? (
         <Line tone="danger" icon={<CircleAlert aria-hidden />}>
           {notSent(failure, offline)}
         </Line>
@@ -215,9 +218,7 @@ function OpenRequest({
           <Line icon={<Info aria-hidden />}>Still waiting. Choose an answer below.</Line>
         )
       )}
-      {!canEdit && !offline ? (
-        <Line icon={<Lock aria-hidden />}>You can read this chat but not answer for it</Line>
-      ) : kind === "chat" ? (
+      {kind === "chat" ? (
         <div className={`${foot} justify-end`}>
           <OpenChat primary onOpen={onOpen} />
         </div>
@@ -327,7 +328,8 @@ export function JobRequests({
   fleet,
   repliedAt,
 }: {
-  job: BotJob;
+  /** A job with steps, or a plain chat the bot started: both can stop, and both have a start. */
+  job: Pick<BotJob, "status" | "createdAt">;
   machine: Source;
   chats: AgentInfo[];
   fleet: Fleet | null;
