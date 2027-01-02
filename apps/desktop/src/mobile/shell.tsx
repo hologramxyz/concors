@@ -16,6 +16,8 @@ import { allPullRequests, type PullRequestsView } from "@/pull-requests/view";
 import { ColorThemeProvider } from "@/theme/color-theme-provider";
 import { useSupervisorAttention } from "@/team/supervisor-attention";
 import { connectionRefusal, machineAvailability } from "@concors/client-core";
+import { ConnectionLine } from "@/daemon/connection-line";
+import { awayNotice, lastingRefusal, type Away } from "./away-notice";
 import {
   useCallback,
   useEffect,
@@ -37,7 +39,7 @@ import {
   Search,
   CircleAlert,
 } from "lucide-react";
-import type { DaemonConnection } from "@concors/daemon-client";
+import { DisconnectedError, type DaemonConnection } from "@concors/daemon-client";
 import type { MobileState, MobileTarget } from "@concors/client-core";
 import type {
   PaneProfile,
@@ -301,11 +303,12 @@ function MobileWorkspaceContent({
   // editors, and their unsaved changes, every time the app comes back.
   const ready = host.phase === "ready" && connection?.state.status === "ready" && !!workspace;
   const canEdit = !!ready && !pending;
-  // As on desktop, a reconnect that settles within two seconds never flashes a notice.
-  const [reconnectNotice, setReconnectNotice] = useState(false);
+  // As on desktop, a reconnect that settles within two seconds never flashes a notice, and a
+  // machine away for a minute is out of reach.
+  const [away, setAway] = useState<Away>("briefly");
   const reconnecting = !!workspace && !ready;
   const connectionFailed =
-    host.phase === "error" || host.phase === "paused" || (reconnecting && reconnectNotice);
+    host.phase === "error" || host.phase === "paused" || (reconnecting && away !== "briefly");
   // Whether the machine could not be reached and no project has arrived since. Retries pass
   // through "connecting", so this holds across them instead of flashing a spinner between failures.
   const [unreachable, setUnreachable] = useState(false);
@@ -313,12 +316,26 @@ function MobileWorkspaceContent({
     setUnreachable(!workspace);
   useEffect(() => {
     if (!reconnecting) return;
-    const timer = setTimeout(() => setReconnectNotice(true), 2_000);
+    const timers = [
+      setTimeout(() => setAway("reconnecting"), 2_000),
+      setTimeout(() => setAway("unreachable"), 60_000),
+    ];
     return () => {
-      clearTimeout(timer);
-      setReconnectNotice(false);
+      timers.forEach(clearTimeout);
+      setAway("briefly");
     };
   }, [reconnecting]);
+  // Something was asked of a machine that is away: the line says so at once, with no error of its own.
+  const [asked, setAsked] = useState(false);
+  if (asked && !reconnecting) setAsked(false);
+  const fail = useCallback((cause: unknown, fallback: string) => {
+    if (cause instanceof DisconnectedError) setAsked(true);
+    else setError(cause instanceof Error ? cause.message : fallback);
+  }, []);
+  // Each retry passes through "reconnecting", so what stopped the connection holds until it ends.
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const retryingHost = host.phase === "connecting" || host.phase === "reconnecting";
+  if (!retryingHost && refusal !== lastingRefusal(host)) setRefusal(lastingRefusal(host));
   const draftScope = useMemo(() => ({ machineId: host.machineId }), [host.machineId]);
   const openPullRequests = (projectId?: string, repository?: string, number?: number) => {
     setPage({
@@ -384,6 +401,19 @@ function MobileWorkspaceContent({
     const timer = setTimeout(() => setRetrying(false), 1_500);
     return () => clearTimeout(timer);
   }, [retrying]);
+  const machine = host.machines.find((item) => item.id === host.machineId);
+  // A blank screen says it itself, in place of a line over nothing.
+  const notice =
+    blank || !(reconnecting || unreachable || refusal)
+      ? null
+      : awayNotice(machine?.name ?? "your machine", {
+          phase: host.phase,
+          refusal,
+          away: unreachable ? "unreachable" : away,
+          asked,
+        });
+  // Over a machine in use, or one that is away, a list that failed to load is asked for again quietly.
+  const listFailure = workspace || notice || offline || stopped ? null : host.message;
   const selected =
     resume ??
     (workspace
@@ -558,7 +588,7 @@ function MobileWorkspaceContent({
     let current = true;
     speakThrough(host.connectionId);
     void connection.connect().catch((cause: unknown) => {
-      if (current) setError(cause instanceof Error ? cause.message : "Could not open project");
+      if (current) fail(cause, "Could not open project");
     });
     return () => {
       current = false;
@@ -566,7 +596,7 @@ function MobileWorkspaceContent({
       // The next socket picks up what is still waiting, as on desktop.
       connection.disconnect({ reconnecting: true });
     };
-  }, [connection, speakThrough, host.connectionId]);
+  }, [connection, speakThrough, host.connectionId, fail]);
   const targetKey = JSON.stringify(host.target);
   const handledTarget = useRef<string | null>(null);
   useEffect(() => {
@@ -815,9 +845,7 @@ function MobileWorkspaceContent({
               setSidebarOpen(false);
               setError(null);
             })
-            .catch((cause: unknown) =>
-              setError(cause instanceof Error ? cause.message : "Could not open agent"),
-            );
+            .catch((cause: unknown) => fail(cause, "Could not open agent"));
         return;
       }
       setPage(null);
@@ -828,13 +856,14 @@ function MobileWorkspaceContent({
       setSidebarOpen(false);
       setError(null);
     },
-    [host.machineId, connection],
+    [host.machineId, connection, fail],
   );
   const execute = async (operation: WorkspaceOperation) => {
     // A selection shows at once and is not version-checked, so it never holds up the next action.
     const selecting = operation.kind === "selection.set";
-    if (!connection?.workspace || !ready || (mutating.current && !selecting))
-      throw new Error("Wait for the project to be ready");
+    if (!connection?.workspace || !ready)
+      throw new DisconnectedError("Wait for the project to be ready");
+    if (mutating.current && !selecting) throw new Error("Wait for the project to be ready");
     if (!selecting) {
       mutating.current = true;
       // The controls this save disables keep their look while it is quick (see `steady-save.ts`).
@@ -862,7 +891,7 @@ function MobileWorkspaceContent({
     { transport: connection, workspace, execute: (operation) => execute(operation) },
     {
       onReopen: () => undefined,
-      onError: (cause, fallback) => setError(cause instanceof Error ? cause.message : fallback),
+      onError: fail,
     },
   );
   const backgroundActions = {
@@ -876,9 +905,7 @@ function MobileWorkspaceContent({
   };
   const command = (operation: WorkspaceOperation) => {
     setError(null);
-    void execute(operation).catch((cause: unknown) =>
-      setError(cause instanceof Error ? cause.message : "Could not update project"),
-    );
+    void execute(operation).catch((cause: unknown) => fail(cause, "Could not update project"));
   };
   // The header's New tab sheet, for a workspace row's "New tab": that workspace is shown first, so
   // the sheet and the tab it creates are that workspace's, as they are from the tab strip's "+".
@@ -908,9 +935,7 @@ function MobileWorkspaceContent({
       ...(terminalProfileId ? { terminalProfileId } : {}),
     })
       .then(() => select({ projectId: project.id, tabId, paneId }))
-      .catch((cause: unknown) =>
-        setError(cause instanceof Error ? cause.message : "Could not create tab"),
-      );
+      .catch((cause: unknown) => fail(cause, "Could not create tab"));
   };
   const runHost = (action: Parameters<typeof hostAction>[0]) => {
     setError(null);
@@ -1410,9 +1435,9 @@ function MobileWorkspaceContent({
                               />
                             )}
                           </header>
-                          {(error || (host.message && !offline && !stopped)) && (
+                          {(error || listFailure) && (
                             <div role="alert" className="mobile-notice">
-                              <span>{error ?? host.message}</span>
+                              <span>{error ?? listFailure}</span>
                               <button
                                 onClick={() => {
                                   setError(null);
@@ -1427,11 +1452,28 @@ function MobileWorkspaceContent({
                               </button>
                             </div>
                           )}
-                          {workspace && !ready && reconnectNotice && (
-                            <p role="status" className="mobile-notice">
-                              Reconnecting… Saved project is read-only.
-                            </p>
-                          )}
+                          <ConnectionLine
+                            className="mobile-notice mobile-connection-line"
+                            notice={notice}
+                            host={
+                              machine
+                                ? {
+                                    machineId: machine.id,
+                                    label: machine.name,
+                                    connections: [],
+                                    preferredConnectionId: null,
+                                  }
+                                : null
+                            }
+                            organizationId={machine?.organizationId}
+                            trying={retryingHost}
+                            onRetry={() => {
+                              for (const kind of ["retry", "refresh"] as const)
+                                void hostAction({ kind }).catch((cause: unknown) =>
+                                  fail(cause, "Request failed"),
+                                );
+                            }}
+                          />
                           <TabVisibility value={!files.sidebar.open}>
                             <PaneVisibilityContext value={unobscured}>
                               <main

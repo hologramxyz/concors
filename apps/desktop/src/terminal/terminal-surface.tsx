@@ -25,6 +25,7 @@ import {
 import { TerminalConnectionContext } from "./connection-context";
 import "@xterm/xterm/css/xterm.css";
 import { CompactLayoutContext } from "@/components/compact-layout";
+import { useBusyLook } from "@/workspace/steady-save";
 import { Button } from "@/components/ui/button";
 import { MobileTerminalControls } from "./mobile-controls";
 import { typingOutsidePanes } from "@/workspace/typing-outside-panes";
@@ -68,8 +69,9 @@ export function TerminalSurface({
     ),
     () => connection?.state.status === "ready",
   );
-  // On desktop the line over the page speaks for a machine that is away, once for all its panes.
-  const restoring = compact ? isRecovering || reconnecting : isRecovering && online;
+  // The line over the page speaks for a machine that is away, once for all its panes. A machine
+  // that stops ends its sessions a moment before its socket, which is not a session being restored.
+  const restoring = useBusyLook(isRecovering && online);
 
   useLayoutEffect(() => {
     if (!host.current || !connection) return;

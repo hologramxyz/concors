@@ -3,9 +3,8 @@ import type { Host } from "@concors/client-core";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Reveal } from "@/components/ui/reveal";
-import { connectionNotice } from "./connection-notice";
+import type { ConnectionNotice } from "./connection-notice";
 import { UnreachableHelpButton } from "./unreachable-dialog";
-import type { DaemonConnectionHandle } from "./use-daemon-connection";
 
 /** A machine that refuses at once would otherwise answer a press with nothing anyone could see. */
 const RETRY_SHOWN_MS = 1_500;
@@ -15,19 +14,22 @@ const RETRY_SHOWN_MS = 1_500;
  * leaves by itself once the machine is back; errors about anything else are not its business.
  */
 export function ConnectionLine({
+  notice,
   host,
   organizationId,
-  connection,
-  refused,
+  trying,
+  onRetry,
+  className,
 }: {
-  host: Host;
+  notice: ConnectionNotice | null;
+  /** The machine to explain; null where there is nothing to explain about it. */
+  host: Host | null;
   organizationId: string | undefined;
-  connection: Pick<DaemonConnectionHandle, "state" | "link" | "error" | "failed" | "reconnectNow">;
-  refused: boolean;
+  /** An attempt to reach the machine is under way. */
+  trying: boolean;
+  onRetry: () => void;
+  className?: string;
 }) {
-  const notice = connectionNotice(host.label, connection, refused);
-  const { status } = connection.state;
-  const trying = status === "connecting" || status === "handshaking";
   // Only a retry that was asked for is shown; the line already says the automatic ones go on.
   const [retrying, setRetrying] = useState<"asked" | "seen" | null>(null);
   if (retrying === "seen" && !trying) setRetrying(null);
@@ -39,13 +41,13 @@ export function ConnectionLine({
   const retry = () => {
     if (retrying) return;
     setRetrying("asked");
-    connection.reconnectNow();
+    onRetry();
   };
   return (
-    <Reveal show={notice !== null} className="shrink-0">
+    <Reveal show={notice !== null} className={cn("shrink-0", className)}>
       {notice && (
         <div
-          role={notice.kind === "reconnecting" ? "status" : "alert"}
+          role={notice.kind === "reconnecting" || notice.kind === "offline" ? "status" : "alert"}
           className="flex min-h-ds-8 flex-wrap items-center gap-x-ds-2 py-ds-1 pr-ds-2 pl-ds-4 text-xs text-fg-secondary"
         >
           {/* As wide as its words, so the actions drop below before any of them is cut off. */}
@@ -62,18 +64,20 @@ export function ConnectionLine({
             <span className="min-w-0 wrap-anywhere">{notice.text}</span>
           </span>
           <span className="ml-auto flex shrink-0 items-center gap-ds-2">
-            {notice.kind !== "revoked" && (
+            {host && notice.kind !== "revoked" && notice.kind !== "offline" && (
               <UnreachableHelpButton host={host} organizationId={organizationId} onRetry={retry} />
             )}
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              aria-busy={retrying !== null || undefined}
-              onClick={retry}
-            >
-              {retrying ? "Retrying…" : "Retry now"}
-            </Button>
+            {notice.kind !== "offline" && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-busy={retrying !== null || undefined}
+                onClick={retry}
+              >
+                {retrying ? "Retrying…" : "Retry now"}
+              </Button>
+            )}
           </span>
         </div>
       )}

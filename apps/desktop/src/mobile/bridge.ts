@@ -8,6 +8,7 @@ import {
 } from "@concors/client-core";
 import {
   DaemonConnection,
+  DisconnectedError,
   describeDaemonEndpoint,
   type WebSocketLike,
 } from "@concors/daemon-client";
@@ -126,7 +127,7 @@ export function embeddedConnection(connectionId: () => string | null) {
     watchesSilence: false,
     webSocketFactory: () => {
       const id = connectionId();
-      if (!id) throw new Error("Machine is disconnected");
+      if (!id) throw new DisconnectedError("Machine is disconnected");
       return new BridgeSocket(id);
     },
     // The native host resolves the authenticated address when it receives open-preview.
