@@ -679,7 +679,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 16
+    "uses": 17
   },
   {
     "name": "ExternalLink",
@@ -759,7 +759,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 8
+    "uses": 9
   },
   {
     "name": "FileImage",
