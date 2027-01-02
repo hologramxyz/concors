@@ -728,10 +728,6 @@ function AppContent() {
     );
   }
   const account = auth.state.status === "signed-in" ? auth.state : null;
-  const accountOrganization = account ? activeOrganization(account) : undefined;
-  const setupOrganization = accountOrganization
-    ? { id: accountOrganization.id, name: accountOrganization.name }
-    : null;
   const signIn = () => setSigningIn(true);
   const projectSignIn = guest && signInConfigured ? signIn : undefined;
   const execute = async (operation: WorkspaceOperation) => {
@@ -1367,23 +1363,11 @@ function AppContent() {
                             <FirstRunSetup
                               ready={connection.workspaceReady && !!workspace}
                               hasWorkspace={!!workspace?.projects.length}
-                              organization={setupOrganization}
-                              selectedHost={selectedHost}
-                              onSelectMachine={selectMachine}
-                              onSignIn={signIn}
                               onWelcomeSignIn={projectSignIn}
                               onWelcomeStart={startFromPrompt}
-                              onOpenFolder={() => openProjectDialog("open")}
-                              onClone={() => openProjectDialog("clone")}
-                              onNewWorkspace={startWorkspace}
                               newWorkspaceBusy={newWorkspace.busy}
                               openingFolder={openingFolder}
                               newWorkspaceError={newWorkspace.error}
-                              onSelectProject={selectProject}
-                              onNewChat={newChat}
-                              onShowChat={(projectId, tabId) => {
-                                if (projectId && tabId) selectTab(projectId, tabId);
-                              }}
                             />
                             {whatsNewReady &&
                               (hasWhatsNew &&

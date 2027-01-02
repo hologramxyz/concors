@@ -129,8 +129,6 @@ provides.
 - `host/process-row.tsx`, `resource-status.tsx`, `previews-sidebar.tsx`: their own dots and rows.
   → StatusMark, ListRow.
 - `pull-requests/page.tsx`: its own tabs and a fade. → Tabs, ScrollArea.
-- `setup/frame.tsx` and `where-step.tsx`: `text-[22px]`, count pills and a radiogroup. →
-  SegmentedControl, CountMark.
 - `whats-new/walkthrough.tsx` and `previews.tsx`: `text-[17px]`/`[24px]`, a radial gradient wash, and
   `z-40`. → type tokens; the wash is banned.
 
@@ -245,7 +243,6 @@ fields follow it. These screens still draw their own 2px (or 3px) focus ring wit
 - `search/workspace-search.tsx`
 - `settings/appearance-settings.tsx`
 - `settings/color-theme-settings.tsx`
-- `setup/where-step.tsx`
 - `supervisor/overview-review.tsx`
 - `supervisor/overview.tsx`
 - `window/controls.tsx`

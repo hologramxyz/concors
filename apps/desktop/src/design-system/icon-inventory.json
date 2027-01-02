@@ -298,7 +298,7 @@
       "text-on-action",
       "text-status-success-mark"
     ],
-    "uses": 50
+    "uses": 46
   },
   {
     "name": "CheckCircle2",
@@ -348,7 +348,7 @@
       "text-fg-secondary",
       "text-fg-tertiary"
     ],
-    "uses": 40
+    "uses": 38
   },
   {
     "name": "ChevronsDownUp",
@@ -535,14 +535,13 @@
   {
     "name": "Cloud",
     "sizes": [
-      "16",
       "20",
       "inherits"
     ],
     "colors": [
       "inherits"
     ],
-    "uses": 7
+    "uses": 6
   },
   {
     "name": "CloudMoon",
@@ -816,7 +815,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 17
+    "uses": 15
   },
   {
     "name": "FolderInput",
@@ -847,7 +846,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 17
+    "uses": 16
   },
   {
     "name": "FolderPlus",
@@ -890,7 +889,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 11
+    "uses": 10
   },
   {
     "name": "GitFork",
@@ -1066,7 +1065,6 @@
   {
     "name": "Laptop",
     "sizes": [
-      "16",
       "20",
       "inherits"
     ],
@@ -1074,7 +1072,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 3
+    "uses": 2
   },
   {
     "name": "LayoutGrid",
@@ -1175,7 +1173,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 41
+    "uses": 36
   },
   {
     "name": "LocateFixed",
@@ -1240,7 +1238,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 2
+    "uses": 1
   },
   {
     "name": "MapPin",
@@ -1500,13 +1498,12 @@
     "sizes": [
       "12",
       "14",
-      "16",
       "inherits"
     ],
     "colors": [
       "inherits"
     ],
-    "uses": 5
+    "uses": 4
   },
   {
     "name": "Plug",
@@ -1533,7 +1530,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 45
+    "uses": 44
   },
   {
     "name": "Presentation",
@@ -1647,14 +1644,13 @@
     "sizes": [
       "12",
       "14",
-      "16",
       "inherits"
     ],
     "colors": [
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 9
+    "uses": 8
   },
   {
     "name": "Settings",
