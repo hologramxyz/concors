@@ -52,12 +52,13 @@ const kept = "open:";
  * Done for a machine that cannot keep it on the chat. A turn that finished over a day ago starts
  * done, as it does on machines that can, unless the person moved it back.
  */
-export function locallyDone(marks: Dismissals, key: string, task: PersonalTask, now: number) {
+export function locallyDone(marks: Dismissals, key: string, task: PersonalTask, since: number) {
   const mark = marks.get(key);
   const activity = activityKey(task);
   if (mark === activity) return true;
   if (mark === kept + activity) return false;
-  return task.stage === "Ready for review" && now - Date.parse(task.agent.updatedAt) > day;
+  // `since` is when this device first used the rule: later work never ages into done.
+  return task.stage === "Ready for review" && since - Date.parse(task.agent.updatedAt) > day;
 }
 
 /** What to remember for this turn: done, or moved back by hand. */

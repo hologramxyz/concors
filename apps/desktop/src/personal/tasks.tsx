@@ -200,15 +200,27 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
   // where turns that finished over a day ago also start done.
   const preference = "concors.tasks.dismissed." + (user ?? "offline");
   const [dismissed, setDismissed] = useState(() => readDismissals(readPref(preference)));
+  // When this device first used the rule. Only turns that had finished a day before then start
+  // done; later ones wait however old they get.
+  const [since] = useState(() => {
+    const key = "concors.tasks.done-since." + (user ?? "offline");
+    const saved = Number(readPref(key));
+    if (saved) return saved;
+    writePref(key, String(now));
+    return now;
+  });
   const own = useContext(TerminalConnectionContext);
   const all = sources
     .flatMap((source) => {
       const machine = source?.host.machineId ?? props.machine;
       const workspace = source ? source.connection.workspace : props.workspace;
-      const local = !keepsDone((source?.connection ?? own)?.state);
+      // Only a machine known to be older keeps Done here. One still connecting, or a phone's
+      // background machine, already reports what it saved on the chat.
+      const state = (source?.connection ?? own)?.state;
+      const local = state?.status === "ready" && !keepsDone(state);
       return personalTasks(source?.agents ?? agents, workspace, (task) =>
         local
-          ? locallyDone(dismissed, resourceKey(machine, task.agent.id), task, now)
+          ? locallyDone(dismissed, resourceKey(machine, task.agent.id), task, since)
           : !!task.agent.done,
       )
         .filter(
@@ -374,7 +386,7 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
       !devin.length &&
       (all.length || sessions.length) &&
       // With no filter set, every task is done: the page says so instead of offering to clear one.
-      (!statusGroups || Object.values(filters).some((choice) => choice !== allValues)) ? (
+      Object.values(filters).some((choice) => choice !== allValues) ? (
         <EmptyState
           icon={<ListFilter />}
           title="No matching tasks"
@@ -387,6 +399,9 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
       ) : // Tasks that are all done leave the page caught up, not new.
       !all.length && !devin.length ? (
         <EmptyTasks {...props} />
+      ) : !rows.length && !devin.length && !statusGroups ? (
+        // No Needs you group to say it under.
+        <EmptyState title="You’re all caught up" />
       ) : (
         // Full width inside the page gutters, as the team board; columns sit the board gap apart.
         <div
