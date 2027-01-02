@@ -920,13 +920,14 @@ test("a folded iPhone Duo on its side has no bar over the chat and picks its pan
   const column = pose.width - pose.safe.right;
   await expect(ui.locator(".mobile-header [data-pane-choice]").first()).toBeHidden();
   expect((await ui.locator(".mobile-header").boundingBox())?.height).toBe(0);
-  // The project's buttons stand under the clock, clear of the chat and the composer.
+  // The project's buttons stand under the clock, clear of the chat and the composer. Files,
+  // changes and message navigation are behind "…", as upright: the screen is too short for a
+  // button over the chat's top.
+  for (const folded of ["#mobile-files-toggle", '.mobile-header [aria-label="Changes"]'])
+    await expect(ui.locator(folded).first()).toBeHidden();
+  await expect(ui.locator(".mobile-pane .message-list-trigger").first()).toBeHidden();
   let foot = 160;
-  for (const selector of [
-    "#mobile-sidebar-toggle",
-    "#mobile-files-toggle",
-    '.mobile-header [aria-label="Changes"]',
-  ]) {
+  for (const selector of ["#mobile-sidebar-toggle", ".mobile-header .mobile-strip-more"]) {
     const button = await ui.locator(selector).first().boundingBox();
     if (!button) throw new Error(`Missing ${selector}`);
     expect(button.x).toBeGreaterThanOrEqual(column);
@@ -1028,13 +1029,14 @@ for (const [name, pose] of [
       if (!first || !button) throw new Error("Missing the chat's first row or its message button");
       return {
         top: Math.round(first.top),
-        button: Math.round(button.top),
-        clear: first.top >= button.bottom || first.right <= button.left,
+        button: button.height ? Math.round(button.top) : null,
+        clear: !button.height || first.top >= button.bottom || first.right <= button.left,
       };
     });
     // No bar: the message button keeps the pane's gap from the top edge, and the first row is under
-    // it or, where the pane has room, beside it.
-    expect(start.button).toBe(12);
+    // it or, where the pane has room, beside it. Folded, message navigation is behind "…" and
+    // nothing stands over the chat.
+    expect(start.button).toBe(pose === duo.foldedLandscape ? null : 12);
     expect(start.top).toBeLessThan(108);
     expect(start.clear).toBe(true);
     // The buttons are under the clock, so nothing fades or blurs the chat's top as it scrolls.
