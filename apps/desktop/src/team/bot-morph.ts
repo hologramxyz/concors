@@ -649,18 +649,6 @@ export function moveFaces(faces: HTMLElement, before: FacePlaces | null): FacePl
       if (face && now.size !== was.size)
         face.animate({ transform: [`scale(${was.size / now.size})`, "none"] }, timing);
     }
-    // Under a new face the gap between them is this circle's own (its ::after) until that one is
-    // there, so it moves with it and no ring fades in across it. Alone it was whole: the gap comes up
-    // from below.
-    const next = circle.nextElementSibling;
-    if (next instanceof HTMLElement && !before.has(next.dataset["face"] ?? "")) {
-      const below = was && now.size !== was.size ? now.up - was.up : 0;
-      circle.animate(
-        { opacity: [1, 1], transform: [`translateY(${below}px)`, "none"] },
-        { ...timing, pseudoElement: "::after" },
-      );
-      next.animate({ borderColor: ["transparent", "transparent"] }, timing);
-    }
   }
   return places;
 }
