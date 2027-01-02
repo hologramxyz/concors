@@ -284,3 +284,40 @@ test("a device left part-way through the removed five steps opens the app, with 
   await expect(page.getByRole("menuitem", { name: "Machines" })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: /Resume setup/ })).toHaveCount(0);
 });
+
+test("Explore Concors is a card held open after first run, and its row again once closed", async ({
+  page,
+}, testInfo) => {
+  await signedIn(page, undefined, undefined, { freshSetup: true });
+  await page.goto("/");
+  await setup(page).getByRole("button", { name: "Skip setup" }).click();
+  const card = page.getByRole("region", { name: "Explore Concors" });
+  const row = page.getByRole("button", { name: "Explore Concors" });
+  await expect(card.getByRole("button", { name: "Add a bot" })).toBeVisible();
+  await expect(card.getByRole("button", { name: "Machines" })).toBeVisible();
+  await expect(card.getByRole("button", { name: "Concors for iPhone" })).toBeVisible();
+  await expect(row).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("card.png"), animations: "disabled" });
+
+  // It is still there on the next launch, until the person closes it.
+  await page.reload();
+  await expect(card).toBeVisible();
+  await card.getByRole("button", { name: "Dismiss" }).click();
+  await expect(card).toHaveCount(0);
+  await row.click();
+  await expect(page.getByRole("menuitem", { name: "Machines" })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await page.reload();
+  await expect(row).toBeVisible();
+  await expect(card).toHaveCount(0);
+});
+
+test("a device that finished setup before the card keeps the Explore Concors row", async ({
+  page,
+}) => {
+  await signedIn(page);
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Explore Concors" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Explore Concors" })).toHaveCount(0);
+});
