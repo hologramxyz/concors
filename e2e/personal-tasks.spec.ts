@@ -361,6 +361,85 @@ test("the first Tasks visit leads from an empty board to a project and a chat", 
   await expect(intro).toHaveCount(0);
 });
 
+test("Completed stays open for the visit after its last unread result clears", async ({
+  page,
+}, info) => {
+  const dir = await mkdtemp(join(tmpdir(), "concors-task-unread-"));
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const send = async (prompt: string) => {
+    await button("New tab options").click();
+    await page.getByRole("menuitem", { name: "New chat", exact: true }).click();
+    await chooseProvider(page);
+    await page.getByRole("textbox", { name: "Message Codex" }).fill(prompt);
+    await button("Send message").click();
+  };
+  try {
+    await signedIn(page);
+    await page.goto("/");
+    await seedProject(page, "Studio", dir);
+    // Read: this turn finishes while its chat is on screen.
+    await send("Draft the notes");
+    await expect(page.getByRole("log")).toContainText("Hello from");
+    await expect(
+      page.getByRole("button", { name: /^Agent status: Ready Draft the notes/ }),
+    ).toBeVisible();
+    // Unread: this one waits for an answer and finishes while Tasks is on screen.
+    await send("Please approve the test command");
+    await expect(page.locator("[data-pending-input]:visible")).toBeVisible();
+    await button("Tasks").click();
+    const waiting = page.getByRole("region", { name: "Needs you", exact: true });
+    const done = page.getByRole("region", { name: "Completed", exact: true });
+    const toggle = done.getByRole("button", { name: /^Completed/ });
+    const cards = done.locator("[data-session-card]");
+    const unread = done.locator("[data-unread-results]");
+    // Nothing is unread yet, so Completed starts folded.
+    await expect(toggle).toHaveText(/^Completed\s*1$/);
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await waiting.locator("[data-session-card]").getByRole("button").first().click();
+    const review = page.getByRole("dialog", { name: "Review Needs you item" });
+    await review.getByRole("button", { name: /^Allow once/ }).click();
+    await expect(review).toHaveCount(0);
+    // The new result is unread: Completed opens on it and keeps the read one behind Earlier.
+    await expect(unread).toHaveText("1 unread");
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect(cards).toHaveCount(1);
+    await expect(cards).toBeVisible();
+    await expect(cards).not.toContainText("Draft the notes");
+    await expect(done.getByRole("button", { name: "Earlier (1)" })).toBeVisible();
+    // The group fades in as it opens.
+    await expect(cards).toHaveCSS("opacity", "1");
+    await done.evaluate(async (node) => {
+      await Promise.all(
+        node.getAnimations({ subtree: true }).map((animation) => animation.finished),
+      );
+    });
+    await page.screenshot({
+      path: info.outputPath("completed-unread.png"),
+      animations: "disabled",
+    });
+    await cards.hover();
+    await done.getByRole("button", { name: /^Dismiss task:/ }).click();
+    // Nothing is unread now, and the list does not fold under the reader.
+    await expect(unread).toHaveCount(0);
+    await expect(toggle).toHaveText(/^Completed\s*1$/);
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect(cards).toHaveCount(1);
+    await expect(cards).toContainText("Draft the notes");
+    await expect(cards).toBeVisible();
+    await page.screenshot({
+      path: info.outputPath("completed-stays-open.png"),
+      animations: "disabled",
+    });
+    // The next visit finds it folded.
+    await button("Artifacts").click();
+    await button("Tasks").click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(cards).toBeHidden();
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test("groups count inactive tasks on the header and only fold when they hold something", async ({
   page,
 }, info) => {
