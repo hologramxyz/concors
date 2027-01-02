@@ -245,9 +245,10 @@ it("keeps a finished turn for the person until it is marked done", () => {
   const queue = [{ id: "next", text: "Then this", attachments: [], queuedAt: session.updatedAt }];
   expect(stages(finished)).toEqual(["Ready for review"]);
   expect(stages({ ...finished, done: true })).toEqual(["Done"]);
-  // A request always shows: a follow-up that failed, or a queue waiting to be resumed.
-  expect(stages({ ...finished, done: true, status: "failed" })).toEqual(["Needs you"]);
-  expect(stages({ ...finished, done: true, queuePaused: true, queue })).toEqual(["Needs you"]);
+  // A failed chat or a paused queue the person has dealt with can be done too; the machine
+  // clears the mark when a new one arrives.
+  expect(stages({ ...finished, done: true, status: "failed" })).toEqual(["Done"]);
+  expect(stages({ ...finished, done: true, queuePaused: true, queue })).toEqual(["Done"]);
   expect(stages({ ...finished, done: true, status: "working" })).toEqual(["Working"]);
 });
 

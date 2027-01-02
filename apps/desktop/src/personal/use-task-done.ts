@@ -50,7 +50,12 @@ export function useTaskDone(
       sending.current = false;
     }
   };
-  return { set, error, available: synced || !!local };
+  // A machine that is not connected shows what it saved on the chat, which cannot change here.
+  return {
+    set,
+    error,
+    available: synced || (!!local && (!connection || connection.state.status === "ready")),
+  };
 }
 
 /** The quiet way out of a finished task: the agent's next steps stay the main buttons. */
