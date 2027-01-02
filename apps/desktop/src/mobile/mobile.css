@@ -28,7 +28,7 @@
    leaving the strip empty above them; only the row under them starts below it. */
 :root[data-status-corner] {
   --mobile-header-top: calc(var(--mobile-safe-top) - 68px);
-  --mobile-status-corner: 132px;
+  --mobile-status-corner: 228px;
 }
 :root:has(.mobile-header .mobile-tab-strip) {
   --mobile-strip-height: 44px;
