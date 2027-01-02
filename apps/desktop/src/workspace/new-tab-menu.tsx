@@ -120,12 +120,17 @@ export function NewTabMenu({
     if (!compact || !renderTrigger) return;
     event.preventDefault();
     requestAnimationFrame(() => {
-      if (!document.querySelector('[data-slot="dialog-content"][data-state="open"]'))
-        // A trigger made of several buttons (the phone's tab strip) marks the one that opens it.
-        (
-          triggerContainer.current?.querySelector<HTMLElement>("[data-new-tab-trigger]") ??
-          triggerContainer.current?.querySelector("button")
-        )?.focus({ preventScroll: true });
+      if (document.querySelector('[data-slot="dialog-content"][data-state="open"]')) return;
+      // A trigger made of several buttons (the phone's tab strip) marks the one that opens it.
+      const trigger =
+        triggerContainer.current?.querySelector<HTMLElement>("[data-new-tab-trigger]") ??
+        triggerContainer.current?.querySelector("button");
+      // With no bar the strip's button is not drawn and the sidebar's New tab opened this, so focus
+      // goes to the button that brings the sidebar back instead of falling to the page.
+      (trigger?.getClientRects().length
+        ? trigger
+        : document.getElementById("mobile-sidebar-toggle")
+      )?.focus({ preventScroll: true });
     });
   };
   const Halves = empty ? CreateTab : TabStripHalves;

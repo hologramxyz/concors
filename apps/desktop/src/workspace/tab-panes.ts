@@ -23,6 +23,7 @@ export function tabPanes(tab: WorkspaceTab): PaneNode[] {
  */
 export function chatNeedsOwnActions(tab: WorkspaceTab, pane: PaneNode): boolean {
   if (pane.profile !== "chat" || !pane.sessionId) return false;
-  const chats = tabPanes(tab).filter((item) => item.profile === "chat" && item.sessionId);
+  // Counted as the row counts them: a chat pane not yet started already takes the row's fork away.
+  const chats = tabPanes(tab).filter((item) => item.profile === "chat");
   return chats.length > 1 || mainPane(tab)?.id !== pane.id;
 }
