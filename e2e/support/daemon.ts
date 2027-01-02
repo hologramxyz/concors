@@ -35,7 +35,7 @@ if (process.platform !== "win32") process.env["SHELL"] = "/bin/sh";
 // A bot waits past its plan limit's reset before carrying on; the fixture's reset is seconds away.
 process.env["CONCORS_LIMIT_RESET_MARGIN_MS"] = "0";
 const port = Number(process.env["CONCORS_E2E_DAEMON_PORT"] ?? 7429);
-if (![7429, 7430].includes(port)) throw new Error("Invalid fixture daemon port");
+if (![7429, 7430, 7431].includes(port)) throw new Error("Invalid fixture daemon port");
 const server = createDaemonServer(loadDaemonConfig({ port, logLevel: "warn" }, {}), {
   workspacePath: join(directory, "workspace.sqlite"),
   claudeHome: join(directory, "claude-home"),
