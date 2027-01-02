@@ -2520,6 +2520,27 @@ body {
   .message-list-trigger {
   display: none;
 }
+/* An unfolded phone held upright with its sidebar open has "…" in the row, and Messages is a row
+   behind it: the button would stand under the row, over the messages scrolling beside it. With no
+   button, the first row runs the full width. */
+.mobile-main:has(> .mobile-header[data-tabs-in-sidebar] [data-more-trigger])
+  .mobile-pane
+  .message-list-trigger {
+  display: none;
+}
+@container (max-width: 639.98px) {
+  :root[data-unfolded-phone]
+    .mobile-main:has(> .mobile-header[data-tabs-in-sidebar] [data-more-trigger]):not(
+      :has(.mobile-notice)
+    )
+    .mobile-pane
+    .chat-timeline-shell
+    [aria-label="Chat timeline"]
+    > div
+    > :first-child {
+    margin-right: 0;
+  }
+}
 :root:has(.mobile-header[data-floating-buttons]) {
   --mobile-floating-buttons: 1;
 }

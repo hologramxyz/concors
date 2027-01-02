@@ -1012,6 +1012,16 @@ for (const [name, pose] of [["upright", duo.unfoldedPortrait]] as const)
     // 16px under the header, whose buttons end 12px above its edge; the message button, where a
     // pane is narrow enough to have one, is beside the first row and not over it.
     await expect.poll(() => chatStart(ui)).toEqual({ gap: 28, covered: false });
+    // With the sidebar open the pane is narrow, and its message button would stand under the row,
+    // over the messages scrolling beside it: Messages is a row behind "…" instead.
+    const trigger = ui.locator(".mobile-pane .message-list-trigger");
+    await expect(trigger).toBeHidden();
+    const more = ui.locator(".mobile-header [data-more-trigger]");
+    await more.click();
+    await ui.getByRole("menuitem", { name: "Messages", exact: true }).click();
+    await expect(ui.getByRole("dialog", { name: "Your messages" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(more).toBeFocused();
     await ui.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
     await expect(ui.locator(".mobile-sidebar")).toHaveAttribute("aria-hidden", "true");
     await expect.poll(() => chatStart(ui)).toEqual({ gap: 28, covered: false });
