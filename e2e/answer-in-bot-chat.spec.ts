@@ -35,6 +35,8 @@ async function machine() {
 test("a request from a chat the bot started is answered once, in the bot's chat", async ({
   page,
 }, info) => {
+  // Two chats, three answers and a reload: about twenty seconds on a quiet machine.
+  test.setTimeout(90_000);
   const dir = await mkdtemp(join(tmpdir(), "concors-bot-chat-answer-"));
   const { connection, close } = await machine();
   const jobs: Record<string, unknown>[] = [];
