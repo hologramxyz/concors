@@ -438,16 +438,10 @@ export function MobileTabStrip({
                 onFiles
                   ? {
                       open: accessOpen,
-                      onOpenChange: (open) => {
-                        setAccessOpen(open);
-                        // "…" opened it, so focus goes back there.
-                        if (!open)
-                          requestAnimationFrame(() =>
-                            document
-                              .querySelector<HTMLElement>(".mobile-header [data-more-trigger]")
-                              ?.focus({ preventScroll: true }),
-                          );
-                      },
+                      onOpenChange: setAccessOpen,
+                      // "…" opened it, so focus goes back there.
+                      returnFocus: () =>
+                        document.querySelector<HTMLElement>(".mobile-header [data-more-trigger]"),
                     }
                   : undefined
               }

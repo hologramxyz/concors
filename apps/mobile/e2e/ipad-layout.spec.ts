@@ -1038,6 +1038,11 @@ for (const [name, pose] of [
     expect(close.x + close.width).toBeLessThanOrEqual(edge);
     // A centered sheet that stops short of the strip does not pad for it.
     expect(close.x + close.width).toBeGreaterThanOrEqual(edge - 12);
+    // The bar's "+" is not drawn to take focus back, so the button for the sidebar does.
+    if (pose === duo.foldedLandscape) {
+      await sheet.getByRole("button", { name: "Close", exact: true }).click();
+      await expect(ui.locator("#mobile-sidebar-toggle")).toBeFocused();
+    }
   });
 
 test("turning a folded iPhone Duo on its side keeps one pane", async ({ page }) => {

@@ -45,6 +45,13 @@ describe("chatNeedsOwnActions", () => {
     expect(chatNeedsOwnActions(tab, second)).toBe(true);
   });
 
+  it("gives a chat its own beside a chat pane that has not started, which the row counts too", () => {
+    const unstarted: PaneNode = { id: "n", kind: "pane", profile: "chat", sessionId: null };
+    const tab = split(chat, unstarted);
+    expect(chatNeedsOwnActions(tab, chat)).toBe(true);
+    expect(chatNeedsOwnActions(tab, unstarted)).toBe(false);
+  });
+
   it("gives a lone chat its own when a terminal is the main pane, whose row has no chat", () => {
     expect(chatNeedsOwnActions(split(terminal, chat), chat)).toBe(true);
   });
