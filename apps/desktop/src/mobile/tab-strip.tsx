@@ -1,10 +1,15 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
-import { ChevronDown, Plus } from "lucide-react";
+import { ChevronDown, Ellipsis, Eye, FileDiff, FolderOpen, Lock, Plus } from "lucide-react";
 import type { MobileTarget } from "@concors/client-core";
 import type { WorkspaceOperation, WorkspaceProject, WorkspaceTab } from "@concors/protocol";
 import { useAgents } from "@/agents/context";
-import { ChangesToggle } from "@/changes/changes-toggle";
+import { ChangeSize, ChangesToggle } from "@/changes/changes-toggle";
+import { setChangesOpen, toggleChanges, useChangesOpen } from "@/changes/open";
+import { RowMenuItem, RowMenuSheet } from "@/components/row-menu-sheet";
+import { SessionAssignment } from "@/team/session-assignment";
+import { useChatAccessRow } from "@/team/chat-access";
+import { ChatVisibility } from "@/team/share-controls";
 import { useChangeSummary } from "@/changes/change-summary";
 import { TabStrip } from "@/workspace/tab-strip";
 import { TabButton } from "@/workspace/tab-button";
@@ -76,6 +81,8 @@ export function MobileTabStrip({
   onNewTab,
   newTabAlone = false,
   changesAside = false,
+  onFiles,
+  shareElsewhere,
   titled = false,
 }: {
   project: WorkspaceProject;
@@ -98,8 +105,16 @@ export function MobileTabStrip({
   changesAside?: boolean;
   /** With no tabs and no sidebar open to list them, the row names the tab on screen. */
   titled?: boolean;
+  /**
+   * Opens the project's files. Given where the sidebar lists the tabs: New tab, Changes and Files
+   * then share one "…" menu, so the row keeps the sidebar button, the tab's name and the bots.
+   */
+  onFiles?: (() => void) | undefined;
+  /** Share is a row of a "…" elsewhere (a closed Duo held upright): the row keeps the chat's marks. */
+  shareElsewhere?: boolean | undefined;
 }) {
   const list = useRef<HTMLDivElement>(null);
+  const changesSession = pane?.profile === "chat" ? pane.sessionId : undefined;
   // Stays mounted once its sheet has gone, for the rename, close or delete dialog it hands on to;
   // the count remounts it for the next long-press.
   const [menu, setMenu] = useState<{ tabId: string; paneId: string; count: number } | null>(null);
@@ -134,10 +149,50 @@ export function MobileTabStrip({
   // open sidebar the row has no name to shorten, so the size would push Changes over the sidebar's
   // button.
   const changesIcon = changesAside || (newTabAlone && !titled);
-  const changes = useChangeSummary(
-    pane?.profile === "chat" ? agents.find((agent) => agent.id === pane.sessionId) : undefined,
-    true,
-  );
+  const agent =
+    pane?.profile === "chat" ? agents.find((agent) => agent.id === pane.sessionId) : undefined;
+  const changes = useChangeSummary(agent, true);
+  // Beside the centred name there is no room for Share's button: it is a row behind "…".
+  const access = useChatAccessRow(onFiles ? agent?.id : undefined);
+  const [accessOpen, setAccessOpen] = useState(false);
+  // The sheet goes with its row: another chat, or nothing left to share, must not find it open.
+  const accessKey = access ? agent?.id : undefined;
+  const [accessFor, setAccessFor] = useState(accessKey);
+  if (accessFor !== accessKey) {
+    setAccessFor(accessKey);
+    setAccessOpen(false);
+  }
+  // Closing the panel removes the button that had focus. Where "…" opened it, focus goes back there
+  // instead of falling to the page.
+  const changesOpen = useChangesOpen(pane?.profile === "chat" ? pane.sessionId : undefined);
+  const changesWereOpen = useRef(false);
+  useEffect(() => {
+    const closed = changesWereOpen.current && !changesOpen;
+    changesWereOpen.current = changesOpen;
+    if (!closed || !onFiles) return;
+    const frame = requestAnimationFrame(() => {
+      if (document.activeElement && document.activeElement !== document.body) return;
+      document
+        .querySelector<HTMLElement>(".mobile-header [data-more-trigger]")
+        ?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [changesOpen, onFiles]);
+  // Focus stays on "…" once it has opened the panel, outside the panel's own Escape, so Escape there
+  // closes the panel too.
+  const openChanges = changesOpen ? changesSession : undefined;
+  useEffect(() => {
+    if (!openChanges || !onFiles) return;
+    const close = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      const more = document.querySelector(".mobile-header [data-more-trigger]");
+      if (!more || document.activeElement !== more) return;
+      event.preventDefault();
+      setChangesOpen(openChanges, false);
+    };
+    document.addEventListener("keydown", close);
+    return () => document.removeEventListener("keydown", close);
+  }, [openChanges, onFiles]);
   const active = tab && pane ? paneKey(tab.id, pane.id) : undefined;
   const current = entries.find((entry) => paneKey(entry.tab.id, entry.pane.id) === active);
   const menuEntry =
@@ -390,33 +445,106 @@ export function MobileTabStrip({
             </button>
           </h1>
         )}
-        {pane?.profile === "chat" && pane.sessionId && (
-          <ChangesToggle
-            sessionId={pane.sessionId}
-            className={
-              changesIcon
-                ? "mobile-tab-strip-new mobile-icon mobile-glass"
-                : newTabAlone
-                  ? // Glass without the icon's fixed width: here it still shows the change's size.
-                    "mobile-tab-strip-new mobile-glass"
-                  : "mobile-tab-strip-new"
-            }
-            summary={changesIcon ? null : changes}
-          />
+        {/* Who has the chat, where desktop's pane header says it. */}
+        {pane?.profile === "chat" && agent && (
+          <div data-chat-access className="flex shrink-0 items-center">
+            <SessionAssignment key={"job-" + agent.id} agent={agent} />
+            <ChatVisibility
+              key={agent.id}
+              sessionId={agent.id}
+              parts={shareElsewhere ? "marks" : undefined}
+              surface={
+                onFiles
+                  ? {
+                      open: accessOpen,
+                      onOpenChange: setAccessOpen,
+                      // "…" opened it, so focus goes back there.
+                      returnFocus: () =>
+                        document.querySelector<HTMLElement>(".mobile-header [data-more-trigger]"),
+                    }
+                  : undefined
+              }
+            />
+          </div>
         )}
-        <button
-          type="button"
-          data-new-tab-trigger
-          className={
-            newTabAlone ? "mobile-tab-strip-new mobile-icon mobile-glass" : "mobile-tab-strip-new"
-          }
-          aria-label="New tab"
-          aria-haspopup="dialog"
-          disabled={!canEdit || project.tabs.length >= 32}
-          onClick={onNewTab}
-        >
-          <Plus />
-        </button>
+        {onFiles ? (
+          <RowMenuSheet
+            label="More"
+            title="More"
+            icon={<Ellipsis />}
+            className="mobile-tab-strip-new mobile-icon mobile-glass"
+            // The New tab sheet gives focus back to the button it was reached from.
+            triggerProps={{ "data-new-tab-trigger": "", "data-more-trigger": "" }}
+          >
+            <RowMenuItem
+              icon={<Plus />}
+              disabled={!canEdit || project.tabs.length >= 32}
+              onSelect={onNewTab}
+            >
+              New tab
+            </RowMenuItem>
+            {changesSession && (
+              <RowMenuItem
+                icon={<FileDiff />}
+                onSelect={() => {
+                  toggleChanges(changesSession);
+                  // The panel takes no focus, so it stays on "…", as it did on the Changes button.
+                  document
+                    .querySelector<HTMLElement>(".mobile-header [data-more-trigger]")
+                    ?.focus({ preventScroll: true });
+                }}
+              >
+                <span className="flex items-center justify-between gap-ds-2">
+                  Changes
+                  {changes && changes.files > 0 && <ChangeSize summary={changes} />}
+                </span>
+              </RowMenuItem>
+            )}
+            <RowMenuItem icon={<FolderOpen />} onSelect={onFiles}>
+              Files
+            </RowMenuItem>
+            {access && (
+              <RowMenuItem
+                icon={access.shared ? <Eye /> : <Lock />}
+                onSelect={() => setAccessOpen(true)}
+              >
+                {access.label}
+              </RowMenuItem>
+            )}
+          </RowMenuSheet>
+        ) : (
+          <>
+            {pane?.profile === "chat" && pane.sessionId && (
+              <ChangesToggle
+                sessionId={pane.sessionId}
+                className={
+                  changesIcon
+                    ? "mobile-tab-strip-new mobile-icon mobile-glass"
+                    : newTabAlone
+                      ? // Glass without the icon's fixed width: here it still shows the change's size.
+                        "mobile-tab-strip-new mobile-glass"
+                      : "mobile-tab-strip-new"
+                }
+                summary={changesIcon ? null : changes}
+              />
+            )}
+            <button
+              type="button"
+              data-new-tab-trigger
+              className={
+                newTabAlone
+                  ? "mobile-tab-strip-new mobile-icon mobile-glass"
+                  : "mobile-tab-strip-new"
+              }
+              aria-label="New tab"
+              aria-haspopup="dialog"
+              disabled={!canEdit || project.tabs.length >= 32}
+              onClick={onNewTab}
+            >
+              <Plus />
+            </button>
+          </>
+        )}
       </div>
       {drag &&
         createPortal(

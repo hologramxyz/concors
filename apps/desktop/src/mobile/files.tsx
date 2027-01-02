@@ -179,11 +179,13 @@ export function MobileFiles({
     const frame = requestAnimationFrame(() => {
       const held = document.activeElement;
       if (held && held !== document.body && !panel.current?.contains(held)) return;
-      // A closed Duo held upright opens Files from "…", with no button of its own to go back to.
+      // Where "…" holds Files instead (under the clock on a closed Duo, in the header on an open
+      // one held upright), there is no button of its own to go back to.
       const toggle = document.getElementById("mobile-files-toggle");
       const back = toggle?.checkVisibility()
         ? toggle
-        : document.querySelector<HTMLElement>(".mobile-strip-more");
+        : (document.querySelector<HTMLElement>(".mobile-strip-more") ??
+          document.querySelector<HTMLElement>(".mobile-header [data-more-trigger]"));
       back?.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(frame);

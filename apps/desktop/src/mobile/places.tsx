@@ -3,13 +3,26 @@ import {
   isValidElement,
   useEffect,
   useRef,
+  useState,
   type ReactElement,
   type ReactNode,
 } from "react";
-import { Ellipsis, FileDiff, FolderOpen, Home, Menu, SquareKanban, TextSearch } from "lucide-react";
+import {
+  Ellipsis,
+  Eye,
+  FileDiff,
+  FolderOpen,
+  Home,
+  Lock,
+  Menu,
+  SquareKanban,
+  TextSearch,
+} from "lucide-react";
 import { setChangesOpen, toggleChanges, useChangesOpen } from "@/changes/open";
 import { DialogClose } from "@/components/ui/dialog";
 import { RowMenuItem, RowMenuSheet } from "@/components/row-menu-sheet";
+import { useChatAccessRow } from "@/team/chat-access";
+import { ChatVisibility } from "@/team/share-controls";
 import { useTeam } from "@/team/state";
 
 type Place = "home" | "bots" | "tasks";
@@ -139,15 +152,66 @@ function MessagesItem() {
 
 /**
  * "…" under the clock on a closed Duo held upright: what acts on the chat on screen, so the strip
- * keeps one button for all of it and the pill at its foot has the room.
+ * keeps one button for all of it and the pill at its foot has the room. A phone's row shows it
+ * while a bot's status is there, which leaves no room for files, changes and messages (mobile.css).
  */
 export function ChatMore({
   session,
   onFiles,
+  share = true,
 }: {
   /** The chat on screen, whose changes and messages it opens; none on a terminal. */
   session: string | undefined;
   onFiles: () => void;
+  /** Whether Share is one of its rows: not where the row keeps its own Share button. */
+  share?: boolean;
+}) {
+  const access = useChatAccessRow(share ? session : undefined);
+  const [accessOpen, setAccessOpen] = useState(false);
+  // The sheet goes with its row: another chat, or nothing left to share, must not find it open.
+  const accessKey = access ? session : undefined;
+  const [accessFor, setAccessFor] = useState(accessKey);
+  if (accessFor !== accessKey) {
+    setAccessFor(accessKey);
+    setAccessOpen(false);
+  }
+  return (
+    <>
+      {session && share && (
+        <ChatVisibility
+          key={session}
+          sessionId={session}
+          parts="sheet"
+          surface={{
+            open: accessOpen,
+            onOpenChange: setAccessOpen,
+            // "…" opened it, so focus goes back there.
+            returnFocus: () => document.querySelector<HTMLElement>(".mobile-strip-more"),
+          }}
+        />
+      )}
+      <ChatMoreMenu session={session} onFiles={onFiles}>
+        {access && (
+          <RowMenuItem
+            icon={access.shared ? <Eye /> : <Lock />}
+            onSelect={() => setAccessOpen(true)}
+          >
+            {access.label}
+          </RowMenuItem>
+        )}
+      </ChatMoreMenu>
+    </>
+  );
+}
+
+function ChatMoreMenu({
+  session,
+  onFiles,
+  children,
+}: {
+  session: string | undefined;
+  onFiles: () => void;
+  children: ReactNode;
 }) {
   // Changes has no button of its own here, so however it closes (its "×", Escape, "…" again) the
   // focus its panel held comes back to "…" rather than to nothing.
@@ -200,6 +264,7 @@ export function ChatMore({
         </RowMenuItem>
       )}
       {session && <MessagesItem />}
+      {children}
     </RowMenuSheet>
   );
 }

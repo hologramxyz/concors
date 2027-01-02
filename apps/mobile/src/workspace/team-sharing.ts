@@ -24,8 +24,15 @@ async function needsPermission(call: MobileApiCall, api: Pick<ApiClient, "teamVi
         (command.kind === "enable" && command.enabled)
       );
     }
+    // Sharing a chat with a bot, restarting its job, and reporting a finished coding turn each
+    // give the bot something to run inference on, as a bot action does.
     case "teamAction":
+    case "teamSessionCompletion":
       return true;
+    case "shareChat":
+      return !!call.args[1].botId;
+    case "updateBotJob":
+      return call.args[2].kind === "resume";
     default:
       return false;
   }
@@ -79,7 +86,10 @@ export function createTeamSharingPermission(
       if (version !== generation) throw new Error("Team session changed. Try again.");
       if (!required) return;
       // Background claims and reports must never summon an unsolicited dialog.
-      if (call.method === "teamAction" && call.args[3] !== "manual" && !allowed)
+      const background =
+        call.method === "teamSessionCompletion" ||
+        (call.method === "teamAction" && call.args[3] !== "manual");
+      if (background && !allowed)
         throw new Error("Allow team bot sharing in Settings → Account to resume bot actions.");
       if (!(await review()) || !allowed || version !== generation)
         throw new Error("Team bot sharing was not allowed. Nothing was sent.");

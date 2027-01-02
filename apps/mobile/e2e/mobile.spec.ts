@@ -220,8 +220,16 @@ for (const [device, width, height] of [
           return element.contains(hit);
         }),
       ).toBe(true);
+    // Its button keeps the focus once it has opened the panel, outside the panel's own Escape:
+    // Escape there closes it too, and its "×" gives the focus back to the button.
+    const toggle = ui.getByRole("button", { name: "Changes", exact: true });
+    await toggle.focus();
+    await page.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
+    await toggle.click();
     await panel.getByRole("button", { name: "Close changes", exact: true }).click();
     await expect(panel).toBeHidden();
+    await expect(toggle).toBeFocused();
   });
 /** A screen wide enough to keep its header's project button and tab strip, which a phone has not. */
 async function enterWithStrip(page: Page) {
@@ -1368,7 +1376,7 @@ test("glass controls retain their shape and composer height animates with reduce
   const header = ui.locator(".mobile-header-row");
   // A phone's header is the sidebar and files buttons; its projects are the sidebar's.
   await expect(header.getByRole("button")).toHaveCount(2);
-  await expect(header.locator(".mobile-glass")).toHaveCount(2);
+  await expect(header.locator(".mobile-glass:visible")).toHaveCount(2);
   await expect(header.getByRole("button", { name: "New tab", exact: true })).toHaveCount(0);
   const normal = await ui.locator("#mobile-sidebar-toggle").evaluate((el) => ({
     background: getComputedStyle(el).backgroundColor,

@@ -3,6 +3,8 @@ import {
   teamAutomationCommandSchema,
   teamCommandSchema,
   botSetupInputSchema,
+  chatSnapshot,
+  shareAccess,
   MachineSchema,
   MachineIconSchema,
   MeSchema,
@@ -80,6 +82,99 @@ export const MobileApiCallSchema = z.discriminatedUnion("method", [
       z.enum(["claimed", "manual", "done", "failed"]),
       // What a read returned. A missing argument crosses the WebView as JSON null.
       z.string().max(20000).nullish(),
+      // The chat a bot job's first step started. Without it the server never binds the chat to
+      // the job, and the step's result is refused.
+      z.uuid().optional(),
+    ]),
+  }),
+  // A bot's jobs in the person's chats. The phone already runs a bot's steps on the machine it
+  // is connected to; these list the jobs those steps belong to and pause, edit or end one.
+  z.object({ method: z.literal("hostJobs"), args: empty }),
+  z.object({ method: z.literal("hostShares"), args: empty }),
+  // Sharing a chat, as desktop does it: one call names a channel, a person or a bot and what
+  // they may do. The phone also shows chats shared with it and lets a person with steer
+  // access write into one. The chat's text reaches the server only through the snapshot.
+  z.object({ method: z.literal("chatShares"), args: z.tuple([z.uuid()]) }),
+  z.object({
+    method: z.literal("shareChat"),
+    args: z.tuple([
+      z.uuid(),
+      z.strictObject({
+        id: z.uuid(),
+        roomId: z.uuid().optional(),
+        userId: id.max(128).optional(),
+        botId: z.uuid().optional(),
+        access: shareAccess.optional(),
+        machineId: z.string().min(1).max(128),
+        projectId: z.uuid(),
+        sessionId: z.uuid(),
+        title: z.string().min(1).max(180),
+        projectName: z.string().min(1).max(128),
+        repository: z.string().max(200).optional(),
+        provider: z.string().min(1).max(64).optional(),
+        note: z.string().max(4000).optional(),
+        threadId: z.uuid().optional(),
+        actionId: z.uuid().optional(),
+      }),
+    ]),
+  }),
+  z.object({ method: z.literal("stopChatShare"), args: z.tuple([z.uuid(), z.uuid()]) }),
+  z.object({
+    method: z.literal("saveChatShare"),
+    args: z.tuple([z.uuid(), z.uuid(), z.boolean()]),
+  }),
+  z.object({
+    method: z.literal("setShareAccess"),
+    args: z.tuple([z.uuid(), z.uuid(), shareAccess]),
+  }),
+  z.object({
+    method: z.literal("steerChat"),
+    args: z.tuple([
+      z.uuid(),
+      z.uuid(),
+      z.strictObject({ id: z.uuid(), text: z.string().min(1).max(8000) }),
+    ]),
+  }),
+  z.object({ method: z.literal("watchChat"), args: z.tuple([z.uuid(), z.uuid()]) }),
+  z.object({
+    method: z.literal("publishChatSnapshot"),
+    args: z.tuple([
+      z.uuid(),
+      z.uuid(),
+      chatSnapshot.extend({
+        machineId: z.string().min(1).max(128),
+        projectId: z.uuid(),
+        sessionId: z.uuid(),
+        // As many as the host keeps: fewer here refused every snapshot after a long exchange.
+        steered: z.array(z.uuid()).max(100).optional(),
+      }),
+    ]),
+  }),
+  z.object({
+    method: z.literal("updateBotJob"),
+    args: z.tuple([
+      z.uuid(),
+      z.uuid(),
+      z.union([
+        z.strictObject({ kind: z.enum(["pause", "resume", "stop", "done"]) }),
+        z.strictObject({ kind: z.literal("edit"), doneWhen: z.string().min(1).max(600) }),
+        z.strictObject({ kind: z.literal("edit"), goal: z.string().min(1).max(1200) }),
+      ]),
+    ]),
+  }),
+  // The result of a coding turn this phone ran for a bot's step. Without it the bot never hears
+  // that the turn ended and its follow-ups stall.
+  z.object({
+    method: z.literal("teamSessionCompletion"),
+    args: z.tuple([
+      z.uuid(),
+      z.strictObject({
+        machine: id,
+        project: z.uuid(),
+        sessionId: z.uuid(),
+        status: z.enum(["done", "failed", "interrupted"]),
+        result: z.string().max(7000).optional(),
+      }),
     ]),
   }),
   z.object({ method: z.literal("getMachineCatalog"), args: empty }),

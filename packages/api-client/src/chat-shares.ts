@@ -43,6 +43,14 @@ export const chatSnapshot = z.object({
   revision: z.number().int().nonnegative(),
   turns: chatTurn.array(),
 });
+export const shareAccess = z.enum(["read", "steer"]);
+export type ShareAccess = z.infer<typeof shareAccess>;
+// Who a chat was given to. Older servers only share with channels and leave both out.
+const shareTo = z.object({ kind: z.enum(["channel", "person", "bot"]), id });
+export type ShareTo = z.infer<typeof shareTo>;
+const steerMessage = z.object({ id, userId: id, text: z.string() });
+export type SteerMessage = z.infer<typeof steerMessage>;
+export const snapshotReceipt = z.object({ id, steer: steerMessage.array().optional() });
 export const chatShare = z.object({
   id,
   teamId: id,
@@ -59,6 +67,8 @@ export const chatShare = z.object({
   status: id,
   saved: z.boolean(),
   revoked: z.boolean(),
+  access: shareAccess.optional(),
+  to: shareTo.optional(),
   machineId: id.optional(),
   projectId: id.optional(),
   sessionId: id.optional(),
@@ -83,7 +93,11 @@ export type ChatSnapshot = z.infer<typeof chatSnapshot>;
 export type ShareArtifact = z.infer<typeof artifact>;
 export interface StartChatShare {
   id: string;
-  roomId: string;
+  /** A channel. A person or a bot is named instead, and gets the chat in their private chat. */
+  roomId?: string;
+  userId?: string;
+  botId?: string;
+  access?: ShareAccess;
   machineId: string;
   projectId: string;
   sessionId: string;
@@ -102,7 +116,9 @@ export const hostShares = z.object({
       machineId: id,
       sessionId: id,
       teamName: id,
-      channelName: id,
+      channelName: z.string(),
+      access: shareAccess.optional(),
+      to: shareTo.optional(),
     }),
   ),
 });

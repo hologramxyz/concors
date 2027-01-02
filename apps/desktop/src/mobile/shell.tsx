@@ -1,6 +1,7 @@
 import { EmptyState } from "@/components/ui/empty-state";
 import { MachineIcon } from "@/machines/machine-icon";
 import { MobileFleet, IndexedProjects } from "./fleet";
+import { SharedWithMe } from "@/team/shared-with-me";
 import type { Destination } from "@/machines/fleet-context";
 import type { Host } from "@/workspace/machines";
 import { channelKey } from "@/personal/channels";
@@ -425,6 +426,9 @@ function MobileWorkspaceContent({
   // the chat scrolls under them. The project and its tabs are the sidebar's there too.
   const floating = dockedWidth === null && !clockAside;
   const bare = clockAside || floating;
+  // A closed Duo keeps files, changes, messages and Share behind "…" either way up: on its side the
+  // screen is too short for anything to stand over the chat's top.
+  const more = strip || (clockAside && !unfolded);
   const besideSidebar = docked && !files.sidebar.open ? dockedWidth : 0;
   const headerTabs = useHeaderTabs(unfolded, besideSidebar, host?.safeArea?.top ?? 0);
   const paneEntries = project ? projectPanes(project) : [];
@@ -514,6 +518,11 @@ function MobileWorkspaceContent({
   );
   const scope =
     project && workspace ? fileScope(workspace.machineId, workspace.epoch, project.id) : "";
+  const openFiles = () => {
+    preloadCodeEditor();
+    files.select(scope, null);
+    files.sidebar.setOpen(true);
+  };
   const [viewportWidth, setViewportWidth] = useState(window.innerWidth);
   const gesture = useSidebarGesture(sidebarOpen, setSidebarOpen, width, {
     direction: 1,
@@ -1317,6 +1326,7 @@ function MobileWorkspaceContent({
                                 />
                               )}
                               <IndexedProjects />
+                              <SharedWithMe />
                               <ManageTerminalsDialog
                                 open={background.managing}
                                 onOpenChange={background.setManaging}
@@ -1397,6 +1407,7 @@ function MobileWorkspaceContent({
                             // Upright, the strip has the sidebar's button and "…" under the clock
                             // and the places at its foot, on a page as over the chat.
                             data-places={strip ? "" : undefined}
+                            data-strip-more={more && !page && project ? "" : undefined}
                             data-floating-buttons={floating && !page && project ? "" : undefined}
                             data-tabs-in-sidebar={
                               headerTabs.inSidebar && !page && project ? "" : undefined
@@ -1476,8 +1487,9 @@ function MobileWorkspaceContent({
                                     : undefined
                                 }
                               />
-                              {strip && !page && project && (
+                              {(more || floating) && !page && project && (
                                 <ChatMore
+                                  share={more}
                                   session={
                                     pane?.profile === "chat"
                                       ? (pane.sessionId ?? undefined)
@@ -1494,17 +1506,14 @@ function MobileWorkspaceContent({
                                 icon="files"
                                 id="mobile-files-toggle"
                                 className="mobile-icon mobile-glass"
-                                hidden={!!page}
+                                // Where the sidebar lists the tabs, Files is in the tab row's "…".
+                                hidden={!!page || (headerTabs.inSidebar && !!project)}
                                 aria-label="Project files"
                                 aria-controls="mobile-project-files"
                                 aria-expanded={files.sidebar.open}
                                 onPointerEnter={preloadCodeEditor}
                                 onFocus={preloadCodeEditor}
-                                onClick={() => {
-                                  preloadCodeEditor();
-                                  files.select(scope, null);
-                                  files.sidebar.setOpen(true);
-                                }}
+                                onClick={openFiles}
                               >
                                 <FolderOpen />
                               </NativeHeaderButton>
@@ -1521,6 +1530,7 @@ function MobileWorkspaceContent({
                                   return (
                                     <MobileTabStrip
                                       project={project}
+                                      shareElsewhere={more}
                                       tab={tab}
                                       pane={pane}
                                       shown={shownIds}
@@ -1535,6 +1545,7 @@ function MobileWorkspaceContent({
                                       newTabAlone={headerTabs.inSidebar}
                                       changesAside={bare}
                                       titled={headerTabs.inSidebar && !besideSidebar}
+                                      onFiles={headerTabs.inSidebar ? openFiles : undefined}
                                     />
                                   );
                                 }}

@@ -134,5 +134,19 @@
       "title": "Sign in again when it expires",
       "body": "When a machine's Claude sign-in expires, chats and personal bots now ask you to sign in again instead of failing."
     }
+  ],
+  "0.20.25": [
+    {
+      "title": "Find tasks that need you",
+      "body": "Filter by project or agent, handle requests in Needs you and spot unread results in Completed."
+    },
+    {
+      "title": "Start from a project",
+      "body": "Send a first message, open a folder or clone a repository right from your empty workspace."
+    },
+    {
+      "title": "Set up a bot",
+      "body": "Open Manage bots in the sidebar, choose a template or start with Custom and add instructions later."
+    }
   ]
 }

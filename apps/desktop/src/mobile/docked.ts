@@ -136,8 +136,12 @@ export function useClockStrip(safeRight: number) {
 /** Under this much beside the sidebar, the tabs beside the header's buttons would show barely one. */
 const MIN_TABS_ROW = 600;
 
-/** What the clock and the status icons take from the end of a header that shares their strip. */
-const STATUS_CORNER = 132;
+/**
+ * What the clock and the status icons take from the end of a header that shares their strip,
+ * measured on an iPhone Duo with two live activities beside the clock: the window is not told how
+ * many there are, and with fewer the controls only stand further from the clock.
+ */
+const STATUS_CORNER = 228;
 
 /**
  * Whether the tabs sit in the header's one row, between the sidebar button and the project's

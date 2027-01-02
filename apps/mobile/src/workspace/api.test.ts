@@ -39,6 +39,32 @@ it("dispatches the explicit team, GitHub and machine metadata methods", async ()
     { method: "teamRoom", args: ["team", "room"] },
     { method: "teamKanban", args: ["team", { action: "list" }] },
     { method: "devinSessions", args: ["team"] },
+    { method: "hostJobs", args: [] },
+    { method: "hostShares", args: [] },
+    {
+      method: "shareChat",
+      args: [
+        "team",
+        {
+          id: "id",
+          botId: "bot",
+          access: "steer",
+          sessionId: "chat",
+          machineId: "machine",
+          projectId: "project",
+          title: "Chat",
+          projectName: "Project",
+        },
+      ],
+    },
+    { method: "updateBotJob", args: ["team", "job", { kind: "stop" }] },
+    {
+      method: "teamSessionCompletion",
+      args: [
+        "action",
+        { machine: "machine", project: "project", sessionId: "chat", status: "done" },
+      ],
+    },
     { method: "createBotSetup", args: ["team", { provider: "devin", name: "devin" }] },
     { method: "botSetup", args: ["team", "setup"] },
     { method: "cancelBotSetup", args: ["team", "setup"] },
