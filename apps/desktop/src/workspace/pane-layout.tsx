@@ -31,6 +31,7 @@ import {
   DropdownMenuSubTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ChatPane } from "@/agents/chat";
+import { PANE_MOVED } from "@/agents/conversation-scroll";
 import { ChatVisibility } from "@/team/share-controls";
 import { BotStartedChatOwner } from "@/team/bot-started-chat";
 import { terminalPane } from "@/startup/desktop-chunks";
@@ -1097,6 +1098,8 @@ function PaneSlot({ host }: { host: HTMLElement }) {
     for (const [element, top, left] of scrolled ?? []) {
       element.scrollTop = top;
       element.scrollLeft = left;
+      // A chat keeps its place by message: the same offset is elsewhere at the pane's new width.
+      element.dispatchEvent(new Event(PANE_MOVED));
     }
     return () => {
       const kept: [Element, number, number][] = [];

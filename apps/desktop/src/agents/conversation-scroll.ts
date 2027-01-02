@@ -9,6 +9,9 @@ import { atHistoryEdge, useHistoryInput } from "./history-input";
 import { firstBelow, heldTop, type RowOffset } from "./message-geometry";
 import type { MessageEntry } from "./message-index";
 
+/** Sent to what scrolls inside a pane once the pane is in its new place in the page. */
+export const PANE_MOVED = "concors:pane-moved";
+
 /** How long after a wheel or key press its scroll (smooth or kinetic) is still the user's. */
 const INPUT = 400;
 const UP_KEYS = new Set(["ArrowUp", "PageUp", "Home"]);
@@ -259,10 +262,13 @@ export function useConversationScroll(
       following.current = true;
     // Anything else that moved a follower (the composer resizing, a clamp) snaps back before paint.
     if (following.current && !hasNewer && !user && distance >= 2) pin();
+    // The scroll event of our own hold arrives a frame later, when the pane may have been laid out
+    // again: it says nothing new about where the reader is.
+    const echo = !user && !!anchor.current && viewport.scrollTop === lastTop.current;
     lastTop.current = viewport.scrollTop;
     history.setFollowing(following.current);
     setAtBottom(following.current);
-    remember();
+    if (!echo || following.current) remember();
     edges();
   }, [visible, hasNewer, history, remember, edges, userScrolling, pin, first, last]);
   useLayoutEffect(() => {
@@ -357,10 +363,19 @@ export function useConversationScroll(
       input.current.touch = false;
       release();
     };
+    // A pane moved to another place in the page comes back at a scroll offset from its old width.
+    const moved = () => {
+      if (following.current && !newer.current) pin();
+      else {
+        hold();
+        lastTop.current = viewport.scrollTop;
+      }
+    };
     viewport.addEventListener("wheel", wheel, { passive: true });
     viewport.addEventListener("keydown", key);
     viewport.addEventListener("pointerdown", press);
     viewport.addEventListener("touchstart", touch, { passive: true });
+    viewport.addEventListener(PANE_MOVED, moved);
     window.addEventListener("pointerup", release);
     window.addEventListener("pointercancel", release);
     window.addEventListener("pointermove", move, { passive: true });
@@ -373,6 +388,7 @@ export function useConversationScroll(
       viewport.removeEventListener("keydown", key);
       viewport.removeEventListener("pointerdown", press);
       viewport.removeEventListener("touchstart", touch);
+      viewport.removeEventListener(PANE_MOVED, moved);
       window.removeEventListener("pointerup", release);
       window.removeEventListener("pointercancel", release);
       window.removeEventListener("pointermove", move);
@@ -380,7 +396,7 @@ export function useConversationScroll(
       window.removeEventListener("touchcancel", untouch);
       window.removeEventListener("blur", blur);
     };
-  }, [pin]);
+  }, [pin, hold]);
   const latest = () => {
     travel.current = null;
     following.current = true;
