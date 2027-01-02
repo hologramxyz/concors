@@ -220,8 +220,16 @@ for (const [device, width, height] of [
           return element.contains(hit);
         }),
       ).toBe(true);
+    // Its button keeps the focus once it has opened the panel, outside the panel's own Escape:
+    // Escape there closes it too, and its "×" gives the focus back to the button.
+    const toggle = ui.getByRole("button", { name: "Changes", exact: true });
+    await toggle.focus();
+    await page.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
+    await toggle.click();
     await panel.getByRole("button", { name: "Close changes", exact: true }).click();
     await expect(panel).toBeHidden();
+    await expect(toggle).toBeFocused();
   });
 /** A screen wide enough to keep its header's project button and tab strip, which a phone has not. */
 async function enterWithStrip(page: Page) {
