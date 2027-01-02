@@ -145,7 +145,7 @@ test("a long reply read partway down stays on that line when its pane changes wi
   // the fold, says nothing about the line on screen.
   const code = ["```ts", ...Array.from({ length: 14 }, (_, line) => `step(${line});`), "```"];
   // An item's own text, with a list nested under it.
-  const list = `- Checked: ${Array.from({ length: 14 }, () => paragraph).join(" ")}\n  - one\n  - two`;
+  const list = `- Checked: ${Array.from({ length: 14 }, () => paragraph).join(" ")}\n${Array.from({ length: 12 }, (_, at) => `  - step ${at}`).join("\n")}`;
   try {
     const timeline = await openLongChat(
       page,
@@ -231,6 +231,19 @@ test("a long reply read partway down stays on that line when its pane changes wi
     expect((await item()).top).toBeLessThan(0);
     await toggleSplit(false);
     await expect.poll(async () => Math.abs((await item()).top - inItem.top)).toBeLessThan(3);
+
+    // On the last line of that text: the long list under it is no part of what was read.
+    await timeline.hover();
+    await page.mouse.wheel(0, (await item()).nested - 12);
+    await page.waitForTimeout(600);
+    const atEnd = await item();
+    expect(atEnd.nested).toBeGreaterThan(0);
+    expect(atEnd.nested).toBeLessThan(24);
+    await toggleSplit(true);
+    await expect.poll(async () => (await item()).nested).toBeLessThan(48);
+    expect((await item()).nested).toBeGreaterThan(0);
+    await toggleSplit(false);
+    await expect.poll(async () => Math.abs((await item()).nested - atEnd.nested)).toBeLessThan(3);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

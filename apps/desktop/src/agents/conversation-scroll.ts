@@ -6,7 +6,14 @@ import {
   type ConversationHistory,
 } from "./conversation-history";
 import { atHistoryEdge, useHistoryInput } from "./history-input";
-import { blockAcross, blockAt, firstBelow, heldTop, type RowOffset } from "./message-geometry";
+import {
+  blockAcross,
+  blockAt,
+  firstBelow,
+  heldTop,
+  placeOf,
+  type RowOffset,
+} from "./message-geometry";
 import type { MessageEntry } from "./message-index";
 
 /** Sent to what scrolls inside a pane once the pane is in its new place in the page. */
@@ -113,7 +120,7 @@ export function useConversationScroll(
       const block = saved.block && blockAt(item, saved.block.path);
       const held = block ?? item;
       const top =
-        block && saved.block ? heldTop(saved.block, block.getBoundingClientRect()) : saved.top;
+        block && saved.block ? heldTop(saved.block, placeOf(block, saved.block.until)) : saved.top;
       const offset = () => held.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
       const moved = offset() - top;
       if (moved) viewport.scrollTop += moved;
@@ -140,16 +147,16 @@ export function useConversationScroll(
     const next = index === 0 ? rows[1] : undefined;
     const place = (row: HTMLElement, id: string): RowOffset => {
       const across = blockAcross(row, top);
-      const rect = across?.block.getBoundingClientRect();
+      const placed = across && placeOf(across.block, across.until);
       return {
         id,
         top: row.getBoundingClientRect().top - top,
         block: across &&
-          rect && {
+          placed && {
+            ...placed,
+            top: placed.top - top,
             path: across.path,
-            top: rect.top - top,
-            width: rect.width,
-            height: rect.height,
+            until: across.until,
           },
       };
     };

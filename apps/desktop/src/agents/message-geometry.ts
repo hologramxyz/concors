@@ -28,7 +28,7 @@ export interface Placed {
 export interface RowOffset {
   id: string;
   top: number;
-  block: (Placed & { path: number[] }) | undefined;
+  block: (Placed & { path: number[]; until: number | undefined }) | undefined;
 }
 
 /** The deepest block of a message that a line cuts through, as child indexes from the message.
@@ -37,23 +37,36 @@ export interface RowOffset {
 export function blockAcross(row: Element, line: number, depth = 8) {
   const path: number[] = [];
   let block = row;
+  let until: number | undefined;
   while (path.length < depth && block.getBoundingClientRect().top < line) {
     const index = firstBelow(block.children, line, "bottom");
     const child = block.children[index];
     const rect = child?.getBoundingClientRect();
     if (!child || !rect?.height) break;
-    // The line is in the block's own text, above a list nested in it.
-    if (rect.top >= line && hasText(block)) break;
+    // The line is in the block's own text, above a list nested in it: that text is the place.
+    if (rect.top >= line && hasText(block)) {
+      until = index;
+      break;
+    }
     const { display, position, overflowY } = getComputedStyle(child);
     // Text runs move sideways when their paragraph rewraps, and a code block's header sticks to
     // the top of the chat: neither is a place in the message. What holds them is.
     if (display.startsWith("inline") || (position !== "static" && position !== "relative")) break;
     path.push(index);
     block = child;
-    // What scrolls by itself (a tool's output) moves its lines without the chat moving.
-    if (overflowY === "auto" || overflowY === "scroll") break;
+    // What scrolls by itself (a tool's output) moves its lines without the chat moving. A table
+    // that only scrolls sideways reports the same overflow, and does not.
+    const scrolls = overflowY === "auto" || overflowY === "scroll";
+    if (scrolls && child.scrollHeight > child.clientHeight + 1) break;
   }
-  return path.length ? { path, block } : undefined;
+  return path.length ? { path, block, until } : undefined;
+}
+
+/** A block's place, measured down to the child its own text ends at, when it has one. */
+export function placeOf(block: Element, until: number | undefined): Placed {
+  const rect = block.getBoundingClientRect();
+  const end = until === undefined ? undefined : block.children[until]?.getBoundingClientRect().top;
+  return { top: rect.top, width: rect.width, height: (end ?? rect.bottom) - rect.top };
 }
 
 function hasText(block: Element) {
