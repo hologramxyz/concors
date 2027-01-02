@@ -4,12 +4,10 @@ import { expect, fn } from "storybook/test";
 import { LOCAL_HOST } from "@/workspace/machines";
 import { ConnectionLine } from "./connection-line";
 
-const away = {
-  state: { status: "disconnected" },
-  link: "reconnecting",
-  error: null,
-  failed: true,
-  reconnectNow: fn(),
+const reconnecting = { kind: "reconnecting", text: "Reconnecting to agent-box…" } as const;
+const unreachable = {
+  kind: "unreachable",
+  text: "Can't reach agent-box. Concors keeps retrying.",
 } as const;
 
 const meta = {
@@ -19,8 +17,9 @@ const meta = {
   args: {
     host: { ...LOCAL_HOST, label: "agent-box" },
     organizationId: undefined,
-    connection: away,
-    refused: false,
+    notice: reconnecting,
+    trying: false,
+    onRetry: fn(),
   },
 } satisfies Meta<typeof ConnectionLine>;
 
@@ -28,7 +27,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Reconnecting: Story = {
-  args: { connection: { ...away, reconnectNow: fn() } },
+  args: { onRetry: fn() },
   play: async ({ args, canvas, userEvent }) => {
     await expect(canvas.getByRole("status")).toHaveTextContent("Reconnecting to agent-box…");
     await expect(canvas.getByRole("button", { name: "What's wrong?" })).toBeVisible();
@@ -37,7 +36,7 @@ export const Reconnecting: Story = {
     const retrying = canvas.getByRole("button", { name: "Retrying…" });
     await expect(retrying).toHaveFocus();
     await userEvent.click(retrying);
-    await expect(args.connection.reconnectNow).toHaveBeenCalledOnce();
+    await expect(args.onRetry).toHaveBeenCalledOnce();
     await expect(
       await canvas.findByRole("button", { name: "Retry now" }, { timeout: 3_000 }),
     ).toHaveFocus();
@@ -45,7 +44,7 @@ export const Reconnecting: Story = {
 };
 
 export const Unreachable: Story = {
-  args: { connection: { ...away, link: "offline" } },
+  args: { notice: unreachable },
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("alert")).toHaveTextContent(
       "Can't reach agent-box. Concors keeps retrying.",
@@ -56,11 +55,25 @@ export const Unreachable: Story = {
 
 /** Nothing to look into: access has to be given back. */
 export const AccessRevoked: Story = {
-  args: { connection: { ...away, link: "offline", error: "Access revoked" } },
+  args: { notice: { kind: "revoked", text: "Access revoked" } },
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("alert")).toHaveTextContent("Access revoked");
     await expect(canvas.queryByRole("button", { name: "What's wrong?" })).toBeNull();
     await expect(canvas.getByRole("button", { name: "Retry now" })).toBeVisible();
+  },
+};
+
+/** A phone with no network: nothing to ask the machine until it is back. */
+export const DeviceOffline: Story = {
+  args: {
+    notice: {
+      kind: "offline",
+      text: "This device is offline. Concors reconnects by itself.",
+    },
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("status")).toHaveTextContent("This device is offline.");
+    await expect(canvas.queryByRole("button")).toBeNull();
   },
 };
 
@@ -74,7 +87,7 @@ const narrow: Story["decorators"] = [
 
 /** Every word stays readable: the actions drop below the text rather than cutting it off. */
 export const Narrow: Story = {
-  args: { connection: { ...away, link: "offline" } },
+  args: { notice: unreachable },
   decorators: narrow,
   play: async ({ canvas }) => {
     const text = canvas.getByText("Can't reach agent-box. Concors keeps retrying.");
@@ -87,7 +100,12 @@ export const Narrow: Story = {
 };
 
 export const LongMachineName: Story = {
-  args: { host: { ...LOCAL_HOST, label: "a-machine-with-a-very-long-name-".repeat(4) } },
+  args: {
+    notice: {
+      kind: "reconnecting",
+      text: `Reconnecting to ${"a-machine-with-a-very-long-name-".repeat(4)}…`,
+    },
+  },
   decorators: narrow,
   play: async ({ canvas }) => {
     const line = canvas.getByRole("status");

@@ -755,7 +755,7 @@ test("returning to the app keeps the connection and an unsent draft", async ({ p
   await visibility("visible");
   // The connection stays open in the background, so coming back needs no reconnect.
   await page.waitForTimeout(2_500);
-  await expect(ui.getByText("Reconnecting… Saved project is read-only.")).toHaveCount(0);
+  await expect(ui.getByText(/^Reconnecting to /)).toHaveCount(0);
   await expect(ui.getByRole("textbox", { name: "Message Codex" })).toBeEnabled();
   await expect(ui.getByRole("textbox", { name: "Message Codex" })).toHaveValue(
     "Do not lose this draft",
