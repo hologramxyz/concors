@@ -27,7 +27,6 @@ function OwnerAvatar({ bot }: { bot: Bot }) {
 export function BotStartedChatOwner({ agent }: { agent: AgentInfo }) {
   const state = useContext(TeamContext);
   const { latest } = useAssignment(agent);
-  if (latest) return null;
   const solo = botStartFor(agent, state?.user, state?.solo?.id);
   const team = botStartFor(agent, state?.user, state?.activeTeam?.id);
   const bot = solo
@@ -35,5 +34,6 @@ export function BotStartedChatOwner({ agent }: { agent: AgentInfo }) {
     : team
       ? state?.data.data?.bots.find((bot) => bot.id === team.botId)
       : undefined;
-  return bot ? <OwnerAvatar bot={bot} /> : null;
+  // Its own work in the chat already names it; another bot the chat was given to does not.
+  return bot && latest?.botId !== bot.id ? <OwnerAvatar bot={bot} /> : null;
 }

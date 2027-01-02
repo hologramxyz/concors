@@ -108,6 +108,8 @@ function ShareForm({
       ["bot", "Bots"],
     ] as const
   ).map(([kind, title]) => ({ title, rows: matches.filter((p) => p.kind === kind) }));
+  // An older machine shares a bot-started chat only with the channel that asked for it.
+  const add = chat.roomOnly ? "Add the channel" : "Add people, bots or channels";
   const submit = () => {
     if (!picked) return;
     void run(async () => {
@@ -194,8 +196,8 @@ function ShareForm({
             type="search"
             size="lg"
             autoFocus
-            aria-label="Add people, bots or channels"
-            placeholder="Add people, bots or channels"
+            aria-label={add}
+            placeholder={add}
             value={query}
             onChange={(e) => setQuery(e.currentTarget.value)}
           />
