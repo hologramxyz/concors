@@ -3444,19 +3444,21 @@ it("carries a bot on by itself once its plan limit resets, unless its person can
     await expect.poll(() => agent(sessionId).status).toBe("failed");
   };
 
+  // A reset already past when the failed turn lands is not waited for, so the resets a bot is
+  // carried on from are set far enough ahead for a slow runner.
   // Cancelled: the limit stays on the chat, and nothing is sent when it resets.
-  await limited(botId, "hold one", 400);
+  await limited(botId, "hold one", 2000);
   expect(agent().limit?.continuesAt).toEqual(expect.any(String));
   expect(
     (await action(a, { kind: "cancel-limit-continue", sessionId: botId })).outcome.status,
   ).toBe("ok");
   expect(agent().limit).toMatchObject({ continuesAt: null });
-  await new Promise((resolve) => setTimeout(resolve, 700));
+  await new Promise((resolve) => setTimeout(resolve, 2300));
   expect(agent().status).toBe("failed");
   expect((await users()).at(-1)?.text).toBe("hold one");
 
   // Left alone: it is told to carry on, with the sharing its person approved still in place.
-  await limited(botId, "hold two", 400);
+  await limited(botId, "hold two", 2000);
   expect((await users()).at(-1)?.text).toBe("hold two");
   await expect
     .poll(async () => (await users()).at(-1)?.text)
@@ -3524,7 +3526,7 @@ it("carries a bot on by itself once its plan limit resets, unless its person can
       });
     return original.call(this, request, owner);
   });
-  await limited(botId, "hold five", 300);
+  await limited(botId, "hold five", 2000);
   await expect.poll(() => agent().error).toBe("Reopen this chat to send messages.");
   expect(agent().limit).toEqual({ resetsAt: expect.any(String), continuesAt: null });
   expect(agent().status).toBe("failed");
