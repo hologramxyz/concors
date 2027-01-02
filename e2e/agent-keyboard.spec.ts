@@ -220,6 +220,14 @@ test("Escape stops a single chat's agent from its header in the toolbar", async 
     const header = page.locator(`[data-pane-header="${id}"]`);
     await expect(header).toHaveCount(1);
     await expect(pane.locator("[data-pane-header]")).toHaveCount(0);
+    // Escape in the name field leaves the rename and the turn.
+    await header.getByRole("button", { name: "Pane actions", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Rename pane", exact: true }).click();
+    const name = page.getByRole("textbox", { name: "Pane name", exact: true });
+    await expect(name).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(name).toHaveCount(0);
+    await expect(stop).toBeEnabled();
     await header.focus();
     await page.keyboard.press("Escape");
     await expect(stop).toHaveCount(0);

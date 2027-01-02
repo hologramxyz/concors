@@ -828,7 +828,10 @@ export function Chat({
       const focused = document.activeElement;
       // A single chat's header sits in the toolbar, outside its pane.
       const header = focused?.closest<HTMLElement>("[data-pane-header]");
-      if (!pane?.contains(focused) && header?.dataset.paneHeader !== pane?.dataset.paneId) return;
+      if (!pane || (!pane.contains(focused) && header?.dataset.paneHeader !== pane.dataset.paneId))
+        return;
+      // Escape in the pane's name field only leaves the rename.
+      if (focused?.closest("[data-pane-rename]")) return;
       // Changes opened from its button keeps the focus there: Escape closes it, not the turn.
       if (focused?.closest('[data-changes-toggle][aria-pressed="true"]')) return;
       // Escape there closes the sub-agent panel; it must not also stop the turn behind it.

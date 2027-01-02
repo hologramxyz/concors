@@ -792,6 +792,7 @@ function Pane({
             <input
               ref={renameInput}
               aria-label="Pane name"
+              data-pane-rename=""
               autoFocus
               value={renaming}
               maxLength={120}
