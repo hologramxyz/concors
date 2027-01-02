@@ -612,6 +612,7 @@ test("a closed iPhone Duo held upright moves between the chat, the bots and Task
   await expect(ui.locator("[data-team-page]")).toBeVisible();
   await expect(current(places)).toHaveAccessibleName("Tasks");
   expect(await places.boundingBox()).toEqual(pill);
+  const pageTitle = await ui.locator(".mobile-header h1").boundingBox();
   await expect(ui.locator(".mobile-header .mobile-strip-more")).toHaveCount(0);
   const menu = await ui.locator("#mobile-sidebar-toggle").boundingBox();
   expect(menu).toMatchObject({ x: pill.x + 4, y: 164 });
@@ -640,6 +641,22 @@ test("a closed iPhone Duo held upright moves between the chat, the bots and Task
   await expect(current(over)).toHaveAccessibleName("Bots");
   await expect.poll(() => over.boundingBox()).toEqual(pill);
   await page.screenshot({ path: test.info().outputPath("places-bots.png") });
+  // The sheet's title stands where a page's does and starts on its rows' edge, and its "×" ends
+  // where the rows do.
+  const sheetTitle = await sheet.getByRole("heading", { name: "Bots" }).boundingBox();
+  const avatar = await sheet.locator("[data-bot-avatar]").first().boundingBox();
+  const cross = await sheet
+    .getByRole("button", { name: "Close bot chats" })
+    .locator("svg")
+    .boundingBox();
+  const row = await sheet.locator("button", { hasText: "scout" }).boundingBox();
+  if (!pageTitle || !sheetTitle || !avatar || !cross || !row)
+    throw new Error("Missing a title, the bots' first row or its close button");
+  expect(sheetTitle.x).toBe(avatar.x);
+  expect(
+    Math.abs(sheetTitle.y + sheetTitle.height / 2 - (pageTitle.y + pageTitle.height / 2)),
+  ).toBeLessThanOrEqual(1);
+  expect(cross.x + cross.width).toBe(row.x + row.width - 8);
   // The keyboard is in the sheet, on its pill, not on the page the sheet covers.
   await expect(over.getByRole("button", { name: "Bots" })).toBeFocused();
   await page.keyboard.press("Tab");

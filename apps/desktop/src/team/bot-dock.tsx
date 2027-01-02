@@ -1384,7 +1384,7 @@ function Dock(props: Props & { page: string }) {
               placeRef.current?.focus();
             }}
           >
-            <div className="flex min-h-ds-header shrink-0 items-center gap-ds-2 px-ds-3">
+            <div className="mobile-bots-head flex min-h-ds-header shrink-0 items-center gap-ds-2 px-ds-3">
               <DialogTitle className="min-w-0 flex-1 truncate">Bots</DialogTitle>
               {create}
               <Button variant="ghost" size="icon-xl" aria-label="Close bot chats" onClick={close}>
