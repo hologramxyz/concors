@@ -1,3 +1,4 @@
+import { botInstruction } from "./bot-instruction";
 import { memo, useRef, type ReactNode } from "react";
 import { useFreshText } from "@/team/fresh-text";
 import type { AgentItem } from "@concors/protocol";
@@ -29,6 +30,8 @@ export const ChatMessage = memo(function ChatMessage({
 }) {
   const words = useRef<HTMLDivElement>(null);
   useFreshText(words, text, written);
+  // A bot's instruction carries lines for the coding agent around what the host wrote.
+  const sent = kind === "user" ? botInstruction(text) : null;
   return (
     <article
       className={
@@ -41,7 +44,14 @@ export const ChatMessage = memo(function ChatMessage({
       {item && kind === "user" && <MessageAttachments item={item} className="mb-2" />}
       <div ref={words} className="chat-markdown break-words">
         {kind === "user" ? (
-          <p className="whitespace-pre-wrap">{text}</p>
+          sent ? (
+            <>
+              <p className="text-xs text-fg-secondary">From @{sent.bot}</p>
+              <p className="whitespace-pre-wrap">{sent.note}</p>
+            </>
+          ) : (
+            <p className="whitespace-pre-wrap">{text}</p>
+          )
         ) : (
           <ReplyMarkdown {...(item ? { item } : { shared: true })}>{text}</ReplyMarkdown>
         )}

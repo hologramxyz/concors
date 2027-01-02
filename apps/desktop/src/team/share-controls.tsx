@@ -1,7 +1,7 @@
 import { EmptyState } from "@/components/ui/empty-state";
 import { useState, type ReactNode } from "react";
 import { ChevronRight, Eye, EyeOff, GitFork, Lock, MessageSquare, Plus, X } from "lucide-react";
-import type { ChatShare } from "@concors/api-client";
+import type { ChatShare, ShareAccess } from "@concors/api-client";
 import { useShareAction } from "./use-share-action";
 import { ProviderIcon } from "@/agents/provider-icon";
 import { Input } from "@/components/ui/input";
@@ -12,71 +12,243 @@ import { Select, SelectOption } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useFleet } from "@/machines/fleet-context";
 import { ChannelName } from "./channel-name";
-import { useAudience, useSharing } from "./sharing";
-import type { ShareChoice, Sharing } from "./share-types";
+import { BotAvatar, PersonAvatar } from "./avatars";
+import { useAudience, useSharing, type Audience } from "./sharing";
+import type { ShareChoice, ShareRecipient, Sharing } from "./share-types";
 
 import { stateLabel } from "./share-choices";
 
 const disclosure =
-  "Members can read the entire history and future messages, see tool activity and make private forks. Tool summaries omit inputs and outputs.";
+  "Anyone with access reads the entire history and future messages, sees tool activity and can make private forks. Tool summaries omit inputs and outputs.";
 export const pickerClass =
   "w-[336px] max-w-[calc(100vw-24px)] max-h-(--radix-popover-content-available-height) overflow-y-auto";
+const rowClass =
+  "flex min-h-(--ds-size-menu-item) w-full items-center gap-ds-2 rounded-ds-sm px-ds-2 text-left outline-none hover:bg-fill-hover focus-visible:bg-fill-hover disabled:cursor-default disabled:text-fg-tertiary disabled:hover:bg-transparent";
+const accessLabel = { read: "Can read", steer: "Can steer" } as const;
 
+type Pick =
+  | { kind: "channel"; id: string; channel: Sharing["channels"][number] }
+  | (ShareRecipient & { channel?: undefined });
+
+function PickMark({ pick }: { pick: Pick }) {
+  if (pick.kind === "channel") return null;
+  return pick.kind === "bot" ? (
+    <BotAvatar name={pick.name} appearance={pick.appearance} size={16} />
+  ) : (
+    <PersonAvatar id={pick.id} name={pick.name} image={pick.image} size={16} />
+  );
+}
+
+function PickName({ pick }: { pick: Pick }) {
+  return pick.channel ? <ChannelName channel={pick.channel} /> : <>{pick.name}</>;
+}
+
+function AccessSelect({
+  value,
+  onChange,
+  disabled,
+  label,
+  stop,
+}: {
+  value: ShareAccess;
+  onChange: (value: ShareAccess | "stop") => void;
+  disabled: boolean;
+  label: string;
+  stop?: boolean;
+}) {
+  return (
+    <Select
+      aria-label={label}
+      className="w-auto shrink-0"
+      value={value}
+      disabled={disabled}
+      onValueChange={(next) => onChange(next === "steer" || next === "stop" ? next : "read")}
+    >
+      <SelectOption value="read">{accessLabel.read}</SelectOption>
+      <SelectOption value="steer">{accessLabel.steer}</SelectOption>
+      {stop && <SelectOption value="stop">Stop sharing</SelectOption>}
+    </Select>
+  );
+}
+
+/** One field for channels, people and bots: a bot is given a chat the way a teammate is. */
 function ShareForm({
   sharing,
   chat,
+  taken,
   close,
 }: {
   sharing: Sharing;
   chat: ShareChoice;
+  /** Who already has the chat, left out of the list. */
+  taken: readonly Audience[];
   close: () => void;
 }) {
-  const channels = sharing.channels.filter((c) => !chat.roomId || c.id === chat.roomId);
-  const [roomId, setRoomId] = useState(channels[0]?.id ?? "");
+  const has = (kind: string, id: string) =>
+    taken.some((a) => a.to?.kind === kind && a.to.id === id);
+  const picks: Pick[] = [
+    ...sharing.channels
+      .filter((c) => (!chat.roomId || c.id === chat.roomId) && !has("channel", c.id))
+      .map((channel) => ({ kind: "channel" as const, id: channel.id, channel })),
+    // A chat a bot started in a channel stays with that channel.
+    ...(chat.roomId ? [] : (sharing.recipients ?? []).filter((r) => !has(r.kind, r.id))),
+  ];
+  const [query, setQuery] = useState("");
+  const [picked, setPicked] = useState<Pick>();
+  const [access, setAccess] = useState<ShareAccess>("read");
   const [note, setNote] = useState("");
   const { busy, error, run } = useShareAction();
-  const channel = channels.find((c) => c.id === roomId);
+  const term = query.trim().toLowerCase();
+  const matches = picks.filter((p) =>
+    (p.channel ? p.channel.name : p.name).toLowerCase().includes(term),
+  );
+  const groups = (
+    [
+      ["channel", "Channels"],
+      ["person", "People"],
+      ["bot", "Bots"],
+    ] as const
+  ).map(([kind, title]) => ({ title, rows: matches.filter((p) => p.kind === kind) }));
+  const submit = () => {
+    if (!picked) return;
+    void run(async () => {
+      await sharing.share(
+        chat,
+        { kind: picked.kind, id: picked.id },
+        picked.kind === "channel" ? "read" : access,
+        note.trim(),
+      );
+      close();
+    });
+  };
   return (
     <div className={fieldStack}>
       <h3 className="font-medium">Share the whole chat</h3>
-      <Field label="Channel" help={disclosure}>
-        <Select value={roomId} onValueChange={setRoomId} disabled={busy}>
-          {channels.map((c) => (
-            <SelectOption key={c.id} value={c.id}>
-              <ChannelName channel={c} />
-            </SelectOption>
-          ))}
-        </Select>
-      </Field>
-      <Field label="Message" optional>
-        <Textarea
-          value={note}
-          disabled={busy}
-          maxLength={2000}
-          onChange={(e) => setNote(e.currentTarget.value)}
-          placeholder="What should people look at?"
-        />
-      </Field>
-      {error}
-      <div className="flex justify-end gap-ds-2">
-        <Button size="sm" variant="ghost" disabled={busy} onClick={close}>
-          Cancel
-        </Button>
-        <Button
-          size="sm"
-          disabled={busy || !channel}
-          onClick={() =>
-            void run(async () => {
-              await sharing.share(chat, roomId, note.trim());
-              close();
-            })
-          }
-        >
-          Share
-        </Button>
-      </div>
+      {picked ? (
+        <>
+          <div className="flex items-center gap-ds-2">
+            <span className="inline-flex min-w-0 flex-1 items-center gap-ds-2 rounded-ds-md bg-fill-control pl-ds-2">
+              <PickMark pick={picked} />
+              <span className="min-w-0 flex-1 truncate">
+                <PickName pick={picked} />
+              </span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                disabled={busy}
+                aria-label="Choose someone else"
+                title="Choose someone else"
+                onClick={() => setPicked(undefined)}
+              >
+                <X />
+              </Button>
+            </span>
+            {picked.kind === "channel" ? (
+              <span className="shrink-0 text-xs text-fg-secondary">{accessLabel.read}</span>
+            ) : (
+              <AccessSelect
+                label={"Access for " + picked.name}
+                value={access}
+                disabled={busy}
+                onChange={(next) => next !== "stop" && setAccess(next)}
+              />
+            )}
+          </div>
+          <Field
+            label="Message"
+            optional
+            help={
+              picked.kind === "bot" && access === "steer"
+                ? picked.name +
+                  " works in this chat until it is done or you reply. It stops at $5.00 of bot credits. Coding agent usage is separate."
+                : access === "steer" && picked.kind === "person"
+                  ? picked.name + " can send messages into this chat. " + disclosure
+                  : disclosure
+            }
+          >
+            <Textarea
+              value={note}
+              disabled={busy}
+              maxLength={2000}
+              onChange={(e) => setNote(e.currentTarget.value)}
+              placeholder={
+                picked.kind === "bot" && access === "steer"
+                  ? "What should it do?"
+                  : "What should people look at?"
+              }
+            />
+          </Field>
+          {error}
+          <div className="flex justify-end gap-ds-2">
+            <Button size="sm" variant="ghost" disabled={busy} onClick={close}>
+              Cancel
+            </Button>
+            <Button size="sm" disabled={busy} onClick={submit}>
+              Share
+            </Button>
+          </div>
+        </>
+      ) : (
+        <div>
+          <Input
+            type="search"
+            size="lg"
+            autoFocus
+            aria-label="Add people, bots or channels"
+            placeholder="Add people, bots or channels"
+            value={query}
+            onChange={(e) => setQuery(e.currentTarget.value)}
+          />
+          <div className="mt-ds-2 max-h-[40dvh] overflow-y-auto">
+            {!matches.length && (
+              <EmptyState
+                compact
+                role="status"
+                inset="flush"
+                title={term ? "No one by that name" : "No one else to share with"}
+              />
+            )}
+            {groups.map(
+              (group) =>
+                group.rows.length > 0 && (
+                  <div key={group.title} role="group" aria-label={group.title}>
+                    <p className="px-ds-2 py-ds-1 text-xs text-fg-secondary">{group.title}</p>
+                    {group.rows.map((pick) => (
+                      <button
+                        key={pick.kind + pick.id}
+                        type="button"
+                        className={rowClass}
+                        disabled={!pick.channel && !!pick.unavailable}
+                        onClick={() => {
+                          setPicked(pick);
+                          setAccess("read");
+                        }}
+                      >
+                        <PickMark pick={pick} />
+                        <span className="min-w-0 flex-1 truncate">
+                          <PickName pick={pick} />
+                        </span>
+                        {!pick.channel && pick.unavailable && (
+                          <span className="shrink-0 text-xs">{pick.unavailable}</span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                ),
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
+}
+
+function audienceSummary(shared: readonly Audience[]) {
+  const first = shared[0];
+  if (!first) return "Only you";
+  if (shared.length > 1) return "Shared with " + shared.length;
+  return (first.to && first.to.kind !== "channel" ? "Shared with " : "Shared in ") + first.label;
 }
 
 export function ChatVisibility({
@@ -105,12 +277,12 @@ export function ChatVisibility({
   const chat = sharing?.chats.find((c) => c.machineId === machineId && c.sessionId === sessionId);
   const source = !sharedOnly && sharing?.source?.(machineId, sessionId);
   const first = shared[0];
-  const visible =
-    shared.length > 1
-      ? "Shared in " + shared.length + " channels"
-      : first
-        ? "Shared in " + first.label
-        : "Only you";
+  const visible = audienceSummary(shared);
+  const canShare =
+    !!chat &&
+    !!sharing &&
+    (sharing.channels.some((c) => !chat.roomId || chat.roomId === c.id) ||
+      (!chat.roomId && !!sharing.recipients?.length));
   return (
     <>
       {sharing && source && !source.revoked && (
@@ -124,10 +296,7 @@ export function ChatVisibility({
           <span className="truncate">Forked from {source.title}</span>
         </Button>
       )}
-      {(first ||
-        (chat &&
-          sharing &&
-          sharing.channels.some((c) => !chat.roomId || chat.roomId === c.id))) && (
+      {(first || canShare) && (
         <Popover open={open} onOpenChange={setOpen}>
           <PopoverTrigger asChild>
             <Button size="sm" variant="ghost" className="max-w-[40%] min-w-0" title={visible}>
@@ -135,40 +304,62 @@ export function ChatVisibility({
               <span className="truncate">{visible}</span>
             </Button>
           </PopoverTrigger>
-          <PopoverContent align="end" aria-label="Chat visibility" className={pickerClass}>
-            {first ? (
-              <div className={fieldStack}>
-                <h3 className="font-medium">Shared live</h3>
-                <p className="text-xs text-fg-secondary">
-                  New messages are visible to these channels even if you switch workspaces.
-                </p>
-                {shared.map((s) => (
-                  <div key={s.id} className="flex items-center justify-between gap-ds-2">
-                    <span className="truncate">{s.label}</span>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      disabled={busy}
-                      onClick={() =>
-                        void run(async () => {
-                          await s.stop();
-                          setOpen(false);
-                        })
-                      }
-                    >
-                      Stop sharing
-                    </Button>
+          <PopoverContent align="end" aria-label="Chat access" className={pickerClass}>
+            <div className={fieldStack}>
+              {sharing && chat && canShare && (
+                <ShareForm
+                  sharing={sharing}
+                  chat={chat}
+                  taken={shared}
+                  close={() => setOpen(false)}
+                />
+              )}
+              {first && (
+                <div role="group" aria-label="Who has access">
+                  <p className="pb-ds-1 text-xs text-fg-secondary">Who has access</p>
+                  <div className="flex min-h-(--ds-size-menu-item) items-center justify-between gap-ds-2">
+                    <span className="truncate">You</span>
+                    <span className="shrink-0 text-xs text-fg-secondary">Owner</span>
                   </div>
-                ))}
-                <p className="text-xs text-fg-secondary">
-                  Stopping access leaves the channel message and any private forks in place.
-                </p>
-                {error}
-              </div>
-            ) : (
-              sharing &&
-              chat && <ShareForm sharing={sharing} chat={chat} close={() => setOpen(false)} />
-            )}
+                  {shared.map((s) => (
+                    <div
+                      key={s.id}
+                      className="flex min-h-(--ds-size-menu-item) items-center gap-ds-2 py-ds-1"
+                    >
+                      {s.recipient && <PickMark pick={s.recipient} />}
+                      <span className="min-w-0 flex-1 truncate">{s.label}</span>
+                      {s.setAccess ? (
+                        <AccessSelect
+                          stop
+                          label={"Access for " + s.label}
+                          value={s.access}
+                          disabled={busy}
+                          onChange={(next) =>
+                            void run(async () => {
+                              if (next === "stop") await s.stop();
+                              else if (next !== s.access) await s.setAccess?.(next);
+                            })
+                          }
+                        />
+                      ) : (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          disabled={busy}
+                          onClick={() => void run(s.stop)}
+                        >
+                          Stop sharing
+                        </Button>
+                      )}
+                    </div>
+                  ))}
+                  <p className="pt-ds-2 text-xs text-fg-secondary">
+                    Stopping access leaves the message and any private forks in place.
+                  </p>
+                  {error}
+                </div>
+              )}
+            </div>
           </PopoverContent>
         </Popover>
       )}

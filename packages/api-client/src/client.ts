@@ -3,6 +3,8 @@ import {
   hostShares,
   chatSnapshot,
   shareIndex,
+  snapshotReceipt,
+  type ShareAccess,
   type ChatSnapshot,
   type StartChatShare,
 } from "./chat-shares.ts";
@@ -825,6 +827,23 @@ export class ApiClient {
   async stopChatShare(team: string, id: string) {
     return (await this.#request("DELETE", this.sharesPath(team, id), { schema: teamReceipt })).data;
   }
+  async setShareAccess(team: string, id: string, access: ShareAccess) {
+    return (
+      await this.#request("PATCH", this.sharesPath(team, id), {
+        body: { access },
+        schema: teamReceipt,
+      })
+    ).data;
+  }
+  /** A message from someone with steer access. The host's app carries it into the chat. */
+  async steerChat(team: string, id: string, body: { id: string; text: string }) {
+    return (
+      await this.#request("POST", this.sharesPath(team, id) + "/steer", {
+        body,
+        schema: teamReceipt,
+      })
+    ).data;
+  }
   async saveChatShare(team: string, id: string, saved: boolean) {
     return (
       await this.#request("PUT", this.sharesPath(team, id) + "/save", {
@@ -836,12 +855,18 @@ export class ApiClient {
   async publishChatSnapshot(
     team: string,
     id: string,
-    body: ChatSnapshot & { machineId: string; projectId: string; sessionId: string },
+    body: ChatSnapshot & {
+      machineId: string;
+      projectId: string;
+      sessionId: string;
+      /** Steering delivered since the last snapshot. Sending it asks for what is pending. */
+      steered?: string[];
+    },
   ) {
     return (
       await this.#request("PUT", this.sharesPath(team, id) + "/snapshot", {
         body,
-        schema: teamReceipt,
+        schema: snapshotReceipt,
       })
     ).data;
   }

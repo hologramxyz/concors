@@ -131,6 +131,15 @@ test("a teammate watches a live coding chat, forks privately and loses access on
       bots: [bot],
       introduce: false,
     });
+    // Personal has its own bot, which is given a chat there the way a team's bot is.
+    const personal = await post(owner, "personal", {});
+    await post(owner, personal + "/commands", {
+      kind: "bot",
+      name: "helper",
+      model: "fixture",
+      instructions: "Check release notes",
+      people: [],
+    });
     const design = await post(owner, "", { name: "Design" });
     await post(owner, design + "/commands", {
       kind: "room",
@@ -170,10 +179,15 @@ test("a teammate watches a live coding chat, forks privately and loses access on
     ).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath("project.png"), animations: "disabled" });
     await button(page, "Only you").click();
+    await page
+      .getByRole("dialog", { name: "Chat access" })
+      .getByRole("group", { name: "Channels" })
+      .getByRole("button", { name: "release" })
+      .click();
     await page.getByPlaceholder("What should people look at?").fill("Review this together");
     await page.screenshot({ path: testInfo.outputPath("share.png"), animations: "disabled" });
     await button(page, "Share").click();
-    await expect(button(page, "Shared in #release")).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Shared in .*release$/ })).toBeVisible();
 
     const shares = api + team + "/chat-shares";
     const read = (route: string) => other.request.get(shares + route, { headers: headers(viewer) });
@@ -235,14 +249,72 @@ test("a teammate watches a live coding chat, forks privately and loses access on
       await expect(page.getByRole("log").first()).toContainText("Review the release checklist");
     }
     await change("Studio", "Design");
-    await expect(button(page, "Shared in Studio / #release")).toBeVisible();
+    await expect(button(page, "Shared in Studio / release")).toBeVisible();
     await expect(button(page, "Only you")).toHaveCount(0);
+    // The chat stays live for the channel while its owner has another team or Personal open.
+    await composer.fill("Sent from another team");
+    await button(page, "Send message").click();
+    await expect(log).toContainText("Sent from another team", { timeout: 15000 });
     await change("Design", "Personal");
-    await button(page, "Shared in Studio / #release").click();
+    await composer.fill("Sent from Personal");
+    await button(page, "Send message").click();
+    await expect(log).toContainText("Sent from Personal", { timeout: 15000 });
+    await button(page, "Shared in Studio / release").click();
     await button(page, "Stop sharing").click();
-    await expect(button(page, "Shared in Studio / #release")).toHaveCount(0);
+    await expect(button(page, "Shared in Studio / release")).toHaveCount(0);
+    await test.step("give the chat to a bot from Personal", async () => {
+      // The access list stays open after Stop sharing, now offering Personal's bot.
+      const form = page.getByRole("dialog", { name: "Chat access" });
+      await expect(form.getByRole("group", { name: "Channels" })).toHaveCount(0);
+      await form
+        .getByRole("group", { name: "Bots" })
+        .getByRole("button", { name: "helper" })
+        .click();
+      await form.getByRole("textbox", { name: "Message" }).fill("Read along");
+      await form.getByRole("button", { name: "Share", exact: true }).click();
+      await expect(form).toHaveCount(0);
+      await button(page, "Shared with helper").click();
+      await page.getByRole("combobox", { name: "Access for helper" }).click();
+      await page.getByRole("option", { name: "Stop sharing" }).click();
+      await expect(button(page, "Only you")).toBeVisible();
+    });
     await change("Personal", "Studio");
     await expect(button(page, "Only you")).toBeVisible();
+    await test.step("a teammate steers the chat while its owner has another team open", async () => {
+      await button(page, "Only you").click();
+      const form = page.getByRole("dialog", { name: "Chat access" });
+      await form
+        .getByRole("group", { name: "People" })
+        .getByRole("button", { name: viewer.name })
+        .click();
+      await form.getByRole("combobox", { name: "Access for " + viewer.name }).click();
+      await page.getByRole("option", { name: "Can steer" }).click();
+      await form.getByRole("button", { name: "Share", exact: true }).click();
+      await expect(form).toHaveCount(0);
+      const given = other.getByRole("region", { name: "Shared with you" });
+      await expect(given).toContainText("Can steer", { timeout: 20000 });
+      await given.getByRole("button").first().click();
+      const steer = other.getByRole("textbox", { name: "Message this chat" });
+      await expect(steer).toBeVisible();
+      await change("Studio", "Design");
+      await steer.fill("Add the rollback step");
+      await other.getByRole("button", { name: "Send", exact: true }).click();
+      const note = other.getByText("Sent. It appears here once the host’s machine picks it up.");
+      // The owner's app names who sent it, though that team is not the one open.
+      const sentBy = viewer.name + " (shared chat): Add the rollback step";
+      await expect(page.getByRole("log").first()).toContainText(sentBy, { timeout: 30000 });
+      await expect(other.getByRole("log", { name: "Shared messages" })).toContainText(sentBy, {
+        timeout: 15000,
+      });
+      // The note has done its job once the message shows.
+      await expect(note).toHaveCount(0);
+      await change("Design", "Studio");
+      await button(page, "Shared with " + viewer.name).click();
+      await page.getByRole("combobox", { name: "Access for " + viewer.name }).click();
+      await page.getByRole("option", { name: "Stop sharing" }).click();
+      await expect(button(page, "Only you")).toBeVisible();
+      await page.keyboard.press("Escape");
+    });
     await expect(log).toHaveCount(0, { timeout: 10000 });
     await expect(other.locator('[data-chat-card="stopped"]')).toBeVisible();
     await expect(other.locator("[data-channel-chat]")).toHaveCount(0);
@@ -256,18 +328,20 @@ test("a teammate watches a live coding chat, forks privately and loses access on
     await expect(other.getByRole("button", { name: /Forked from/ })).toHaveCount(0);
 
     await test.step("assign the original session privately and finish it from Tasks", async () => {
-      await button(page, "Assign to bot").click();
-      const form = page.getByRole("dialog", { name: "Assign to bot" });
-      await expect(form).toContainText("Website");
-      await expect(form.getByRole("combobox", { name: "Coding agent" })).toHaveCount(0);
+      await button(page, "Only you").click();
+      const form = page.getByRole("dialog", { name: "Chat access" });
+      await form.getByRole("searchbox", { name: "Add people, bots or channels" }).fill("rev");
       await form
-        .getByRole("textbox", { name: "Goal" })
-        .fill("Verify release notes against private manifest");
+        .getByRole("group", { name: "Bots" })
+        .getByRole("button", { name: "reviewer" })
+        .click();
+      await form.getByRole("combobox", { name: "Access for reviewer" }).click();
+      await page.getByRole("option", { name: "Can steer" }).click();
       await form
-        .getByRole("textbox", { name: "Done when" })
-        .fill("Version matches private manifest");
+        .getByRole("textbox", { name: "Message" })
+        .fill("Verify release notes against private manifest. Done when Version matches it.");
       await page.screenshot({ path: testInfo.outputPath("assign.png"), animations: "disabled" });
-      await form.getByRole("button", { name: "Assign", exact: true }).click();
+      await form.getByRole("button", { name: "Share", exact: true }).click();
       await expect(form).toHaveCount(0);
       await expect(page.getByRole("log").first()).toContainText(
         "Verify release notes against private manifest",
@@ -282,7 +356,7 @@ test("a teammate watches a live coding chat, forks privately and loses access on
       await expect(card).toContainText("Assigned to reviewer", { timeout: 25000 });
       await card.getByRole("button").filter({ hasText: "Website" }).click({ timeout: 25000 });
       const review = page.getByRole("dialog", { name: "Review Needs you item" });
-      await expect(review).toContainText("reviewer · Needs you");
+      await expect(review).toContainText("reviewer Needs you");
       await review.getByRole("button", { name: "Allow once" }).click();
       const readJobs = async (person: Person) =>
         (await (await page.request.get(api + "host-jobs", { headers: headers(person) })).json())
@@ -300,7 +374,7 @@ test("a teammate watches a live coding chat, forks privately and loses access on
         .getByRole("button", { name: /^Agent status:/ })
         .first()
         .click();
-      await expect(button(page, "reviewer · Done")).toBeVisible({ timeout: 12000 });
+      await expect(button(page, "reviewer Done")).toBeVisible({ timeout: 12000 });
       await expect(page.getByRole("log").first()).toContainText("Review the release checklist");
       await expect(page.getByRole("log").first()).toContainText(
         "Verify release notes against private manifest",
@@ -351,7 +425,7 @@ test("a teammate watches a live coding chat, forks privately and loses access on
       await expect(review).toContainText("echo test");
       await expect(review.getByRole("button", { name: "Assign to bot" })).toHaveCount(0);
       await page.unroute(stale);
-      await expect(review).toContainText("reviewer · Needs you", { timeout: 15000 });
+      await expect(review).toContainText("reviewer Needs you", { timeout: 15000 });
       await page.screenshot({ path: testInfo.outputPath("decision.png") });
       await review.getByRole("button", { name: "Allow once" }).click();
       await expect(decision).toHaveCount(0);

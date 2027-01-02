@@ -1,6 +1,6 @@
 import { EmptyState } from "@/components/ui/empty-state";
 import { useLayoutEffect, useRef, useState } from "react";
-import { Bookmark, Eye, FileText } from "lucide-react";
+import { ArrowUp, Bookmark, Eye, FileText } from "lucide-react";
 import type { ChatShare } from "@concors/api-client";
 import { Button } from "@/components/ui/button";
 import { Field, fieldStack } from "@/components/ui/form-field";
@@ -89,6 +89,78 @@ function SaveArtifact({ sharing, share }: { sharing: Sharing; share: ChatShare }
   );
 }
 
+/** Steer access: the message goes to the host's app, which puts it in the chat. */
+function SteerComposer({
+  sharing,
+  share,
+  messages,
+}: {
+  sharing: Sharing;
+  share: ChatShare;
+  /** How many messages people have sent into the chat so far. */
+  messages: number;
+}) {
+  const [text, setText] = useState("");
+  // The count when a message was sent: the note goes once the chat shows one more.
+  const [sent, setSent] = useState<number | null>(null);
+  const waiting = sent !== null && messages <= sent;
+  const { busy, error, run } = useShareAction();
+  const send = () => {
+    const message = text.trim();
+    if (!message) return;
+    void run(async () => {
+      await sharing.steer?.(share, message);
+      setText("");
+      setSent(messages);
+    });
+  };
+  return (
+    <form
+      className="dock-aware-steer grid gap-ds-2 px-ds-gutter pb-ds-group"
+      onSubmit={(e) => {
+        e.preventDefault();
+        send();
+      }}
+    >
+      {error}
+      {waiting && !error && (
+        <p role="status" className="text-xs text-fg-secondary">
+          Sent. It appears here once the host’s machine picks it up.
+        </p>
+      )}
+      <div className="flex items-end gap-ds-2">
+        <Textarea
+          value={text}
+          disabled={busy}
+          maxLength={4000}
+          aria-label="Message this chat"
+          placeholder="Message this chat"
+          className="max-h-48 min-w-0 flex-1"
+          onChange={(e) => {
+            setText(e.currentTarget.value);
+            setSent(null);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              send();
+            }
+          }}
+        />
+        <Button
+          type="submit"
+          size="icon"
+          disabled={busy || !text.trim()}
+          aria-label="Send"
+          title="Send"
+        >
+          <ArrowUp />
+        </Button>
+      </div>
+    </form>
+  );
+}
+
 export function SharedChatPanel({
   sharing,
   share,
@@ -113,6 +185,7 @@ export function SharedChatPanel({
   const hasContent = !!(turns?.length || current?.activity?.length);
   const length = (turns?.length ?? 0) + (current?.activity?.length ?? 0);
   const owner = share.hostId === sharing.user;
+  const steer = !owner && !revoked && share.access === "steer" && !!sharing.steer;
   useLayoutEffect(() => {
     if (follow.current && log.current) log.current.scrollTop = log.current.scrollHeight;
   }, [length, running]);
@@ -156,7 +229,9 @@ export function SharedChatPanel({
     >
       {!revoked && (
         <div className="flex items-center gap-ds-2 border-b px-ds-gutter py-ds-2 text-xs text-fg-secondary">
-          <span className="min-w-0 flex-1 truncate">Hosted by {host} · Read only</span>
+          <span className="min-w-0 flex-1 truncate">
+            Hosted by {host} {steer ? "Can steer" : "Read only"}
+          </span>
           {current && (
             <span role="status" className="flex shrink-0 items-center gap-ds-1">
               {running && <AgentLoadingIcon className="size-ds-icon-xs" />}
@@ -201,6 +276,13 @@ export function SharedChatPanel({
         )}
       </div>
       {error}
+      {steer && (
+        <SteerComposer
+          sharing={sharing}
+          share={share}
+          messages={turns?.filter((t) => t.role === "user").length ?? 0}
+        />
+      )}
       {!revoked && owner && (
         <div className="flex items-center gap-ds-2 px-ds-gutter pb-ds-group">
           {sharing.saveArtifact && <SaveArtifact sharing={sharing} share={share} />}

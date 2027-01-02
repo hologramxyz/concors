@@ -142,7 +142,11 @@ test("shares a chat, watches and saves it, then keeps a fork private after revoc
   await button("Send message").click();
   await expect(page.getByRole("log")).toContainText("Hello from Codex");
   await button("Only you").click();
-  await expect(page.getByText(/Members can read the entire history/)).toBeVisible();
+  await page
+    .getByRole("dialog", { name: "Chat access" })
+    .getByRole("button", { name: "#release" })
+    .click();
+  await expect(page.getByText(/Anyone with access reads the entire history/)).toBeVisible();
   await page.getByPlaceholder("What should people look at?").fill("Review this together");
   await screen("share");
   await button("Share").click();

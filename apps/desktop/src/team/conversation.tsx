@@ -1,5 +1,6 @@
 import { ThreadPanel } from "./thread-panel";
-import { ThreadJobs } from "./thread-jobs";
+import { HostJobsContext } from "./host-jobs";
+import { SharePaused, ThreadJobs } from "./thread-jobs";
 import { BotGreeting } from "./bot-greeting";
 import { BotStartersCard } from "./bot-starters-card";
 import { replyParts } from "./reply-parts";
@@ -258,14 +259,17 @@ export function TeamConversation({
   const onMachine = !!local;
   const compact = useContext(CompactLayoutContext);
   const room = view.rooms.find((r) => r.id === id);
+  const hostJobs = useContext(HostJobsContext);
   const pilot = useSharing();
   const sharing =
     !local &&
     !docked &&
-    room?.kind === "channel" &&
     pilot?.teamId === teamId &&
     pilot.user === user &&
-    pilot.channels.some((c) => c.id === id)
+    // A chat given to a person or a bot lives in the private conversation with them.
+    (room?.kind === "channel"
+      ? pilot.channels.some((c) => c.id === id)
+      : room?.kind === "dm" && pilot.shares.some((s) => s.roomId === id))
       ? pilot
       : null;
   const [tab, setTab] = useState("Messages");
@@ -274,9 +278,10 @@ export function TeamConversation({
   const roomShares = sharing?.shares.filter((s) => s.roomId === id) ?? [];
   const activeShare = roomShares.find((s) => s.id === sharing?.selectedId && !s.revoked);
   const shareCards = new Map(roomShares.map((s) => [s.messageId, s]));
-  const attachment = sharing
-    ? { chats: channelChoices(sharing, id), selected, choose: setSelected }
-    : undefined;
+  const attachment =
+    sharing && room?.kind === "channel"
+      ? { chats: channelChoices(sharing, id), selected, choose: setSelected }
+      : undefined;
   const bot = room?.kind === "dm" ? view.bots.find((b) => room.bots.includes(b.id)) : undefined;
   /** A bot conversation: bubbles, followed at its foot (glide-end.ts). */
   const bubbleChat = !!bot;
@@ -710,7 +715,7 @@ export function TeamConversation({
       setError("");
       setPublishing(true);
       try {
-        await sharing.share(chat, id, note.trim());
+        await sharing.share(chat, { kind: "channel", id }, "read", note.trim());
         if (submitted) clearDraft(submitted);
         setSelected((current) => (current === selected ? undefined : current));
         thread.resource.invalidate();
@@ -806,6 +811,9 @@ export function TeamConversation({
         );
       }
       await thread.refresh();
+      // Changing the message a chat was shared with pauses its bot: show that now, not on the
+      // next look.
+      if (command.kind === "edit_message") void hostJobs?.refresh();
       return true;
     } catch (err) {
       setError(describeAuthError(err));
@@ -1251,6 +1259,12 @@ export function TeamConversation({
             below={
               <>
                 <MessageCards cards={cardsOf(m)} {...cardProps} />
+                {sharing && share && !m.deletedAt && (
+                  <div className="mt-ds-1">
+                    <ShareCard share={share} host={null} onOpen={() => sharing.select(share.id)} />
+                  </div>
+                )}
+                {!m.deletedAt && mine && <SharePaused messageId={m.id} />}
                 {m.followUpNeedsCredits && (
                   <p className="mt-ds-1 text-xs text-fg-secondary">
                     Only you can see this. The bot couldn’t follow up because you have insufficient
@@ -1353,6 +1367,7 @@ export function TeamConversation({
               <ShareCard share={share} host={null} onOpen={() => sharing.select(share.id)} />
             </div>
           )}
+          {!m.deletedAt && mine && <SharePaused messageId={m.id} />}
           {m.followUpNeedsCredits && (
             <p className="mt-ds-1 text-xs text-fg-secondary">
               Only you can see this. The bot couldn’t follow up because you have insufficient

@@ -97,13 +97,21 @@ export function runOnce(
       claimed = true;
     })
       .then((result) => finish({ status: "done", result }))
-      .catch((error: unknown) =>
+      .catch((error: unknown) => {
+        const refused = !claimed && error instanceof ApiError && error.status === 409;
+        // The server is told only that it failed. The reason is the app's own wording of what
+        // went wrong, so a failed run can be diagnosed; it carries none of the request's text.
+        if (!refused)
+          console.warn(
+            `Bot request ${action.id} (${action.operation.kind}) failed:`,
+            describeAuthError(error),
+          );
         finish(
-          !claimed && error instanceof ApiError && error.status === 409
+          refused
             ? null
             : { status: "failed", error: describeAuthError(error), retryable: !claimed },
-        ),
-      )
+        );
+      })
       .finally(() => {
         if (queues.get(key) === next) queues.delete(key);
         void then();

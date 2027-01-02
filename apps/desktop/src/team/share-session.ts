@@ -1,6 +1,6 @@
 import type { ChatTurn } from "@concors/api-client";
 import type { DaemonConnection } from "@concors/daemon-client";
-import { isPersonalBotChat, watchText } from "@concors/protocol";
+import { isPersonalBotChat, START_IN_NEW_TAB_CAPABILITY, watchText } from "@concors/protocol";
 import { seedAgentDraft } from "@/agents/draft";
 import type { Destination } from "./share-types";
 
@@ -71,25 +71,32 @@ export async function createShareSession(
       .trim()
       .slice(0, 120)
       .replace(/[\uD800-\uDBFF]$/, "") || "New chat";
-  const tab = await connection.executeWorkspace({
-    type: "workspace.command",
-    commandId: crypto.randomUUID(),
-    epoch,
-    operation: {
-      kind: "tab.create",
-      projectId,
-      expectedVersion: current().version,
-      tabId,
-      paneId,
-      name: title,
-      profile: "chat",
-    },
-  });
-  if (tab.outcome.status === "rejected") throw new Error(tab.outcome.message);
+  // One step where the machine takes it: a tab opened first is empty until the chat starts, and
+  // another window showing this project starts its own chat in an empty tab.
+  const together = connection.state.daemon.capabilities?.includes(START_IN_NEW_TAB_CAPABILITY);
+  if (!together) {
+    const tab = await connection.executeWorkspace({
+      type: "workspace.command",
+      commandId: crypto.randomUUID(),
+      epoch,
+      operation: {
+        kind: "tab.create",
+        projectId,
+        expectedVersion: current().version,
+        tabId,
+        paneId,
+        name: title,
+        profile: "chat",
+      },
+    });
+    if (tab.outcome.status === "rejected") throw new Error(tab.outcome.message);
+    const pane = current()
+      .tabs.find((t) => t.id === tabId)
+      ?.nodes.find((n) => n.id === paneId);
+    if (pane?.kind !== "pane" || pane.sessionId !== null)
+      throw new Error("The new chat changed. Try again.");
+  }
   const project = current();
-  const pane = project.tabs.find((t) => t.id === tabId)?.nodes.find((n) => n.id === paneId);
-  if (pane?.kind !== "pane" || pane.sessionId !== null)
-    throw new Error("The new chat changed. Try again.");
   const { outcome } = await connection.requestAgent(
     {
       kind: "start",
@@ -98,6 +105,7 @@ export async function createShareSession(
       expectedVersion: project.version,
       tabId,
       paneId,
+      ...(together ? { newTab: { name: title } } : {}),
       provider,
     },
     crypto.randomUUID(),
