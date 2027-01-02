@@ -539,21 +539,64 @@ test("a closed iPhone Duo held upright moves between the chat, the bots and Task
   await expect(ui.getByRole("menuitem")).toHaveText(["Files", "Changes", "Messages"]);
   await ui.getByRole("menuitem", { name: "Messages" }).click();
   await expect(ui.getByRole("dialog", { name: "Your messages" })).toBeVisible();
-  // Closed, focus is back on "…": the buttons these would return it to are out of sight.
+  // However each closes, focus is back on "…": the buttons these would return it to are out of
+  // sight, and nothing on a closed Duo may leave the keyboard on the page's body.
+  const more = ui.locator(".mobile-header .mobile-strip-more");
+  const messages = ui.getByRole("dialog", { name: "Your messages" });
   await page.keyboard.press("Escape");
-  await expect(ui.locator(".mobile-header .mobile-strip-more")).toBeFocused();
-  await ui.locator(".mobile-header .mobile-strip-more").click();
+  await expect(more).toBeFocused();
+  await more.click();
+  await ui.getByRole("menuitem", { name: "Messages" }).click();
+  await messages.getByRole("button", { name: "Close messages" }).click();
+  await expect(more).toBeFocused();
+  await more.click();
+  await ui.getByRole("menuitem", { name: "Messages" }).click();
+  await messages.locator("button:not([aria-label])").first().click();
+  await expect(messages).toBeHidden();
+  await expect(more).toBeFocused();
+
+  const files = ui.locator("#mobile-project-files");
+  await more.click();
   await ui.getByRole("menuitem", { name: "Files" }).click();
   await ui.getByRole("button", { name: "Back to chat" }).click();
-  await expect(ui.locator(".mobile-header .mobile-strip-more")).toBeFocused();
-  await ui.locator(".mobile-header .mobile-strip-more").click();
+  await expect(more).toBeFocused();
+  await more.click();
+  await ui.getByRole("menuitem", { name: "Files" }).click();
+  await expect(files.locator(":focus")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(more).toBeFocused();
+  await more.click();
+  await ui.getByRole("menuitem", { name: "Files" }).click();
+  await expect(files.locator(":focus")).toHaveCount(1);
+  await ui
+    .locator("body")
+    .evaluate(() =>
+      document.dispatchEvent(new CustomEvent("concors-native-swipe", { detail: "right" })),
+    );
+  await expect(files).toHaveAttribute("data-open", "false");
+  await expect(more).toBeFocused();
+
+  // Changes opens beside the chat and takes no focus of its own, so "…" keeps it.
+  const changes = ui.locator('.mobile-pane [aria-label="Changes"]').first();
+  await more.click();
   await ui.getByRole("menuitem", { name: "Changes" }).click();
-  await expect(ui.locator('.mobile-pane [aria-label="Changes"]').first()).toBeVisible();
-  // Changes opens beside the chat and takes no focus of its own, so "…" keeps it, open or shut.
-  await expect(ui.locator(".mobile-header .mobile-strip-more")).toBeFocused();
-  await ui.locator(".mobile-header .mobile-strip-more").click();
+  await expect(changes).toBeVisible();
+  await expect(more).toBeFocused();
+  await more.click();
   await ui.getByRole("menuitem", { name: "Changes" }).click();
-  await expect(ui.locator(".mobile-header .mobile-strip-more")).toBeFocused();
+  await expect(changes).toBeHidden();
+  await expect(more).toBeFocused();
+  await more.click();
+  await ui.getByRole("menuitem", { name: "Changes" }).click();
+  await changes.getByRole("button", { name: "Close changes" }).click();
+  await expect(changes).toBeHidden();
+  await expect(more).toBeFocused();
+  await more.click();
+  await ui.getByRole("menuitem", { name: "Changes" }).click();
+  await changes.getByRole("button", { name: "Close changes" }).focus();
+  await page.keyboard.press("Escape");
+  await expect(changes).toBeHidden();
+  await expect(more).toBeFocused();
 
   // Tasks keeps the pill in place and marks itself; the sidebar's button stays under the clock and
   // "…" goes, with no chat for it to act on.
