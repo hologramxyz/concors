@@ -512,6 +512,8 @@ test("a closed iPhone Duo held upright puts the chat's buttons in the strip unde
 test("a closed iPhone Duo held upright moves between the chat, the bots and Tasks from one pill", async ({
   page,
 }) => {
+  // Every place, the sheet and the sidebar, each waited out.
+  test.slow();
   const pose = duo.foldedPortrait;
   const ui = await openDuo(page, pose, undefined, "/?view=workspaces&demo-bot");
   const column = pose.width - pose.safe.right;
@@ -584,6 +586,10 @@ test("a closed iPhone Duo held upright moves between the chat, the bots and Task
   await expect(current(over)).toHaveAccessibleName("Bots");
   await expect.poll(() => over.boundingBox()).toEqual(pill);
   await page.screenshot({ path: test.info().outputPath("places-bots.png") });
+  // The keyboard is in the sheet, on its pill, not on the page the sheet covers.
+  await expect(over.getByRole("button", { name: "Bots" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(sheet.locator(":focus")).toHaveCount(1);
   // The sidebar's button stays where it was, over the sheet that covers the header's own.
   const under = await ui.locator("#mobile-sidebar-toggle").boundingBox();
   const menuOver = sheet.getByRole("button", { name: "Open sidebar" });
