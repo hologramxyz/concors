@@ -559,6 +559,18 @@ test("a closed iPhone Duo held upright moves between the chat, the bots and Task
   await expect(ui.locator(".mobile-header .mobile-strip-more")).toHaveCount(0);
   const menu = await ui.locator("#mobile-sidebar-toggle").boundingBox();
   expect(menu).toMatchObject({ x: pill.x + 4, y: 164 });
+  // Filter and view stand on the title's row and end where the groups do, so no row of their own
+  // is left empty above the first group.
+  const title = await ui.locator(".mobile-header h1").boundingBox();
+  const view = await ui.getByRole("group", { name: "Personal task view" }).boundingBox();
+  const group = await ui.locator("[data-team-page] section").first().boundingBox();
+  if (!title || !view || !group) throw new Error("Tasks has no title, view or group on screen");
+  expect(Math.abs(view.y + view.height / 2 - (title.y + title.height / 2))).toBeLessThanOrEqual(1);
+  expect(view.x + view.width).toBe(group.x + group.width);
+  expect(group.y - (view.y + view.height)).toBeLessThan(44);
+  await ui.getByRole("group", { name: "Personal task view" }).getByRole("button").first().click();
+  await expect(ui.getByPlaceholder("Add filter…")).toBeVisible();
+  await page.keyboard.press("Escape");
   await page.screenshot({ path: test.info().outputPath("places-tasks.png") });
 
   // The bots open as a sheet with the pill still there, the bots marked.

@@ -2829,3 +2829,17 @@ body {
   :is(#mobile-sidebar-toggle, .mobile-strip-more, .mobile-places) {
   display: none;
 }
+
+/* A page's controls at the end of its title's row, on a closed Duo held upright (parts.tsx:
+   TeamHeader). The title gives way to them. */
+.mobile-page-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 70%;
+  /* They end where the page under them does. */
+  margin-right: var(--ds-layout-gutter);
+  pointer-events: auto;
+}
