@@ -860,7 +860,10 @@ function MobileWorkspaceContent({
   // Reopening one shows the tab it comes back in.
   const background = useBackgroundTerminals(
     { transport: connection, workspace, execute: (operation) => execute(operation) },
-    { onReopen: () => undefined, onError: setError },
+    {
+      onReopen: () => undefined,
+      onError: (cause, fallback) => setError(cause instanceof Error ? cause.message : fallback),
+    },
   );
   const backgroundActions = {
     ...background.actions,

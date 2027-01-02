@@ -1,0 +1,23 @@
+import type { DaemonConnectionHandle } from "./use-daemon-connection";
+
+export interface ConnectionNotice {
+  readonly kind: "reconnecting" | "unreachable" | "revoked";
+  readonly text: string;
+}
+
+/**
+ * The one thing to say about a machine that is away, or null while there is nothing to. `refused`
+ * is that something was just asked of it: a drop too short to mention is worth mentioning then.
+ */
+export function connectionNotice(
+  label: string,
+  { link, error }: Pick<DaemonConnectionHandle, "link" | "error">,
+  refused: boolean,
+): ConnectionNotice | null {
+  if (error === "Access revoked") return { kind: "revoked", text: error };
+  if (error !== null)
+    return { kind: "unreachable", text: `Can't reach ${label}. Concors keeps retrying.` };
+  if (link === "reconnecting" || refused)
+    return { kind: "reconnecting", text: `Reconnecting to ${label}…` };
+  return null;
+}

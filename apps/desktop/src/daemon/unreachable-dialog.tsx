@@ -47,7 +47,7 @@ export function UnreachableHelpButton({
       }}
     >
       <DialogTrigger asChild>
-        <Button type="button" variant="ghost">
+        <Button type="button" variant="ghost" size="sm" className="text-fg-secondary">
           What&apos;s wrong?
         </Button>
       </DialogTrigger>

@@ -37,7 +37,7 @@ import { ClosedTerminalNotice, ManageTerminalsDialog } from "@/terminal/session-
 import { RetiredChatsNotice } from "@/agents/chat-limit";
 import { useBackgroundTerminals } from "@/terminal/use-background-terminals";
 import { DEFAULT_TERMINAL_PROFILES, nextWorkspaceTabName } from "@concors/protocol";
-import type { DaemonEndpoint } from "@concors/daemon-client";
+import { DisconnectedError, type DaemonEndpoint } from "@concors/daemon-client";
 import type { WorkspaceOperation } from "@concors/protocol";
 import {
   Activity,
@@ -58,7 +58,7 @@ import type { PhoneReport } from "@/notifications/phone";
 import { AuthScreen } from "@/auth/auth-screen";
 import { activeOrganization, describeAuthError } from "@/auth/auth-state";
 import { GUEST_PROFILE_USER } from "@concors/protocol";
-import { UnreachableHelpButton } from "@/daemon/unreachable-dialog";
+import { ConnectionLine } from "@/daemon/connection-line";
 import { useAuth } from "@/auth/use-auth";
 import { useSignInOptions } from "@/auth/sign-in";
 import { AppSidebar } from "@/components/app-sidebar";
@@ -307,6 +307,23 @@ function AppContent() {
     selectedMachineId,
     hostScope,
   );
+  // The machine on screen was asked for something while it was away. The connection line says so, and
+  // takes it back once the machine can be asked again; a machine elsewhere has no line here.
+  const [refused, setRefused] = useState<string | null>(null);
+  if (
+    refused !== null &&
+    (refused !== selectedMachineId ||
+      (connection.state.status === "ready" && connection.workspaceReady))
+  )
+    setRefused(null);
+  const fail = useCallback(
+    (cause: unknown, fallback: string, machineId = selectedMachineId) => {
+      if (cause instanceof DisconnectedError && machineId === selectedMachineId)
+        setRefused(machineId);
+      else setError(cause instanceof Error ? cause.message : fallback);
+    },
+    [selectedMachineId],
+  );
   const liveWorkspace = connection.workspace;
   const coldTerminal = view === "projects" && !terminalPane.ready();
   const deferredWorkspace = useDeferredValue(coldTerminal ? liveWorkspace : null);
@@ -337,7 +354,7 @@ function AppContent() {
       terminalPane.preload();
       setView("projects");
     },
-    onError: setError,
+    onError: fail,
   });
   const canEdit = connection.state.status === "ready" && connection.workspaceReady && !pending;
   const selection = workspace?.selection;
@@ -535,11 +552,9 @@ function AppContent() {
           setView("projects");
           setPaneFocus({ ...target, requestId: crypto.randomUUID() });
         })
-        .catch((cause: unknown) =>
-          setError(cause instanceof Error ? cause.message : "Could not open pane"),
-        );
+        .catch((cause: unknown) => fail(cause, "Could not open pane"));
     },
-    [transport, memoryKey, setView],
+    [transport, memoryKey, setView, fail],
   );
   const openAgent = useCallback(
     (id: string) => {
@@ -555,11 +570,9 @@ function AppContent() {
             const opened = findSessionPane(transport.workspace, id);
             if (opened) openPane(opened);
           })
-          .catch((cause: unknown) =>
-            setError(cause instanceof Error ? cause.message : "Could not open agent"),
-          );
+          .catch((cause: unknown) => fail(cause, "Could not open agent"));
     },
-    [transport, openPane],
+    [transport, openPane, fail],
   );
   const openSearch = useCallback(() => setSearchOpen(true), []);
   const beforeLeaveFiles = useRef<(() => boolean | Promise<boolean>) | null>(null);
@@ -760,9 +773,7 @@ function AppContent() {
   };
   const command = (operation: WorkspaceOperation) => {
     setError(null);
-    void execute(operation).catch((cause: unknown) =>
-      setError(cause instanceof Error ? cause.message : "Could not update project"),
-    );
+    void execute(operation).catch((cause: unknown) => fail(cause, "Could not update project"));
   };
   const selectProject = (projectId: string) => {
     const project = workspace?.projects.find((p) => p.id === projectId);
@@ -858,9 +869,7 @@ function AppContent() {
     onStartChat: () => {
       const project = activeProject ?? workspace?.projects[0];
       if (!project) return startWorkspace();
-      void newChat(project.id).catch((cause: unknown) =>
-        setError(cause instanceof Error ? cause.message : "Could not start chat"),
-      );
+      void newChat(project.id).catch((cause: unknown) => fail(cause, "Could not start chat"));
     },
   };
   const titleBarToggle = windowChrome.inset ? null : collapsedToggle || null;
@@ -917,10 +926,8 @@ function AppContent() {
                       connection={connection}
                       canEdit={canEdit && !newWorkspace.busy}
                       visit={visit}
-                      report={(reason) =>
-                        setError(
-                          reason instanceof Error ? reason.message : "Could not update project",
-                        )
+                      report={(reason, host) =>
+                        fail(reason, "Could not update project", host.machineId)
                       }
                     >
                       <TooltipProvider>
@@ -1055,58 +1062,12 @@ function AppContent() {
                                     </Button>
                                   </div>
                                 )}
-                                {connection.error && (
-                                  <div
-                                    role="alert"
-                                    className="flex items-center justify-between gap-3 border-b bg-destructive/5 px-4 py-2 text-xs text-destructive"
-                                  >
-                                    <span className="min-w-0 flex-1">
-                                      {connection.error === "Access revoked"
-                                        ? connection.error
-                                        : `Can't reach ${selectedHost.label}. Concors keeps retrying.`}
-                                    </span>
-                                    {connection.error !== "Access revoked" && (
-                                      <UnreachableHelpButton
-                                        host={selectedHost}
-                                        organizationId={organizationId}
-                                        onRetry={connection.reconnectNow}
-                                      />
-                                    )}
-                                    <Button
-                                      type="button"
-                                      variant="outline"
-                                      onClick={connection.reconnectNow}
-                                    >
-                                      Retry connection
-                                    </Button>
-                                  </div>
-                                )}
-                                {connection.link === "reconnecting" && (
-                                  <div
-                                    role="status"
-                                    className="flex items-center gap-2 border-b bg-muted px-4 py-1 text-xs text-muted-foreground"
-                                  >
-                                    <span
-                                      aria-hidden="true"
-                                      className="size-[5px] shrink-0 animate-pulse rounded-full bg-warning"
-                                    />
-                                    <span className="min-w-0 flex-1 truncate">
-                                      Reconnecting to {selectedHost.label}…
-                                    </span>
-                                    <UnreachableHelpButton
-                                      host={selectedHost}
-                                      organizationId={organizationId}
-                                      onRetry={connection.reconnectNow}
-                                    />
-                                    <Button
-                                      type="button"
-                                      variant="ghost"
-                                      onClick={connection.reconnectNow}
-                                    >
-                                      Retry now
-                                    </Button>
-                                  </div>
-                                )}
+                                <ConnectionLine
+                                  host={selectedHost}
+                                  organizationId={organizationId}
+                                  connection={connection}
+                                  refused={refused !== null}
+                                />
                                 <main ref={mainScroll} className="min-h-0 flex-1 overflow-auto">
                                   {mainView === "settings" ? (
                                     <BandTitleContext
