@@ -2805,26 +2805,28 @@ body {
   ) {
   display: none;
 }
-/* Who has the chat (Share, a bot's status, where it was forked from) has no bar to stand in and is
-   too wide for the strip, so it stands over the chat's top corner, beside the message button. */
+/* Who has the chat (Share, a bot's status, where it was forked from) has no bar to stand in, and
+   anything over the chat's top covers a message on a screen this short. They are round buttons in
+   the strip instead, after the project's own: a bot's status is its avatar, with the dot when it
+   needs the person. */
 .mobile-header[data-no-top-bar] .mobile-tab-strip > [data-chat-access] {
   position: absolute;
   z-index: 30;
-  top: calc(var(--mobile-safe-top) + 12px);
-  right: calc(var(--mobile-safe-right) + 68px);
-  height: 44px;
-  pointer-events: auto;
-}
-/* On a closed Duo the strip has room under "…": a bot's status is its avatar there, with the dot when it
-   needs the person, and a fork's mark stands under it. Neither covers a message. */
-.mobile-header[data-no-top-bar][data-strip-more] .mobile-tab-strip > [data-chat-access] {
-  top: calc(var(--mobile-clock-strip-top) + 104px);
+  top: calc(
+    var(--mobile-clock-strip-top) + 52px *
+      (2 + var(--mobile-clock-strip-bot) + var(--mobile-clock-strip-changes))
+  );
   right: var(--mobile-clock-strip-inset);
   flex-direction: column;
   gap: 8px;
   height: auto;
+  pointer-events: auto;
 }
-.mobile-header[data-strip-more] [data-chat-access] button {
+/* On a closed Duo they stand under "…", and Share is one of its rows. */
+.mobile-header[data-no-top-bar][data-strip-more] .mobile-tab-strip > [data-chat-access] {
+  top: calc(var(--mobile-clock-strip-top) + 104px);
+}
+.mobile-header[data-no-top-bar] [data-chat-access] button {
   position: relative;
   width: 44px;
   height: 44px;
@@ -2833,13 +2835,15 @@ body {
   /* The dot stands on the circle's edge, as on the bots' button. */
   overflow: visible;
 }
-.mobile-header[data-strip-more] [data-bot-work] > :is(.truncate, svg:last-of-type) {
+/* A round button has room for the mark alone; its label still names it. */
+.mobile-header[data-no-top-bar] [data-bot-work] > :is(.truncate, svg:last-of-type),
+.mobile-header[data-no-top-bar] [data-chat-access] button:not([data-bot-work]) > span {
   display: none;
 }
-.mobile-header[data-strip-more] [data-bot-needs] {
+.mobile-header[data-no-top-bar] [data-bot-needs] {
   display: contents;
 }
-.mobile-header[data-strip-more] [data-bot-needs] > span {
+.mobile-header[data-no-top-bar] [data-bot-needs] > span {
   top: 5px;
   right: 5px;
 }
