@@ -32,6 +32,8 @@ for (const provider of ["opencode", "pi", ...(google ? ["agy"] : [])]) {
 enableProviders(directory, ["pi"]);
 // Keep shell startup files from replacing the harmless test executable in PATH.
 if (process.platform !== "win32") process.env["SHELL"] = "/bin/sh";
+// A bot waits past its plan limit's reset before carrying on; the fixture's reset is seconds away.
+process.env["CONCORS_LIMIT_RESET_MARGIN_MS"] = "0";
 const port = Number(process.env["CONCORS_E2E_DAEMON_PORT"] ?? 7429);
 if (![7429, 7430].includes(port)) throw new Error("Invalid fixture daemon port");
 const server = createDaemonServer(loadDaemonConfig({ port, logLevel: "warn" }, {}), {

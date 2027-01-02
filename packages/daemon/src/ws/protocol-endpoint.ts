@@ -638,7 +638,7 @@ export function registerProtocolEndpoint(
             message.operation.kind === "plugin-enable"
           )
             void plugins.request(message).then((result) => send(socket, result));
-          else if (message.operation.kind === "activate")
+          else if (message.operation.kind === "activate" || message.operation.kind === "remove")
             send(socket, agents.activateSubscription(message));
           else {
             const result = providers.request(message);

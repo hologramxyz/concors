@@ -81,6 +81,19 @@ when the chat starts another turn or the machine switches that engine's account.
 not signed in on the machine, or are at a limit themselves, are not offered; with none left the
 chat shows only the provider's own message. Nothing switches automatically.
 
+A bot is carried on once its limit resets; a regular chat is not. A bot is left to work unattended,
+so a stop that waits for someone to look loses the night. When the limit ends a bot's turn and the
+provider named the reset, the daemon sets `limit.continuesAt` (the reset plus 30 seconds), saves
+it, and at that time sends the bot "Continue from where you stopped." with the sharing its person
+last approved. The bot's chat says so above the composer, naming the time it continues rather
+than the reset before it, with a Cancel button (`cancel-limit-continue`), since the turn spends
+the person's own plan; cancelling clears `continuesAt` and leaves the limit, and so does removing
+the subscription in use (a bot whose configuration has its own credential directory keeps
+waiting, since it never ran on that account). A carry-on that cannot be sent also clears
+`continuesAt`, so the chat shows the error instead of the wait. A reset that is unknown (Codex names none) or already past
+sets no time, so a provider that keeps refusing cannot make a loop. The wait survives a daemon
+restart, and ends with the limit: a message from the person or an account switch.
+
 A turn the limit ends takes the chat's background sub-agents with it: they ran on the same account,
 so they are marked interrupted instead of left looking busy. The chat shows the limit once, in the
 provider's reply and the notice, not again as its error line. Offered accounts that share a name
