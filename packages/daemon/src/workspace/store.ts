@@ -172,10 +172,7 @@ export class WorkspaceStore {
    */
   #startTasksDone(now = Date.now()) {
     this.transaction(() => {
-      const added = this.#db
-        .prepare("INSERT OR IGNORE INTO one_time_changes (name) VALUES ('tasks-start-done')")
-        .run();
-      if (!added.changes) return;
+      if (!this.once("tasks-start-done")) return;
       for (const agent of this.agents())
         if (
           (agent.status === "done" || agent.status === "idle") &&
@@ -185,6 +182,12 @@ export class WorkspaceStore {
         )
           this.saveAgent({ ...agent, done: true, revision: agent.revision + 1 });
     });
+  }
+
+  /** True the first time it is asked about a change, for what a store does once in its life. */
+  once(name: string) {
+    return !!this.#db.prepare("INSERT OR IGNORE INTO one_time_changes (name) VALUES (?)").run(name)
+      .changes;
   }
 
   snapshot(): WorkspaceSnapshot {

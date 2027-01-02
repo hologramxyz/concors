@@ -68,6 +68,15 @@ export class ScheduleManager {
       moved?.(agents);
       this.followChats(agents);
     };
+    // Check-ins that ended before tasks could be marked done start done too, when their last run
+    // left nothing to act on.
+    if (workspace.once("check-ins-start-done"))
+      // Runs are kept newest first.
+      for (const { runs } of store.list()) {
+        const last = runs[0];
+        if (last?.status === "done" && last.sessionId && last.turnId)
+          agents.finishCheckIn(last.sessionId, last.turnId);
+      }
     // A crash can occur after delivery but before the receipt is updated. Never replay it.
     for (const schedule of store.list()) {
       let interrupted = false;
