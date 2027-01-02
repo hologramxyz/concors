@@ -407,6 +407,8 @@ export class AgentManager {
     const info = this.#store.agents().find((agent) => agent.id === id);
     if (!info || info.done || info.turnId !== turnId || info.pending.length) return;
     if (info.status !== "done" && info.status !== "idle") return;
+    // Follow-ups that wait to be resumed still need someone.
+    if (info.queue?.length) return;
     if (this.#store.taskProposal(id, turnId)?.nextSteps?.length) return;
     this.update(id, { done: true, updatedAt: info.updatedAt });
   }
@@ -440,6 +442,8 @@ export class AgentManager {
         // Any change away from a finished turn, a follow-up that failed to start included.
         (next.status !== prior.status && next.status !== "done" && next.status !== "idle") ||
         (!!next.queuePaused && !prior.queuePaused) ||
+        // A follow-up added to a queue that waits to be resumed.
+        (!!next.queuePaused && (next.queue?.length ?? 0) > (prior.queue?.length ?? 0)) ||
         next.pending.some((p) => !prior.pending.some((old) => old.id === p.id)))
     )
       delete next.done;
