@@ -1,5 +1,5 @@
 import { Check, Clock3, Undo2 } from "lucide-react";
-import { useTaskDone } from "./task-done";
+import { useTaskDone } from "./use-task-done";
 import { agentProviderName, type SupervisorBrief } from "@concors/protocol";
 import { cn } from "cn";
 import { formatDuration } from "@/agents/duration";
