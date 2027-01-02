@@ -2619,6 +2619,43 @@ body {
   --edge-inset-start: 0px;
 }
 
+/* Message navigation is the exception where it has no "…" to go behind and no strip of its own: on
+   an unfolded Duo on its side, where two chats side by side each keep theirs, it does stand over
+   the chat's top. There the chat is gone from the button's foot up, as it is under a bar, so no
+   message reads under the button, and the first message starts below it: whole at the top of the
+   chat, and in one too short to scroll. No blur: the fade alone ends the text. Only at the width
+   that shows the button (styles.css hides it from 640px, where the rail takes over). */
+@container (max-width: 639.98px) {
+  .mobile-main:has(> .mobile-header[data-no-top-bar]:not([data-strip-more])):not(
+      :has(.mobile-notice)
+    )
+    .mobile-pane
+    .chat-timeline-shell
+    .ds-edge-fade {
+    --edge-inset-start: calc(var(--mobile-header-height) + 44px);
+    --edge-start: 8px !important;
+  }
+  .mobile-main:has(> .mobile-header[data-no-top-bar]:not([data-strip-more])):not(
+      :has(.mobile-notice)
+    )
+    .mobile-pane
+    .chat-timeline-shell
+    [aria-label="Chat timeline"] {
+    padding-top: calc(var(--mobile-header-height) + 52px);
+    scroll-padding-top: calc(var(--mobile-header-height) + 52px);
+  }
+  .mobile-main:has(> .mobile-header[data-no-top-bar]:not([data-strip-more])):not(
+      :has(.mobile-notice)
+    )
+    .mobile-pane
+    .chat-timeline-shell
+    [aria-label="Chat timeline"]
+    > div
+    > :first-child {
+    margin-right: 0;
+  }
+}
+
 /* The home indicator's inset is already under the reply box, so the footer keeps only a hairline
    gap of its own, as on the Duo on its side. */
 .mobile-main:has(> .mobile-header[data-floating-buttons]) .mobile-pane [data-chat-footer] {

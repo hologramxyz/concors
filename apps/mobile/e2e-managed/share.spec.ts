@@ -363,6 +363,28 @@ test("share a chat with a teammate and a bot from a phone, and steer it from ano
     expect(last?.x).toBeGreaterThanOrEqual((title?.x ?? 0) + (title?.width ?? 0));
     await phone.screenshot({ path: info.outputPath("duo-open-side-changes.png") });
     await changes.click();
+    // Two chats side by side each keep message navigation over their top: the chat is gone from
+    // the button's foot up, so a message scrolled there is not read under it.
+    const covered = await ui.locator(".mobile-pane .message-list-trigger").evaluateAll((buttons) =>
+      buttons
+        .filter((button) => button.getClientRects().length)
+        .map((button) => {
+          const shell = button.closest(".mobile-pane")?.querySelector(".chat-timeline-shell");
+          const fade = shell?.querySelector(".ds-edge-fade");
+          if (!shell || !fade) return null;
+          const gone = parseFloat(getComputedStyle(fade).getPropertyValue("--edge-inset-start"));
+          return {
+            foot: button.getBoundingClientRect().bottom,
+            gone: fade.getBoundingClientRect().top + gone,
+            mask: getComputedStyle(fade).maskImage !== "none",
+          };
+        }),
+    );
+    expect(covered.length).toBeGreaterThan(0);
+    for (const chat of covered) {
+      expect(chat?.mask).toBe(true);
+      expect(chat?.gone).toBeGreaterThanOrEqual(chat?.foot ?? Infinity);
+    }
     await phone.screenshot({ path: info.outputPath("duo-open-side-bot-strip.png") });
     await phone.setViewportSize(handset.viewport);
     await bot.click();

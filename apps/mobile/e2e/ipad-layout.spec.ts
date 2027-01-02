@@ -1064,7 +1064,9 @@ for (const [name, pose] of [
     expect(start.button).toBe(pose === duo.foldedLandscape ? null : 12);
     expect(start.top).toBeLessThan(108);
     expect(start.clear).toBe(true);
-    // The buttons are under the clock, so nothing fades or blurs the chat's top as it scrolls.
+    // Folded, the buttons are under the clock, so nothing fades or blurs the chat's top as it
+    // scrolls. Unfolded, the message button stands over a narrow pane's top: the chat is gone from
+    // its foot up (12 + 44), with the fade's 8px under that and no blur.
     const fade = ui.locator(".mobile-pane .chat-timeline-shell .ds-edge-fade").first();
     expect(
       await fade.evaluate((element) => {
@@ -1074,7 +1076,7 @@ for (const [name, pose] of [
           style.getPropertyValue("--edge-start"),
         ];
       }),
-    ).toEqual(["0px", "0px"]);
+    ).toEqual(pose === duo.foldedLandscape ? ["0px", "0px"] : ["56px", "8px"]);
     await expect(fade.locator('> [data-edge-blur="start"]')).toBeHidden();
     // Under the reply box is the home indicator's 21pt and the footer's 4, not the upright 34 and 12.
     const under = await ui
