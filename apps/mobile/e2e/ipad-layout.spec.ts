@@ -562,6 +562,14 @@ test("an unfolded iPhone Duo held upright puts the header's controls beside the 
   await expect(more).toBeFocused();
   await changes.getByRole("button", { name: "Close changes", exact: true }).click();
   await expect(more).toBeFocused();
+  // Escape closes the panel while focus is still on "…", which opened it.
+  await more.click();
+  await sheet.getByRole("menuitem", { name: "Changes" }).click();
+  await expect(changes).toBeVisible();
+  await expect(more).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(changes).toBeHidden();
+  await expect(more).toBeFocused();
   await more.click();
   await sheet.getByRole("menuitem", { name: "Files", exact: true }).click();
   await expect(ui.locator("#mobile-project-files")).toBeVisible();
