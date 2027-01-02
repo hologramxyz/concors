@@ -2873,8 +2873,12 @@ body {
 /* A list's groups and rows start on the title's edge: their own 12pt inset comes out of the page's
    gutter. A board's columns are cards, and keep it. */
 :root[data-clock-strip] .mobile-pane [data-task-groups="list"] {
-  /* The title row's foot comes off too, all but 8pt: a group's name has its own space inside its
-     44pt row. */
-  margin-top: calc(-1 * var(--ds-space-4));
   padding-left: calc(var(--ds-layout-gutter) - var(--ds-space-3));
+}
+/* The title row's foot comes off over a list too, all but 8pt: a group's name has its own space
+   inside its 44pt row. The pane gives the room up, so nothing of the list is drawn under its edge. */
+:root[data-clock-strip]
+  .mobile-main:not(:has(.mobile-notice))
+  .mobile-pane:has([data-task-groups="list"]) {
+  padding-top: calc(var(--mobile-header-height) + var(--mobile-strip-height) - var(--ds-space-4));
 }

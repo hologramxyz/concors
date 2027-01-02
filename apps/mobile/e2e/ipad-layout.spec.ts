@@ -630,6 +630,9 @@ test("a closed iPhone Duo held upright moves between the chat, the bots and Task
   // of the list's own over it.
   const header = await ui.locator(".mobile-header").boundingBox();
   expect(group.y).toBe((header?.y ?? 0) + (header?.height ?? 0) - 16);
+  // Nothing of it is cut off: the page it scrolls in starts no lower than it does.
+  const room = await ui.locator("[data-task-groups]").locator("xpath=..").boundingBox();
+  expect(room?.y).toBeLessThanOrEqual(group.y);
   // The group's name starts on the title's edge, 4pt into the title's box.
   const mark = await ui.locator("[data-team-page] section h3 svg").first().boundingBox();
   expect(mark?.x).toBe(title.x + 4);
