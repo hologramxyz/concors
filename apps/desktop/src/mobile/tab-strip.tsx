@@ -152,6 +152,13 @@ export function MobileTabStrip({
   // Beside the centred name there is no room for Share's button: it is a row behind "…".
   const access = useChatAccessRow(onFiles ? agent?.id : undefined);
   const [accessOpen, setAccessOpen] = useState(false);
+  // The sheet goes with its row: another chat, or nothing left to share, must not find it open.
+  const accessKey = access ? agent?.id : undefined;
+  const [accessFor, setAccessFor] = useState(accessKey);
+  if (accessFor !== accessKey) {
+    setAccessFor(accessKey);
+    setAccessOpen(false);
+  }
   // Closing the panel removes the button that had focus. Where "…" opened it, focus goes back there
   // instead of falling to the page.
   const changesOpen = useChangesOpen(pane?.profile === "chat" ? pane.sessionId : undefined);
