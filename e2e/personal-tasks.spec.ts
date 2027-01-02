@@ -94,7 +94,9 @@ for (const provider of ["Claude Code", "Codex", "OpenCode", "Antigravity"]) {
       // the shared test machine.
       await expect.poll(() => sent).toHaveLength(1);
       await page.getByRole("button", { name: "Tasks", exact: true }).click();
-      await page.getByRole("button", { name: /^Completed\s*\d+/ }).click();
+      // Completed opens by itself when the result is unread; otherwise open it.
+      const completed = page.getByRole("button", { name: /^Completed\s*\d+/ });
+      if ((await completed.getAttribute("aria-expanded")) === "false") await completed.click();
       const card = page
         .getByRole("region", { name: /^(Needs you|Completed)$/ })
         .locator("[data-session-card]")
@@ -341,10 +343,166 @@ test("the first Tasks visit leads from an empty board to a project and a chat", 
   await button("Tasks").click();
   const closed = page.getByRole("region", { name: "Completed", exact: true });
   const toggle = closed.getByRole("button", { name: /^Completed\s*1\b/ });
-  await expect(toggle).toHaveAttribute("aria-expanded", "false");
-  await toggle.click();
+  // The reply may land before or after Tasks opens, so the result is unread or not: Completed
+  // opens by itself only when it is. The unread case has a test of its own below.
+  if ((await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
   await expect(closed.locator("[data-session-card]")).toHaveCount(1);
+  await expect(page.getByText("You’re all caught up")).toBeVisible();
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
   await expect(intro).toHaveCount(0);
+});
+
+test("Completed stays open for the visit after its last unread result clears", async ({
+  page,
+}, info) => {
+  const dir = await mkdtemp(join(tmpdir(), "concors-task-unread-"));
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const send = async (prompt: string) => {
+    await button("New tab options").click();
+    await page.getByRole("menuitem", { name: "New chat", exact: true }).click();
+    await chooseProvider(page);
+    await page.getByRole("textbox", { name: "Message Codex" }).fill(prompt);
+    await button("Send message").click();
+  };
+  try {
+    await signedIn(page);
+    await page.goto("/");
+    await seedProject(page, "Studio", dir);
+    // Read: this turn finishes while its chat is on screen.
+    await send("Draft the notes");
+    await expect(page.getByRole("log")).toContainText("Hello from");
+    await expect(
+      page.getByRole("button", { name: /^Agent status: Ready Draft the notes/ }),
+    ).toBeVisible();
+    // Unread: this one waits for an answer and finishes while Tasks is on screen.
+    await send("Please approve the test command");
+    await expect(page.locator("[data-pending-input]:visible")).toBeVisible();
+    await button("Tasks").click();
+    const waiting = page.getByRole("region", { name: "Needs you", exact: true });
+    const done = page.getByRole("region", { name: "Completed", exact: true });
+    const toggle = done.getByRole("button", { name: /^Completed/ });
+    const cards = done.locator("[data-session-card]");
+    const unread = done.locator("[data-unread-results]");
+    // Nothing is unread yet, so Completed starts folded.
+    await expect(toggle).toHaveText(/^Completed\s*1$/);
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await waiting.locator("[data-session-card]").getByRole("button").first().click();
+    const review = page.getByRole("dialog", { name: "Review Needs you item" });
+    await review.getByRole("button", { name: /^Allow once/ }).click();
+    await expect(review).toHaveCount(0);
+    // The new result is unread: Completed opens on it and keeps the read one behind Earlier.
+    await expect(unread).toHaveText("1 unread");
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect(cards).toHaveCount(1);
+    await expect(cards).toBeVisible();
+    await expect(cards).not.toContainText("Draft the notes");
+    await expect(done.getByRole("button", { name: "Earlier (1)" })).toBeVisible();
+    // The group fades in as it opens.
+    await expect(cards).toHaveCSS("opacity", "1");
+    await done.evaluate(async (node) => {
+      await Promise.all(
+        node.getAnimations({ subtree: true }).map((animation) => animation.finished),
+      );
+    });
+    await page.screenshot({
+      path: info.outputPath("completed-unread.png"),
+      animations: "disabled",
+    });
+    await cards.hover();
+    await done.getByRole("button", { name: /^Dismiss task:/ }).click();
+    // Nothing is unread now, and the list does not fold under the reader.
+    await expect(unread).toHaveCount(0);
+    await expect(toggle).toHaveText(/^Completed\s*1$/);
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect(cards).toHaveCount(1);
+    await expect(cards).toContainText("Draft the notes");
+    await expect(cards).toBeVisible();
+    await page.screenshot({
+      path: info.outputPath("completed-stays-open.png"),
+      animations: "disabled",
+    });
+    // The next visit finds it folded.
+    await button("Artifacts").click();
+    await button("Tasks").click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(cards).toBeHidden();
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("groups count inactive tasks on the header and only fold when they hold something", async ({
+  page,
+}, info) => {
+  const dir = await mkdtemp(join(tmpdir(), "concors-task-groups-"));
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const waiting = page.getByRole("region", { name: "Needs you", exact: true });
+  const capture = async (state: string) => {
+    for (const theme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: theme });
+      await page.screenshot({
+        path: info.outputPath(`task-groups-${state}-${theme}.png`),
+        animations: "disabled",
+      });
+    }
+    await page.emulateMedia({ colorScheme: "light" });
+  };
+  try {
+    await signedIn(page);
+    await page.goto("/");
+    await seedProject(page, "Studio", dir);
+    for (const prompt of ["question", "Please approve the test command"]) {
+      await button("New tab options").click();
+      await page.getByRole("menuitem", { name: "New chat", exact: true }).click();
+      await chooseProvider(page);
+      await page.getByRole("textbox", { name: "Message Codex" }).fill(prompt);
+      await button("Send message").click();
+      await expect(page.locator("[data-pending-input]:visible")).toBeVisible();
+    }
+    await page.clock.install();
+    await button("Tasks").click();
+    const header = waiting.getByRole("button", { name: /^Needs you/ });
+    await expect(header).toHaveText(/^Needs you\s*2$/);
+    await expect(waiting.locator("[data-session-card]")).toHaveCount(2);
+    // Nothing is in progress or completed: no In progress group, and Completed is a label.
+    await expect(page.getByRole("region", { name: "In progress", exact: true })).toHaveCount(0);
+    const done = page.getByRole("region", { name: "Completed", exact: true });
+    await expect(done).toContainText("Completed");
+    await expect(done.getByRole("button")).toHaveCount(0);
+    await capture("waiting");
+
+    // A week later both are inactive: the header says so and opens them itself.
+    await page.clock.fastForward(8 * 24 * 60 * 60 * 1000);
+    await expect(header).toHaveText(/^Needs you\s*0\s*2 inactive$/);
+    await expect(header).toHaveAttribute("aria-expanded", "false");
+    await expect(page.getByText(/Inactive for/)).toHaveCount(0);
+    await expect(waiting.locator("[data-session-card]")).toHaveCount(0);
+    await capture("inactive");
+    await header.click();
+    await expect(header).toHaveAttribute("aria-expanded", "true");
+    await expect(waiting.locator("[data-session-card]")).toHaveCount(2);
+    await expect(waiting.getByRole("button", { name: /inactive/ })).toHaveCount(1);
+    await capture("inactive-open");
+    // Answer both: an agent left waiting counts against the eight the machine runs at once.
+    await page.clock.resume();
+    await waiting.locator("[data-session-card]").getByRole("button").first().click();
+    const review = page.getByRole("dialog", { name: "Review Needs you item" });
+    for (let left = 2; left > 0; left -= 1) {
+      await expect(review).toContainText(`1 of ${left}`);
+      const allow = review.getByRole("button", { name: /^Allow once/ });
+      if (await allow.count()) await allow.click();
+      else {
+        await review.getByRole("radio", { name: "Blue Use blue" }).click();
+        await button("Confirm").click();
+      }
+    }
+    await expect(review).toHaveCount(0);
+    await expect(waiting.locator("[data-session-card]")).toHaveCount(0);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });
 
 test("answer a personal task and follow up in the same session without a team", async ({
@@ -425,7 +583,11 @@ test("answer a personal task and follow up in the same session without a team", 
     await button("Confirm").click();
     await expect(dialog).toHaveCount(0);
     const closed = page.getByRole("region", { name: "Completed", exact: true });
-    await closed.getByRole("button", { name: /^Completed/ }).click();
+    // The answered session's result is unread, so Completed is already open on it.
+    await expect(closed.getByRole("button", { name: /^Completed/ })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
     await closed.getByRole("button").filter({ hasText: "Personal studio" }).click();
     await dialog.getByLabel("Message this session").fill("hello again");
     await dialog.getByRole("button", { name: "Send to session" }).click();
@@ -804,11 +966,10 @@ test("filter sessions, step through requests and review an unread result once", 
     await expect(tasks.getByRole("region", { name: "Ready for review", exact: true })).toHaveCount(
       0,
     );
-    await expect(tasks.getByRole("region", { name: "In progress", exact: true })).toBeVisible();
-    await expect(done.getByRole("button", { name: /^Completed/ })).toHaveAttribute(
-      "aria-expanded",
-      "false",
-    );
+    // Nothing is in progress, so the list leaves that group out.
+    await expect(tasks.getByRole("region", { name: "In progress", exact: true })).toHaveCount(0);
+    // An empty Completed is a label: it has nothing to open.
+    await expect(done.getByRole("button")).toHaveCount(0);
     await button("Display options").click();
     await expect(button("List")).toHaveAttribute("aria-pressed", "true");
     await captureTaskPopup(page, info, "task-display");
