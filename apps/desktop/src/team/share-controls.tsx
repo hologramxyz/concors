@@ -252,6 +252,16 @@ function ShareForm({
   );
 }
 
+export interface ChatAccessSurface {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /**
+   * What takes focus when the sheet closes. The row that opened it is gone with its menu by then,
+   * and a sheet with nothing to go back to gives focus to the sidebar.
+   */
+  returnFocus?: () => HTMLElement | null;
+}
+
 export function ChatVisibility({
   sessionId,
   machine,
@@ -262,7 +272,7 @@ export function ChatVisibility({
   machine?: string | undefined;
   sharedOnly?: boolean;
   /** Something else opens it (a menu's row, see `useChatAccessRow`), so it has no button. */
-  surface?: { open: boolean; onOpenChange: (open: boolean) => void } | undefined;
+  surface?: ChatAccessSurface | undefined;
 }) {
   const { sharing, machineId, shared, chat, canShare, first } = useChatAccess(sessionId, machine);
   const [own, setOwn] = useState(false);
@@ -299,6 +309,7 @@ export function ChatVisibility({
         <AccessSurface
           open={open}
           onOpenChange={setOpen}
+          returnFocus={surface?.returnFocus}
           trigger={
             surface ? null : (
               // A phone's header has no room for who it is shared with, which shrank to one letter
@@ -386,11 +397,13 @@ export function ChatVisibility({
 function AccessSurface({
   open,
   onOpenChange,
+  returnFocus,
   trigger,
   children,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  returnFocus?: (() => HTMLElement | null) | undefined;
   trigger: ReactNode;
   children: ReactNode;
 }) {
@@ -399,7 +412,14 @@ function AccessSurface({
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
         {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
-        <DialogContent aria-describedby={undefined}>
+        <DialogContent
+          aria-describedby={undefined}
+          onCloseAutoFocus={(event) => {
+            if (!returnFocus) return;
+            event.preventDefault();
+            returnFocus()?.focus({ preventScroll: true });
+          }}
+        >
           <DialogHeader>
             <DialogTitle>Chat access</DialogTitle>
           </DialogHeader>

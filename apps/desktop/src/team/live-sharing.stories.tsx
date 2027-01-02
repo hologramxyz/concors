@@ -225,13 +225,24 @@ function MenuRow() {
   const [open, setOpen] = useState(false);
   return (
     <>
-      {row && (
+      <button type="button" id="more">
+        More
+      </button>
+      {/* Like a menu's row, it is gone once it is picked. */}
+      {row && !open && (
         <button type="button" onClick={() => setOpen(true)}>
           {row.label}
         </button>
       )}
       <div data-testid="header">
-        <ChatVisibility sessionId="launch" surface={{ open, onOpenChange: setOpen }} />
+        <ChatVisibility
+          sessionId="launch"
+          surface={{
+            open,
+            onOpenChange: setOpen,
+            returnFocus: () => document.getElementById("more"),
+          }}
+        />
       </div>
     </>
   );
@@ -263,6 +274,8 @@ export const ShareFromMenu: StoryObj = {
       "",
     );
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    // Focus goes back to what opened the menu, not to the sidebar.
+    await waitFor(() => expect(canvas.getByRole("button", { name: "More" })).toHaveFocus());
   },
 };
 
