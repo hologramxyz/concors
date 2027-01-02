@@ -144,11 +144,13 @@ test("a long reply read partway down stays on that line when its pane changes wi
   // Code does not rewrap, so the reply does not shrink evenly: its top, or the share of it above
   // the fold, says nothing about the line on screen.
   const code = ["```ts", ...Array.from({ length: 14 }, (_, line) => `step(${line});`), "```"];
+  // An item's own text, with a list nested under it.
+  const list = `- Checked: ${Array.from({ length: 14 }, () => paragraph).join(" ")}\n  - one\n  - two`;
   try {
     const timeline = await openLongChat(
       page,
       directory,
-      [prose(1, 8), code.join("\n"), prose(9, 24)].join("\n\n"),
+      [prose(1, 8), code.join("\n"), list, prose(9, 24)].join("\n\n"),
     );
     const place = (selector: string) =>
       timeline.evaluate((viewport, selector) => {
@@ -204,6 +206,31 @@ test("a long reply read partway down stays on that line when its pane changes wi
     expect((await part()).bottom).toBeGreaterThan(0);
     await toggleSplit(false);
     await expect.poll(async () => Math.abs((await part()).top - inProse.top)).toBeLessThan(3);
+
+    // On the first line of a list item's own text: the item is the place, not the list under it.
+    const item = () =>
+      timeline.evaluate((viewport) => {
+        const nested = viewport.querySelector('[data-message-id="history-0-639"] li ul');
+        const block = nested?.parentElement;
+        if (!nested || !block) throw new Error("Missing list item");
+        const top = viewport.getBoundingClientRect().top;
+        return {
+          top: Math.round(block.getBoundingClientRect().top - top),
+          nested: Math.round(nested.getBoundingClientRect().top - top),
+        };
+      });
+    await timeline.hover();
+    await page.mouse.wheel(0, (await item()).top + 20);
+    await page.waitForTimeout(600);
+    const inItem = await item();
+    expect(inItem.top).toBeLessThan(0);
+    expect(inItem.nested).toBeGreaterThan(0);
+    await toggleSplit(true);
+    // Its text wraps to twice the lines: held by the list under it, the first would be far above.
+    await expect.poll(async () => (await item()).top).toBeGreaterThan(-80);
+    expect((await item()).top).toBeLessThan(0);
+    await toggleSplit(false);
+    await expect.poll(async () => Math.abs((await item()).top - inItem.top)).toBeLessThan(3);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

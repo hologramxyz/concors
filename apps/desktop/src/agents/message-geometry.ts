@@ -40,15 +40,26 @@ export function blockAcross(row: Element, line: number, depth = 8) {
   while (path.length < depth && block.getBoundingClientRect().top < line) {
     const index = firstBelow(block.children, line, "bottom");
     const child = block.children[index];
-    if (!child?.getBoundingClientRect().height) break;
-    const { display, position } = getComputedStyle(child);
+    const rect = child?.getBoundingClientRect();
+    if (!child || !rect?.height) break;
+    // The line is in the block's own text, above a list nested in it.
+    if (rect.top >= line && hasText(block)) break;
+    const { display, position, overflowY } = getComputedStyle(child);
     // Text runs move sideways when their paragraph rewraps, and a code block's header sticks to
     // the top of the chat: neither is a place in the message. What holds them is.
     if (display.startsWith("inline") || (position !== "static" && position !== "relative")) break;
     path.push(index);
     block = child;
+    // What scrolls by itself (a tool's output) moves its lines without the chat moving.
+    if (overflowY === "auto" || overflowY === "scroll") break;
   }
   return path.length ? { path, block } : undefined;
+}
+
+function hasText(block: Element) {
+  for (const node of block.childNodes)
+    if (node.nodeType === Node.TEXT_NODE && node.textContent?.trim()) return true;
+  return false;
 }
 
 export function blockAt(row: Element, path: number[]) {
