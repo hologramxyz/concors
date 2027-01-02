@@ -30,6 +30,7 @@ import { useTerminalProfiles } from "@/terminal/profiles-context";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { useTerminalSessions } from "@/terminal/use-terminal-sessions";
 import { renameOperation, renameTarget } from "@/workspace/tab-rename";
+import { chatNeedsOwnActions, tabPanes } from "@/workspace/tab-panes";
 import { paneTitle, tabTitle } from "@/workspace/tab-title";
 import { useAgents } from "@/agents/context";
 import { chatName } from "@/agents/chat-actions";
@@ -39,6 +40,134 @@ import type { PaneNode } from "./selection";
 
 /** A menu item that opens a dialog of its own. */
 export type TabStep = "rename" | "close" | "delete";
+
+/** A pane's side of the row, by name, and whether it is already there. */
+export type PaneSides = { name: string; disabled: boolean; onSelect(target: MobileTarget): void }[];
+
+/** Whether this machine's daemon keeps a name for each pane, as renaming one of a split tab needs. */
+function useCanRenamePanes() {
+  const connection = useContext(TerminalConnectionContext);
+  return (
+    connection?.state.status === "ready" &&
+    !!connection.state.daemon.capabilities?.includes(PANE_RENAME_CAPABILITY)
+  );
+}
+
+/**
+ * What a tab's menu does to its pane: its type, the side it shows on, and closing it. The tab strip's
+ * menu has them, and so does the sidebar's where there is no tab strip.
+ */
+export function PaneMenuItems({
+  project,
+  tab,
+  pane,
+  canEdit,
+  command,
+  sides,
+  immediate = false,
+  onRename,
+  onDelete,
+  onClose,
+}: {
+  project: WorkspaceProject;
+  tab: WorkspaceTab;
+  pane: PaneNode;
+  canEdit: boolean;
+  command(operation: WorkspaceOperation): void;
+  sides?: PaneSides | undefined;
+  immediate?: boolean;
+  /** Renames this pane of a split tab, whose row has no menu of its own to do it from. */
+  onRename?: (() => void) | undefined;
+  /** Deletes this pane's chat, likewise: with it, each chat of a tab of several also gets Pin and Fork chat. */
+  onDelete?: (() => void) | undefined;
+  onClose(): void;
+}) {
+  const canRenamePanes = useCanRenamePanes();
+  const panes = tabPanes(tab);
+  const renames = !!onRename && panes.length > 1 && !!renameTarget(tab, pane, canRenamePanes);
+  const menu = useChatMenu();
+  const agents = useAgents();
+  const chat =
+    onDelete && chatNeedsOwnActions(tab, pane)
+      ? agents.find((agent) => agent.id === pane.sessionId)
+      : undefined;
+  const onPin = chat && menu?.pin(chat);
+  const fork = chat && menu?.fork(chat);
+  const profiles = useTerminalProfiles();
+  const options = paneProfiles(profiles.profiles);
+  const target = {
+    projectId: project.id,
+    expectedVersion: project.version,
+    tabId: tab.id,
+    paneId: pane.id,
+  };
+  return (
+    <>
+      {onPin && (
+        <RowMenuItem icon={chat?.pinned ? <PinOff /> : <Pin />} onSelect={onPin}>
+          {chat?.pinned ? "Unpin" : "Pin"}
+        </RowMenuItem>
+      )}
+      {renames && (
+        <RowMenuItem icon={<Pencil />} disabled={!canEdit} immediate onSelect={onRename}>
+          Rename
+        </RowMenuItem>
+      )}
+      {fork && (
+        <RowMenuItem icon={<GitFork />} onSelect={fork}>
+          Fork chat
+        </RowMenuItem>
+      )}
+      {(onPin || renames || fork) && <RowMenuSeparator />}
+      <RowMenuGroup label="Tab type">
+        {options.map(({ id, label, profile, terminalProfileId, icon: Icon }) => (
+          <RowMenuRadioItem
+            key={id}
+            icon={<Icon aria-hidden="true" />}
+            checked={(pane.terminalProfile?.id ?? pane.profile) === id}
+            disabled={!canEdit}
+            onSelect={() =>
+              command({
+                kind: "pane.configure",
+                ...target,
+                profile,
+                ...(profiles.supported && terminalProfileId ? { terminalProfileId } : {}),
+              })
+            }
+          >
+            {label}
+          </RowMenuRadioItem>
+        ))}
+      </RowMenuGroup>
+      {sides && (
+        <>
+          <RowMenuSeparator />
+          {sides.map((side) => (
+            <RowMenuItem
+              key={side.name}
+              icon={<Columns2 />}
+              disabled={side.disabled}
+              onSelect={() =>
+                side.onSelect({ projectId: project.id, tabId: tab.id, paneId: pane.id })
+              }
+            >
+              Show on {side.name}
+            </RowMenuItem>
+          ))}
+        </>
+      )}
+      <RowMenuSeparator />
+      <RowMenuItem icon={<X />} disabled={!canEdit} immediate={immediate} onSelect={onClose}>
+        Close tab
+      </RowMenuItem>
+      {chat && onDelete && menu?.canDelete && (
+        <RowMenuItem icon={<Trash2 />} destructive immediate onSelect={onDelete}>
+          Delete
+        </RowMenuItem>
+      )}
+    </>
+  );
+}
 
 export function WorkspaceActions({
   project,
@@ -69,7 +198,7 @@ export function WorkspaceActions({
   onSelect(target: MobileTarget): void;
   selected?: boolean;
   /** Where panes show side by side: each side this tab can be put on. Dragging it does the same. */
-  sides?: { name: string; disabled: boolean; onSelect(target: MobileTarget): void }[] | undefined;
+  sides?: PaneSides | undefined;
   label: string;
   /** The menu sheet's title: the tab's name. */
   title: string;
@@ -88,8 +217,6 @@ export function WorkspaceActions({
   /** Shows the menu sheet at once, without its "…" button: the tab strip opens it on a long-press. */
   opened?: { returnFocus(): HTMLElement | null } | undefined;
 }) {
-  const profiles = useTerminalProfiles();
-  const options = paneProfiles(profiles.profiles);
   const [rename, setRename] = useState(step === "rename");
   const [closing, setClosing] = useState(step === "close");
   const [busy, setBusy] = useState(false);
@@ -107,10 +234,7 @@ export function WorkspaceActions({
   const fork = menu?.fork(chat);
   // As desktop renames: a split tab's pane, or a tab nobody named, by its pane, so split siblings
   // are never renamed together; a daemon without pane names can rename only a tab of one pane.
-  const connection = useContext(TerminalConnectionContext);
-  const canRenamePanes =
-    connection?.state.status === "ready" &&
-    !!connection.state.daemon.capabilities?.includes(PANE_RENAME_CAPABILITY);
+  const canRenamePanes = useCanRenamePanes();
   const renaming = renameTarget(tab, pane, canRenamePanes);
   const canRename = !!renaming;
   /** What saving this name sends; null when it would change nothing. */
@@ -186,52 +310,16 @@ export function WorkspaceActions({
             </RowMenuItem>
           )}
           {(onPin || canRename || fork) && <RowMenuSeparator />}
-          <RowMenuGroup label="Tab type">
-            {options.map(({ id, label, profile, terminalProfileId, icon: Icon }) => (
-              <RowMenuRadioItem
-                key={id}
-                icon={<Icon aria-hidden="true" />}
-                checked={(pane.terminalProfile?.id ?? pane.profile) === id}
-                disabled={!canEdit}
-                onSelect={() =>
-                  command({
-                    kind: "pane.configure",
-                    ...target,
-                    profile,
-                    ...(profiles.supported && terminalProfileId ? { terminalProfileId } : {}),
-                  })
-                }
-              >
-                {label}
-              </RowMenuRadioItem>
-            ))}
-          </RowMenuGroup>
-          {sides && (
-            <>
-              <RowMenuSeparator />
-              {sides.map((side) => (
-                <RowMenuItem
-                  key={side.name}
-                  icon={<Columns2 />}
-                  disabled={side.disabled}
-                  onSelect={() =>
-                    side.onSelect({ projectId: project.id, tabId: tab.id, paneId: pane.id })
-                  }
-                >
-                  Show on {side.name}
-                </RowMenuItem>
-              ))}
-            </>
-          )}
-          <RowMenuSeparator />
-          <RowMenuItem
-            icon={<X />}
-            disabled={!canEdit}
+          <PaneMenuItems
+            project={project}
+            tab={tab}
+            pane={pane}
+            canEdit={canEdit}
+            command={command}
+            sides={sides}
             immediate={!!onStep}
-            onSelect={() => begin("close")}
-          >
-            Close tab
-          </RowMenuItem>
+            onClose={() => begin("close")}
+          />
           {onDelete && (
             <RowMenuItem
               icon={<Trash2 />}

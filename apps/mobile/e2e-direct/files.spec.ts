@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { test, expect } from "./fixtures";
+import { test, expect, openNewTab, openTab } from "./fixtures";
 import { execFileSync } from "node:child_process";
 import {
   mobileDesktopSocket,
@@ -488,7 +488,7 @@ test("Files keeps shared glass controls and an icon-free directory breadcrumb in
 test("terminal taps and horizontal swipes open real files and the sidebar without losing the session", async ({
   page,
 }) => {
-  const { ui, desktop, tabId, paneId, cleanup } = await setup(page);
+  const { ui, desktop, tabId, cleanup } = await setup(page);
   try {
     const chat = ui.getByRole("textbox", { name: "Message Codex" });
     await chat.fill("Keep my chat draft during terminal gestures");
@@ -497,10 +497,7 @@ test("terminal taps and horizontal swipes open real files and the sidebar withou
     await expect(ui.locator('.mobile-composer[data-expanded="true"]')).toHaveCount(0);
     // The strip's current tab, under the header.
     const picker = ui.locator('.mobile-tab-strip [data-pane-choice][aria-pressed="true"]');
-    await ui
-      .getByRole("group", { name: "Tabs", exact: true })
-      .getByRole("button", { name: "New tab", exact: true })
-      .click();
+    await openNewTab(ui);
     await ui
       .getByRole("dialog", { name: "New tab", exact: true })
       .getByRole("button", { name: "Terminal", exact: true })
@@ -556,9 +553,7 @@ test("terminal taps and horizontal swipes open real files and the sidebar withou
     await page.keyboard.type("printf 'gesture-%s\\n' still-connected");
     await page.keyboard.press("Enter");
     await expect(terminal).toContainText("gesture-still-connected");
-    await ui
-      .locator(`.mobile-tab-strip [data-pane-choice][data-value="${tabId}:${paneId}"]`)
-      .click();
+    await openTab(ui, tabId);
     await expect(chat).toHaveValue("Keep my chat draft during terminal gestures");
   } finally {
     await cleanup();

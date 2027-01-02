@@ -65,6 +65,7 @@ import {
 import { NotificationProvider } from "@/notifications/provider";
 import { setNotificationPreferences } from "@/notifications/preferences";
 import { MobileWorkspaceTree } from "./workspace-tree";
+import { PaneMenuItems, WorkspaceActions, type TabStep } from "./workspace-actions";
 import { ChatMenuProvider } from "./chat-menu";
 import { ChatPane } from "@/agents/chat";
 import { AgentDraftScopeContext } from "@/agents/draft";
@@ -90,7 +91,9 @@ import {
   sideNames,
   useDockedSidebarWidth,
   usePaneColumns,
+  sideClock,
   useHeaderTabs,
+  useClockStrip,
   useUnfoldedPhone,
   type PaneRow,
 } from "./docked";
@@ -407,6 +410,20 @@ function MobileWorkspaceContent({
     document.documentElement.toggleAttribute("data-unfolded-phone", unfolded);
     return () => document.documentElement.removeAttribute("data-unfolded-phone");
   }, [unfolded]);
+  // A folded phone held upright with the clock down its side: one header row above the clock, the
+  // project's buttons under it (mobile.css), and the project picked in the sidebar.
+  const strip = useClockStrip(host?.safeArea?.right ?? 0);
+  useLayoutEffect(() => {
+    document.documentElement.toggleAttribute("data-clock-strip", strip);
+    return () => document.documentElement.removeAttribute("data-clock-strip");
+  }, [strip]);
+  // With the clock down the side, the buttons stand under it and there is no bar over the chat:
+  // the tabs and New tab are the sidebar's.
+  const clockAside = sideClock(host?.safeArea?.right ?? 0);
+  // A phone has no column beside its clock: its buttons keep their one row under the status bar and
+  // the chat scrolls under them. The project and its tabs are the sidebar's there too.
+  const floating = dockedWidth === null && !clockAside;
+  const bare = clockAside || floating;
   const besideSidebar = docked && !files.sidebar.open ? dockedWidth : 0;
   const headerTabs = useHeaderTabs(unfolded, besideSidebar, host?.safeArea?.top ?? 0);
   const paneEntries = project ? projectPanes(project) : [];
@@ -496,6 +513,11 @@ function MobileWorkspaceContent({
   );
   const scope =
     project && workspace ? fileScope(workspace.machineId, workspace.epoch, project.id) : "";
+  const openFiles = () => {
+    preloadCodeEditor();
+    files.select(scope, null);
+    files.sidebar.setOpen(true);
+  };
   const [viewportWidth, setViewportWidth] = useState(window.innerWidth);
   const gesture = useSidebarGesture(sidebarOpen, setSidebarOpen, width, {
     direction: 1,
@@ -785,6 +807,63 @@ function MobileWorkspaceContent({
     );
     if (next) setRow({ ...next, projectId });
     select(target);
+  };
+  // With no bar there is no tab strip, whose menu changes a tab's type, puts it on a side and
+  // closes it: the sidebar's row menus hold those, and the name of one pane of a split tab. Closing
+  // asks first and renaming asks the name, each in a dialog of its own.
+  const [closingPane, setClosingPane] = useState<{
+    target: MobileTarget;
+    count: number;
+    step: TabStep;
+  } | null>(null);
+  // Resolving falls back to a pane that is still there; one closed elsewhere meanwhile has nothing
+  // left to confirm.
+  const resolved =
+    workspace && closingPane ? resolveMobileSelection(workspace, closingPane.target) : null;
+  const closing = resolved?.pane?.id === closingPane?.target.paneId ? resolved : null;
+  const paneMenu = (projectId: string, tabId: string, paneId: string) => {
+    const found = workspace && resolveMobileSelection(workspace, { projectId, tabId, paneId });
+    if (!found?.pane || found.pane.id !== paneId) return null;
+    const names = found.project.id === project?.id && !page ? sideNames(shownIds.length) : [];
+    return (
+      <PaneMenuItems
+        project={found.project}
+        tab={found.tab}
+        pane={found.pane}
+        canEdit={canEdit}
+        command={command}
+        sides={
+          names.length
+            ? names.map((name, side) => ({
+                name,
+                disabled: shownIds[side] === paneId,
+                onSelect: (target: MobileTarget) => placeTab(target, side),
+              }))
+            : undefined
+        }
+        onRename={() =>
+          setClosingPane((current) => ({
+            target: { projectId, tabId, paneId },
+            count: (current?.count ?? 0) + 1,
+            step: "rename",
+          }))
+        }
+        onDelete={() =>
+          setClosingPane((current) => ({
+            target: { projectId, tabId, paneId },
+            count: (current?.count ?? 0) + 1,
+            step: "delete",
+          }))
+        }
+        onClose={() =>
+          setClosingPane((current) => ({
+            target: { projectId, tabId, paneId },
+            count: (current?.count ?? 0) + 1,
+            step: "close",
+          }))
+        }
+      />
+    );
   };
   const selectProject = (projectId: string) => {
     const target = projectTarget(
@@ -1192,7 +1271,7 @@ function MobileWorkspaceContent({
                                 workspace={workspace}
                                 canEdit={canEdit}
                                 collapsed={false}
-                                workspaceTap={unfolded ? "open" : "toggle"}
+                                workspaceTap={unfolded || bare ? "open" : "toggle"}
                                 selection={
                                   page || !project
                                     ? null
@@ -1205,7 +1284,7 @@ function MobileWorkspaceContent({
                                 onSelectAgent={openAgent}
                                 onSelectTab={(projectId, tabId) => select({ projectId, tabId })}
                                 onSelectPane={
-                                  unfolded
+                                  unfolded || bare
                                     ? (projectId, tabId, paneId) =>
                                         select({ projectId, tabId, paneId })
                                     : undefined
@@ -1216,9 +1295,31 @@ function MobileWorkspaceContent({
                                   selectProject(projectId);
                                   newTabIn.current = projectId;
                                 }}
+                                paneMenu={bare ? paneMenu : undefined}
                                 execute={execute}
                                 onCommand={command}
                               />
+                              {closingPane && closing?.pane && (
+                                <WorkspaceActions
+                                  key={closingPane.count}
+                                  label={
+                                    { rename: "Rename", close: "Close tab", delete: "Delete" }[
+                                      closingPane.step
+                                    ]
+                                  }
+                                  title={closing.tab.name}
+                                  project={closing.project}
+                                  tab={closing.tab}
+                                  pane={closing.pane}
+                                  canEdit={canEdit}
+                                  execute={execute}
+                                  command={command}
+                                  onSelect={select}
+                                  selected={closing.pane.id === pane?.id}
+                                  showTrigger={false}
+                                  step={closingPane.step}
+                                />
+                              )}
                               <IndexedProjects />
                               <SharedWithMe />
                               <ManageTerminalsDialog
@@ -1291,10 +1392,14 @@ function MobileWorkspaceContent({
                           <header
                             className="mobile-header"
                             data-tabs-in-row={
-                              (headerTabs.inHeader || headerTabs.inSidebar) && !page && project
+                              (headerTabs.inHeader || headerTabs.inSidebar || bare) &&
+                              !page &&
+                              project
                                 ? ""
                                 : undefined
                             }
+                            data-no-top-bar={clockAside && !page && project ? "" : undefined}
+                            data-floating-buttons={floating && !page && project ? "" : undefined}
                             data-tabs-in-sidebar={
                               headerTabs.inSidebar && !page && project ? "" : undefined
                             }
@@ -1335,7 +1440,7 @@ function MobileWorkspaceContent({
                                     "Pull requests"
                                   )}
                                 </h1>
-                              ) : project && workspace && unfolded ? (
+                              ) : project && workspace && (unfolded || bare) ? (
                                 <span className="mobile-header-space" />
                               ) : project && workspace ? (
                                 <WorkspaceSwitcher
@@ -1358,22 +1463,20 @@ function MobileWorkspaceContent({
                                 onStartChat={() =>
                                   project ? createTab("chat") : setAddingProject("open")
                                 }
+                                single={bare}
                               />
                               <NativeHeaderButton
                                 icon="files"
                                 id="mobile-files-toggle"
                                 className="mobile-icon mobile-glass"
-                                hidden={!!page}
+                                // Where the sidebar lists the tabs, Files is in the tab row's "…".
+                                hidden={!!page || (headerTabs.inSidebar && !!project)}
                                 aria-label="Project files"
                                 aria-controls="mobile-project-files"
                                 aria-expanded={files.sidebar.open}
                                 onPointerEnter={preloadCodeEditor}
                                 onFocus={preloadCodeEditor}
-                                onClick={() => {
-                                  preloadCodeEditor();
-                                  files.select(scope, null);
-                                  files.sidebar.setOpen(true);
-                                }}
+                                onClick={openFiles}
                               >
                                 <FolderOpen />
                               </NativeHeaderButton>
@@ -1402,7 +1505,9 @@ function MobileWorkspaceContent({
                                       onPlace={placeTab}
                                       onNewTab={open}
                                       newTabAlone={headerTabs.inSidebar}
+                                      changesAside={bare}
                                       titled={headerTabs.inSidebar && !besideSidebar}
+                                      onFiles={headerTabs.inSidebar ? openFiles : undefined}
                                     />
                                   );
                                 }}

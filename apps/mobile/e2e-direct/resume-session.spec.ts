@@ -1,4 +1,4 @@
-import { test, expect } from "./fixtures";
+import { test, expect, openNewTab } from "./fixtures";
 import { mobileDesktopSocket } from "../../../e2e/support/mobile-direct-ports.cjs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -73,11 +73,8 @@ for (const native of [false, true]) {
       const ui = page.frameLocator('iframe[title="Concors project"]');
       await chooseProvider(ui);
       // The New tab sheet opens the one Resume a chat list, closed chats and CLI sessions alike.
-      // The strip's "+" is the page's own button, in native chrome too.
-      await ui
-        .getByRole("group", { name: "Tabs", exact: true })
-        .getByRole("button", { name: "New tab", exact: true })
-        .click();
+      // A phone opens it from its project's menu in the sidebar.
+      await openNewTab(ui);
       await ui
         .getByRole("dialog", { name: "New tab", exact: true })
         .getByRole("button", { name: "Resume a chat", exact: true })
