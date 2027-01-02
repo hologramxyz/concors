@@ -32,7 +32,7 @@ function value(row: Row, field: SingleField) {
   }
 }
 
-export function taskChoices(rows: Row[], hasDevin = false): Choices {
+export function taskChoices(rows: Row[], connected: readonly DevinTask["agent"][] = []): Choices {
   const options = (field: SingleField) => {
     const unique = new Map<string, Option>();
     for (const row of rows) {
@@ -41,8 +41,9 @@ export function taskChoices(rows: Row[], hasDevin = false): Choices {
       const name = field === "Project" ? row.project : field === "Machine" ? row.machineName : id;
       unique.set(id, { id, name, machine: field === "Project" ? row.machineName : undefined });
     }
-    if (field === "Agent" && hasDevin && !unique.has("Devin"))
-      unique.set("Devin", { id: "Devin", name: "Devin" });
+    if (field === "Agent")
+      for (const agent of connected)
+        if (!unique.has(agent)) unique.set(agent, { id: agent, name: agent });
     return [...unique.values()].sort(
       (a, b) => a.name.localeCompare(b.name) || (a.machine ?? "").localeCompare(b.machine ?? ""),
     );
@@ -154,7 +155,7 @@ export function useTaskDisplay(multipleMachines = false) {
 
 // A finished external session has no decision to act on in Concors.
 function devinGroup(task: DevinTask) {
-  return task.stage === "Ready for review" ? "Completed" : groupForStage[task.stage];
+  return task.stage === "Ready for review" ? "Done" : groupForStage[task.stage];
 }
 
 export function filterDevin(
@@ -166,12 +167,13 @@ export function filterDevin(
   if (
     filters.Project !== allValues ||
     filters.Repository !== allValues ||
-    filters.Machine !== allValues ||
-    (filters.Agent !== allValues && filters.Agent !== "Devin")
+    filters.Machine !== allValues
   )
     return [];
   const rows = sessions.filter(
-    (s) => filters.Status === allValues || filters.Status === devinGroup(s),
+    (s) =>
+      (filters.Agent === allValues || filters.Agent === s.agent) &&
+      (filters.Status === allValues ? devinGroup(s) !== "Done" : filters.Status === devinGroup(s)),
   );
   if (display.order === "Title") rows.sort((a, b) => a.title.localeCompare(b.title));
   if (display.reverse) rows.reverse();
@@ -194,15 +196,23 @@ export function sectionsFor<T extends Row>(
     else buckets.set(key, [row]);
   }
   const options = [...choices[group]];
-  if (devin.length && (group === "Machine" || group === "Project"))
-    options.push({ id: "external/devin", name: "Devin" });
+  // Connected bots' work has no machine or project, so each service gets a group of its own.
+  if (group === "Machine" || group === "Project")
+    for (const agent of new Set(devin.map((task) => task.agent)))
+      options.push({ id: "external/" + agent, name: agent });
   return options.flatMap((option) => {
     if (filters[group] !== allValues && filters[group] !== option.id) return [];
+    // Done is not a group of the page: it shows only when the Status filter asks for it.
+    if (group === "Status" && option.id === "Done" && filters.Status !== "Done") return [];
     const tasks = buckets.get(option.id) ?? [];
     const sessions = devin.filter(
       (session) =>
         option.id ===
-        (group === "Status" ? devinGroup(session) : group === "Agent" ? "Devin" : "external/devin"),
+        (group === "Status"
+          ? devinGroup(session)
+          : group === "Agent"
+            ? session.agent
+            : "external/" + session.agent),
     );
     if (!tasks.length && !sessions.length && !empty) return [];
     const duplicate =

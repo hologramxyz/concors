@@ -67,7 +67,7 @@ test("opening and briefly reconnecting the project never flashes a reconnect not
   await phase("reconnecting");
   await page.clock.fastForward(2_100);
   await expect(ui.getByText(/Reconnecting/)).toHaveCount(1);
-  await expect(ui.locator(".mobile-notice")).toContainText("Saved project is read-only");
+  await expect(ui.locator(".mobile-notice")).toHaveText(/^Reconnecting to /);
   await phase("ready");
   await expect(ui.getByText(/Reconnecting/)).toHaveCount(0);
 });
@@ -131,12 +131,14 @@ test("every shared drawer pulls down to dismiss and restores its trigger", async
   const ui = await enter(page);
   const draft = ui.getByRole("textbox", { name: "Message Codex" });
   await draft.fill("Keep this draft while reviewing drawers");
-  for (const name of ["Agent and model", "Projects", "New tab"]) {
+  for (const name of ["Agent and model", "New tab"]) {
     if (name === "Agent and model") await ui.getByRole("button", { name, exact: true }).click();
-    else if (name === "Projects") await ui.getByRole("button", { name: /^Project: / }).click();
     else {
+      // A phone's New tab is in its project's menu in the sidebar.
       await ui.getByRole("log", { name: "Chat timeline" }).click({ position: { x: 180, y: 250 } });
-      await ui.getByRole("button", { name: "New tab", exact: true }).click();
+      await ui.locator("#mobile-sidebar-toggle").click();
+      await ui.getByRole("button", { name: "Actions for Concors", exact: true }).first().click();
+      await ui.getByRole("menuitem", { name: "New tab", exact: true }).click();
     }
     const drawer = ui.getByRole("dialog", { name, exact: true });
     await pull(page, drawer);
@@ -320,5 +322,69 @@ test("Latest stays above the entire native composer footer at phone and keyboard
       .toBe(true);
     await latest.click();
     await expect(latest).toHaveCount(0);
+  }
+});
+
+test("the sidebar's sections sit one small step under the rows above them", async ({ page }) => {
+  const ui = await enter(page);
+  await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
+  const nav = ui.getByRole("navigation", { name: "Primary" });
+  const gap = () =>
+    nav.evaluate((el) => {
+      const [rows, section] = el.children;
+      if (!rows || !section) return null;
+      return section.getBoundingClientRect().top - rows.getBoundingClientRect().bottom;
+    });
+  await expect.poll(gap).toBe(8);
+  // Tightening the groups leaves every row a full touch target.
+  const heights = await nav
+    .getByRole("button")
+    .evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().height));
+  expect(Math.min(...heights)).toBeGreaterThanOrEqual(44);
+});
+
+test("a Tasks board card keeps its dismiss button in the corner and its labels apart", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const ui = await enter(page);
+  await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
+  await ui.locator("#mobile-sidebar").getByRole("button", { name: "Tasks", exact: true }).click();
+  await ui.getByRole("button", { name: "Display options" }).click();
+  await ui.getByRole("button", { name: "Board", exact: true }).click();
+  // Work in progress has no button; a card that can be marked done has it.
+  const done = /^(Mark done|Move back to Needs you)/;
+  const card = ui
+    .locator("[data-task-board]")
+    .filter({ has: page.getByRole("button", { name: done }) })
+    .first();
+  await expect(card).toBeVisible();
+  const box = async (locator: Locator) => {
+    const found = await locator.boundingBox();
+    if (!found) throw new Error("Element is missing");
+    return found;
+  };
+  const cardBox = await box(card);
+  const dismiss = await box(card.getByRole("button", { name: done }));
+  const icon = await box(card.getByRole("button", { name: done }).locator("svg"));
+  expect(icon.width).toBeGreaterThan(12);
+  expect(dismiss.y).toBeCloseTo(cardBox.y, 0);
+  expect(dismiss.x + dismiss.width).toBeCloseTo(cardBox.x + cardBox.width, 0);
+  // A tap on the title opens the task, so the title starts below the dismiss button.
+  const title = await box(card.locator("[data-task-metadata] + span"));
+  expect(title.y).toBeGreaterThanOrEqual(dismiss.y + dismiss.height);
+  // Nothing in the card's first lines runs into another label or under the dismiss button.
+  const labels = await Promise.all(
+    (await card.locator("[data-task-metadata] > *").all()).map((label) => box(label)),
+  );
+  for (const [index, label] of labels.entries()) {
+    expect(label.width).toBeGreaterThan(16);
+    const overlapsDismiss =
+      label.x + label.width > dismiss.x + 14 && label.y < dismiss.y + dismiss.height - 14;
+    expect(overlapsDismiss).toBe(false);
+    for (const other of labels.slice(index + 1)) {
+      const apart = other.y >= label.y + label.height - 1 || other.x >= label.x + label.width - 1;
+      expect(apart).toBe(true);
+    }
   }
 });

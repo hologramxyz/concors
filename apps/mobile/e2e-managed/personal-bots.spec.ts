@@ -112,7 +112,7 @@ test("the phone provisions a private space once for a first bot and its channel"
   await ui.getByRole("button", { name: /^Bots(: |$)/ }).click();
   await button("New bot").click();
   const dialog = ui.locator("[data-new-bot]");
-  await dialog.getByLabel("Bot settings", { exact: true }).click();
+  await dialog.locator("[data-bot-settings-line]").click();
   const runtime = dialog.getByRole("combobox", { name: "Runs on" });
   await runtime.click();
   await ui.getByRole("option", { name: "Second machine", exact: true }).click();

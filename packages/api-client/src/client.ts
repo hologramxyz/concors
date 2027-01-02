@@ -3,12 +3,16 @@ import {
   hostShares,
   chatSnapshot,
   shareIndex,
+  snapshotReceipt,
+  type ShareAccess,
   type ChatSnapshot,
   type StartChatShare,
 } from "./chat-shares.ts";
 import {
   teamHome,
   devinSessions,
+  grokTasks,
+  botTasks,
   teamAutomations,
   type TeamAutomationCommand,
   teamView,
@@ -16,11 +20,13 @@ import {
   type replySnapshot,
   roomView,
   teamReceipt,
+  teamTaskReceipt,
   teamOperation,
   type TeamCommand,
   botSetupSchema,
   type BotSetupInput,
   type TeamBinding,
+  type TASK_ACTIVITIES,
 } from "./team.ts";
 import { MachineIconSchema } from "./machine-icon.ts";
 import {
@@ -763,6 +769,20 @@ export class ApiClient {
       })
     ).data;
   }
+  async grokTasks(team: string) {
+    return (
+      await this.#request("GET", "/api/v1/team/" + encodeURIComponent(team) + "/grok-tasks", {
+        schema: grokTasks,
+      })
+    ).data;
+  }
+  async botTasks(team: string) {
+    return (
+      await this.#request("GET", "/api/v1/team/" + encodeURIComponent(team) + "/bot-tasks", {
+        schema: botTasks,
+      })
+    ).data;
+  }
   async botJobs(team: string) {
     return (
       await this.#request("GET", "/api/v1/team/" + encodeURIComponent(team) + "/jobs", {
@@ -804,6 +824,40 @@ export class ApiClient {
       )
     ).data;
   }
+  /** Changes a bot task from its message. Only its host may. */
+  async updateTeamTask(
+    team: string,
+    id: string,
+    body: UpdateBotJob | { kind: "retry"; binding: TeamBinding | null },
+  ) {
+    return (
+      await this.#request(
+        "POST",
+        "/api/v1/team/" + encodeURIComponent(team) + "/tasks/" + encodeURIComponent(id),
+        { body, schema: teamTaskReceipt },
+      )
+    ).data;
+  }
+  /** What a task's coding chat is doing, in fixed words. Never what it wrote. */
+  async teamActionProgress(
+    id: string,
+    body: {
+      machine: string;
+      project: string;
+      sessionId: string;
+      state: "working" | "needs_input";
+      waiting?: "question" | "approval";
+      activity?: (typeof TASK_ACTIVITIES)[number];
+      step?: { now: number; total: number };
+    },
+  ) {
+    return (
+      await this.#request("POST", "/api/v1/team/actions/" + encodeURIComponent(id) + "/progress", {
+        body,
+        schema: teamReceipt,
+      })
+    ).data;
+  }
   async hostShares() {
     return (await this.#request("GET", "/api/v1/team/host-shares", { schema: hostShares })).data
       .shares;
@@ -825,6 +879,23 @@ export class ApiClient {
   async stopChatShare(team: string, id: string) {
     return (await this.#request("DELETE", this.sharesPath(team, id), { schema: teamReceipt })).data;
   }
+  async setShareAccess(team: string, id: string, access: ShareAccess) {
+    return (
+      await this.#request("PATCH", this.sharesPath(team, id), {
+        body: { access },
+        schema: teamReceipt,
+      })
+    ).data;
+  }
+  /** A message from someone with steer access. The host's app carries it into the chat. */
+  async steerChat(team: string, id: string, body: { id: string; text: string }) {
+    return (
+      await this.#request("POST", this.sharesPath(team, id) + "/steer", {
+        body,
+        schema: teamReceipt,
+      })
+    ).data;
+  }
   async saveChatShare(team: string, id: string, saved: boolean) {
     return (
       await this.#request("PUT", this.sharesPath(team, id) + "/save", {
@@ -836,12 +907,18 @@ export class ApiClient {
   async publishChatSnapshot(
     team: string,
     id: string,
-    body: ChatSnapshot & { machineId: string; projectId: string; sessionId: string },
+    body: ChatSnapshot & {
+      machineId: string;
+      projectId: string;
+      sessionId: string;
+      /** Steering delivered since the last snapshot. Sending it asks for what is pending. */
+      steered?: string[];
+    },
   ) {
     return (
       await this.#request("PUT", this.sharesPath(team, id) + "/snapshot", {
         body,
-        schema: teamReceipt,
+        schema: snapshotReceipt,
       })
     ).data;
   }
@@ -995,6 +1072,8 @@ export class ApiClient {
       binding: TeamBinding | null;
       threadId?: string | null;
       external?: "devin" | "grok-bot";
+      /** Already given to the coding chat that asked, so the bot need not pass it on. */
+      answer?: boolean;
     },
   ) {
     return (await this.#request("POST", this.teamRoomPath(id, room), { body, schema: teamReceipt }))

@@ -3,10 +3,12 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, spyOn, waitFor, within } from "storybook/test";
 import type { ChatShare, ChatTurn } from "@concors/api-client";
 import { api } from "@/auth/api";
+import { CompactLayoutContext } from "@/components/compact-layout";
 import { FleetContext } from "@/machines/fleet-context";
 import { ChannelDiscovery } from "./channel-discovery";
 import { ShareDestination } from "./share-destination";
 import { ChatVisibility, AttachChat, AttachedChat, ShareCard } from "./share-controls";
+import { useChatAccessRow } from "./chat-access";
 import { channelChoices } from "./share-choices";
 import type { ShareChoice, Sharing } from "./share-types";
 import { SharedChatPanel } from "./shared-chat-panel";
@@ -70,6 +72,8 @@ const share: ChatShare = {
 };
 const select = fn();
 const publish = fn(() => Promise.resolve());
+const setAccess = fn(() => Promise.resolve());
+const steer = fn(() => Promise.resolve());
 const save = fn(() => Promise.resolve());
 const stop = fn(() => Promise.resolve());
 const fork = fn(() => Promise.resolve());
@@ -77,10 +81,16 @@ const sharing: Sharing = {
   teamId: "studio",
   user: ids.you,
   channels: [{ id: ids.design, name: "design" }],
+  recipients: [
+    { kind: "person", id: ids.sam, name: "Sam" },
+    { kind: "bot", id: ids.bot, name: "scout" },
+    { kind: "bot", id: "devin", name: "Devin", unavailable: "Not available yet" },
+  ],
   chats: [
     choice,
     { ...choice, sessionId: "build", title: "Build website", status: "working" },
-    { ...choice, sessionId: "bot", title: "Bot request", actionId: "request" },
+    { ...choice, sessionId: "bot", title: "Bot request", actionId: "request", roomId: ids.design },
+    { ...choice, sessionId: "started", title: "Prepare a release checklist", startedBy: ids.bot },
   ],
   destinations: [
     {
@@ -113,19 +123,32 @@ const sharing: Sharing = {
   selectedId: null,
   select,
   share: publish,
+  setAccess,
+  steer,
   save,
   stop,
   fork,
 };
 
-function Header({ shared = false }) {
+const given: ChatShare[] = [
+  { ...share, hostId: ids.you },
+  { ...share, id: "sam", hostId: ids.you, access: "read", to: { kind: "person", id: ids.sam } },
+  { ...share, id: "scout", hostId: ids.you, access: "steer", to: { kind: "bot", id: ids.bot } },
+];
+
+function Header({ shared = false, everyone = false, sessionId = "launch" }) {
   return (
     <FleetContext
       value={{ sources: [], unavailable: [], focused: "local", visit: fn(), report: fn() }}
     >
-      <SharingContext value={{ ...sharing, shares: shared ? [{ ...share, hostId: ids.you }] : [] }}>
+      <SharingContext
+        value={{
+          ...sharing,
+          shares: everyone ? given : shared ? [{ ...share, hostId: ids.you }] : [],
+        }}
+      >
         <div className="flex w-full justify-end p-ds-2">
-          <ChatVisibility sessionId="launch" />
+          <ChatVisibility sessionId={sessionId} />
         </div>
       </SharingContext>
     </FleetContext>
@@ -136,13 +159,143 @@ export const ShareFromChat: StoryObj = {
   render: () => <Header />,
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Only you" }));
-    const picker = within(await screen.findByRole("dialog", { name: "Chat visibility" }));
+    const picker = within(await screen.findByRole("dialog", { name: "Chat access" }));
+    await userEvent.click(picker.getByRole("button", { name: "#design" }));
     await waitFor(() =>
       expect(picker.getByText(/entire history and future messages/)).toBeVisible(),
     );
-    await userEvent.type(picker.getByRole("textbox", { name: "Message" }), "Check the plan");
+    await expect(picker.queryByRole("combobox")).toBeNull();
+    await userEvent.type(picker.getByRole("textbox", { name: /Message/ }), "Check the plan");
     await userEvent.click(picker.getByRole("button", { name: "Share" }));
-    await expect(publish).toHaveBeenCalledWith(choice, ids.design, "Check the plan");
+    await expect(publish).toHaveBeenCalledWith(
+      choice,
+      { kind: "channel", id: ids.design },
+      "read",
+      "Check the plan",
+    );
+  },
+};
+
+/** A bot is given the chat from the same list as a teammate, with the same two kinds of access. */
+export const ShareWithBot: StoryObj = {
+  render: () => <Header />,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Only you" }));
+    const picker = within(await screen.findByRole("dialog", { name: "Chat access" }));
+    await expect(picker.getByRole("button", { name: /Devin/ })).toBeDisabled();
+    await userEvent.type(
+      picker.getByRole("searchbox", { name: "Add people, bots or channels" }),
+      "sco",
+    );
+    await expect(picker.queryByRole("button", { name: "Sam" })).toBeNull();
+    await userEvent.click(picker.getByRole("button", { name: "scout" }));
+    await userEvent.click(picker.getByRole("combobox", { name: "Access for scout" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Can steer" }));
+    await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+    await userEvent.type(await picker.findByRole("textbox", { name: /Message/ }), "Fix the test");
+    await expect(picker.getByText(/stops at \$5.00 of bot credits/)).toBeVisible();
+    await userEvent.click(picker.getByRole("button", { name: "Share" }));
+    await expect(publish).toHaveBeenCalledWith(
+      choice,
+      { kind: "bot", id: ids.bot },
+      "steer",
+      "Fix the test",
+    );
+  },
+};
+
+export const WhoHasAccess: StoryObj = {
+  render: () => <Header everyone />,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Shared with 3" }));
+    const list = within(await screen.findByRole("group", { name: "Who has access" }));
+    await waitFor(() => expect(list.getByText("Owner")).toBeVisible());
+    await userEvent.click(list.getByRole("combobox", { name: "Access for Sam" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Can steer" }));
+    await expect(setAccess).toHaveBeenCalledWith(expect.objectContaining({ id: "sam" }), "steer");
+    await userEvent.click(await list.findByRole("combobox", { name: "Access for scout" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Stop sharing" }));
+    await expect(stop).toHaveBeenCalledWith(expect.objectContaining({ id: "scout" }));
+    await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+  },
+};
+
+/** Where a header has no room for the button, a menu's row says the same and opens the same sheet. */
+function MenuRow() {
+  const row = useChatAccessRow("launch");
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" id="more">
+        More
+      </button>
+      {/* Like a menu's row, it is gone once it is picked. */}
+      {row && !open && (
+        <button type="button" onClick={() => setOpen(true)}>
+          {row.label}
+        </button>
+      )}
+      <div data-testid="header">
+        <ChatVisibility
+          sessionId="launch"
+          surface={{
+            open,
+            onOpenChange: setOpen,
+            returnFocus: () => document.getElementById("more"),
+          }}
+        />
+      </div>
+    </>
+  );
+}
+
+export const ShareFromMenu: StoryObj = {
+  render: () => (
+    <FleetContext
+      value={{ sources: [], unavailable: [], focused: "local", visit: fn(), report: fn() }}
+    >
+      <SharingContext value={{ ...sharing, shares: [] }}>
+        <CompactLayoutContext value>
+          <MenuRow />
+        </CompactLayoutContext>
+      </SharingContext>
+    </FleetContext>
+  ),
+  play: async ({ canvas, userEvent }) => {
+    // The header keeps no button of its own.
+    await expect(canvas.getByTestId("header")).toBeEmptyDOMElement();
+    await userEvent.click(canvas.getByRole("button", { name: "Share" }));
+    const picker = within(await screen.findByRole("dialog", { name: "Chat access" }));
+    await userEvent.click(picker.getByRole("button", { name: "#design" }));
+    await userEvent.click(picker.getByRole("button", { name: "Share" }));
+    await expect(publish).toHaveBeenCalledWith(
+      choice,
+      { kind: "channel", id: ids.design },
+      "read",
+      "",
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    // Focus goes back to what opened the menu, not to the sidebar.
+    await waitFor(() => expect(canvas.getByRole("button", { name: "More" })).toHaveFocus());
+  },
+};
+
+/** A chat a bot started is its owner's, shared from the same control as their own. */
+export const BotStartedChat: StoryObj = {
+  render: () => <Header sessionId="started" />,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Only you" }));
+    const list = within(await screen.findByRole("group", { name: "Who has access" }));
+    await waitFor(() => expect(list.getByText("Owner")).toBeVisible());
+    const picker = within(screen.getByRole("dialog", { name: "Chat access" }));
+    await userEvent.click(picker.getByRole("button", { name: "Sam" }));
+    await userEvent.click(picker.getByRole("button", { name: "Share" }));
+    await expect(publish).toHaveBeenCalledWith(
+      expect.objectContaining({ sessionId: "started" }),
+      { kind: "person", id: ids.sam },
+      "read",
+      "",
+    );
   },
 };
 

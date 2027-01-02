@@ -31,6 +31,38 @@ export function dispatchMobileApi(api: ApiClient, call: MobileApiCall) {
       return api.teamKanban(...call.args);
     case "devinSessions":
       return api.devinSessions(...call.args);
+    case "botJobs":
+      return api.botJobs(...call.args);
+    case "hostJobs":
+      return api.hostJobs();
+    case "hostShares":
+      return api.hostShares();
+    case "chatShares":
+      return api.chatShares(...call.args);
+    case "shareChat":
+      return api.shareChat(...call.args);
+    case "stopChatShare":
+      return api.stopChatShare(...call.args);
+    case "saveChatShare":
+      return api.saveChatShare(...call.args);
+    case "setShareAccess":
+      return api.setShareAccess(...call.args);
+    case "steerChat":
+      return api.steerChat(...call.args);
+    case "watchChat":
+      return api.watchChat(...call.args);
+    case "publishChatSnapshot":
+      return api.publishChatSnapshot(...call.args);
+    case "assignSession":
+      return api.assignSession(...call.args);
+    case "updateBotJob":
+      return api.updateBotJob(...call.args);
+    case "teamSessionCompletion":
+      return api.teamSessionCompletion(...call.args);
+    case "grokTasks":
+      return api.grokTasks(...call.args);
+    case "botTasks":
+      return api.botTasks(...call.args);
     case "teamAutomations":
       return api.teamAutomations(...call.args);
     case "changeTeamAutomation":
@@ -41,6 +73,10 @@ export function dispatchMobileApi(api: ApiClient, call: MobileApiCall) {
       return api.sendTeamMessage(...call.args);
     case "teamAction":
       return api.teamAction(...call.args);
+    case "updateTeamTask":
+      return api.updateTeamTask(...call.args);
+    case "teamActionProgress":
+      return api.teamActionProgress(...call.args);
     case "getMachineCatalog":
       return api.getMachineCatalog();
     case "listMachines":
@@ -107,11 +143,29 @@ export function assertCompanionApiAllowed(call: MobileApiCall) {
       "issueBotReplyKey",
       "teamKanban",
       "devinSessions",
+      "botJobs",
+      "hostJobs",
+      "hostShares",
+      "chatShares",
+      "shareChat",
+      "stopChatShare",
+      "saveChatShare",
+      "setShareAccess",
+      "steerChat",
+      "watchChat",
+      "publishChatSnapshot",
+      "assignSession",
+      "updateBotJob",
+      "teamSessionCompletion",
+      "grokTasks",
+      "botTasks",
       "teamAutomations",
       "changeTeamAutomation",
       "teamRoom",
       "sendTeamMessage",
       "teamAction",
+      "updateTeamTask",
+      "teamActionProgress",
       "listMachines",
       "getMachine",
       "renameMachine",

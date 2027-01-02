@@ -1,7 +1,7 @@
 import { McpAppHost } from "../mcp-apps/host.ts";
 import { isPersonalBotChat, sessionProjects, subscriptionEngine } from "@concors/protocol";
 import { runsUnattended, UNATTENDED_REFUSAL } from "../triggers/manager.ts";
-import { questionAnswers } from "./questions.ts";
+import { answeredWith, questionAnswers } from "./questions.ts";
 import { NativeSessions } from "./native-sessions.ts";
 import type { ProviderRequest, ProviderResult } from "@concors/protocol";
 import { approvalActions } from "./approval-actions.ts";
@@ -160,7 +160,54 @@ function missingThread(engine: string, threadId: string, error: unknown): boolea
 /** Claude's tools that change files. Their approvals reach the daemon as commands, named by tool. */
 /** What a chat is sent when the machine switches away from the account whose limit stopped it. */
 const CONTINUE_AFTER_LIMIT = "Continue from where you stopped.";
+/** Past the reset the provider named, so the account has room again when the bot asks. */
+const LIMIT_RESET_MARGIN = 30_000;
+/**
+ * When a bot the plan limit stopped carries on by itself: shortly after the reset. A reset that is
+ * unknown or already past gives no time, so a provider that keeps refusing cannot make a loop.
+ */
+export function limitContinueTime(
+  resetsAt: string | null,
+  now = Date.now(),
+  margin = LIMIT_RESET_MARGIN,
+): string | null {
+  const reset = resetsAt ? Date.parse(resetsAt) : NaN;
+  if (Number.isNaN(reset) || reset <= now) return null;
+  return new Date(reset + margin).toISOString();
+}
+/**
+ * When an account that ran out has room again: the latest reset among the windows it used up.
+ * Codex names no window on the failed turn, so a window that is not full is not the one waited
+ * for, and none full or none dated gives no time.
+ */
+export function exhaustedReset(usage: AgentPlanUsage, now = Date.now()): string | null {
+  if (usage.status !== "available") return null;
+  const resets = usage.windows
+    .filter((window) => (window.usedPercent ?? 0) >= 100)
+    .map((window) => (window.resetsAt ? Date.parse(window.resetsAt) : NaN));
+  if (!resets.length || resets.some((time) => Number.isNaN(time))) return null;
+  const latest = Math.max(...resets);
+  return latest > now ? new Date(latest).toISOString() : null;
+}
+const LIMIT_RESET_OWNER = "limit-reset";
 const FILE_TOOLS = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"]);
+
+/**
+ * Done describes the turn it was marked on. True when `next` holds new work or a new request,
+ * which brings the task back.
+ */
+export function reopens(prior: AgentInfo, next: AgentInfo): boolean {
+  return (
+    !!prior.done &&
+    (next.turnId !== prior.turnId ||
+      // Any change away from a finished turn, a follow-up that failed to start included.
+      (next.status !== prior.status && next.status !== "done" && next.status !== "idle") ||
+      (!!next.queuePaused && !prior.queuePaused) ||
+      // A follow-up added to a queue that waits to be resumed.
+      (!!next.queuePaused && (next.queue?.length ?? 0) > (prior.queue?.length ?? 0)) ||
+      next.pending.some((p) => !prior.pending.some((old) => old.id === p.id)))
+  );
+}
 
 export class AgentManager {
   readonly #store: WorkspaceStore;
@@ -168,6 +215,8 @@ export class AgentManager {
   readonly #workspaceChanged: () => void;
   readonly #factory: AgentProviderFactory;
   readonly #runtimes = new Map<string, Runtime>();
+  /** Bots waiting for their plan limit to reset, by chat. */
+  readonly #limitTimers = new Map<string, ReturnType<typeof setTimeout>>();
   /** Agents replaying a whole history, whose items clients load as a page rather than one by one. */
   readonly #forkReplies = new Map<string, AgentItem[]>();
   readonly #quiet = new Map<string, { changed: boolean }>();
@@ -295,6 +344,9 @@ export class AgentManager {
       }
     for (const item of store.runningBackgroundItems())
       store.saveAgentItem({ ...item, status: "interrupted" });
+    // Bots that were waiting for their plan limit to reset when the daemon stopped.
+    for (const info of store.agents())
+      if (info.limit?.continuesAt) this.scheduleLimitContinue(info);
     queueMicrotask(() => {
       if (!this.#closed)
         for (const info of store.agents())
@@ -372,7 +424,7 @@ export class AgentManager {
         queue: (current.queue ?? []).filter((entry) => entry.id !== queued.remove),
         revision: current.revision + 1,
       };
-      this.#store.reserveAgentAction(queued.request, next, { remove: queued.remove });
+      this.reserve(queued.request, next, { remove: queued.remove });
       this.#emit({ type: "agent.state", agent: next });
     }
     const itemId = `steer:${requestId}`;
@@ -402,9 +454,29 @@ export class AgentManager {
    * opened it: the chat keeps its time and its place among the recent ones. The time is read here
    * rather than passed in, because a message sent while the CLI starts has already moved it on.
    */
+  /** A scheduled check-in that ended with nothing to choose from needs no one: it marks itself done. */
+  finishCheckIn(id: string, turnId: string) {
+    const info = this.#store.agents().find((agent) => agent.id === id);
+    if (!info || info.done || info.turnId !== turnId || info.pending.length) return;
+    if (info.status !== "done" && info.status !== "idle") return;
+    // Follow-ups that wait to be resumed still need someone.
+    if (info.queue?.length) return;
+    if (this.#store.taskProposal(id, turnId)?.nextSteps?.length) return;
+    this.update(id, { done: true, updatedAt: info.updatedAt });
+  }
   private updateQuietly(id: string, patch: Partial<AgentInfo>): AgentInfo {
     return this.update(id, { ...patch, updatedAt: this.#store.agent(id).updatedAt });
   }
+  /** Saves an action with the agent it leaves behind, out of Done if the action brings new work. */
+  private reserve(
+    request: AgentRequest,
+    info: AgentInfo,
+    queue?: Parameters<WorkspaceStore["reserveAgentAction"]>[2],
+  ): void {
+    if (info.done && reopens(this.#store.agent(info.id), info)) delete info.done;
+    this.#store.reserveAgentAction(request, info, queue);
+  }
+
   private update(id: string, patch: Partial<AgentInfo>): AgentInfo {
     const prior = this.#store.agent(id);
     const next = {
@@ -425,12 +497,16 @@ export class AgentManager {
     else if (next.status === "done" && (prior.status !== "done" || next.turnId !== prior.turnId))
       next.attention = { id: randomUUID(), kind: "done", createdAt: next.updatedAt, seen: false };
     else if (!["done", "needs_input"].includes(next.status)) next.attention = null;
+    // A failure reported again on the same turn, such as a retry that could not start, is news too.
+    if (reopens(prior, next) || (prior.done && typeof patch.error === "string")) delete next.done;
     if (
       prior.turnId === next.turnId &&
       (next.status === "done" || next.status === "failed" || next.status === "interrupted")
     )
       this.#store.finishDelegatedTurn(prior, next.status, next.error);
     this.#store.saveAgent(next);
+    // A new turn, an account switch or a cancel ends the wait with the limit it belonged to.
+    if (prior.limit?.continuesAt !== next.limit?.continuesAt) this.scheduleLimitContinue(next);
     this.#emit({ type: "agent.state", agent: next });
     const runtime = this.#runtimes.get(id);
     if (
@@ -880,18 +956,35 @@ export class AgentManager {
   /** Applies a machine-wide subscription switch: every chat of that engine reloads credentials. */
   activateSubscription(request: ProviderRequest): ProviderResult {
     const op = request.operation;
+    // Removing the subscription in use puts the machine back on its own sign-in.
+    const removed =
+      op.kind === "remove"
+        ? this.registry.statuses().find((p) => p.id === op.id && p.subscription && p.active)
+        : undefined;
+    const engine =
+      op.kind === "activate" ? op.engine : removed ? subscriptionEngine(removed) : undefined;
     const result = this.registry.request(request);
-    if (op.kind !== "activate" || result.outcome.status !== "ok") return result;
+    if (!engine || result.outcome.status !== "ok") return result;
     const switched = (current: AgentInfo) => {
       try {
         const config = this.registry.config(current.provider);
-        return subscriptionEngine(config) === op.engine && !config.subscription;
+        return subscriptionEngine(config) === engine && !config.subscription;
       } catch {
         return false;
       }
     };
-    // A limit described the account the machine just switched away from.
     const limited = this.#store.agents().filter((current) => current.limit && switched(current));
+    if (op.kind !== "activate") {
+      // Nobody chose the account a bot would carry on with, so its wait ends; the limit stays.
+      for (const current of limited)
+        if (current.limit?.continuesAt && !this.ownCredentials(current))
+          this.update(current.id, {
+            limit: { resetsAt: current.limit.resetsAt, continuesAt: null },
+            updatedAt: current.updatedAt,
+          });
+      return result;
+    }
+    // A limit described the account the machine just switched away from.
     for (const current of limited)
       this.update(current.id, { limit: null, updatedAt: current.updatedAt });
     this.refreshSessions(switched);
@@ -916,6 +1009,70 @@ export class AgentManager {
     runtime.background.clear();
     this.update(info.id, { backgroundAgents: 0, updatedAt: info.updatedAt });
   }
+  /** A bot is carried on once the limit resets; the time is saved, so a restart keeps the wait. */
+  private waitForReset(id: string): void {
+    const stopped = this.#store.agent(id);
+    if (stopped.status !== "failed" || !(stopped.supervisor || stopped.personalBot)) return;
+    const continuesAt = limitContinueTime(
+      stopped.limit?.resetsAt ?? null,
+      Date.now(),
+      // Tests cannot wait out the margin.
+      Number(process.env["CONCORS_LIMIT_RESET_MARGIN_MS"] ?? LIMIT_RESET_MARGIN),
+    );
+    if (stopped.limit && continuesAt && stopped.threadId)
+      this.update(id, { limit: { ...stopped.limit, continuesAt }, updatedAt: stopped.updatedAt });
+  }
+  /**
+   * Waits for a bot's plan limit to reset. Regular chats are not carried on: a bot is left to work
+   * unattended, where a stop until someone looks loses the night, while a chat has its person there.
+   */
+  private scheduleLimitContinue(info: AgentInfo): void {
+    clearTimeout(this.#limitTimers.get(info.id));
+    this.#limitTimers.delete(info.id);
+    const at = info.limit?.continuesAt ? Date.parse(info.limit.continuesAt) : NaN;
+    if (this.#closed || Number.isNaN(at)) return;
+    // Node's timers hold about 24 days; a longer wait is looked at again then.
+    const wait = Math.min(Math.max(0, at - Date.now()), 2 ** 31 - 1);
+    const timer = setTimeout(() => {
+      this.#limitTimers.delete(info.id);
+      const current = this.#store.agents().find((agent) => agent.id === info.id);
+      if (!current?.limit?.continuesAt) return;
+      if (Date.parse(current.limit.continuesAt) > Date.now())
+        return this.scheduleLimitContinue(current);
+      this.continueAfterReset(current);
+    }, wait);
+    timer.unref();
+    this.#limitTimers.set(info.id, timer);
+  }
+  /** Carries on a bot whose turn the limit ended, now that the limit has reset. */
+  private continueAfterReset(stopped: AgentInfo): void {
+    // The wait is over whatever comes of it: a send that fails shows its error, not the wait.
+    this.update(stopped.id, {
+      limit: { resetsAt: stopped.limit?.resetsAt ?? null, continuesAt: null },
+      updatedAt: stopped.updatedAt,
+    });
+    if (stopped.status !== "failed" || !stopped.threadId || this.mutations.has(stopped.id)) return;
+    void this.request(
+      {
+        type: "agent.request",
+        requestId: randomUUID(),
+        operation: { kind: "send", sessionId: stopped.id, text: CONTINUE_AFTER_LIMIT },
+      },
+      // Keeps the sharing the bot's person approved, which a send from a client replaces.
+      LIMIT_RESET_OWNER,
+    ).then(
+      (sent) => {
+        if (sent.outcome.status === "error") this.fail(stopped.id, sent.outcome.message);
+      },
+      (error) => this.fail(stopped.id, error),
+    );
+  }
+  /** A configuration with its own credential directory stays on its account whatever is active. */
+  private ownCredentials(info: AgentInfo): boolean {
+    const config = this.registry.config(info.provider);
+    const key = ProviderRegistry.credentialEnvKey(config);
+    return Boolean(key && config.env?.[key]);
+  }
   /**
    * Carries on a chat whose turn the limit ended, now that the machine runs on another account:
    * switching is how the person said to keep going, so they should not have to ask each chat again.
@@ -925,10 +1082,7 @@ export class AgentManager {
     if (stopped.status !== "failed" || !stopped.threadId) return;
     // A bot's send carries the sharing its person approved; one made here would drop it.
     if (stopped.supervisor || stopped.personalBot) return;
-    // A configuration with its own credential directory stays on its account whatever is active.
-    const config = this.registry.config(stopped.provider);
-    const key = ProviderRegistry.credentialEnvKey(config);
-    if (key && config.env?.[key]) return;
+    if (this.ownCredentials(stopped)) return;
     const current = this.#store.agent(stopped.id);
     if (current.status !== "idle" || current.turnId !== stopped.turnId) return;
     void this.request({
@@ -1205,7 +1359,7 @@ export class AgentManager {
           "This card action was already submitted. Check the result on the server before trying again.",
       );
     }
-    this.#store.reserveAgentAction(request, info);
+    this.reserve(request, info);
     const call = this.mcpApps.call(op.server, op.tool, op.arguments);
     this.cardCalls.set(id, call);
     try {
@@ -1251,7 +1405,7 @@ export class AgentManager {
           throw new Error("Remove this bot from Bot settings first.");
         if (
           current.privateBotHistory &&
-          !["read", "list-messages", "seen", "delete", "pin"].includes(original.kind) &&
+          !["read", "list-messages", "seen", "delete", "pin", "done"].includes(original.kind) &&
           !this.#store.agentReceipt(request)
         )
           throw new Error(
@@ -1409,6 +1563,13 @@ export class AgentManager {
         // Pinning is not activity: the chat keeps its place among the recent ones.
         if (!!info.pinned !== op.pinned)
           this.update(info.id, { pinned: op.pinned || undefined, updatedAt: info.updatedAt });
+        return this.result(request, op.sessionId);
+      }
+      if (op.kind === "done") {
+        const info = this.#store.agent(op.sessionId);
+        // Like pinning, marking done is not activity.
+        if (!!info.done !== op.done)
+          this.update(info.id, { done: op.done || undefined, updatedAt: info.updatedAt });
         return this.result(request, op.sessionId);
       }
       if (op.kind === "move") {
@@ -1630,7 +1791,7 @@ export class AgentManager {
           privateBotHistory: op.profile ? undefined : (true as const),
           revision: info.revision + 1,
         };
-        this.#store.reserveAgentAction(request, next);
+        this.reserve(request, next);
         this.#emit({ type: "agent.state", agent: next });
         return this.result(request, info.id);
       }
@@ -1923,6 +2084,7 @@ export class AgentManager {
       }
       if (
         owner !== "webhook" &&
+        owner !== LIMIT_RESET_OWNER &&
         (info.supervisor || info.personalBot) &&
         ["send", "queue-add", "steer"].includes(op.kind)
       ) {
@@ -1967,7 +2129,7 @@ export class AgentManager {
           throw new Error(
             "This agent cannot take attachments mid-turn. Queue the message instead.",
           );
-        this.#store.reserveAgentAction(request, info);
+        this.reserve(request, info);
         const runtime = this.#runtimes.get(info.id);
         if (!runtime) throw new Error("Agent disconnected. The steering message was not replayed.");
         await this.steer(info, runtime, op.turnId, request.requestId, op.text, op);
@@ -1987,7 +2149,7 @@ export class AgentManager {
         mutation = info.id;
         this.mutations.add(info.id);
         const provider = await this.provider(info.id);
-        this.#store.reserveAgentAction(request, {
+        this.reserve(request, {
           ...this.#store.agent(info.id),
           queuePaused: true,
         });
@@ -2070,6 +2232,14 @@ export class AgentManager {
         }
         return this.result(request, info.id);
       }
+      if (op.kind === "cancel-limit-continue") {
+        if (info.limit?.continuesAt)
+          this.update(info.id, {
+            limit: { resetsAt: info.limit.resetsAt, continuesAt: null },
+            updatedAt: info.updatedAt,
+          });
+        return this.result(request, info.id);
+      }
       if (op.kind === "queue-add" || op.kind === "queue-remove" || op.kind === "queue-pause") {
         let queue = info.queue ?? [],
           paused = info.queuePaused ?? false;
@@ -2109,7 +2279,7 @@ export class AgentManager {
           ...(resume ? { status: "idle" as const, error: null } : {}),
           revision: info.revision + 1,
         };
-        this.#store.reserveAgentAction(request, next, {
+        this.reserve(request, next, {
           ...(delivery ? { add: delivery } : {}),
           ...(op.kind === "queue-remove" ? { remove: op.id } : {}),
         });
@@ -2179,7 +2349,7 @@ export class AgentManager {
           !model?.serviceTiers?.some((tier) => tier.id === op.settings.serviceTier)
         )
           throw new Error("That speed is not supported by this model.");
-        this.#store.reserveAgentAction(request, {
+        this.reserve(request, {
           ...info,
           settings: op.settings,
           revision: info.revision + 1,
@@ -2238,7 +2408,7 @@ export class AgentManager {
         };
         const queueId = this.deliveries.get(request.requestId);
         if (queueId) next.queue = (info.queue ?? []).filter((entry) => entry.id !== queueId);
-        this.#store.reserveAgentAction(request, next, queueId ? { remove: queueId } : undefined);
+        this.reserve(request, next, queueId ? { remove: queueId } : undefined);
         this.#emit({ type: "agent.state", agent: next });
         const files = messageFiles(op);
         const trigger =
@@ -2266,7 +2436,7 @@ export class AgentManager {
           throw new Error("The turn is still starting; interrupt once it connects");
         const runtime = this.#runtimes.get(info.id);
         if (!runtime) throw new Error("Agent connection is no longer active");
-        this.#store.reserveAgentAction(request, info);
+        this.reserve(request, info);
         await this.interrupt(info.id, runtime, op.turnId);
       } else {
         const pending = info.pending.find((p) => p.id === op.pendingId);
@@ -2318,6 +2488,7 @@ export class AgentManager {
         const next = {
           ...info,
           pending: remaining,
+          answered: answeredWith(info, pending.id, op, selectedAction?.label, decision),
           attention: remaining.length ? info.attention : null,
           status: remaining.some((p) => !p.asynchronous)
             ? ("needs_input" as const)
@@ -2325,7 +2496,7 @@ export class AgentManager {
           revision: info.revision + 1,
           updatedAt: new Date().toISOString(),
         };
-        this.#store.reserveAgentAction(request, next);
+        this.reserve(request, next);
         const cancel = decision === "cancel";
         if (cancel) runtime.cancelledTurn = pending.turnId;
         runtime.pending.delete(pending.id);
@@ -2436,6 +2607,7 @@ export class AgentManager {
       ...info,
       pending: info.pending.filter((p) => p.id !== pending.id),
       attention: info.pending.length > 1 ? info.attention : null,
+      answered: answeredWith(info, pending.id, op, undefined, op.decision),
       updatedAt: new Date().toISOString(),
       revision: info.revision + 1,
       ...(prompt && !steered
@@ -2473,7 +2645,7 @@ export class AgentManager {
       detail: "",
       status: "completed",
     };
-    this.#store.reserveAgentAction(request, next, {
+    this.reserve(request, next, {
       ...(delivery ? { add: delivery } : {}),
       resolution,
     });
@@ -3131,6 +3303,25 @@ export class AgentManager {
       // Its background sub-agents ran on the same account, so they stopped with it.
       const stopped = this.#store.agent(id);
       if (stopped.status === "failed" && stopped.limit) this.abandonBackground(stopped);
+      this.waitForReset(id);
+      // Codex leaves the reset out of the failed turn; its rate limits have it.
+      if (turn.error?.codexErrorInfo === "usageLimitExceeded") {
+        const read = this.#runtimes
+          .get(id)
+          ?.provider.planUsage?.bind(this.#runtimes.get(id)?.provider);
+        void read?.().then(
+          (usage) => {
+            const current = this.#store.agents().find((agent) => agent.id === id);
+            const resetsAt = exhaustedReset(usage);
+            if (!resetsAt || !current?.limit || current.limit.resetsAt) return;
+            if (current.status !== "failed" || current.turnId !== stopped.turnId) return;
+            this.update(id, { limit: { resetsAt }, updatedAt: current.updatedAt });
+            this.waitForReset(id);
+          },
+          // Without the reset the chat waits for its person, as it did.
+          () => undefined,
+        );
+      }
       return;
     }
     if (method === "item/started" || method === "item/completed") {
@@ -3585,6 +3776,8 @@ export class AgentManager {
     this.#closed = true;
     await this.mcpApps.close();
     clearInterval(this.#memoryTimer);
+    for (const timer of this.#limitTimers.values()) clearTimeout(timer);
+    this.#limitTimers.clear();
     this.stopVersionWatch();
     await this.nativeSessions.close();
     await this.accounts.close();

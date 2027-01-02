@@ -1,6 +1,8 @@
+import { setPageActions } from "@/window/band";
 import { EmptyState } from "@/components/ui/empty-state";
 import { MachineIcon } from "@/machines/machine-icon";
 import { MobileFleet, IndexedProjects } from "./fleet";
+import { SharedWithMe } from "@/team/shared-with-me";
 import type { Destination } from "@/machines/fleet-context";
 import type { Host } from "@/workspace/machines";
 import { channelKey } from "@/personal/channels";
@@ -16,6 +18,8 @@ import { allPullRequests, type PullRequestsView } from "@/pull-requests/view";
 import { ColorThemeProvider } from "@/theme/color-theme-provider";
 import { useSupervisorAttention } from "@/team/supervisor-attention";
 import { connectionRefusal, machineAvailability } from "@concors/client-core";
+import { ConnectionLine } from "@/daemon/connection-line";
+import { awayNotice, lastingRefusal, type Away } from "./away-notice";
 import {
   useCallback,
   useEffect,
@@ -37,7 +41,7 @@ import {
   Search,
   CircleAlert,
 } from "lucide-react";
-import type { DaemonConnection } from "@concors/daemon-client";
+import { DisconnectedError, type DaemonConnection } from "@concors/daemon-client";
 import type { MobileState, MobileTarget } from "@concors/client-core";
 import type {
   PaneProfile,
@@ -59,11 +63,13 @@ import {
   CompactLayoutContext,
   PANE_TOUCH_EVENT,
   PaneAsideContext,
+  SlimComposerContext,
   PaneVisibilityContext,
 } from "@/components/compact-layout";
 import { NotificationProvider } from "@/notifications/provider";
 import { setNotificationPreferences } from "@/notifications/preferences";
 import { MobileWorkspaceTree } from "./workspace-tree";
+import { PaneMenuItems, WorkspaceActions, type TabStep } from "./workspace-actions";
 import { ChatMenuProvider } from "./chat-menu";
 import { ChatPane } from "@/agents/chat";
 import { AgentDraftScopeContext } from "@/agents/draft";
@@ -80,7 +86,9 @@ import { nextWorkspaceTabName } from "@concors/protocol";
 import { WorkspaceSearch } from "@/search/workspace-search";
 import { MobileAccountMenu } from "@/components/account-menu";
 import { Button } from "@/components/ui/button";
+import { Toast } from "@/components/ui/toast";
 import { embeddedConnection, getHostState, hostAction, subscribeHost } from "./bridge";
+import { LINK_FAILED_EVENT } from "./external";
 import { rememberedChat, resolveMobileSelection, projectPanes, projectTarget } from "./selection";
 import {
   headerSharesStatusBar,
@@ -89,13 +97,16 @@ import {
   sideNames,
   useDockedSidebarWidth,
   usePaneColumns,
+  sideClock,
   useHeaderTabs,
+  useClockStrip,
   useUnfoldedPhone,
   type PaneRow,
 } from "./docked";
 import { useSidebarGesture } from "./sidebar-gesture";
 import { SettingsDrawer } from "./settings-drawer";
 import { MobileTabStrip } from "./tab-strip";
+import { ChatMore, Places } from "./places";
 import { WorkspaceSwitcher } from "./workspace-switcher";
 import { MobileFiles, MobileFilesProvider } from "./files";
 import { fileScope, useFiles } from "@/files/context";
@@ -267,6 +278,23 @@ function MobileWorkspaceContent({
   // The sidebar's "+" sheet, which the header's workspace switcher also opens.
   const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // A link the host would not open says why, over whatever is showing: a file's preview has links
+  // too. Its own toast, since the notice's Retry reconnects the machine and would not open a link.
+  const [linkError, setLinkError] = useState<string | null>(null);
+  const [linkErrorShown, setLinkErrorShown] = useState(false);
+  useEffect(() => {
+    const failed = (event: Event) => {
+      setLinkError((event as CustomEvent<string>).detail);
+      setLinkErrorShown(true);
+    };
+    window.addEventListener(LINK_FAILED_EVENT, failed);
+    return () => window.removeEventListener(LINK_FAILED_EVENT, failed);
+  }, []);
+  useEffect(() => {
+    if (!linkErrorShown) return;
+    const timer = setTimeout(() => setLinkErrorShown(false), 6000);
+    return () => clearTimeout(timer);
+  }, [linkErrorShown, linkError]);
   const [pending, setPending] = useState(false);
   // Only the look waits: what `pending` disables is disabled at once, as it always was.
   const busyLook = useSteadyLook(pending);
@@ -301,11 +329,12 @@ function MobileWorkspaceContent({
   // editors, and their unsaved changes, every time the app comes back.
   const ready = host.phase === "ready" && connection?.state.status === "ready" && !!workspace;
   const canEdit = !!ready && !pending;
-  // As on desktop, a reconnect that settles within two seconds never flashes a notice.
-  const [reconnectNotice, setReconnectNotice] = useState(false);
+  // As on desktop, a reconnect that settles within two seconds never flashes a notice, and a
+  // machine away for a minute is out of reach.
+  const [away, setAway] = useState<Away>("briefly");
   const reconnecting = !!workspace && !ready;
   const connectionFailed =
-    host.phase === "error" || host.phase === "paused" || (reconnecting && reconnectNotice);
+    host.phase === "error" || host.phase === "paused" || (reconnecting && away !== "briefly");
   // Whether the machine could not be reached and no project has arrived since. Retries pass
   // through "connecting", so this holds across them instead of flashing a spinner between failures.
   const [unreachable, setUnreachable] = useState(false);
@@ -313,12 +342,26 @@ function MobileWorkspaceContent({
     setUnreachable(!workspace);
   useEffect(() => {
     if (!reconnecting) return;
-    const timer = setTimeout(() => setReconnectNotice(true), 2_000);
+    const timers = [
+      setTimeout(() => setAway("reconnecting"), 2_000),
+      setTimeout(() => setAway("unreachable"), 60_000),
+    ];
     return () => {
-      clearTimeout(timer);
-      setReconnectNotice(false);
+      timers.forEach(clearTimeout);
+      setAway("briefly");
     };
   }, [reconnecting]);
+  // Something was asked of a machine that is away: the line says so at once, with no error of its own.
+  const [asked, setAsked] = useState(false);
+  if (asked && !reconnecting) setAsked(false);
+  const fail = useCallback((cause: unknown, fallback: string) => {
+    if (cause instanceof DisconnectedError) setAsked(true);
+    else setError(cause instanceof Error ? cause.message : fallback);
+  }, []);
+  // Each retry passes through "reconnecting", so what stopped the connection holds until it ends.
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const retryingHost = host.phase === "connecting" || host.phase === "reconnecting";
+  if (!retryingHost && refusal !== lastingRefusal(host)) setRefusal(lastingRefusal(host));
   const draftScope = useMemo(() => ({ machineId: host.machineId }), [host.machineId]);
   const openPullRequests = (projectId?: string, repository?: string, number?: number) => {
     setPage({
@@ -384,6 +427,19 @@ function MobileWorkspaceContent({
     const timer = setTimeout(() => setRetrying(false), 1_500);
     return () => clearTimeout(timer);
   }, [retrying]);
+  const machine = host.machines.find((item) => item.id === host.machineId);
+  // A blank screen says it itself, in place of a line over nothing.
+  const notice =
+    blank || !(reconnecting || unreachable || refusal)
+      ? null
+      : awayNotice(machine?.name ?? "your machine", {
+          phase: host.phase,
+          refusal,
+          away: unreachable ? "unreachable" : away,
+          asked,
+        });
+  // Over a machine in use, or one that is away, a list that failed to load is asked for again quietly.
+  const listFailure = workspace || notice || offline || stopped ? null : host.message;
   const selected =
     resume ??
     (workspace
@@ -406,6 +462,23 @@ function MobileWorkspaceContent({
     document.documentElement.toggleAttribute("data-unfolded-phone", unfolded);
     return () => document.documentElement.removeAttribute("data-unfolded-phone");
   }, [unfolded]);
+  // A folded phone held upright with the clock down its side: one header row above the clock, the
+  // project's buttons under it (mobile.css), and the project picked in the sidebar.
+  const strip = useClockStrip(host?.safeArea?.right ?? 0);
+  useLayoutEffect(() => {
+    document.documentElement.toggleAttribute("data-clock-strip", strip);
+    return () => document.documentElement.removeAttribute("data-clock-strip");
+  }, [strip]);
+  // With the clock down the side, the buttons stand under it and there is no bar over the chat:
+  // the tabs and New tab are the sidebar's.
+  const clockAside = sideClock(host?.safeArea?.right ?? 0);
+  // A phone has no column beside its clock: its buttons keep their one row under the status bar and
+  // the chat scrolls under them. The project and its tabs are the sidebar's there too.
+  const floating = dockedWidth === null && !clockAside;
+  const bare = clockAside || floating;
+  // A closed Duo keeps files, changes, messages and Share behind "…" either way up: on its side the
+  // screen is too short for anything to stand over the chat's top.
+  const more = strip || (clockAside && !unfolded);
   const besideSidebar = docked && !files.sidebar.open ? dockedWidth : 0;
   const headerTabs = useHeaderTabs(unfolded, besideSidebar, host?.safeArea?.top ?? 0);
   const paneEntries = project ? projectPanes(project) : [];
@@ -495,16 +568,28 @@ function MobileWorkspaceContent({
   );
   const scope =
     project && workspace ? fileScope(workspace.machineId, workspace.epoch, project.id) : "";
+  const openFiles = () => {
+    preloadCodeEditor();
+    files.select(scope, null);
+    files.sidebar.setOpen(true);
+  };
   const [viewportWidth, setViewportWidth] = useState(window.innerWidth);
-  const gesture = useSidebarGesture(sidebarOpen, setSidebarOpen, width, {
-    direction: 1,
-    enabled: !files.sidebar.open && dockedWidth === null,
-  });
+  // Where the sidebar docks, the same swipe collapses and expands it instead of opening a drawer.
+  const gesture = useSidebarGesture(
+    dockedWidth === null ? sidebarOpen : docked,
+    dockedWidth === null ? setSidebarOpen : (open) => setCollapsed(!open),
+    width,
+    { direction: 1, enabled: !files.sidebar.open, beside: dockedWidth !== null },
+  );
+  // The panels are one strip, sidebar then chat then Files: a swipe left closes the sidebar first.
   const filesGesture = useSidebarGesture(files.sidebar.open, files.sidebar.setOpen, viewportWidth, {
     direction: -1,
-    enabled: !sidebarOpen,
+    enabled: !sidebarOpen && (files.sidebar.open || !docked),
     protectInputs: true,
   });
+  // Under the finger, and until it has settled, the chat slides over the sidebar at the width
+  // it had, and changes width only once let go: a swipe taken back never reflows it.
+  const sliding = !docked || gesture.dragging || gesture.settle !== undefined;
   useEffect(() => {
     const swipe = (event: Event) => {
       const right = (event as CustomEvent<string>).detail === "right";
@@ -515,11 +600,12 @@ function MobileWorkspaceContent({
       } else if (right) {
         if (dockedWidth === null) setSidebarOpen(true);
         else setCollapsed(false);
-      } else files.sidebar.setOpen(true);
+      } else if (docked) setCollapsed(true);
+      else files.sidebar.setOpen(true);
     };
     document.addEventListener("concors-native-swipe", swipe);
     return () => document.removeEventListener("concors-native-swipe", swipe);
-  }, [files.sidebar, sidebarOpen, dockedWidth]);
+  }, [files.sidebar, sidebarOpen, dockedWidth, docked]);
   useEffect(() => {
     const resize = () => {
       setWidth(Math.min(320, window.innerWidth * 0.84));
@@ -558,7 +644,7 @@ function MobileWorkspaceContent({
     let current = true;
     speakThrough(host.connectionId);
     void connection.connect().catch((cause: unknown) => {
-      if (current) setError(cause instanceof Error ? cause.message : "Could not open project");
+      if (current) fail(cause, "Could not open project");
     });
     return () => {
       current = false;
@@ -566,7 +652,7 @@ function MobileWorkspaceContent({
       // The next socket picks up what is still waiting, as on desktop.
       connection.disconnect({ reconnecting: true });
     };
-  }, [connection, speakThrough, host.connectionId]);
+  }, [connection, speakThrough, host.connectionId, fail]);
   const targetKey = JSON.stringify(host.target);
   const handledTarget = useRef<string | null>(null);
   useEffect(() => {
@@ -622,6 +708,13 @@ function MobileWorkspaceContent({
             machineAvailability(m) === "connectable",
         ) ?? null)
       : null;
+  // The machine whose projects are still to come, for the screens that would otherwise read as
+  // empty while it is reached.
+  const connectingTo =
+    host.capabilities.remoteAccess && (host.machineId || firstMachine) && !workspace
+      ? ((firstMachine ?? host.machines.find((machine) => machine.id === host.machineId))?.name ??
+        "your machine")
+      : undefined;
   const firstMachineId = firstMachine?.id;
   // Machines are listed and none can be opened. That is not an empty phone either: its projects
   // are on a machine that is off, so say which, not "Open a project". The list is read again every
@@ -785,6 +878,63 @@ function MobileWorkspaceContent({
     if (next) setRow({ ...next, projectId });
     select(target);
   };
+  // With no bar there is no tab strip, whose menu changes a tab's type, puts it on a side and
+  // closes it: the sidebar's row menus hold those, and the name of one pane of a split tab. Closing
+  // asks first and renaming asks the name, each in a dialog of its own.
+  const [closingPane, setClosingPane] = useState<{
+    target: MobileTarget;
+    count: number;
+    step: TabStep;
+  } | null>(null);
+  // Resolving falls back to a pane that is still there; one closed elsewhere meanwhile has nothing
+  // left to confirm.
+  const resolved =
+    workspace && closingPane ? resolveMobileSelection(workspace, closingPane.target) : null;
+  const closing = resolved?.pane?.id === closingPane?.target.paneId ? resolved : null;
+  const paneMenu = (projectId: string, tabId: string, paneId: string) => {
+    const found = workspace && resolveMobileSelection(workspace, { projectId, tabId, paneId });
+    if (!found?.pane || found.pane.id !== paneId) return null;
+    const names = found.project.id === project?.id && !page ? sideNames(shownIds.length) : [];
+    return (
+      <PaneMenuItems
+        project={found.project}
+        tab={found.tab}
+        pane={found.pane}
+        canEdit={canEdit}
+        command={command}
+        sides={
+          names.length
+            ? names.map((name, side) => ({
+                name,
+                disabled: shownIds[side] === paneId,
+                onSelect: (target: MobileTarget) => placeTab(target, side),
+              }))
+            : undefined
+        }
+        onRename={() =>
+          setClosingPane((current) => ({
+            target: { projectId, tabId, paneId },
+            count: (current?.count ?? 0) + 1,
+            step: "rename",
+          }))
+        }
+        onDelete={() =>
+          setClosingPane((current) => ({
+            target: { projectId, tabId, paneId },
+            count: (current?.count ?? 0) + 1,
+            step: "delete",
+          }))
+        }
+        onClose={() =>
+          setClosingPane((current) => ({
+            target: { projectId, tabId, paneId },
+            count: (current?.count ?? 0) + 1,
+            step: "close",
+          }))
+        }
+      />
+    );
+  };
   const selectProject = (projectId: string) => {
     const target = projectTarget(
       projectId,
@@ -815,9 +965,7 @@ function MobileWorkspaceContent({
               setSidebarOpen(false);
               setError(null);
             })
-            .catch((cause: unknown) =>
-              setError(cause instanceof Error ? cause.message : "Could not open agent"),
-            );
+            .catch((cause: unknown) => fail(cause, "Could not open agent"));
         return;
       }
       setPage(null);
@@ -828,13 +976,14 @@ function MobileWorkspaceContent({
       setSidebarOpen(false);
       setError(null);
     },
-    [host.machineId, connection],
+    [host.machineId, connection, fail],
   );
   const execute = async (operation: WorkspaceOperation) => {
     // A selection shows at once and is not version-checked, so it never holds up the next action.
     const selecting = operation.kind === "selection.set";
-    if (!connection?.workspace || !ready || (mutating.current && !selecting))
-      throw new Error("Wait for the project to be ready");
+    if (!connection?.workspace || !ready)
+      throw new DisconnectedError("Wait for the project to be ready");
+    if (mutating.current && !selecting) throw new Error("Wait for the project to be ready");
     if (!selecting) {
       mutating.current = true;
       // The controls this save disables keep their look while it is quick (see `steady-save.ts`).
@@ -860,7 +1009,10 @@ function MobileWorkspaceContent({
   // Reopening one shows the tab it comes back in.
   const background = useBackgroundTerminals(
     { transport: connection, workspace, execute: (operation) => execute(operation) },
-    { onReopen: () => undefined, onError: setError },
+    {
+      onReopen: () => undefined,
+      onError: fail,
+    },
   );
   const backgroundActions = {
     ...background.actions,
@@ -873,9 +1025,7 @@ function MobileWorkspaceContent({
   };
   const command = (operation: WorkspaceOperation) => {
     setError(null);
-    void execute(operation).catch((cause: unknown) =>
-      setError(cause instanceof Error ? cause.message : "Could not update project"),
-    );
+    void execute(operation).catch((cause: unknown) => fail(cause, "Could not update project"));
   };
   // The header's New tab sheet, for a workspace row's "New tab": that workspace is shown first, so
   // the sheet and the tab it creates are that workspace's, as they are from the tab strip's "+".
@@ -905,9 +1055,7 @@ function MobileWorkspaceContent({
       ...(terminalProfileId ? { terminalProfileId } : {}),
     })
       .then(() => select({ projectId: project.id, tabId, paneId }))
-      .catch((cause: unknown) =>
-        setError(cause instanceof Error ? cause.message : "Could not create tab"),
-      );
+      .catch((cause: unknown) => fail(cause, "Could not create tab"));
   };
   const runHost = (action: Parameters<typeof hostAction>[0]) => {
     setError(null);
@@ -1078,6 +1226,24 @@ function MobileWorkspaceContent({
                     isSelected={(id) => pane?.sessionId === id}
                     onReopenSelected={openAgent}
                   >
+                    <div className="mobile-link-toast">
+                      <Toast
+                        open={linkErrorShown}
+                        onExited={() => setLinkError(null)}
+                        title="Link not opened"
+                        description={linkError}
+                        action={
+                          <Button
+                            size="md"
+                            variant="ghost"
+                            aria-label="Dismiss"
+                            onClick={() => setLinkErrorShown(false)}
+                          >
+                            ×
+                          </Button>
+                        }
+                      />
+                    </div>
                     <div
                       className="mobile-shell"
                       data-sidebar-open={sidebarOpen}
@@ -1191,7 +1357,7 @@ function MobileWorkspaceContent({
                                 workspace={workspace}
                                 canEdit={canEdit}
                                 collapsed={false}
-                                workspaceTap={unfolded ? "open" : "toggle"}
+                                workspaceTap={unfolded || bare ? "open" : "toggle"}
                                 selection={
                                   page || !project
                                     ? null
@@ -1204,7 +1370,7 @@ function MobileWorkspaceContent({
                                 onSelectAgent={openAgent}
                                 onSelectTab={(projectId, tabId) => select({ projectId, tabId })}
                                 onSelectPane={
-                                  unfolded
+                                  unfolded || bare
                                     ? (projectId, tabId, paneId) =>
                                         select({ projectId, tabId, paneId })
                                     : undefined
@@ -1215,10 +1381,33 @@ function MobileWorkspaceContent({
                                   selectProject(projectId);
                                   newTabIn.current = projectId;
                                 }}
+                                paneMenu={bare ? paneMenu : undefined}
                                 execute={execute}
                                 onCommand={command}
                               />
+                              {closingPane && closing?.pane && (
+                                <WorkspaceActions
+                                  key={closingPane.count}
+                                  label={
+                                    { rename: "Rename", close: "Close tab", delete: "Delete" }[
+                                      closingPane.step
+                                    ]
+                                  }
+                                  title={closing.tab.name}
+                                  project={closing.project}
+                                  tab={closing.tab}
+                                  pane={closing.pane}
+                                  canEdit={canEdit}
+                                  execute={execute}
+                                  command={command}
+                                  onSelect={select}
+                                  selected={closing.pane.id === pane?.id}
+                                  showTrigger={false}
+                                  step={closingPane.step}
+                                />
+                              )}
                               <IndexedProjects />
+                              <SharedWithMe />
                               <ManageTerminalsDialog
                                 open={background.managing}
                                 onOpenChange={background.setManaging}
@@ -1271,12 +1460,11 @@ function MobileWorkspaceContent({
                         style={
                           {
                             "--mobile-settle": gesture.settle,
-                            "--mobile-workspace-reveal": docked
-                              ? 1
-                              : Math.min(1, gesture.offset / 32),
-                            left: docked ? width : undefined,
-                            transform: docked ? undefined : `translateX(${gesture.offset}px)`,
-                            transition: gesture.dragging || docked ? "none" : undefined,
+                            "--mobile-workspace-reveal": Math.min(1, gesture.offset / 32),
+                            left: sliding ? undefined : width,
+                            width: sliding && docked ? `calc(100% - ${width}px)` : undefined,
+                            transform: sliding ? `translateX(${gesture.offset}px)` : undefined,
+                            transition: gesture.dragging || !sliding ? "none" : undefined,
                           } as CSSProperties
                         }
                       >
@@ -1289,10 +1477,18 @@ function MobileWorkspaceContent({
                           <header
                             className="mobile-header"
                             data-tabs-in-row={
-                              (headerTabs.inHeader || headerTabs.inSidebar) && !page && project
+                              (headerTabs.inHeader || headerTabs.inSidebar || bare) &&
+                              !page &&
+                              project
                                 ? ""
                                 : undefined
                             }
+                            data-no-top-bar={clockAside && !page && project ? "" : undefined}
+                            // Upright, the strip has the sidebar's button and "…" under the clock
+                            // and the places at its foot, on a page as over the chat.
+                            data-places={strip ? "" : undefined}
+                            data-strip-more={more && !page && project ? "" : undefined}
+                            data-floating-buttons={floating && !page && project ? "" : undefined}
                             data-tabs-in-sidebar={
                               headerTabs.inSidebar && !page && project ? "" : undefined
                             }
@@ -1333,7 +1529,7 @@ function MobileWorkspaceContent({
                                     "Pull requests"
                                   )}
                                 </h1>
-                              ) : project && workspace && unfolded ? (
+                              ) : project && workspace && (unfolded || bare) ? (
                                 <span className="mobile-header-space" />
                               ) : project && workspace ? (
                                 <WorkspaceSwitcher
@@ -1349,6 +1545,11 @@ function MobileWorkspaceContent({
                                   Project
                                 </h1>
                               )}
+                              {/* Upright, a page's title has its row to itself, so the page's
+                                  controls stand at the end of it. */}
+                              {strip && page && (
+                                <div ref={setPageActions} className="mobile-page-actions" />
+                              )}
                               <WorkspaceBotDock
                                 machine={host.machineId ?? ""}
                                 workspace={workspace}
@@ -1356,22 +1557,48 @@ function MobileWorkspaceContent({
                                 onStartChat={() =>
                                   project ? createTab("chat") : setAddingProject("open")
                                 }
+                                single={bare}
+                                places={
+                                  strip
+                                    ? (bot, over) => (
+                                        <Places
+                                          page={page?.kind}
+                                          bot={bot}
+                                          over={over}
+                                          onHome={() => setPage(null)}
+                                          onSidebar={showSidebar}
+                                        />
+                                      )
+                                    : undefined
+                                }
                               />
+                              {(more || floating) && !page && project && (
+                                <ChatMore
+                                  share={more}
+                                  session={
+                                    pane?.profile === "chat"
+                                      ? (pane.sessionId ?? undefined)
+                                      : undefined
+                                  }
+                                  onFiles={() => {
+                                    preloadCodeEditor();
+                                    files.select(scope, null);
+                                    files.sidebar.setOpen(true);
+                                  }}
+                                />
+                              )}
                               <NativeHeaderButton
                                 icon="files"
                                 id="mobile-files-toggle"
                                 className="mobile-icon mobile-glass"
-                                hidden={!!page}
+                                // Where the sidebar lists the tabs, Files is in the tab row's "…".
+                                hidden={!!page || (headerTabs.inSidebar && !!project)}
                                 aria-label="Project files"
                                 aria-controls="mobile-project-files"
                                 aria-expanded={files.sidebar.open}
                                 onPointerEnter={preloadCodeEditor}
                                 onFocus={preloadCodeEditor}
-                                onClick={() => {
-                                  preloadCodeEditor();
-                                  files.select(scope, null);
-                                  files.sidebar.setOpen(true);
-                                }}
+                                onClick={openFiles}
                               >
                                 <FolderOpen />
                               </NativeHeaderButton>
@@ -1388,6 +1615,7 @@ function MobileWorkspaceContent({
                                   return (
                                     <MobileTabStrip
                                       project={project}
+                                      shareElsewhere={more}
                                       tab={tab}
                                       pane={pane}
                                       shown={shownIds}
@@ -1400,16 +1628,18 @@ function MobileWorkspaceContent({
                                       onPlace={placeTab}
                                       onNewTab={open}
                                       newTabAlone={headerTabs.inSidebar}
+                                      changesAside={bare}
                                       titled={headerTabs.inSidebar && !besideSidebar}
+                                      onFiles={headerTabs.inSidebar ? openFiles : undefined}
                                     />
                                   );
                                 }}
                               />
                             )}
                           </header>
-                          {(error || (host.message && !offline && !stopped)) && (
+                          {(error || listFailure) && (
                             <div role="alert" className="mobile-notice">
-                              <span>{error ?? host.message}</span>
+                              <span>{error ?? listFailure}</span>
                               <button
                                 onClick={() => {
                                   setError(null);
@@ -1424,11 +1654,28 @@ function MobileWorkspaceContent({
                               </button>
                             </div>
                           )}
-                          {workspace && !ready && reconnectNotice && (
-                            <p role="status" className="mobile-notice">
-                              Reconnecting… Saved project is read-only.
-                            </p>
-                          )}
+                          <ConnectionLine
+                            className="mobile-notice mobile-connection-line"
+                            notice={notice}
+                            host={
+                              machine
+                                ? {
+                                    machineId: machine.id,
+                                    label: machine.name,
+                                    connections: [],
+                                    preferredConnectionId: null,
+                                  }
+                                : null
+                            }
+                            organizationId={machine?.organizationId}
+                            trying={retryingHost}
+                            onRetry={() => {
+                              for (const kind of ["retry", "refresh"] as const)
+                                void hostAction({ kind }).catch((cause: unknown) =>
+                                  fail(cause, "Request failed"),
+                                );
+                            }}
+                          />
                           <TabVisibility value={!files.sidebar.open}>
                             <PaneVisibilityContext value={unobscured}>
                               <main
@@ -1449,6 +1696,11 @@ function MobileWorkspaceContent({
                                         host.machines.find((m) => m.id === host.machineId)?.name
                                       }
                                       workspace={workspace}
+                                      connectingTo={
+                                        unreachable || refused || unavailable
+                                          ? undefined
+                                          : connectingTo
+                                      }
                                       canEdit={canEdit}
                                       onStartChat={() =>
                                         project ? createTab("chat") : setAddingProject("open")
@@ -1521,32 +1773,34 @@ function MobileWorkspaceContent({
                                       }}
                                     >
                                       <PaneAsideContext value={item.pane.id !== pane.id}>
-                                        <ProjectFileLinks
-                                          // A chat stays where it started; the workspace may follow a terminal.
-                                          project={
-                                            item.pane.profile === "chat" && item.pane.directory
-                                              ? { ...project, directory: item.pane.directory }
-                                              : project
-                                          }
-                                        >
-                                          {item.pane.profile === "chat" ? (
-                                            <ChatPane
-                                              key={`${host.machineId}:${item.pane.id}`}
-                                              project={project}
-                                              tab={item.tab}
-                                              node={item.pane}
-                                              canEdit={canEdit}
-                                            />
-                                          ) : (
-                                            <TerminalPane
-                                              key={`${host.machineId}:${item.pane.id}:${item.pane.profile}:${item.pane.terminalProfile?.id}:${item.pane.terminalProfile?.version}`}
-                                              project={project}
-                                              tab={item.tab}
-                                              node={item.pane}
-                                              canEdit={canEdit}
-                                            />
-                                          )}
-                                        </ProjectFileLinks>
+                                        <SlimComposerContext value={strip}>
+                                          <ProjectFileLinks
+                                            // A chat stays where it started; the workspace may follow a terminal.
+                                            project={
+                                              item.pane.profile === "chat" && item.pane.directory
+                                                ? { ...project, directory: item.pane.directory }
+                                                : project
+                                            }
+                                          >
+                                            {item.pane.profile === "chat" ? (
+                                              <ChatPane
+                                                key={`${host.machineId}:${item.pane.id}`}
+                                                project={project}
+                                                tab={item.tab}
+                                                node={item.pane}
+                                                canEdit={canEdit}
+                                              />
+                                            ) : (
+                                              <TerminalPane
+                                                key={`${host.machineId}:${item.pane.id}:${item.pane.profile}:${item.pane.terminalProfile?.id}:${item.pane.terminalProfile?.version}`}
+                                                project={project}
+                                                tab={item.tab}
+                                                node={item.pane}
+                                                canEdit={canEdit}
+                                              />
+                                            )}
+                                          </ProjectFileLinks>
+                                        </SlimComposerContext>
                                       </PaneAsideContext>
                                     </section>
                                   ))
@@ -1632,22 +1886,11 @@ function MobileWorkspaceContent({
                                       </Button>
                                     }
                                   />
-                                ) : host.capabilities.remoteAccess &&
-                                  (host.machineId || firstMachine) &&
-                                  !workspace ? (
+                                ) : connectingTo ? (
                                   // Loading, not empty: no folder, no call to action, until the projects arrive.
                                   <div className="mobile-connecting" role="status">
                                     <LoaderCircle className="size-ds-icon-lg animate-spin text-fg-secondary" />
-                                    <p>
-                                      Connecting to{" "}
-                                      {(
-                                        firstMachine ??
-                                        host.machines.find(
-                                          (machine) => machine.id === host.machineId,
-                                        )
-                                      )?.name ?? "your machine"}
-                                      …
-                                    </p>
+                                    <p>Connecting to {connectingTo}…</p>
                                   </div>
                                 ) : (
                                   <EmptyState

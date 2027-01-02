@@ -205,6 +205,126 @@ test("Ctrl+D dictates in the focused agent pane, preserves drafts, and remains t
   }
 });
 
+test("Escape stops the turn when the chat draws again while the press is handled", async ({
+  page,
+}) => {
+  // Added before the app's own key listeners, so the chat draws between this one and its own: one
+  // press of a button here stands in for whatever else changes the chat at that moment.
+  await page.addInitScript(() => {
+    window.addEventListener(
+      "keydown",
+      (event) => {
+        if (event.key !== "Escape") return;
+        document
+          .querySelector<HTMLElement>('[data-redraw-on-escape] [aria-label="Changes"]')
+          ?.click();
+      },
+      true,
+    );
+  });
+  const { composer, dispose } = await workspace(page);
+  try {
+    await composer.fill("hold this turn");
+    await composer.press("Enter");
+    const pane = page.getByRole("region", { name: "Agent pane", exact: true });
+    const stop = pane.getByRole("button", { name: "Interrupt agent" });
+    await expect(stop).toBeEnabled();
+    await composer.fill("Unsent draft");
+    await pane.evaluate((element) => element.setAttribute("data-redraw-on-escape", ""));
+    await page.keyboard.press("Escape");
+    await expect(pane.getByRole("button", { name: "Changes", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(stop).toHaveCount(0);
+    await expect(composer).toHaveValue("Unsent draft");
+  } finally {
+    await dispose();
+  }
+});
+
+test("Escape stops a single chat's agent from its header in the toolbar", async ({ page }) => {
+  const { composer, dispose } = await workspace(page);
+  try {
+    await composer.fill("hold this turn");
+    await composer.press("Enter");
+    const stop = page.getByRole("button", { name: "Interrupt agent" });
+    await expect(stop).toBeEnabled();
+    await composer.fill("Unsent draft");
+    // The project's only tab: its chat's header moves up into the toolbar.
+    await page.getByRole("button", { name: "Close Terminal tab", exact: true }).click();
+    const pane = page.getByRole("region", { name: "Agent pane", exact: true });
+    const id = await pane.getAttribute("data-pane-id");
+    const header = page.locator(`[data-pane-header="${id}"]`);
+    await expect(header).toHaveCount(1);
+    await expect(pane.locator("[data-pane-header]")).toHaveCount(0);
+    // Escape in the name field leaves the rename and the turn.
+    await header.getByRole("button", { name: "Pane actions", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Rename pane", exact: true }).click();
+    const name = page.getByRole("textbox", { name: "Pane name", exact: true });
+    await expect(name).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(name).toHaveCount(0);
+    await expect(stop).toBeEnabled();
+    await header.focus();
+    await page.keyboard.press("Escape");
+    await expect(stop).toHaveCount(0);
+    await expect(composer).toHaveValue("Unsent draft");
+  } finally {
+    await dispose();
+  }
+});
+
+test("Escape right after opening Changes from its button closes Changes, not the turn", async ({
+  page,
+}) => {
+  const { composer, dispose } = await workspace(page);
+  try {
+    await composer.fill("hold this turn");
+    await composer.press("Enter");
+    const stop = page.getByRole("button", { name: "Interrupt agent" });
+    await expect(stop).toBeEnabled();
+    const toggle = page.getByRole("button", { name: "Changes", exact: true });
+    const panel = page.getByRole("complementary", { name: "Changes" });
+    await toggle.click();
+    await expect(panel).toBeVisible();
+    await expect(toggle).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(panel).toHaveCount(0);
+    await expect(stop).toBeEnabled();
+    // With Changes closed, the same key stops the turn.
+    await expect(toggle).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(stop).toHaveCount(0);
+
+    // The same in a split pane, where the button sits in the pane's own header.
+    await composer.fill("hold another turn");
+    await composer.press("Enter");
+    await expect(stop).toBeEnabled();
+    await page.keyboard.press("Control+Shift+p");
+    await page.keyboard.press("Enter");
+    await chooseProvider(page);
+    const panes = page.getByRole("region", { name: "Agent pane", exact: true });
+    await expect(panes).toHaveCount(2);
+    const first = panes.first();
+    await first.getByRole("button", { name: "Changes", exact: true }).click();
+    await expect(first.getByRole("complementary", { name: "Changes" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(first.getByRole("complementary", { name: "Changes" })).toHaveCount(0);
+    const running = first.getByRole("button", { name: "Interrupt agent" });
+    await expect(running).toBeEnabled();
+    // And with no turn running.
+    await page.keyboard.press("Escape");
+    await expect(running).toHaveCount(0);
+    await first.getByRole("button", { name: "Changes", exact: true }).click();
+    await expect(first.getByRole("complementary", { name: "Changes" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(first.getByRole("complementary", { name: "Changes" })).toHaveCount(0);
+  } finally {
+    await dispose();
+  }
+});
+
 test("Escape stops only the focused running agent, including from its header or during dictation", async ({
   page,
 }) => {

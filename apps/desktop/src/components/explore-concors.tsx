@@ -1,8 +1,7 @@
-import { ChevronRight, Cloud, Compass, Smartphone } from "lucide-react";
+import { ChevronRight, Cloud, Compass, Smartphone, Sparkles } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
-import { SETUP_STEPS } from "@/setup/model";
-import { isProjectWelcome, saveGuidedSetup, startSetup, useSetupRecord } from "@/setup/store";
-import { Progress } from "./ui/progress";
+import { closeExplore, useExplorePinned } from "@/setup/store";
+import { SidebarCard, SidebarCardPlace } from "./ui/sidebar-card";
 import { SidebarItem } from "./ui/sidebar-item";
 import { BotAvatar } from "@/team/avatars";
 import type { AddBotAction } from "@/team/bot-connect";
@@ -16,6 +15,107 @@ import {
   DropdownMenuSeparator,
 } from "./ui/dropdown-menu";
 
+interface Shortcut {
+  name: string;
+  detail: string;
+  icon: (size: "row" | "menu") => ReactNode;
+  open: () => void;
+  /** Opens the phone dialog, which gives focus back to this row when it closes. */
+  phone?: true;
+}
+
+function shortcuts(
+  addBot: AddBotAction | null,
+  onMachines: () => void,
+  onPhone: () => void,
+): Shortcut[] {
+  return [
+    ...(addBot
+      ? [
+          {
+            name: "Add a bot",
+            detail: addBot.connects
+              ? "Create one or connect Devin or Grok Bot."
+              : "Create a bot from a template.",
+            icon: (size: "row" | "menu") => (
+              <BotAvatar name="bot" size={size === "menu" ? 26 : 14} />
+            ),
+            open: addBot.open,
+          },
+        ]
+      : []),
+    {
+      name: "Machines",
+      detail: "Keep tasks running in the cloud or use your own server.",
+      icon: (size) => (
+        <Cloud aria-hidden className={size === "menu" ? "size-ds-icon-lg" : "size-ds-icon-sm"} />
+      ),
+      open: onMachines,
+    },
+    {
+      name: "Concors for iPhone",
+      detail: "Follow a task away from your desk.",
+      icon: (size) => (
+        <Smartphone
+          aria-hidden
+          className={size === "menu" ? "size-ds-icon-lg" : "size-ds-icon-sm"}
+        />
+      ),
+      open: onPhone,
+      phone: true,
+    },
+  ];
+}
+
+/**
+ * Explore Concors held open for someone new: the menu's shortcuts as a card in the sidebar's
+ * stack, from first run until they close it. Closed, it is the Explore Concors row and its menu.
+ */
+export function ExploreCard({
+  addBot,
+  onMachines,
+  whatsNew,
+}: {
+  addBot: AddBotAction | null;
+  onMachines: () => void;
+  /** For a guest, who has no account menu to find it in. */
+  whatsNew?: React.ComponentProps<typeof AccountMenu>["whatsNew"];
+}) {
+  const pinned = useExplorePinned();
+  const [phone, setPhone] = useState(false);
+  const phoneRow = useRef<HTMLButtonElement>(null);
+  const newsRow = useRef<HTMLButtonElement>(null);
+  return (
+    <>
+      <SidebarCardPlace show={pinned}>
+        <SidebarCard aria-label="Explore Concors" title="Explore Concors" onDismiss={closeExplore}>
+          {/* The rows' own 8 of padding lines their icons up with the title. */}
+          <div className="-mx-ds-2 mt-ds-1 -mb-ds-1">
+            {shortcuts(addBot, onMachines, () => setPhone(true)).map((shortcut) => (
+              <SidebarItem
+                key={shortcut.name}
+                ref={shortcut.phone ? phoneRow : undefined}
+                icon={shortcut.icon("row")}
+                label={shortcut.name}
+                onClick={shortcut.open}
+              />
+            ))}
+            {whatsNew && (
+              <SidebarItem
+                ref={newsRow}
+                icon={<Sparkles aria-hidden className="size-ds-icon-sm" />}
+                label="What’s new"
+                onClick={() => whatsNew.open(newsRow.current)}
+              />
+            )}
+          </div>
+        </SidebarCard>
+      </SidebarCardPlace>
+      <MobileAppDialog open={phone} onOpenChange={setPhone} returnFocus={phoneRow} />
+    </>
+  );
+}
+
 export function ExploreConcors({
   canSetup,
   addBot,
@@ -27,23 +127,12 @@ export function ExploreConcors({
   onMachines: () => void;
   guest: { whatsNew: React.ComponentProps<typeof AccountMenu>["whatsNew"] } | undefined;
 }) {
-  const record = useSetupRecord();
-  const resume = record.status === "done" ? record.resume : undefined;
+  const pinned = useExplorePinned();
   const trigger = useRef<HTMLButtonElement>(null);
   const openingNews = useRef(false);
   const [phone, setPhone] = useState(false);
-  const item = (icon: ReactNode, name: string, detail: string, open: () => void) => (
-    <DropdownMenuItem aria-label={name} onSelect={() => open()} className="gap-ds-3 py-ds-3">
-      <span className="grid size-(--ds-size-control-lg) shrink-0 place-items-center rounded-ds-md bg-fill-control">
-        {icon}
-      </span>
-      <span className="min-w-0">
-        <span className="block font-medium">{name}</span>
-        <span className="block text-xs text-fg-secondary">{detail}</span>
-      </span>
-      <ChevronRight className="ml-auto size-ds-icon-sm text-fg-secondary" />
-    </DropdownMenuItem>
-  );
+  // The card has these while it is open.
+  if (pinned) return null;
   return (
     <>
       <DropdownMenu>
@@ -64,55 +153,28 @@ export function ExploreConcors({
             openingNews.current = false;
           }}
         >
-          {resume && (
-            <>
-              <DropdownMenuItem
-                disabled={!canSetup}
-                onSelect={() => (isProjectWelcome(resume) ? startSetup() : saveGuidedSetup(resume))}
-                className="flex-col items-stretch gap-ds-2 py-ds-3"
-              >
-                <span className="flex items-center justify-between font-medium">
-                  Resume setup
-                  <span className="text-xs font-normal text-fg-secondary">
-                    {resume.step} of {SETUP_STEPS.length} complete
-                  </span>
-                </span>
-                <Progress decorative value={(resume.step / SETUP_STEPS.length) * 100} />
-                <span className="flex items-center justify-between text-fg-secondary">
-                  {isProjectWelcome(resume) ? "Welcome to Concors" : SETUP_STEPS[resume.step]}
-                  <ChevronRight aria-hidden className="size-ds-icon-sm" />
-                </span>
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-            </>
-          )}
-          {addBot &&
-            item(
-              <BotAvatar name="bot" size={26} />,
-              "Add a bot",
-              addBot.connects
-                ? "Create one or connect Devin or Grok Bot."
-                : "Create a bot from a template.",
-              addBot.open,
-            )}
-          {item(
-            <Cloud className="size-ds-icon-lg" />,
-            "Machines",
-            "Keep tasks running in the cloud or use your own server.",
-            onMachines,
-          )}
-          {item(
-            <Smartphone className="size-ds-icon-lg" />,
-            "Concors for iPhone",
-            "Follow a task away from your desk.",
-            () => setPhone(true),
-          )}
+          {shortcuts(addBot, onMachines, () => setPhone(true)).map((shortcut) => (
+            <DropdownMenuItem
+              key={shortcut.name}
+              aria-label={shortcut.name}
+              onSelect={() => shortcut.open()}
+              className="gap-ds-3 py-ds-3"
+            >
+              <span className="grid size-(--ds-size-control-lg) shrink-0 place-items-center rounded-ds-md bg-fill-control">
+                {shortcut.icon("menu")}
+              </span>
+              <span className="min-w-0">
+                <span className="block font-medium">{shortcut.name}</span>
+                <span className="block text-xs text-fg-secondary">{shortcut.detail}</span>
+              </span>
+              <ChevronRight className="ml-auto size-ds-icon-sm text-fg-secondary" />
+            </DropdownMenuItem>
+          ))}
           {guest && (
             <>
               <DropdownMenuSeparator />
               <DiscoveryItems
                 canSetup={canSetup}
-                hideSetup={!!resume}
                 {...guest}
                 onOpenNews={() => {
                   openingNews.current = true;

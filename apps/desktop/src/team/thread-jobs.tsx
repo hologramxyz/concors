@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { BotJob, TeamView, UpdateBotJob } from "@concors/api-client";
 import { BOT_JOB_CAPABILITY, QUEUED_COMPLETION_CAPABILITY } from "@concors/protocol";
 import { api } from "@/auth/api";
@@ -19,10 +19,14 @@ import { useFleet } from "@/machines/fleet-context";
 import { apiCache } from "@/data/api-resource";
 import { useTeam } from "./state";
 import { jobLabels, terminalJob } from "./job-control";
+import { heldByQueue } from "./ended-bot-work";
+import { HostJobsContext } from "./host-jobs";
 import { useProviders } from "./use-share-providers";
 import { useShareAction } from "./use-share-action";
 import { money } from "./credits";
 import { BotAvatar } from "./avatars";
+import { NeedsYouPill } from "@/personal/needs-you-pill";
+import { JobRequests, ReadOnlyRequest } from "./job-request";
 
 interface Scope {
   teamId: string;
@@ -44,11 +48,14 @@ interface SessionTarget {
 export function NewRequest({
   scope,
   bots,
+  initial,
   close,
   refresh,
 }: {
   scope: Scope | SessionTarget;
   bots: Bot[];
+  /** The bot already chosen on the way here, so the form opens on it. */
+  initial?: string | undefined;
   close: () => void;
   refresh: () => void;
 }) {
@@ -57,7 +64,7 @@ export function NewRequest({
   const fleet = useFleet();
   const providers = useProviders(target ? null : fleet);
   const { run, busy, error } = useShareAction();
-  const [botId, pick] = useState(bots[0]?.id);
+  const [botId, pick] = useState(initial ?? bots[0]?.id);
   const [machineId, selectMachine] = useState<string>();
   const [projectId, selectProject] = useState<string>();
   const [provider, selectProvider] = useState<string>();
@@ -310,13 +317,16 @@ export function JobProgress({
   bot,
   refresh,
   inSession = false,
+  repliedAt,
 }: {
   inSession?: boolean;
   job: BotJob;
   bot: Bot | undefined;
   refresh: () => void;
+  /** When the person last wrote in the chat this card is in (see JobRequests). */
+  repliedAt?: string | undefined;
 }) {
-  const { user } = useTeam();
+  const { user, data } = useTeam();
   const fleet = useFleet();
   const { run, busy, error } = useShareAction();
   const [editing, edit] = useState(false);
@@ -336,59 +346,100 @@ export function JobProgress({
   );
   const resume = job.status !== "working";
   const needsInput = !resume && chats?.some((a) => a.status === "needs_input" || a.pending?.length);
+  // The chat's queue is paused with the bot's instruction still in it: nothing is running yet.
+  const held = !needsInput && chats?.some((a) => heldByQueue(job, a));
+  // The chat's own request, answered here: only by its host, on a machine that is connected. In
+  // the coding chat the request is already above the composer, so the card does not repeat it.
+  const requests = !inSession && machine && chats?.length ? { machine, chats } : null;
+  const asks = !!requests && !resume && chats?.some((a) => a.pending.length);
+  // Someone who reads the task sees who it waits on. The request itself stays private to its host.
+  const waitsOn =
+    !mine && job.status === "needs_input"
+      ? (data.data?.members.find((m) => m.id === job.hostId)?.name ?? "its host")
+      : "";
 
   return (
     <article
       data-bot-job={job.id}
-      className="my-ds-3 grid gap-ds-2 rounded-ds-lg border border-border p-ds-3 text-ui wrap-anywhere"
+      className="@container my-ds-3 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-ds-2 rounded-ds-lg border border-border p-ds-3 text-ui wrap-anywhere"
     >
       <div className="flex items-center justify-between gap-ds-2 text-xs text-fg-secondary">
         <span className="flex min-w-0 items-center gap-ds-1">
           {bot && <BotAvatar name={bot.name} appearance={bot.appearance} size={18} />}
           <span className="truncate">
-            {bot?.name ?? "Bot"} · Step {job.steps} of {job.maxSteps}
+            {bot?.name ?? "Bot"} Step {job.steps} of {job.maxSteps}
           </span>
         </span>
-        <strong className="shrink-0 text-fg-primary">
-          {needsInput ? jobLabels.needs_input : jobLabels[job.status]}
-        </strong>
+        {waitsOn ? (
+          <span className="shrink-0">Waiting for {waitsOn}</span>
+        ) : needsInput || job.status === "needs_input" ? (
+          <NeedsYouPill />
+        ) : (
+          <strong className="shrink-0 text-fg-primary">
+            {held ? jobLabels.waiting : jobLabels[job.status]}
+          </strong>
+        )}
       </div>
-      <div className="font-medium">{job.goal}</div>
+      {!(job.shared && editing && !terminalJob(job)) && (
+        <div className="font-medium">{job.goal}</div>
+      )}
       {editing && !terminalJob(job) ? (
-        <Field label="Done when">
+        // A chat is shared with a note and nothing else, so that note is what Edit changes.
+        <Field label={job.shared ? "Note" : "Done when"}>
           <Textarea
             value={condition}
-            maxLength={600}
+            maxLength={job.shared ? 1200 : 600}
             onChange={(e) => setCondition(e.currentTarget.value)}
           />
         </Field>
       ) : (
-        <p className="text-fg-secondary">
-          <span className="font-medium text-fg-primary">Done when</span> {job.doneWhen}
-        </p>
+        // One nobody typed is the server's to plan with, not the host's to read as theirs, and a
+        // shared chat shows none: an older one still goes to the bot.
+        !job.shared &&
+        !job.doneWhenUnset && (
+          <p className="text-fg-secondary">
+            <span className="font-medium text-fg-primary">Done when</span> {job.doneWhen}
+          </p>
+        )
       )}
-      {needsInput ? (
-        <p>Review the decision in Tasks or open the coding chat.</p>
+      {needsInput && !requests ? (
+        // In the chat itself there is nowhere to send the person: what it waits for is below.
+        <p>
+          {inSession
+            ? "It is waiting for your answer in this chat."
+            : "Review the decision in Tasks or open the coding chat."}
+        </p>
       ) : (
-        job.progress && <p>{job.progress}</p>
+        !asks &&
+        (held || job.progress) && (
+          <p>{held ? "Waiting for the chat’s queue to resume." : job.progress}</p>
+        )
+      )}
+      {waitsOn && <ReadOnlyRequest host={waitsOn} />}
+      {/* One instance through a stop, so it remembers a request that went unanswered. */}
+      {requests && (!resume || job.status === "stopped") && (
+        <JobRequests job={job} fleet={fleet} repliedAt={repliedAt} {...requests} />
       )}
       {!inSession &&
         machine &&
-        chats?.map((a) => (
-          <Button
-            key={a.id}
-            size="sm"
-            variant="secondary"
-            className="justify-start"
-            onClick={() => fleet?.visit(machine.host, { kind: "agent", id: a.id })}
-          >
-            <span className="truncate">
-              {a.status === "needs_input" || a.pending?.length
-                ? "Review decision"
-                : "Open " + (a.name || "chat")}
-            </span>
-          </Button>
-        ))}
+        chats
+          ?.filter((a) => !requests || resume || !(a.status === "needs_input" || a.pending.length))
+          .map((a) => (
+            <Button
+              key={a.id}
+              size="sm"
+              variant="secondary"
+              className="max-w-full justify-self-start"
+              onClick={() => fleet?.visit(machine.host, { kind: "agent", id: a.id })}
+            >
+              <span className="truncate">
+                {/* What a stopped task's chat asks now is for later work, not this task. */}
+                {job.status !== "stopped" && (a.status === "needs_input" || a.pending?.length)
+                  ? "Review decision"
+                  : "Open " + (a.name || "chat")}
+              </span>
+            </Button>
+          ))}
       {mine && !terminalJob(job) && (
         <div className="flex flex-wrap gap-ds-1">
           {editing ? (
@@ -396,7 +447,13 @@ export function JobProgress({
               <Button
                 size="sm"
                 disabled={busy || !condition.trim()}
-                onClick={() => update({ kind: "edit", doneWhen: condition.trim() })}
+                onClick={() =>
+                  update(
+                    job.shared
+                      ? { kind: "edit", goal: condition.trim() }
+                      : { kind: "edit", doneWhen: condition.trim() },
+                  )
+                }
               >
                 Save
               </Button>
@@ -421,7 +478,7 @@ export function JobProgress({
                 variant="ghost"
                 disabled={busy}
                 onClick={() => {
-                  setCondition(job.doneWhen);
+                  setCondition(job.shared ? job.goal : job.doneWhenUnset ? "" : job.doneWhen);
                   edit(true);
                 }}
               >
@@ -452,7 +509,47 @@ export function JobProgress({
   );
 }
 
-export function ThreadJobs(scope: Scope) {
+/**
+ * A bot's tasks under the message that asked for them, in the person's own chat with the bot. The
+ * chat is private to them, so these are their own tasks, read from the index of what their
+ * machines host.
+ */
+export function MessageJobs({
+  teamId,
+  roomId,
+  messageId,
+  bots,
+  repliedAt,
+}: {
+  teamId: string;
+  roomId: string;
+  messageId: string;
+  bots: Bot[];
+  repliedAt?: string | undefined;
+}) {
+  const index = useContext(HostJobsContext);
+  const jobs = index?.data?.filter(
+    (j) => j.teamId === teamId && j.roomId === roomId && j.threadId === messageId,
+  );
+  if (!index || !jobs?.length) return null;
+  return jobs.map((job) => (
+    <JobProgress
+      key={job.id}
+      job={job}
+      bot={bots.find((b) => b.id === job.botId)}
+      refresh={() => void index.refresh()}
+      repliedAt={repliedAt}
+    />
+  ));
+}
+
+export function ThreadJobs({
+  askOnly = false,
+  ...scope
+}: Scope & {
+  /** The conversation already shows the thread's tasks (bot-task.tsx). */
+  askOnly?: boolean;
+}) {
   const { data, activeTeam, home } = useTeam();
   const { teamId, roomId, threadId } = scope;
   const [open, setOpen] = useState(false);
@@ -473,7 +570,7 @@ export function ThreadJobs(scope: Scope) {
     }
   }, [teamId, roomId, threadId, enabled]);
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || askOnly) return;
     const control = generation.current;
     let active = true;
     let timer: number;
@@ -487,18 +584,18 @@ export function ThreadJobs(scope: Scope) {
       control.value++;
       clearTimeout(timer);
     };
-  }, [load, enabled]);
+  }, [load, enabled, askOnly]);
   const refresh = () => {
     void load();
     void data.refresh();
     apiCache().invalidate("team-room:" + teamId + ":" + roomId);
   };
   const room = data.data?.rooms.find((r) => r.id === roomId && r.kind === "channel");
-  if (!enabled || !room || !rows) return null;
+  if (!enabled || !room || (!rows && !askOnly)) return null;
   const bots = data.data?.bots.filter((b) => room.bots.includes(b.id) && !b.externalProvider) ?? [];
   return (
     <>
-      {rows.map((job) => (
+      {rows?.map((job) => (
         <JobProgress
           key={job.id}
           job={job}
@@ -515,5 +612,44 @@ export function ThreadJobs(scope: Scope) {
         <NewRequest scope={scope} bots={bots} close={() => setOpen(false)} refresh={refresh} />
       )}
     </>
+  );
+}
+
+/** Under the message a chat was shared with: its bot waiting for the host, who hands it back here.
+ * Changing that message changes the bot's note, which pauses it. */
+export function SharePaused({ messageId }: { messageId: string }) {
+  const { user, data, soloData } = useTeam();
+  const index = useContext(HostJobsContext);
+  const { run, busy, error } = useShareAction();
+  const job = index?.data?.find(
+    (j) => j.shared && j.threadId === messageId && j.hostId === user && j.status === "paused",
+  );
+  if (!index || !job) return null;
+  const bot = [data.data, soloData.data]
+    .flatMap((view) => view?.bots ?? [])
+    .find((b) => b.id === job.botId);
+  return (
+    <div data-share-paused className="mt-ds-1 flex flex-wrap items-center gap-ds-2 text-xs">
+      <span className="text-fg-secondary">
+        <span className="font-medium text-fg-primary">
+          {bot?.name ?? "Bot"} {jobLabels.paused}
+        </span>{" "}
+        {job.progress.replace(/^Paused\.\s*/, "")}
+      </span>
+      <Button
+        size="sm"
+        variant="secondary"
+        disabled={busy}
+        onClick={() =>
+          void run(async () => {
+            await api.updateBotJob(job.teamId, job.id, { kind: "resume" });
+            await index.refresh();
+          })
+        }
+      >
+        Hand back
+      </Button>
+      {error}
+    </div>
   );
 }

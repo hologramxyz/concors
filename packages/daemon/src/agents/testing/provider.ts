@@ -1,3 +1,4 @@
+import { setTimeout as pause } from "node:timers/promises";
 import { agentProviderName, type AgentProviderId } from "@concors/protocol";
 import type { AgentPlanUsage } from "@concors/protocol";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -405,6 +406,35 @@ export class TestAgentProvider implements AgentProvider {
       void this.supervisorControlRun(turnId).catch(() => this.finish("failed", turnId));
       return { turn: { id: turnId, status: "inProgress", items: [] } };
     }
+    if (text.startsWith("release-checklist")) {
+      const turnId = this.turnId;
+      void this.releaseChecklist(turnId, text.includes("without Linux")).catch(() =>
+        this.finish("failed", turnId),
+      );
+      return { turn: { id: turnId, status: "inProgress", items: [] } };
+    }
+    if (text.startsWith("Try that again")) {
+      // Long enough to be stopped.
+      const turnId = this.turnId;
+      setTimeout(() => this.reply(turnId, "The nightly build passes again."), 4000);
+      return { turn: { id: turnId, status: "inProgress", items: [] } };
+    }
+    if (text === "signed-out") {
+      const turnId = this.turnId;
+      setTimeout(
+        () =>
+          this.emit("turn/completed", {
+            turn: {
+              id: turnId,
+              status: "failed",
+              items: [],
+              error: { message: "Not logged in. Please run codex login." },
+            },
+          }),
+        1500,
+      );
+      return { turn: { id: turnId, status: "inProgress", items: [] } };
+    }
     if (text === "primitive-usage-limit") {
       // The account ran out: how Codex fails a turn when the plan's limit is reached.
       const turnId = this.turnId;
@@ -423,6 +453,53 @@ export class TestAgentProvider implements AgentProvider {
           }),
         50,
       );
+      return { turn: { id: this.turnId, status: "inProgress", items: [] } };
+    }
+    if (text === "primitive-usage-limit-codex-resets") {
+      // As Codex runs out: the failed turn names no reset, and the rate limits show the full window.
+      const turnId = this.turnId;
+      this.exhaustedUntil = Date.now() + 10_000;
+      setTimeout(
+        () =>
+          this.emit("turn/completed", {
+            turn: {
+              id: turnId,
+              status: "failed",
+              items: [],
+              error: {
+                message: "You've hit your usage limit.",
+                codexErrorInfo: "usageLimitExceeded",
+              },
+            },
+          }),
+        50,
+      );
+      return { turn: { id: this.turnId, status: "inProgress", items: [] } };
+    }
+    if (text === "primitive-usage-limit-resets") {
+      // As Claude runs out: it names the reset as it happens, says so, and the turn fails.
+      const turnId = this.turnId;
+      this.emit("account/limitReached", {
+        resetsAt: new Date(Date.now() + 10_000).toISOString(),
+      });
+      setTimeout(() => {
+        this.emit("item/completed", {
+          turnId,
+          item: {
+            id: `limit-${turnId}`,
+            type: "agentMessage",
+            text: "You've hit your 5-hour limit",
+          },
+        });
+        this.emit("turn/completed", {
+          turn: {
+            id: turnId,
+            status: "failed",
+            items: [],
+            error: { message: "Usage limit reached" },
+          },
+        });
+      }, 50);
       return { turn: { id: this.turnId, status: "inProgress", items: [] } };
     }
     if (text === "primitive-long-question") {
@@ -974,6 +1051,15 @@ export class TestAgentProvider implements AgentProvider {
           },
         });
       }
+      if (text.includes("web-links")) {
+        this.emit("item/completed", {
+          item: {
+            id: `web-links-${this.turnId}`,
+            type: "agentMessage",
+            text: "See [the plain site](http://example.com/page) or [the secure site](https://example.com/page).",
+          },
+        });
+      }
       if (text === "Publish the demo and download") {
         this.emit("item/completed", {
           item: {
@@ -1118,6 +1204,49 @@ export class TestAgentProvider implements AgentProvider {
         }, 150);
     }
     return { turn: { id: this.turnId, status: "inProgress", items: [] } };
+  }
+  /** A bot's coding chat in a channel: a plan it works through, with one question on the way. */
+  private async releaseChecklist(turnId: string, followUp: boolean) {
+    if (followUp) {
+      await pause(1500);
+      return this.reply(turnId, "Checklist is ready: 8 items, Linux left out.");
+    }
+    const steps = ["Read open pull requests", "Check the runners", "Write the list", "Share it"];
+    const plan = (active: number) =>
+      this.emit("turn/plan/updated", {
+        plan: steps.map((step, index) => ({
+          step,
+          status: index < active ? "completed" : index === active ? "inProgress" : "pending",
+        })),
+      });
+    const read = { id: `release-read-${turnId}`, type: "fileRead", path: "CHANGELOG.md" };
+    const pace = Number(process.env["CONCORS_RELEASE_PACE_MS"] ?? 8000);
+    plan(0);
+    await pause(pace / 2);
+    plan(1);
+    this.emit("item/started", { item: { ...read, status: "inProgress" } });
+    await pause(pace);
+    this.emit("item/completed", { item: { ...read, output: "0.21" } });
+    plan(2);
+    await this.onRequest(
+      "item/tool/requestUserInput",
+      {
+        threadId: this.threadId,
+        turnId,
+        itemId: "release-question",
+        questions: [
+          {
+            id: "windows",
+            header: "Windows",
+            question: "Should the Windows runner failure block the release?",
+          },
+        ],
+      },
+      "release-question-1",
+    );
+    plan(3);
+    await pause(pace);
+    this.reply(turnId, "Checklist is ready: 9 items, 2 still failing on main.");
   }
   private async reviewWorkspace(turnId: string) {
     const itemId = `review-${turnId}`;
@@ -1367,6 +1496,8 @@ export class TestAgentProvider implements AgentProvider {
       },
     });
   }
+  /** Until when the session window reads as used up. */
+  private exhaustedUntil = 0;
   /** Fixed windows, including a model-scoped weekly one, so tests can read real bars. */
   async planUsage(): Promise<AgentPlanUsage> {
     return {
@@ -1378,8 +1509,10 @@ export class TestAgentProvider implements AgentProvider {
         {
           id: "five-hour",
           label: "Session",
-          usedPercent: 42,
-          resetsAt: new Date(Date.now() + 2 * 3_600_000).toISOString(),
+          usedPercent: this.exhaustedUntil > Date.now() ? 100 : 42,
+          resetsAt: new Date(
+            this.exhaustedUntil > Date.now() ? this.exhaustedUntil : Date.now() + 2 * 3_600_000,
+          ).toISOString(),
         },
         {
           id: "weekly",

@@ -21,6 +21,14 @@ const phoneContext = {
 };
 
 /** Reads the screen's headings as fast as it can until `done`, so a brief one is not missed. */
+/** The open project's button: a phone has none over the chat, so its row in the open sidebar. */
+function opened(ui: FrameLocator, name: string) {
+  return ui
+    .locator(".mobile-header .mobile-picker, .mobile-sidebar [data-workspace-row] > button")
+    .filter({ hasText: name })
+    .first();
+}
+
 async function headingsUntil(ui: FrameLocator, done: () => Promise<boolean>) {
   const seen = new Set<string>();
   const deadline = Date.now() + 60_000;
@@ -145,7 +153,7 @@ test("a phone whose only machine is offline says so, and opens it once it is bac
         machine.setAvailability("connectable");
         // Light taps Check again; dark leaves the phone alone, which must notice by itself.
         if (colorScheme === "light") await ui.getByRole("button", { name: "Check again" }).click();
-        await expect(ui.getByRole("button", { name: "Phone offline" }).first()).toBeVisible({
+        await expect(opened(ui, "Phone offline")).toBeVisible({
           timeout: 60_000,
         });
         await expect(notice).toHaveCount(0);
@@ -253,7 +261,7 @@ for (const colorScheme of ["light", "dark"] as const) {
         machine.setListing({ twin: false });
         await ui.getByRole("button", { name: "Check again" }).click();
         await ui.getByRole("button", { name: "Open Second machine" }).click();
-        await expect(ui.getByRole("button", { name: "Phone linked" }).first()).toBeVisible({
+        await expect(opened(ui, "Phone linked")).toBeVisible({
           timeout: 60_000,
         });
         await expect(notice).toHaveCount(0);
@@ -274,7 +282,7 @@ for (const colorScheme of ["light", "dark"] as const) {
         await expect(notice).toBeVisible({ timeout: 60_000 });
         await expect(ui.getByText(banner)).toHaveCount(0);
         machine.setAvailability("connectable");
-        await expect(ui.getByRole("button", { name: "Phone linked" }).first()).toBeVisible({
+        await expect(opened(ui, "Phone linked")).toBeVisible({
           timeout: 60_000,
         });
         await expect(notice).toHaveCount(0);
@@ -310,7 +318,7 @@ test("a saved machine link recovers when that machine comes back online", async 
     const machine = await managedHost(phone);
     const link = "http://localhost:8088/session?machineId=second-machine";
     const ui = phone.frameLocator('iframe[title="Concors project"]');
-    const project = ui.getByRole("button", { name: "Saved project" }).first();
+    const project = opened(ui, "Saved project");
     await phone.goto(link);
     await expect(project).toBeVisible({ timeout: 60_000 });
 

@@ -1,6 +1,18 @@
 import { expect, it } from "vitest";
-import { devinSessions, type TeamView } from "@concors/api-client";
-import { devinBlockedLine, devinDoneInView, devinSummary, devinTasks } from "./devin-tasks";
+import {
+  botTasks as botTaskList,
+  devinSessions,
+  grokTasks as grokTaskList,
+  type TeamView,
+} from "@concors/api-client";
+import {
+  connectedTasks,
+  devinBlockedLine,
+  devinDoneInView,
+  devinSummary,
+  devinTasks,
+  grokTasks,
+} from "./devin-tasks";
 import { allValues, filterDevin, sectionsFor, taskChoices } from "./task-view";
 
 const session = {
@@ -68,12 +80,17 @@ it("keeps Devin-only sections visible without putting finished reports in Needs 
     [session, { ...session, id: "result", stage: "Ready for review" }],
     [],
   );
-  const choices = taskChoices([], true);
+  const choices = taskChoices([], ["Devin"]);
   const groups = sectionsFor([], choices, filters, { group: "Status", empty: false }, sessions);
-  expect(groups.map((g) => [g.title, g.sessions[0]?.id])).toEqual([
-    ["In progress", session.id],
-    ["Completed", "result"],
-  ]);
+  expect(groups.map((g) => [g.title, g.sessions[0]?.id])).toEqual([["In progress", session.id]]);
+  // A finished Devin session is done: it shows once the Status filter asks for Done.
+  const done = { ...filters, Status: "Done" };
+  expect(
+    sectionsFor([], choices, done, { group: "Status", empty: false }, sessions).map((g) => [
+      g.title,
+      g.sessions[0]?.id,
+    ]),
+  ).toEqual([["Done", "result"]]);
   for (const group of ["None", "Agent", "Project", "Machine"] as const) {
     const sections = sectionsFor([], choices, filters, { group, empty: false }, sessions);
     expect(sections.flatMap((s) => s.sessions)).toEqual(sessions);
@@ -89,4 +106,84 @@ it("filters Devin by agent and status and excludes it from machine-specific scop
   for (const field of ["Project", "Repository", "Machine", "Status", "Agent"]) {
     expect(filterDevin(sessions, { ...filters, [field]: "other" }, order)).toEqual([]);
   }
+});
+
+const asked = {
+  id: "message-a",
+  botId: "bot-2",
+  roomId: "room-a",
+  title: "Draft the launch post",
+  stage: "Working",
+  updatedAt: "2026-12-26T00:00:00.000Z",
+} as const;
+
+it("lists Grok tasks under their own agent, latest first beside Devin's", () => {
+  const bots = [{ id: "bot-2", name: "writer", appearance: null }] as unknown as TeamView["bots"];
+  const devin = devinTasks([session], bots);
+  const grok = grokTasks([asked, { ...asked, id: "message-b", stage: "Done" }], bots);
+  expect(grok.map((row) => [row.agent, row.owner?.name])).toEqual([
+    ["Grok Bot", "writer"],
+    ["Grok Bot", "writer"],
+  ]);
+  const rows = connectedTasks(devin, grok);
+  expect(rows.map((row) => row.id)).toEqual(["message-a", "message-b", session.id]);
+  expect(connectedTasks(devin, [])).toBe(devin);
+  const choices = taskChoices([], ["Devin", "Grok Bot"]);
+  expect(choices.Agent.map((option) => option.name)).toEqual(["Devin", "Grok Bot"]);
+  const order = { order: "Updated", reverse: false } as const;
+  // Done tasks show only when the Status filter asks for them.
+  expect(filterDevin(rows, { ...filters, Agent: "Grok Bot" }, order)).toEqual([grok[0]]);
+  expect(filterDevin(rows, { ...filters, Agent: "Grok Bot", Status: "Done" }, order)).toEqual([
+    grok[1],
+  ]);
+  expect(filterDevin(rows, { ...filters, Agent: "Devin" }, order)).toEqual(devin);
+  const byAgent = sectionsFor([], choices, filters, { group: "Agent", empty: false }, rows);
+  expect(byAgent.map((g) => [g.title, g.sessions.length])).toEqual([
+    ["Devin", 1],
+    ["Grok Bot", 2],
+  ]);
+  const byStatus = sectionsFor([], choices, filters, { group: "Status", empty: false }, rows);
+  expect(byStatus.map((g) => [g.title, g.sessions.map((s) => s.id)])).toEqual([
+    ["In progress", ["message-a", session.id]],
+  ]);
+  const done = { ...filters, Status: "Done" };
+  const byDone = sectionsFor([], choices, done, { group: "Status", empty: false }, rows);
+  expect(byDone.map((g) => [g.title, g.sessions.map((s) => s.id)])).toEqual([
+    ["Done", ["message-b"]],
+  ]);
+  const byMachine = sectionsFor([], choices, filters, { group: "Machine", empty: false }, rows);
+  expect(byMachine.map((g) => g.title)).toEqual(["Grok Bot", "Devin"]);
+});
+
+it("rejects a Grok stage other than waiting or answered", () => {
+  expect(grokTaskList.safeParse({ tasks: [asked] }).success).toBe(true);
+  expect(grokTaskList.safeParse({ tasks: [{ ...asked, stage: "Needs you" }] }).success).toBe(false);
+});
+
+it("lists a prompt-connected Devin's work under Devin, opening its chat", () => {
+  const bots = [{ id: "bot-3", name: "helper", appearance: null }] as unknown as TeamView["bots"];
+  const sent = { ...asked, id: "message-c", botId: "bot-3", provider: "devin" } as const;
+  expect(botTaskList.safeParse({ tasks: [sent] }).success).toBe(true);
+  expect(botTaskList.safeParse({ tasks: [asked] }).success).toBe(false);
+  const [row] = grokTasks([sent], bots);
+  expect(row).toMatchObject({ agent: "Devin", roomId: asked.roomId, owner: { name: "helper" } });
+  expect(row?.url).toBeUndefined();
+  expect(grokTasks([{ ...asked, provider: "grok-bot" }], bots)[0]?.agent).toBe("Grok Bot");
+  const rows = connectedTasks(devinTasks([session], bots), [row!]);
+  const choices = taskChoices([], ["Devin"]);
+  const byAgent = sectionsFor([], choices, filters, { group: "Agent", empty: false }, rows);
+  expect(byAgent.map((g) => [g.title, g.sessions.length])).toEqual([["Devin", 2]]);
+});
+
+it("titles a Grok task by what was asked, not the bots it was sent to", () => {
+  const bots = [{ name: "atlas" }, { name: "Nova" }] as unknown as TeamView["bots"];
+  const title = (text: string) => grokTasks([{ ...asked, title: text }], bots)[0]?.title;
+  expect(title("@atlas @nova Draft the launch email")).toBe("Draft the launch email");
+  expect(title("Ask @atlas for the numbers")).toBe("Ask @atlas for the numbers");
+  expect(title("@atlas @acme/ui fails to build")).toBe("@acme/ui fails to build");
+  expect(title("@acme/ui fails to build")).toBe("@acme/ui fails to build");
+  expect(title("@atlas")).toBe("@atlas");
+  expect(title("@atlas @nova")).toBe("@atlas @nova");
+  // A first line of mentions only, as the mention picker leaves it, keeps them.
+  expect(title("@atlas @nova ")).toBe("@atlas @nova");
 });

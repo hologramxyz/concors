@@ -9,7 +9,12 @@ import {
 } from "@concors/protocol";
 import { describe, expect, it, vi } from "vitest";
 
-import { DaemonConnection, DaemonConnectionError, type WebSocketLike } from "./connection.ts";
+import {
+  DaemonConnection,
+  DaemonConnectionError,
+  DisconnectedError,
+  type WebSocketLike,
+} from "./connection.ts";
 import { describeDaemonEndpoint } from "./endpoint.ts";
 
 /** In-memory WebSocket double that lets a test play the daemon's side of the conversation. */
@@ -1270,6 +1275,11 @@ describe("schedule replica lifecycle", () => {
     const interrupted = connection.requestSchedule({ kind: "list" }, id);
     socket.serverClose();
     await expect(interrupted).rejects.toThrow("disconnected");
+    // One lost on its way may have gone through; one asked for now was never sent.
+    await expect(interrupted).rejects.not.toBeInstanceOf(DisconnectedError);
+    await expect(connection.requestSchedule({ kind: "list" }, id)).rejects.toBeInstanceOf(
+      DisconnectedError,
+    );
     expect(connection.schedules).toBeNull();
     expect(listener).toHaveBeenLastCalledWith(null);
   });

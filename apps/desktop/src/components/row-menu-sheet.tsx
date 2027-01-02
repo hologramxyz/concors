@@ -20,6 +20,7 @@ export function RowMenuSheet({
   icon,
   opened,
   disabled = false,
+  triggerProps,
 }: {
   /** The trigger's accessible name. */
   label: string;
@@ -36,6 +37,8 @@ export function RowMenuSheet({
   opened?: { returnFocus(): HTMLElement | null } | undefined;
   /** The trigger stays in place but can't be used, as during a quick workspace save. */
   disabled?: boolean;
+  /** Marks on the trigger for what looks it up, as the New tab sheet does to give focus back. */
+  triggerProps?: Record<`data-${string}`, string>;
 }) {
   const [open, setOpen] = useState(!!opened);
   const next = useRef<(() => void) | null>(null);
@@ -50,6 +53,7 @@ export function RowMenuSheet({
     <>
       {!opened && (
         <button
+          {...triggerProps}
           ref={trigger}
           type="button"
           aria-label={label}

@@ -29,6 +29,7 @@ import { botProfile } from "./bot-profile";
 import { ModelPicker } from "./model-picker";
 import { runners, type Runner } from "./bot-runners";
 import { ModelLogo } from "./model-logo";
+import { addableBots } from "./addable-bots";
 import { useSubmit } from "./use-submit";
 import { shortModelName, useTeam } from "./state";
 import { Checkbox } from "@/components/ui/choice";
@@ -313,7 +314,9 @@ function RoomDialog({ mode, roomId, onClose }: ConversationProps & { mode: "chan
     go("room", result.id);
   });
   if (!team || !view) return null;
-  const usable = view?.bots.filter((b) => b.canDm && !b.externalProvider) ?? [];
+  const externalChannels = home.data?.externalChannels;
+  const usable = addableBots(view, { user, externalChannels });
+  const connected = usable.some((b) => b.externalProvider);
   const title = {
     channel: solo ? "Channel with my bots" : "New channel",
     add: room ? (
@@ -330,7 +333,9 @@ function RoomDialog({ mode, roomId, onClose }: ConversationProps & { mode: "chan
       : "Anyone in the channel can mention a team bot. Private bots can’t join team channels.",
     add: solo
       ? "Choose which of your managed bots to add."
-      : "Only team bots can join. Private bots stay in your bot chats.",
+      : connected
+        ? "Team bots and your connected bots can join. Anyone in the channel can then mention them."
+        : "Only team bots can join. Private bots stay in your bot chats.",
   }[mode];
   const submit = {
     channel: "Create channel",

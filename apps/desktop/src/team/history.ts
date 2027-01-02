@@ -24,6 +24,7 @@ export function displacedPage(previous: TeamRoomView, latest: TeamRoomView): His
       reactions: previous.reactions.filter((r) => ids.has(r.messageId)),
       savedIds: previous.savedIds?.filter((id) => ids.has(id)),
       actions: previous.actions.filter((a) => cards.has(a.id)),
+      ...(previous.tasks && { tasks: previous.tasks.filter((t) => ids.has(t.messageId)) }),
       turns: previous.turns.filter((t) => ids.has(t.messageId)),
     },
   };

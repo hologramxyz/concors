@@ -27,6 +27,7 @@ import type {
 } from "@concors/protocol";
 import { Button } from "@/components/ui/button";
 import { cn } from "cn";
+import { useBotPlacement } from "@/team/bot-placement";
 import { PaneLayout } from "./pane-layout";
 import { VisitedTab } from "./visited-tab";
 import { useRetainedProjects } from "./retained-projects";
@@ -111,6 +112,7 @@ export function ProjectWorkspace({
   const band = useContext(WindowBandContext);
   // Keep space for the tab, the new-tab menu and window dragging on narrow windows.
   const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
+  const botsAtEnd = useBotPlacement().placement === "top";
   const [roomForToolbar, setRoomForToolbar] = useState(false);
   useLayoutEffect(() => {
     if (!band) return;
@@ -356,36 +358,37 @@ export function ProjectWorkspace({
               data-workspace-tab-row
               data-tauri-drag-region={titleBar ? "true" : undefined}
               className="flex min-w-0 flex-1 items-center gap-2 select-none"
+              // On the row, not the tabs: a tab dropped in the blank band past them still moves.
+              onDragOver={(event) => {
+                const drag = tabDrag;
+                const list = tabList.current;
+                if (!canEdit || !list || !drag || drag.dropped || drag.projectId !== project.id)
+                  return;
+                event.preventDefault();
+                event.dataTransfer.dropEffect = "move";
+                list.scrollLeft += tabDragEdgeScroll(event.clientX, list.getBoundingClientRect());
+                const to = tabDropIndex(drag, tabListX(list, event.clientX));
+                if (to !== drag.to) setTabDrag({ ...drag, to });
+              }}
+              onDrop={(event) => {
+                const drag = tabDrag;
+                if (!drag || drag.dropped || drag.projectId !== project.id) return;
+                event.preventDefault();
+                if (!canEdit || drag.to === drag.from) return setTabDrag(null);
+                setTabDrag({ ...drag, dropped: true });
+                onCommand({
+                  kind: "tab.move",
+                  projectId: project.id,
+                  expectedVersion: project.version,
+                  tabId: drag.tabId,
+                  index: drag.to,
+                });
+              }}
             >
               <div
-                className="flex min-w-0 flex-1 items-center gap-1"
+                className={cn("flex min-w-0 items-center gap-1", !botsAtEnd && "flex-1")}
                 data-tauri-drag-region={titleBar ? "true" : undefined}
                 aria-label="Project tabs"
-                onDragOver={(event) => {
-                  const drag = tabDrag;
-                  const list = tabList.current;
-                  if (!canEdit || !list || !drag || drag.dropped || drag.projectId !== project.id)
-                    return;
-                  event.preventDefault();
-                  event.dataTransfer.dropEffect = "move";
-                  list.scrollLeft += tabDragEdgeScroll(event.clientX, list.getBoundingClientRect());
-                  const to = tabDropIndex(drag, tabListX(list, event.clientX));
-                  if (to !== drag.to) setTabDrag({ ...drag, to });
-                }}
-                onDrop={(event) => {
-                  const drag = tabDrag;
-                  if (!drag || drag.dropped || drag.projectId !== project.id) return;
-                  event.preventDefault();
-                  if (!canEdit || drag.to === drag.from) return setTabDrag(null);
-                  setTabDrag({ ...drag, dropped: true });
-                  onCommand({
-                    kind: "tab.move",
-                    projectId: project.id,
-                    expectedVersion: project.version,
-                    tabId: drag.tabId,
-                    index: drag.to,
-                  });
-                }}
               >
                 <TabStrip
                   listRef={tabList}
@@ -574,13 +577,21 @@ export function ProjectWorkspace({
                   onCreate={createTab}
                   onResume={() => setResuming(true)}
                 />
+                {/* Beside the tabs it opens files into, clear of the bots at the band's end. */}
+                <FilesToggle />
               </div>
               {titleBar && <div data-tauri-drag-region className="h-7 w-8 shrink-0" />}
               <div
                 ref={setToolbar}
                 className="flex max-w-[45%] min-w-0 items-center empty:hidden"
               />
-              <FilesToggle />
+              {/* Bots placed top right have the band's end: the chat's actions follow its tabs. */}
+              {botsAtEnd && (
+                <div
+                  data-tauri-drag-region={titleBar ? "true" : undefined}
+                  className="h-full min-w-0 flex-1"
+                />
+              )}
             </div>,
             band,
           )}

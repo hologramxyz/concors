@@ -810,14 +810,23 @@
 :root[data-traffic-lights] .title-bar-start {
   padding-left: var(--traffic-lights-width);
 }
-/* Reserve both 28px controls and their half-step gap. The column has its own outer margin. */
+/* Reserve both 28px controls and their half-step gap, and 16pt after them: with the band's own 8pt
+   that is 24pt between the window's buttons and the page's icon and title, so the two read apart.
+   The column has its own outer margin. */
 :root[data-window-inset] .sidebar-shell[data-collapsed="true"] ~ .content-column .window-band {
-  padding-left: calc(var(--ds-space-2) + 2 * var(--ds-size-control) + var(--ds-space-1) / 2);
+  padding-left: calc(
+    var(--ds-space-2) + 2 * var(--ds-size-control) + var(--ds-space-1) / 2 + var(--ds-space-4)
+  );
 }
 :root[data-traffic-lights] .sidebar-shell[data-collapsed="true"] ~ .content-column .window-band {
   padding-left: calc(
-    var(--traffic-lights-width) + 2 * var(--ds-size-control) + var(--ds-space-1) / 2
+    var(--traffic-lights-width) + 2 * var(--ds-size-control) + var(--ds-space-1) / 2 +
+      var(--ds-space-4)
   );
+}
+/* Without a native title bar the same buttons lead the band itself, and keep the same 16pt. */
+.window-band .window-buttons {
+  margin-right: var(--ds-space-4);
 }
 .sidebar-rail-control {
   width: 32px;
@@ -1164,27 +1173,18 @@ html[data-pane-resizing="row"] * {
     clip-path: inset(-3px);
   }
 }
-/* Keep the composer centered at reading width. If the launcher would cover Send,
-   give it the same right gutter as Tasks, less the padding already on the footer. */
+/* Keep the composer centered at reading width, at the foot of its pane. Where the launcher in the
+   corner would cover Send, the composer ends beside it: nothing else on the page makes room. */
 .dock-aware-composer {
   margin-right: max(
     (100% - var(--ds-layout-reading)) / 2,
-    var(--bot-dock-gutter, 0px) - var(--ds-layout-gutter),
+    var(--bot-rail-inset, 0px) - var(--ds-layout-gutter),
     0px
   );
 }
-/* ThreadPanel measures this whole section. Reserve the bot strip outside both panes,
-   including while the thread slides shut, so it never takes space from a reply. */
-.dock-aware-thread:has(> [data-team-thread-panel]) {
-  margin-right: var(--bot-dock-gutter, 0px);
-}
-.dock-aware-thread:has(> [data-team-thread-panel])::after {
-  content: "";
-  position: absolute;
-  inset: 0 auto 0 100%;
-  width: var(--bot-dock-gutter, 0px);
-  background: var(--ds-canvas);
-  pointer-events: none;
+/* The shared chat's composer ends where the bot launcher starts, so Send stays clear of it. */
+.dock-aware-steer {
+  padding-right: max(var(--ds-layout-gutter), var(--bot-rail-inset, 0px));
 }
 /* Queued messages continue the block that says what the turn is doing, as one dock. */
 .dock-aware-composer:has([data-composer-queue]) [data-chat-dock-space] {
@@ -1204,14 +1204,21 @@ html[data-pane-resizing="row"] * {
 :has(+ .pane-resize-handle) .agent-conversation,
 .agent-conversation:has(~ :is(.changes-panel, .sub-agent-panel)) {
   --bot-rail-clearance: initial;
+  --bot-rail-inset: initial;
 }
-/* Keep project replies and prompts centred on the message column. Below reading
-   width plus two launcher gutters (768 + 2 × 76), give the launcher room below. */
-.agent-conversation .dock-aware-composer {
-  margin-right: auto;
-}
-@container agent-conversation (width < 920px) {
+/* A pane too narrow for its reply box to end beside the launcher keeps the box whole, above it. */
+@container agent-conversation (width < 560px) {
+  .agent-conversation .dock-aware-composer {
+    margin-right: auto;
+  }
   .agent-conversation .agent-composer-dock {
+    padding-bottom: var(--bot-rail-clearance, var(--ds-space-3));
+  }
+}
+/* The launcher is wider while it says "New bot": reading width plus two of its gutters
+   (768 + 2 × 144). A page that wide shows the label, so this is a chat sharing it with another. */
+@container agent-conversation (width < 1056px) {
+  [data-bot-launcher-label] .agent-conversation .agent-composer-dock {
     padding-bottom: var(--bot-rail-clearance, var(--ds-space-3));
   }
 }
@@ -1506,7 +1513,7 @@ html[data-pane-resizing="row"] * {
     background-color var(--ds-motion-duration-fast) var(--ds-motion-easing-out);
 }
 @media (max-width: 1023px) {
-  .files-toggle {
+  .files-toggle:not([data-inline]) {
     position: fixed;
     top: 16px;
     right: 8px;

@@ -3,8 +3,9 @@ import { createPortal } from "react-dom";
 import type { TaskStage, TeamView } from "@concors/api-client";
 import { cn } from "cn";
 import { CompactLayoutContext } from "@/components/compact-layout";
-import { WindowBandContext } from "@/window/band";
+import { usePageActions, WindowBandContext } from "@/window/band";
 import { useWindowChrome } from "@/window/context";
+import { useBotPlacement } from "./bot-placement";
 import { linkedSession } from "@/agents/linked-session";
 import { SessionLink } from "@/agents/session-link";
 import { BotAvatar, PersonAvatar } from "./avatars";
@@ -70,7 +71,8 @@ export function StageIcon({ stage, className }: { stage: TaskStage; className?: 
 /**
  * A page's header row: its title, what it is about, and its actions. On desktop it is drawn in the
  * window's band, level with the sidebar's controls: the title starts at the content panel's left
- * edge and the actions end at its right one, and the panel starts with the page's content. A phone
+ * edge and the actions end at its right one, and the panel starts with the page's content. With the
+ * bots placed top right the actions follow the title instead, so that end holds only bots. A phone
  * keeps it in the page, 48px tall.
  */
 export function TeamHeader({
@@ -82,6 +84,7 @@ export function TeamHeader({
   overlay = false,
   shrinkActions = false,
   keepTitle = false,
+  ownRow = false,
   children,
 }: {
   icon?: ReactNode;
@@ -97,14 +100,34 @@ export function TeamHeader({
   shrinkActions?: boolean;
   /** A short title stays whole in a narrow window: the selector beside it gives way instead. */
   keepTitle?: boolean;
+  /** The row stays in the page, which something is drawn over (a thread over its channel on a
+   *  phone): controls on the title's row would show through and act on what can't be seen. */
+  ownRow?: boolean;
   children?: ReactNode;
 }) {
   // The phone's own header already names the page; here only the page's controls remain.
   const compact = useContext(CompactLayoutContext);
   const windowChrome = useWindowChrome();
   const band = useContext(WindowBandContext);
+  // Placed top right, the bots have the band's end to themselves: the page's actions sit beside
+  // its title instead.
+  const beside = useBotPlacement().placement === "top" && !compact && !!band;
+  const actions = usePageActions();
   if (compact && ((!children && !selector) || phone === "hidden"))
     return <h2 className="sr-only">{title}</h2>;
+  if (compact && actions && !overlay && !ownRow)
+    return (
+      <>
+        <h2 className="sr-only">{title}</h2>
+        {createPortal(
+          <>
+            {selector}
+            <div className="flex shrink-0 items-center gap-1">{children}</div>
+          </>,
+          actions,
+        )}
+      </>
+    );
   const content = (
     <>
       {!compact && icon}
@@ -118,15 +141,28 @@ export function TeamHeader({
         {title}
       </h2>
       {selector}
-      <span className="min-w-0 flex-1 truncate text-xs text-fg-secondary">
+      <span
+        className={cn(
+          "min-w-0 truncate text-xs text-fg-secondary",
+          beside ? "empty:hidden" : "flex-1",
+        )}
+      >
         {!compact && detail}
       </span>
       <div
-        className={cn("flex items-center gap-1", shrinkActions ? "min-w-0" : "shrink-0")}
+        data-page-actions=""
+        className={cn(
+          "flex items-center gap-1 empty:hidden",
+          shrinkActions ? "min-w-0" : "shrink-0",
+          // Beside the title they stand further from it than from each other, so they read as a
+          // group of their own rather than as part of the name.
+          beside && "ml-ds-4",
+        )}
         data-tauri-drag-region="false"
       >
         {children}
       </div>
+      {beside && <span className="min-w-0 flex-1" />}
     </>
   );
   if (!compact && band)

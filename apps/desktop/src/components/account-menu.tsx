@@ -222,22 +222,18 @@ export function AccountMenu({
 
 export function DiscoveryItems({
   canSetup,
-  hideSetup = false,
   whatsNew,
   onOpenNews,
 }: Pick<AccountMenuProps, "whatsNew"> & {
   canSetup: boolean;
-  hideSetup?: boolean;
   onOpenNews: () => void;
 }) {
   return (
     <>
-      {!hideSetup && (
-        <DropdownMenuItem disabled={!canSetup} onSelect={startSetup}>
-          <MapIcon aria-hidden="true" />
-          Set up Concors
-        </DropdownMenuItem>
-      )}
+      <DropdownMenuItem disabled={!canSetup} onSelect={startSetup}>
+        <MapIcon aria-hidden="true" />
+        Set up Concors
+      </DropdownMenuItem>
       {whatsNew && (
         <DropdownMenuItem onSelect={onOpenNews}>
           <Sparkles aria-hidden="true" />

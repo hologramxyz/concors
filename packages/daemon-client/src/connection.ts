@@ -236,6 +236,14 @@ export class DaemonConnectionError extends Error {
   }
 }
 
+/**
+ * The machine was away, so this was never sent. Nothing is in doubt: whoever already shows that the
+ * connection is down has nothing more to say, unlike for a request that was lost on its way.
+ */
+export class DisconnectedError extends Error {
+  override readonly name = "DisconnectedError";
+}
+
 const DEFAULT_HANDSHAKE_TIMEOUT_MS = 5_000;
 
 /**
@@ -258,7 +266,7 @@ export class DaemonConnection {
 
   requestResource(operation: ResourceOperation, requestId: string): Promise<ResourceResult> {
     if (this.#state.status !== "ready" || !this.#workspace)
-      return Promise.reject(new Error("Workspace is disconnected"));
+      return Promise.reject(new DisconnectedError("Workspace is disconnected"));
     if (!this.#state.daemon.capabilities?.includes(RESOURCES_CAPABILITY))
       return Promise.reject(new Error("Update the machine daemon to inspect processes."));
     if (this.#resourceRequests.has(requestId))
@@ -298,7 +306,7 @@ export class DaemonConnection {
   /** A folder's Git state and changes, and commit, push and create pull request. */
   requestGit(operation: GitOperation, requestId: string): Promise<GitResult> {
     if (this.#state.status !== "ready" || !this.#workspace)
-      return Promise.reject(new Error("Workspace is disconnected"));
+      return Promise.reject(new DisconnectedError("Workspace is disconnected"));
     if (!this.#state.daemon.capabilities?.includes(GIT_REVIEW_CAPABILITY))
       return Promise.reject(new Error("Update the machine daemon to review and ship changes."));
     if (this.#gitRequests.has(requestId))
@@ -344,7 +352,7 @@ export class DaemonConnection {
     requestId: string,
   ): Promise<PullRequestResult> {
     if (this.#state.status !== "ready" || !this.#workspace)
-      return Promise.reject(new Error("Workspace is disconnected"));
+      return Promise.reject(new DisconnectedError("Workspace is disconnected"));
     if (!this.#state.daemon.capabilities?.includes(PULL_REQUESTS_CAPABILITY))
       return Promise.reject(new Error("Update the machine daemon to see pull requests."));
     if (
@@ -484,7 +492,7 @@ export class DaemonConnection {
 
   requestUpload(operation: UploadOperation, requestId: string): Promise<UploadResult> {
     if (this.#state.status !== "ready" || !this.#workspace)
-      return Promise.reject(new Error("Machine is disconnected"));
+      return Promise.reject(new DisconnectedError("Machine is disconnected"));
     if (!this.uploads)
       return Promise.reject(new Error("This machine needs a Concors update to take uploads."));
     if (this.#uploadRequests.has(requestId))
@@ -966,7 +974,7 @@ export class DaemonConnection {
   /** Retrying an uncertain outcome must reuse this exact command, including its ID. */
   executeWorkspace(command: WorkspaceCommand): Promise<WorkspaceResult> {
     if (this.#state.status !== "ready" || !this.#workspace || this.#workspaceListeners.size === 0)
-      return Promise.reject(new Error("Workspace is not connected"));
+      return Promise.reject(new DisconnectedError("Workspace is not connected"));
     if (this.#commands.has(command.commandId))
       return Promise.reject(new Error("Command is already pending"));
     return new Promise((resolve, reject) => {
@@ -1088,7 +1096,7 @@ export class DaemonConnection {
   }
   requestProject(operation: ProjectOperation, requestId: string): Promise<ProjectResult> {
     if (this.#state.status !== "ready" || !this.#workspace)
-      return Promise.reject(new Error("Workspace is disconnected"));
+      return Promise.reject(new DisconnectedError("Workspace is disconnected"));
     const request = ProjectRequestSchema.parse({ type: "project.request", requestId, operation });
     if (this.#projectRequests.has(requestId))
       return Promise.reject(new Error("Request is already pending"));
@@ -1110,7 +1118,7 @@ export class DaemonConnection {
 
   requestFile(operation: FileOperation, requestId: string): Promise<FileResult> {
     if (this.#state.status !== "ready" || !this.#workspace)
-      return Promise.reject(new Error("Workspace is disconnected"));
+      return Promise.reject(new DisconnectedError("Workspace is disconnected"));
     const request = FileRequestSchema.parse({ type: "file.request", requestId, operation });
     if (this.#fileRequests.has(requestId))
       return Promise.reject(new Error("Request is already pending"));
@@ -1164,7 +1172,7 @@ export class DaemonConnection {
 
   requestProvider(operation: ProviderOperation, requestId: string): Promise<ProviderResult> {
     if (this.#state.status !== "ready" || !this.#workspace)
-      return Promise.reject(new Error("Workspace is disconnected"));
+      return Promise.reject(new DisconnectedError("Workspace is disconnected"));
     const request = ProviderRequestSchema.parse({ type: "provider.request", requestId, operation });
     if (this.#providerRequests.has(requestId))
       return Promise.reject(new Error("Request is already pending"));
@@ -1206,7 +1214,7 @@ export class DaemonConnection {
     requestId: string,
   ): Promise<TriggerResult> {
     if (this.#state.status !== "ready" || !this.#workspace)
-      return Promise.reject(new Error("Machine is disconnected"));
+      return Promise.reject(new DisconnectedError("Machine is disconnected"));
     if (!this.#state.daemon.capabilities?.includes(WEBHOOK_TRIGGERS_CAPABILITY))
       return Promise.reject(new Error("Update the daemon on this machine to use webhooks"));
     const request = TriggerRequestSchema.parse({ type: "trigger.request", requestId, operation });
@@ -1240,7 +1248,7 @@ export class DaemonConnection {
   }
   requestSchedule(operation: ScheduleOperation, requestId: string): Promise<ScheduleResult> {
     if (this.#state.status !== "ready" || !this.#workspace)
-      return Promise.reject(new Error("Machine is disconnected"));
+      return Promise.reject(new DisconnectedError("Machine is disconnected"));
     if (!this.#state.daemon.capabilities?.includes(SCHEDULES_CAPABILITY))
       return Promise.reject(new Error("Update the daemon on this machine to use schedules"));
     const request = ScheduleRequestSchema.parse({ type: "schedule.request", requestId, operation });
@@ -1264,7 +1272,7 @@ export class DaemonConnection {
 
   requestSupervisor(operation: SupervisorOperation, requestId: string): Promise<SupervisorResult> {
     if (this.#state.status !== "ready" || !this.#workspace)
-      return Promise.reject(new Error("Machine is disconnected"));
+      return Promise.reject(new DisconnectedError("Machine is disconnected"));
     if (!this.#state.daemon.capabilities?.includes(SUPERVISOR_CAPABILITY))
       return Promise.reject(new Error("Update the daemon on this machine to use Supervisor"));
     const request = SupervisorRequestSchema.parse({
@@ -1292,7 +1300,7 @@ export class DaemonConnection {
 
   requestThemes(requestId: string): Promise<ThemeResult> {
     if (this.#state.status !== "ready" || !this.#workspace)
-      return Promise.reject(new Error("Workspace is disconnected"));
+      return Promise.reject(new DisconnectedError("Workspace is disconnected"));
     const request = ThemeRequestSchema.parse({ type: "theme.request", requestId });
     if (this.#themeRequests.has(requestId))
       return Promise.reject(new Error("Request is already pending"));
@@ -1328,7 +1336,7 @@ export class DaemonConnection {
     sharing?: SupervisorSharing,
   ): Promise<AgentResult> {
     if (this.#state.status !== "ready" || !this.#workspace)
-      return Promise.reject(new Error("Workspace is disconnected"));
+      return Promise.reject(new DisconnectedError("Workspace is disconnected"));
     if (
       operation.kind === "usage" &&
       !this.#state.daemon.capabilities?.includes(AGENT_USAGE_CAPABILITY)
@@ -1419,7 +1427,7 @@ export class DaemonConnection {
 
   requestTerminal(operation: TerminalOperation, requestId: string): Promise<TerminalResult> {
     if (this.#state.status !== "ready" || !this.#workspace)
-      return Promise.reject(new Error("Workspace is not connected"));
+      return Promise.reject(new DisconnectedError("Workspace is not connected"));
     const request = TerminalRequestSchema.parse({ type: "terminal.request", requestId, operation });
     if (this.#terminalRequests.has(requestId))
       return Promise.reject(new Error("Request is already pending"));
@@ -1440,7 +1448,7 @@ export class DaemonConnection {
   }
 
   sendTerminalInput(sessionId: string, data: string): void {
-    if (this.#state.status !== "ready") throw new Error("Terminal is disconnected");
+    if (this.#state.status !== "ready") throw new DisconnectedError("Terminal is disconnected");
     this.#socket?.send(
       JSON.stringify(TerminalInputSchema.parse({ type: "terminal.input", sessionId, data })),
     );

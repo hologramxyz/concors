@@ -56,6 +56,7 @@ const source = {
       id: "check",
       name: "Release checks",
       projectId: "site",
+      pending: [],
       botStart: { teamId: scope.teamId, userId: ids.you, actionId: ids.actionDone, botId: ids.bot },
     },
   ],
@@ -73,7 +74,11 @@ const meta: Meta = {
     const update = spyOn(api, "updateBotJob").mockImplementation(async (_team, id, change) => {
       if (change.kind === "pause") current = { ...current, status: "paused" };
       if (change.kind === "resume") current = { ...current, status: "working" };
-      if (change.kind === "edit") current = { ...current, doneWhen: change.doneWhen };
+      if (change.kind === "edit")
+        current =
+          "goal" in change
+            ? { ...current, goal: change.goal }
+            : { ...current, doneWhen: change.doneWhen };
       return { id };
     });
     return () => {

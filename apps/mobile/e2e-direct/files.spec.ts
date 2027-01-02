@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { test, expect } from "./fixtures";
+import { test, expect, openNewTab, openTab } from "./fixtures";
 import { execFileSync } from "node:child_process";
 import {
   mobileDesktopSocket,
@@ -488,7 +488,7 @@ test("Files keeps shared glass controls and an icon-free directory breadcrumb in
 test("terminal taps and horizontal swipes open real files and the sidebar without losing the session", async ({
   page,
 }) => {
-  const { ui, desktop, tabId, paneId, cleanup } = await setup(page);
+  const { ui, desktop, tabId, cleanup } = await setup(page);
   try {
     const chat = ui.getByRole("textbox", { name: "Message Codex" });
     await chat.fill("Keep my chat draft during terminal gestures");
@@ -497,10 +497,7 @@ test("terminal taps and horizontal swipes open real files and the sidebar withou
     await expect(ui.locator('.mobile-composer[data-expanded="true"]')).toHaveCount(0);
     // The strip's current tab, under the header.
     const picker = ui.locator('.mobile-tab-strip [data-pane-choice][aria-pressed="true"]');
-    await ui
-      .getByRole("group", { name: "Tabs", exact: true })
-      .getByRole("button", { name: "New tab", exact: true })
-      .click();
+    await openNewTab(ui);
     await ui
       .getByRole("dialog", { name: "New tab", exact: true })
       .getByRole("button", { name: "Terminal", exact: true })
@@ -556,9 +553,7 @@ test("terminal taps and horizontal swipes open real files and the sidebar withou
     await page.keyboard.type("printf 'gesture-%s\\n' still-connected");
     await page.keyboard.press("Enter");
     await expect(terminal).toContainText("gesture-still-connected");
-    await ui
-      .locator(`.mobile-tab-strip [data-pane-choice][data-value="${tabId}:${paneId}"]`)
-      .click();
+    await openTab(ui, tabId);
     await expect(chat).toHaveValue("Keep my chat draft during terminal gestures");
   } finally {
     await cleanup();
@@ -824,6 +819,36 @@ test("file icons remain colored and consistent between mobile files and tabs", a
     await expect(tab.locator("[data-file-icon]")).toBeVisible();
     expect(await tab.locator("[data-file-icon]").innerHTML()).toBe(shape);
     await expect(files.getByRole("textbox", { name: "Code editor: src/main.ts" })).toBeVisible();
+  } finally {
+    await cleanup();
+  }
+});
+
+test("a reply's web link the phone refuses says why instead of doing nothing", async ({ page }) => {
+  const { ui, cleanup } = await setup(page, "Mobile link test");
+  try {
+    await ui.getByRole("textbox", { name: "Message Codex" }).fill("web-links");
+    await ui.getByRole("button", { name: "Send message", exact: true }).click();
+    const log = ui.getByRole("log");
+    const asked: string[] = [];
+    page.on("dialog", (dialog) => {
+      asked.push(dialog.message());
+      void dialog.dismiss();
+    });
+
+    // Not secure, so the host will not open it: the reason shows, and can be dismissed.
+    await log.getByRole("link", { name: "the plain site" }).tap();
+    const toast = ui.getByRole("status").filter({ hasText: "Only secure web and email links" });
+    await expect(toast).toBeVisible();
+    await expect(toast).toContainText("Link not opened");
+    expect(asked).toEqual([]);
+    await toast.getByRole("button", { name: "Dismiss" }).click();
+    await expect(toast).toHaveCount(0);
+
+    // A secure link is still offered, and declining it is not an error.
+    await log.getByRole("link", { name: "the secure site" }).tap();
+    await expect.poll(() => asked).toEqual(["Open external link?\nhttps://example.com/page"]);
+    await expect(ui.getByText("Link not opened")).toHaveCount(0);
   } finally {
     await cleanup();
   }

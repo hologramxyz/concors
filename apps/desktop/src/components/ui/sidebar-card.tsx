@@ -11,7 +11,8 @@ import { Reveal } from "./reveal";
  * A notice at the foot of a sidebar: glass over the end of its list, which shows through it blurred,
  * with the floating shadow, radius 16 and 12 inside.
  * The title is 14 medium, the text under it 12 secondary, then one small button, and the × is in
- * the top right corner of every card, centred on the title's first line.
+ * the top right corner of every card, centred on the title's first line. A card of shortcuts has
+ * rows in place of the text and button (`children`).
  */
 function SidebarCard({
   title,
@@ -20,8 +21,9 @@ function SidebarCard({
   dismissLabel = "Dismiss",
   onDismiss,
   className,
+  children,
   ...props
-}: Omit<React.ComponentProps<"section">, "title" | "children"> & {
+}: Omit<React.ComponentProps<"section">, "title"> & {
   title: React.ReactNode;
   description?: React.ReactNode;
   /** One button: `variant="outline" size="sm"`. */
@@ -56,6 +58,7 @@ function SidebarCard({
         </p>
       )}
       {action && <div className="mt-ds-2 flex">{action}</div>}
+      {children}
     </section>
   );
 }

@@ -9,6 +9,10 @@ const job = z.object({
   hostId: id,
   goal: id,
   doneWhen: id,
+  /** The done condition is the server's own: nobody typed it, so it is not shown as theirs. */
+  doneWhenUnset: z.boolean().optional(),
+  /** Given through Share: it has a note to edit and no done condition to show. */
+  shared: z.boolean().optional(),
   status: z.enum(["working", "needs_input", "paused", "waiting", "done", "stuck", "stopped"]),
   progress: z.string(),
   autoContinue: z.boolean(),
@@ -28,4 +32,7 @@ export type StartBotJob = Pick<
   "id" | "roomId" | "threadId" | "botId" | "goal" | "doneWhen" | "autoContinue" | "maxSteps"
 > & { machineId: string; projectId: string; provider: "codex" | "claude" };
 export type UpdateBotJob =
-  { kind: "pause" | "resume" | "stop" | "done" } | { kind: "edit"; doneWhen: string };
+  | { kind: "pause" | "resume" | "stop" | "done" }
+  | { kind: "edit"; doneWhen: string }
+  // A shared chat has a note and no done condition to edit.
+  | { kind: "edit"; goal: string };

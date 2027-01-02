@@ -119,16 +119,26 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
   await expect(globalLauncher).toHaveAccessibleDescription("pm has unread messages");
   await expect(page.getByRole("button", { name: /^Open chat with / })).toHaveCount(0);
   // Several bots make a rail as wide as the circle, tall enough for the stack: 28px circles, each
-  // overlapping the one above it by about a third.
+  // whole, a gap below the one above it.
   const pill = await globalLauncher.boundingBox();
   expect(pill?.width).toBe(44);
   expect(pill?.height).toBeGreaterThan(44);
+  // The page is told how tall the rail is, so a list that scrolls under it can end above it.
+  const clearance = await globalLauncher.evaluate((rail) => {
+    const probe = document.createElement("div");
+    probe.style.height = "var(--bot-dock-clearance)";
+    rail.closest("[data-content-panel]")?.append(probe);
+    const height = probe.offsetHeight;
+    probe.remove();
+    return height;
+  });
+  expect(clearance).toBe(Math.round(pill?.height ?? 0) + 32);
   const stacked = await faces.evaluateAll((list) =>
     list.map((face) => face.getBoundingClientRect().y),
   );
   const [one = 0, two = 0, three = 0] = stacked;
-  expect(two - one).toBe(20);
-  expect(three - two).toBe(20);
+  expect(two - one).toBe(32);
+  expect(three - two).toBe(32);
   // The unread dot is IconBadge's 6px with no painted ring, so dark has no halo around it.
   const dot = globalLauncher.locator('[title="Unread"]');
   const dotBox = await dot.boundingBox();
@@ -192,7 +202,8 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
   const launcherBox = await globalLauncher.boundingBox();
   if (!button || !launcherBox) throw new Error("Missing chat controls");
   expect(button.x + button.width).toBeLessThan(launcherBox.x);
-  // Without room beside it, the send button sits above even the tallest stack.
+  // Without room to be centred clear of it, the reply box ends beside it, or in a pane too narrow
+  // for that keeps its width above it.
   for (const size of [
     { width: 760, height: 640 },
     { width: 520, height: 850 },
@@ -202,7 +213,9 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
       .poll(async () => {
         const input = await send.boundingBox();
         const rail = await globalLauncher.boundingBox();
-        return input && rail && input.y + input.height <= rail.y;
+        return (
+          input && rail && (input.x + input.width <= rail.x || input.y + input.height <= rail.y)
+        );
       })
       .toBe(true);
   }
@@ -233,12 +246,10 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
     if (!(await dock.getByRole("searchbox", { name: "Search bots" }).isVisible())) await openAll();
     await dock.getByRole("button", { name, exact: true }).click();
   };
-  const done = page.getByRole("region", { name: "Completed", exact: true });
-  const dismiss = done.getByRole("button", { name: /Dismiss task:/ });
-  const toggle = done.getByRole("button", { name: /^Completed\s*1$/ });
-  await expect(toggle).toHaveAttribute("aria-expanded", "false");
-  await expect(dismiss).toHaveCount(0);
-  await toggle.click();
+  // The finished turn waits in Needs you, open, with its Mark done button.
+  const done = page.getByRole("region", { name: "Needs you", exact: true });
+  const dismiss = done.getByRole("button", { name: /Mark done:/ });
+  const toggle = done.getByRole("button", { name: /^Needs you\s*1$/ });
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
   await expect(dismiss).toHaveCount(1);
   await expect(faces).toHaveCount(3);
@@ -254,10 +265,10 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
       .getByText("The launch checklist is ready for review."),
   ).toBeVisible();
   const pmWindow = dock.getByRole("region", { name: "pm", exact: true });
-  // 60% of an 850-high window, so the page header and the first rows stay readable behind it.
-  await expect(pmWindow).toHaveCSS("height", "510px");
-  // The panel went back into the rail, which stays in the corner, and the chat opened just left
-  // of it, bottom-aligned with it.
+  // Its full height: an 850-high window has room for it under the page header.
+  await expect(pmWindow).toHaveCSS("height", "720px");
+  // The panel went back into the rail, which stays in the corner, and the chat rose from the
+  // window's bottom edge, beside the rail.
   await expect(all).toBeVisible();
   await expect
     .poll(() =>
@@ -272,10 +283,11 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
   expect(Math.round((chatBox?.x ?? 0) + (chatBox?.width ?? 0))).toBe(
     Math.round((railBox?.x ?? 0) - 12),
   );
+  const pageBox = await page.locator('[data-content-panel=""]').boundingBox();
   expect(Math.round((chatBox?.y ?? 0) + (chatBox?.height ?? 0))).toBe(
-    Math.round(anchor.y + anchor.height),
+    Math.round((pageBox?.y ?? 0) + (pageBox?.height ?? 0)),
   );
-  await expect(pmWindow).toHaveCSS("width", "384px");
+  await expect(pmWindow).toHaveCSS("width", "512px");
   // The reply is drawn a bubble per paragraph; the third is its longest.
   const reply = dock.locator("[data-team-message] [data-bot-bubble]").nth(2);
   // The desktop conversation's 70% cap would squeeze long replies inside the dock.
@@ -313,8 +325,8 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
   const scribeWindow = dock.getByRole("region", { name: "scribe", exact: true });
   const secondDraft = scribeWindow.getByPlaceholder("Message @scribe");
   await secondDraft.fill("Draft a release note.");
-  await expect(scribeWindow).toHaveCSS("width", "384px");
-  await expect(pmWindow).toHaveCSS("width", "384px");
+  await expect(scribeWindow).toHaveCSS("width", "512px");
+  await expect(pmWindow).toHaveCSS("width", "512px");
   // Once they have slid into place.
   await expect
     .poll(() => dock.evaluate((element) => element.getAnimations({ subtree: true }).length))
@@ -325,8 +337,9 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
   expect(left.x + left.width).toBeLessThan(right.x);
   await expect(draft).toHaveValue("Can you highlight the open items?");
   await page.screenshot({ path: testInfo.outputPath("two-bots-dark.png"), animations: "disabled" });
+  // With room for it, the panel opens beside the chats, which stay; their bots are not in it.
+  await page.setViewportSize({ width: 2000, height: 900 });
   await openAll();
-  // The panel opens beside the chats, which stay; their bots are not in it.
   await expect(pmWindow).toBeVisible();
   await expect(scribeWindow).toBeVisible();
   await expect(dock.getByRole("button", { name: "pm", exact: true })).toHaveCount(0);
@@ -334,28 +347,21 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
     path: testInfo.outputPath("bots-directory.png"),
     animations: "disabled",
   });
+  await page.setViewportSize({ width: 1600, height: 900 });
   await dock.getByRole("button", { name: "bot-9", exact: true }).click();
   const third = dock.getByRole("region", { name: "bot-9", exact: true });
   await expect(third).toBeVisible();
-  await expect(pmWindow).toBeVisible();
+  // A third does not fit beside the other two: the oldest goes back into its icon, draft intact.
+  await expect(pmWindow).toBeHidden();
   await expect(scribeWindow).toBeVisible();
   await expect(secondDraft).toHaveValue("Draft a release note.");
-  await expect(draft).toHaveValue("Can you highlight the open items?");
+  const row = dock.locator("[data-bot-row]");
+  expect(await row.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(false);
 
   await page.setViewportSize({ width: 720, height: 600 });
-  // A narrow window: the three chats no longer fit, so the row scrolls, at rest with the newest at
-  // its right end beside the rail and the older ones past its left edge.
+  // A narrow window has room for one: the newest, on the bottom edge beside the rail.
   await expect(third).toBeVisible();
-  const row = dock.locator("[data-bot-row]");
-  await expect
-    .poll(() => row.evaluate((element) => element.scrollWidth > element.clientWidth))
-    .toBe(true);
-  await expect
-    .poll(() =>
-      // It scrolls from its right end, where `scrollLeft` is 0.
-      row.evaluate((element) => Math.abs(element.scrollLeft) < 1),
-    )
-    .toBe(true);
+  await expect(scribeWindow).toBeHidden();
   const panel = await page.locator('[data-content-panel=""]').boundingBox();
   const rowBox = await row.boundingBox();
   expect(rowBox?.x).toBeGreaterThanOrEqual(panel?.x ?? Infinity);
@@ -365,14 +371,17 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
     .poll(async () => {
       const narrowRail = await all.boundingBox();
       const thirdBox = await third.boundingBox();
-      return Math.abs((thirdBox?.x ?? 0) + (thirdBox?.width ?? 0) - ((narrowRail?.x ?? 0) - 12));
+      return Math.abs((thirdBox?.x ?? 0) + (thirdBox?.width ?? 0) + 12 - (narrowRail?.x ?? 0));
     })
     .toBeLessThanOrEqual(1);
 
   await third.getByRole("button", { name: "Close bot chats" }).click();
   await page.setViewportSize({ width: 1360, height: 850 });
+  await pick("scribe");
   await expect(secondDraft).toHaveValue("Draft a release note.");
   await scribeWindow.getByRole("button", { name: "Close bot chats" }).click();
+  await pick("pm");
+  await expect(draft).toHaveValue("Can you highlight the open items?");
   await pmWindow.getByRole("button", { name: "Close bot chats" }).click();
   // The stack keeps the panel's order whichever chat was put away last.
   await expect.poll(faceNames).toEqual(["pm", "scribe", "research"]);
@@ -391,9 +400,6 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
       return element.contains(document.elementFromPoint(left + 1, top + 1));
     }),
   ).toBe(false);
-  const board = await done.boundingBox();
-  const launcher = await all.boundingBox();
-  expect((board?.x ?? Infinity) + (board?.width ?? 0)).toBeLessThanOrEqual(launcher?.x ?? 0);
   await dismiss.click();
   await expect(dismiss).toHaveCount(0);
 
@@ -441,10 +447,13 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
 
 test.describe("Empty bot launcher", () => {
   test.use({ deviceScaleFactor: 2, colorScheme: "dark", reducedMotion: "reduce" });
-  test("the default mark opens the empty bot directory", async ({ page }, testInfo) => {
+  test("with no bot yet the launcher says New bot and opens Add a bot", async ({
+    page,
+  }, testInfo) => {
     await signedIn(page);
     await page.goto("/");
-    const launcher = page.getByRole("button", { name: "Bots", exact: true });
+    const launcher = page.getByRole("button", { name: "New bot", exact: true });
+    await expect(launcher).toHaveText("New bot");
     const mark = launcher.locator("[data-bot-launcher-mark]");
     await expect(mark).toBeVisible();
     await mark.evaluate((image: HTMLImageElement) => image.decode());
@@ -457,21 +466,20 @@ test.describe("Empty bot launcher", () => {
       animations: "disabled",
     });
     await launcher.click();
-    await expect(page.getByText("No bots yet", { exact: true })).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Add a bot" })).toBeVisible();
+    await expect(page.getByText("No bots yet", { exact: true })).toHaveCount(0);
   });
 });
 
-test("the sidebar's Manage bots lists bots, and a new Custom bot takes a name and instructions", async ({
+test("the bots' button lists bots, and a new Custom bot takes a name and instructions", async ({
   page,
 }, testInfo) => {
-  await signedIn(page);
+  await signedIn(page, undefined, undefined, { botPlacement: "top" });
   await page.goto("/");
   await page
-    .getByRole("navigation", { name: "Primary" })
-    .getByRole("button", { name: "Manage bots", exact: true })
+    .getByRole("group", { name: "Bots", exact: true })
+    .getByRole("button", { name: "New bot", exact: true })
     .click();
-  await expect(page.getByText("No bots yet", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "New bot", exact: true }).click();
   const dialog = page.locator("[data-new-bot]");
   await expect(dialog.getByRole("group", { name: "Templates" })).toBeVisible();
   await expect(dialog.getByRole("textbox")).toHaveCount(0);

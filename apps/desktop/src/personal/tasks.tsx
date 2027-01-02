@@ -4,7 +4,6 @@ import { useFleet, resourceKey, type Source } from "@/machines/fleet-context";
 import type { PersonalTask } from "./work";
 import { useContext, useState, useEffect, type ReactNode } from "react";
 import {
-  ArchiveRestore,
   ListFilter,
   FolderOpen,
   FolderPlus,
@@ -13,6 +12,7 @@ import {
   CircleDashed,
   CircleHelp,
   List,
+  LoaderCircle,
   MessageSquarePlus,
   SquareKanban,
 } from "lucide-react";
@@ -30,7 +30,10 @@ import { TaskCard } from "./task-card";
 import { DevinTaskCard } from "./devin-task-card";
 import { devinDoneInView, useDevinTasks } from "./devin-tasks";
 import { readPref, writePref } from "./task-prefs";
-import { activityKey, changeDismissal, readDismissals } from "./dismissed-tasks";
+import { changeDismissal, locallyDone, readDismissals, setLocallyDone } from "./dismissed-tasks";
+import { UndoDone } from "./task-done";
+import { keepsDone } from "./use-task-done";
+import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { Toast } from "@/components/ui/toast";
 import { useInventory } from "@/pull-requests/inventory";
 import { taskRepositories } from "./task-filter";
@@ -46,14 +49,8 @@ import {
   useTaskFilters,
 } from "./task-view";
 import { useMinuteClock } from "@/workspace/sidebar-rows";
-import {
-  inactiveReminder,
-  earlierCount,
-  personalTasks,
-  taskTitle,
-  unreadResult,
-  type TaskGroup,
-} from "./work";
+import { inactiveReminder, earlierCount, personalTasks, taskTitle, type TaskGroup } from "./work";
+import { groupShape } from "./task-groups";
 import { TaskDialog } from "./task-dialog";
 import {
   currentReview,
@@ -69,6 +66,8 @@ import { useWorkspaceImages } from "@/workspace/use-project-icons";
 export interface PersonalWorkspace {
   workspace: WorkspaceSnapshot | null;
   machineName?: string | undefined;
+  /** The machine being reached while its projects are still to come: loading, not empty. */
+  connectingTo?: string | undefined;
   canEdit: boolean;
   onStartChat: () => void;
 }
@@ -76,10 +75,23 @@ export interface PersonalWorkspace {
 const icons = {
   "Needs you": <CircleHelp className="size-ds-icon-sm text-status-warning-mark" />,
   "In progress": <CircleDashed className="size-ds-icon-sm text-fg-secondary" />,
-  Completed: <CheckCircle2 className="size-ds-icon-sm text-status-success-mark" />,
+  Done: <CheckCircle2 className="size-ds-icon-sm text-status-success-mark" />,
 };
 
-export function StartChat({ workspace, canEdit, onStartChat }: PersonalWorkspace) {
+export function StartChat({ workspace, connectingTo, canEdit, onStartChat }: PersonalWorkspace) {
+  if (!workspace && connectingTo)
+    return (
+      <div
+        role="status"
+        className="flex h-full flex-col items-center justify-center gap-ds-4 p-ds-6 text-center text-sm text-fg-secondary"
+      >
+        <LoaderCircle
+          className="size-ds-icon-lg animate-spin motion-reduce:animate-none"
+          aria-hidden="true"
+        />
+        <p>Connecting to {connectingTo}…</p>
+      </div>
+    );
   return (
     <EmptyState
       icon={<MessageSquarePlus />}
@@ -98,9 +110,10 @@ export function StartChat({ workspace, canEdit, onStartChat }: PersonalWorkspace
   );
 }
 
-function EmptyTasks({ workspace, canEdit, onStartChat }: PersonalWorkspace) {
+function EmptyTasks(props: PersonalWorkspace) {
+  const { workspace, canEdit, onStartChat } = props;
   const compact = useContext(CompactLayoutContext);
-  if (!workspace) return <StartChat workspace={null} canEdit={canEdit} onStartChat={onStartChat} />;
+  if (!workspace) return <StartChat {...props} workspace={null} />;
 
   const hasProject = workspace.projects.length > 0;
   const ActionIcon = hasProject ? MessageSquarePlus : compact ? FolderOpen : FolderPlus;
@@ -180,8 +193,8 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
     return () => clearTimeout(timer);
   }, [receipt]);
   const [showInactive, setShowInactive] = useState(false);
-  const [showCompleted, setShowCompleted] = useState(false);
-  const [collapsed, collapse] = useState<Record<string, boolean>>({ "Status/Completed": true });
+  const [showDone, setShowDone] = useState(false);
+  const [collapsed, collapse] = useState<Record<string, boolean>>({});
   const compact = useContext(CompactLayoutContext);
   const now = useMinuteClock();
   const fleet = useFleet();
@@ -200,11 +213,33 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
     ]),
   );
   const [previews, record] = useState(new Map<string, TaskPreviews>());
+  // Done is kept on the chat. A machine from before that remembers it on this device instead,
+  // where turns that finished over a day ago also start done.
+  const preference = "concors.tasks.dismissed." + (user ?? "offline");
+  const [dismissed, setDismissed] = useState(() => readDismissals(readPref(preference)));
+  // When this device first used the rule. Only turns that had finished a day before then start
+  // done; later ones wait however old they get.
+  const [since] = useState(() => {
+    const key = "concors.tasks.done-since." + (user ?? "offline");
+    const saved = Number(readPref(key));
+    if (saved) return saved;
+    writePref(key, String(now));
+    return now;
+  });
+  const own = useContext(TerminalConnectionContext);
   const all = sources
     .flatMap((source) => {
       const machine = source?.host.machineId ?? props.machine;
       const workspace = source ? source.connection.workspace : props.workspace;
-      return personalTasks(source?.agents ?? agents, workspace, previews.get(machine)?.briefs)
+      // Only a machine known to be older keeps Done here. One still connecting, or a phone's
+      // background machine, already reports what it saved on the chat.
+      const state = (source?.connection ?? own)?.state;
+      const local = state?.status === "ready" && !keepsDone(state);
+      return personalTasks(source?.agents ?? agents, workspace, (task) =>
+        local
+          ? locallyDone(dismissed, resourceKey(machine, task.agent.id), task, since)
+          : !!task.agent.done,
+      )
         .filter(
           (task) =>
             !pendingDeletes.has(deletionKey(workspace?.machineId ?? machine, task.agent.id)),
@@ -213,6 +248,7 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
           ...task,
           source,
           machine,
+          local,
           machineName: source?.host.label ?? props.machineName ?? "This computer",
           key: resourceKey(machine, task.agent.id),
           projectKey: resourceKey(machine, task.agent.projectId),
@@ -232,44 +268,33 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
         }));
     })
     .sort((a, b) => b.agent.updatedAt.localeCompare(a.agent.updatedAt));
-  const choices = taskChoices(all, sessions.length > 0);
+  const choices = taskChoices(all, [...new Set(sessions.map((session) => session.agent))]);
   const filtering = useTaskFilters(choices, user ?? "offline");
   const { filters } = filtering;
   const display = useTaskDisplay(choices.Machine.length > 1);
   const list = display.view === "list";
   const statusGroups = display.group === "Status";
-  const preference = "concors.tasks.dismissed." + (user ?? "offline");
-  const [dismissed, setDismissed] = useState(() => readDismissals(readPref(preference)));
   const [undo, setUndo] = useState<string | null>(null);
   useEffect(() => {
     if (!undo) return;
     const timer = setTimeout(() => setUndo(null), 10000);
     return () => clearTimeout(timer);
   }, [undo]);
-  const update = (key: string, activity: string | null) => {
-    const next = changeDismissal(dismissed, key, activity);
-    writePref(preference, JSON.stringify([...next]));
-    setDismissed(next);
-    setUndo(activity === null ? null : key);
-  };
-  const scoped = all.filter((row) => matchesTask(row, filters));
-  const isHidden = (row: (typeof all)[number]) =>
-    dismissed.has(row.key) && dismissed.get(row.key) === activityKey(row);
-  const hidden = scoped.filter(isHidden);
-  const hiddenKeys = new Set(hidden.map((row) => row.key));
-  const rows = scoped.filter((row) => !hiddenKeys.has(row.key));
-  // Unread results start in Completed until their brief arrives. Include them in the
-  // request even when a saved Needs you filter would hide them on first load.
-  const scope = { ...filters, Status: allValues };
-  const previewRows =
-    filters.Status === "Needs you"
-      ? all.filter(
-          (row) =>
-            (row.stage === "Needs you" || unreadResult(row.agent)) &&
-            matchesTask(row, scope) &&
-            !isHidden(row),
-        )
-      : rows;
+  /** Only for a machine that does not keep Done on the chat. */
+  const setLocal = (task: (typeof all)[number]) =>
+    task.local
+      ? (done: boolean) => {
+          const next = changeDismissal(dismissed, task.key, setLocallyDone(task, done));
+          writePref(preference, JSON.stringify([...next]));
+          setDismissed(next);
+        }
+      : undefined;
+  // Done tasks have left the page: only the Status filter brings them back.
+  const rows = all.filter(
+    (row) => matchesTask(row, filters) && (row.stage !== "Done" || filters.Status === "Done"),
+  );
+  const undone = undo ? all.find((row) => row.key === undo && row.stage === "Done") : undefined;
+  const previewRows = rows;
   const recentFirst = display.order === "Updated" && !display.reverse;
   if (display.order === "Title") {
     const title = (row: (typeof rows)[number]) =>
@@ -278,7 +303,18 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
   }
   if (display.reverse) rows.reverse();
   const devin = filterDevin(sessions, filters, display);
-  const sections = sectionsFor(rows, choices, filters, display, devin);
+  const grouped = sectionsFor(rows, choices, filters, display, devin);
+  // Needs you is the page: with nothing waiting it still stands, to say so.
+  const sections =
+    statusGroups &&
+    (filters.Status === allValues || filters.Status === "Needs you") &&
+    !grouped.some((section) => section.key === "Status/Needs you")
+      ? [{ key: "Status/Needs you", title: "Needs you", tasks: [], sessions: [] }, ...grouped]
+      : grouped;
+  const busy = sections.some(
+    (section) =>
+      section.key === "Status/In progress" && section.tasks.length + section.sessions.length,
+  );
   const waiting = sections
     .flatMap((section) => section.tasks)
     .filter(
@@ -336,7 +372,7 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
           className="flex items-center gap-ds-2 sm:gap-ds-3 sm:pr-ds-3"
         >
           <TaskFilter {...filtering} />
-          <TaskDisplay display={display} hidden={hidden} restore={(key) => update(key, null)} />
+          <TaskDisplay display={display} />
         </div>
       </TeamHeader>
       <div className="pointer-events-none fixed bottom-16 left-1/2 z-50 flex -translate-x-1/2 flex-col gap-ds-2">
@@ -346,24 +382,28 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
           description={receipt && <span className="block truncate">{receipt.title}</span>}
         />
         <Toast
-          open={!!undo && hiddenKeys.has(undo)}
-          title="Task dismissed"
+          open={!!undone}
+          title="Marked done"
           description="The chat is still available."
           action={
-            <Button size="md" variant="ghost" onClick={() => undo && update(undo, null)}>
-              Undo
-            </Button>
+            undone && (
+              <MachineScope source={undone.source}>
+                <UndoDone
+                  agent={undone.agent}
+                  local={setLocal(undone)}
+                  onUndone={() => setUndo(null)}
+                />
+              </MachineScope>
+            )
           }
         />
       </div>
       {blocked && <Notice className="mx-ds-gutter mt-ds-group shrink-0">{blocked}</Notice>}
-      {!rows.length && !devin.length && hidden.length ? (
-        <EmptyState
-          icon={<ArchiveRestore />}
-          title="All tasks dismissed"
-          description="Open Display options to restore dismissed tasks."
-        />
-      ) : !rows.length && !devin.length && (all.length || sessions.length) ? (
+      {!rows.length &&
+      !devin.length &&
+      (all.length || sessions.length) &&
+      // With no filter set, every task is done: the page says so instead of offering to clear one.
+      Object.values(filters).some((choice) => choice !== allValues) ? (
         <EmptyState
           icon={<ListFilter />}
           title="No matching tasks"
@@ -373,44 +413,60 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
             </Button>
           }
         />
-      ) : !rows.length && !devin.length ? (
+      ) : // Tasks that are all done leave the page caught up, not new.
+      !all.length && !devin.length ? (
         <EmptyTasks {...props} />
+      ) : !rows.length && !devin.length && !statusGroups ? (
+        // No Needs you group to say it under.
+        <EmptyState title="You’re all caught up" />
       ) : (
         // Full width inside the page gutters, as the team board; columns sit the board gap apart.
         <div
+          data-task-groups={list ? "list" : "board"}
           className={cn(
             // Keep task controls clear of the floating bot dock.
-            "@container min-h-0 flex-1 overflow-auto py-ds-group pr-[var(--bot-dock-gutter,var(--ds-layout-gutter))] pl-ds-gutter sm:pb-12",
-            list ? "space-y-ds-group" : "flex gap-ds-board-gap",
+            // A running turn's clock is wider than an age. Every row makes room for it while one
+            // shows, so the columns line up from one group to the next.
+            "has-[[data-task-clock]]:[--task-age-width:calc(2*var(--ds-size-control-lg))]",
+            "@container min-h-0 flex-1 overflow-auto py-ds-group pr-ds-gutter pl-ds-gutter sm:pb-12",
+            // On a phone that gutter is a fifth of the row and cuts titles short. Rows run the
+            // full width instead, and the last one scrolls up clear of the launcher, however
+            // tall its rail of bots is.
+            "max-sm:pb-[var(--bot-dock-clearance,calc(var(--ds-size-touch)+var(--ds-space-8)))]",
+            !list && "flex gap-ds-board-gap",
           )}
         >
           {sections.map(({ key, title: group, tasks, sessions }) => {
             const status = statusGroups ? (group as TaskGroup) : undefined;
             const reminders = status === "Needs you";
-            const unread =
-              status === "Completed" ? tasks.filter((row) => unreadResult(row.agent)).length : 0;
             const earlier = reminders
               ? tasks.filter((t) => inactiveReminder(t, now)).length
-              : status === "Completed" && recentFirst
+              : status === "Done" && recentFirst
                 ? earlierCount(tasks, now)
                 : 0;
             const [showEarlier, setShowEarlier] = reminders
               ? ([showInactive, setShowInactive] as const)
-              : ([showCompleted, setShowCompleted] as const);
+              : ([showDone, setShowDone] as const);
             const visible = reminders
-              ? [...waiting, ...tasks.filter((task) => task.stage === "Ready for review")]
+              ? // Requests first: a finished turn can wait longer than a question.
+                [...waiting, ...tasks.filter((task) => task.stage === "Ready for review")]
               : earlier && !showEarlier
                 ? tasks.slice(0, -earlier)
                 : tasks;
             const inView =
-              status === "Completed" && recentFirst
+              status === "Done" && recentFirst
                 ? devinDoneInView(visible.length, sessions.length)
                 : sessions.length;
             const older = sessions.length - inView;
-            const count = (reminders ? visible.length : tasks.length) + sessions.length;
-            const foldKey =
-              status === "Completed" && filters.Status === "Completed" ? "filtered/Completed" : key;
-            const folded = list && !!collapsed[foldKey];
+            // Needs you counts what waits now; inactive tasks are named beside it instead.
+            const count =
+              (reminders
+                ? visible.filter((task) => !inactiveReminder(task, now)).length
+                : tasks.length) + sessions.length;
+            const shape = groupShape({ list, status, rows: count, inactive: earlier, busy });
+            if (shape.hidden) return null;
+            const inHeader = shape.inactive === "header";
+            const folded = inHeader ? !showInactive : shape.folds && !!collapsed[key];
             const heading = (
               <>
                 {status ? (
@@ -432,12 +488,9 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
                 >
                   {count}
                 </span>
-                {unread > 0 && (
-                  <span
-                    className="shrink-0 text-xs font-medium text-fg-secondary"
-                    data-unread-results=""
-                  >
-                    {unread} unread
+                {inHeader && (
+                  <span className="shrink-0 text-xs font-medium text-fg-secondary">
+                    {earlier} inactive
                   </span>
                 )}
               </>
@@ -449,12 +502,16 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
                 className={cn(!list && "flex min-w-ds-board-column flex-1 flex-col")}
               >
                 <h3 className="text-ui font-medium">
-                  {list ? (
+                  {shape.folds ? (
                     <button
                       type="button"
                       aria-expanded={!folded}
-                      onClick={() => collapse({ ...collapsed, [foldKey]: !folded })}
-                      className="flex h-(--ds-size-control-lg) w-full items-center gap-ds-2 rounded-ds-md bg-fill-control px-ds-3 outline-none hover:bg-fill-active focus-visible:ring-1 focus-visible:ring-focus pointer-coarse:h-(--ds-size-touch)"
+                      onClick={() =>
+                        inHeader
+                          ? setShowInactive(!showInactive)
+                          : collapse({ ...collapsed, [key]: !folded })
+                      }
+                      className="flex h-(--ds-size-control-lg) w-full items-center gap-ds-2 rounded-ds-md px-ds-3 outline-none hover:bg-fill-control focus-visible:ring-1 focus-visible:ring-focus pointer-coarse:h-(--ds-size-touch)"
                     >
                       {heading}
                       <ChevronDown
@@ -464,6 +521,10 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
                         )}
                       />
                     </button>
+                  ) : list ? (
+                    <span className="flex h-(--ds-size-control-lg) items-center gap-ds-2 px-ds-3 pointer-coarse:h-(--ds-size-touch)">
+                      {heading}
+                    </span>
                   ) : (
                     <span className="mb-ds-1 flex h-[32px] shrink-0 items-center gap-ds-2 px-ds-2">
                       {heading}
@@ -495,7 +556,8 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
                           now={now}
                           canEdit={task.source?.canEdit ?? props.canEdit}
                           open={() => open(task)}
-                          dismiss={() => update(task.key, activityKey(task))}
+                          setDone={setLocal(task)}
+                          marked={(done) => setUndo(done ? task.key : null)}
                           review={
                             !task.source?.indexed && task.stage === "Needs you"
                               ? () =>
@@ -523,21 +585,25 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
                         now={now}
                       />
                     ))}
-                    {earlier + older > 0 && (
+                    {shape.caughtUp && (
+                      <EmptyState compact title="You’re all caught up" className="px-ds-3" />
+                    )}
+                    {!inHeader && earlier + older > 0 && (
                       <Button
                         variant="ghost"
                         size="md"
                         aria-expanded={showEarlier}
                         className={cn(
-                          "text-fg-secondary",
+                          // Starts where the rows' text does.
+                          "px-ds-3 text-fg-secondary",
                           compact ? "w-full" : "w-fit justify-self-start",
                         )}
                         onClick={() => setShowEarlier(!showEarlier)}
                       >
-                        {showEarlier
-                          ? "Show fewer"
-                          : reminders
-                            ? `Inactive for 7+ days (${earlier})`
+                        {reminders
+                          ? `${earlier} inactive`
+                          : showEarlier
+                            ? "Show fewer"
                             : `Earlier (${earlier + older})`}
                         <ChevronDown
                           className={cn("size-ds-icon-sm", showEarlier && "rotate-180")}
@@ -563,6 +629,12 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
           now={now}
           canEdit={active.source?.canEdit ?? props.canEdit}
           open={() => open(active)}
+          setDone={setLocal(active)}
+          marked={() => {
+            // Closed as the details are, so Undo is not left under the next item.
+            setUndo(active.key);
+            setReview(null);
+          }}
         />
       )}
       {inspected && (
@@ -580,6 +652,11 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
           now={now}
           canEdit={inspected.source?.canEdit ?? props.canEdit}
           open={() => open(inspected)}
+          setDone={setLocal(inspected)}
+          marked={() => {
+            setUndo(inspected.key);
+            setDetail(null);
+          }}
         />
       )}
     </div>

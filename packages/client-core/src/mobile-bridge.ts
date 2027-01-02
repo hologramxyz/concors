@@ -1,8 +1,11 @@
 import { z } from "zod";
 import {
+  TASK_ACTIVITIES,
   teamAutomationCommandSchema,
   teamCommandSchema,
   botSetupInputSchema,
+  chatSnapshot,
+  shareAccess,
   MachineSchema,
   MachineIconSchema,
   MeSchema,
@@ -26,6 +29,9 @@ const scope = z.object({ organizationId: id.optional() });
 const scoped = z.tuple([scope.optional()]);
 const empty = z.tuple([]);
 const page = z.number().int().positive().max(10000);
+/** The longest page of a preview a link may name; a longer one is refused where it is tapped. */
+export const PREVIEW_PATH_MAX = 2048;
+
 /** Deliberately no generic fetch, token access, sign-in, or connection-ticket RPC. */
 export const MobileApiCallSchema = z.discriminatedUnion("method", [
   z.object({ method: z.literal("teamHome"), args: empty }),
@@ -47,6 +53,10 @@ export const MobileApiCallSchema = z.discriminatedUnion("method", [
    */
   z.object({ method: z.literal("issueBotReplyKey"), args: z.tuple([z.uuid(), z.uuid()]) }),
   z.object({ method: z.literal("devinSessions"), args: z.tuple([z.uuid()]) }),
+  z.object({ method: z.literal("grokTasks"), args: z.tuple([z.uuid()]) }),
+  // Read only: the task cards in a bot's chat.
+  z.object({ method: z.literal("botJobs"), args: z.tuple([z.uuid()]) }),
+  z.object({ method: z.literal("botTasks"), args: z.tuple([z.uuid()]) }),
   z.object({ method: z.literal("teamAutomations"), args: z.tuple([z.uuid(), z.uuid()]) }),
   z.object({
     method: z.literal("changeTeamAutomation"),
@@ -68,6 +78,8 @@ export const MobileApiCallSchema = z.discriminatedUnion("method", [
         threadId: z.uuid().nullish(),
         // The server refuses a message to a connected bot that does not name its provider.
         external: z.enum(["devin", "grok-bot"]).optional(),
+        // It answers a question the task's chat already has, so its bot does not answer it again.
+        answer: z.boolean().optional(),
       }),
     ]),
   }),
@@ -80,6 +92,153 @@ export const MobileApiCallSchema = z.discriminatedUnion("method", [
       z.enum(["claimed", "manual", "done", "failed"]),
       // What a read returned. A missing argument crosses the WebView as JSON null.
       z.string().max(20000).nullish(),
+      // The chat a bot job's first step started. Without it the server never binds the chat to
+      // the job, and the step's result is refused.
+      z.uuid().optional(),
+    ]),
+  }),
+  // Handing a chat to a bot, as the owner of a task does. The phone already runs a bot's steps on
+  // the machine it is connected to; these start, list and steer the job those steps belong to.
+  z.object({ method: z.literal("hostJobs"), args: empty }),
+  z.object({ method: z.literal("hostShares"), args: empty }),
+  // Sharing a chat, as desktop does it: one call names a channel, a person or a bot and what
+  // they may do. The phone also shows chats shared with it and lets a person with steer
+  // access write into one. The chat's text reaches the server only through the snapshot.
+  z.object({ method: z.literal("chatShares"), args: z.tuple([z.uuid()]) }),
+  z.object({
+    method: z.literal("shareChat"),
+    args: z.tuple([
+      z.uuid(),
+      z.strictObject({
+        id: z.uuid(),
+        roomId: z.uuid().optional(),
+        userId: id.max(128).optional(),
+        botId: z.uuid().optional(),
+        access: shareAccess.optional(),
+        machineId: z.string().min(1).max(128),
+        projectId: z.uuid(),
+        sessionId: z.uuid(),
+        title: z.string().min(1).max(180),
+        projectName: z.string().min(1).max(128),
+        repository: z.string().max(200).optional(),
+        provider: z.string().min(1).max(64).optional(),
+        note: z.string().max(4000).optional(),
+        threadId: z.uuid().optional(),
+        actionId: z.uuid().optional(),
+      }),
+    ]),
+  }),
+  z.object({ method: z.literal("stopChatShare"), args: z.tuple([z.uuid(), z.uuid()]) }),
+  z.object({
+    method: z.literal("saveChatShare"),
+    args: z.tuple([z.uuid(), z.uuid(), z.boolean()]),
+  }),
+  z.object({
+    method: z.literal("setShareAccess"),
+    args: z.tuple([z.uuid(), z.uuid(), shareAccess]),
+  }),
+  z.object({
+    method: z.literal("steerChat"),
+    args: z.tuple([
+      z.uuid(),
+      z.uuid(),
+      z.strictObject({ id: z.uuid(), text: z.string().min(1).max(8000) }),
+    ]),
+  }),
+  z.object({ method: z.literal("watchChat"), args: z.tuple([z.uuid(), z.uuid()]) }),
+  z.object({
+    method: z.literal("publishChatSnapshot"),
+    args: z.tuple([
+      z.uuid(),
+      z.uuid(),
+      chatSnapshot.extend({
+        machineId: z.string().min(1).max(128),
+        projectId: z.uuid(),
+        sessionId: z.uuid(),
+        // As many as the host keeps: fewer here refused every snapshot after a long exchange.
+        steered: z.array(z.uuid()).max(100).optional(),
+      }),
+    ]),
+  }),
+  z.object({
+    method: z.literal("assignSession"),
+    args: z.tuple([
+      z.uuid(),
+      z.strictObject({
+        id: z.uuid(),
+        botId: z.uuid(),
+        sessionId: z.uuid(),
+        machineId: z.string().min(1).max(128),
+        projectId: z.uuid(),
+        provider: z
+          .string()
+          .max(100)
+          .regex(/^[a-z][a-z0-9_-]*$/),
+        goal: z.string().min(1).max(1200),
+        doneWhen: z.string().min(1).max(600),
+        autoContinue: z.boolean(),
+        maxSteps: z.number().int().min(1).max(4),
+      }),
+    ]),
+  }),
+  z.object({
+    method: z.literal("updateBotJob"),
+    args: z.tuple([
+      z.uuid(),
+      z.uuid(),
+      z.union([
+        z.strictObject({ kind: z.enum(["pause", "resume", "stop", "done"]) }),
+        z.strictObject({ kind: z.literal("edit"), doneWhen: z.string().min(1).max(600) }),
+        z.strictObject({ kind: z.literal("edit"), goal: z.string().min(1).max(1200) }),
+      ]),
+    ]),
+  }),
+  // The result of a coding turn this phone ran for a bot's step. Without it the bot never hears
+  // that the turn ended and its follow-ups stall.
+  z.object({
+    method: z.literal("teamSessionCompletion"),
+    args: z.tuple([
+      z.uuid(),
+      z.strictObject({
+        machine: id,
+        project: z.uuid(),
+        sessionId: z.uuid(),
+        status: z.enum(["done", "failed", "interrupted"]),
+        result: z.string().max(7000).optional(),
+      }),
+    ]),
+  }),
+  // A bot task's own controls, and what its chat on this phone's machine is doing.
+  z.object({
+    method: z.literal("updateTeamTask"),
+    args: z.tuple([
+      z.uuid(),
+      z.uuid(),
+      z.discriminatedUnion("kind", [
+        z.object({ kind: z.enum(["pause", "resume", "stop", "done"]) }),
+        z.object({ kind: z.literal("edit"), doneWhen: z.string().min(1).max(4000) }),
+        z.object({
+          kind: z.literal("retry"),
+          binding: z.object({ machine: id, daemonId: z.uuid() }).nullable(),
+        }),
+      ]),
+    ]),
+  }),
+  z.object({
+    method: z.literal("teamActionProgress"),
+    args: z.tuple([
+      z.uuid(),
+      z.object({
+        machine: id,
+        project: z.uuid(),
+        sessionId: z.uuid(),
+        state: z.enum(["working", "needs_input"]),
+        waiting: z.enum(["question", "approval"]).optional(),
+        activity: z.enum(TASK_ACTIVITIES).optional(),
+        step: z
+          .object({ now: z.number().int().positive(), total: z.number().int().positive() })
+          .optional(),
+      }),
     ]),
   }),
   z.object({ method: z.literal("getMachineCatalog"), args: empty }),
@@ -163,6 +322,15 @@ export const MobilePreferencesSchema = z.object({
     .optional(),
 });
 export type MobilePreferences = z.infer<typeof MobilePreferencesSchema>;
+/**
+ * One chat's unsent draft as the renderer serialises it, by the renderer's own storage key. The
+ * host keeps it as opaque text: only the renderer reads what is inside.
+ */
+export const MobileDraftKeySchema = z.string().min(1).max(500);
+export const MobileDraftValueSchema = z
+  .string()
+  .min(1)
+  .max(64 * 1024);
 export const MobileStateSchema = z.object({
   scope: id,
   me: MeSchema.nullable(),
@@ -224,6 +392,11 @@ export const MobileStateSchema = z.object({
   aiSharing: z.enum(["ask", "allowed", "blocked"]).optional(),
   teamSharing: z.boolean().optional(),
   target: MobileTargetSchema,
+  /**
+   * Unsent chat drafts kept by the host, because the renderer's frame has no localStorage to keep
+   * them in like desktop does. Absent until the host has read them, and where it keeps none.
+   */
+  drafts: z.record(MobileDraftKeySchema, MobileDraftValueSchema).optional(),
   /** The tab last opened on this phone on the current machine, reopened at launch. */
   lastTarget: MobileTargetSchema.nullable().optional(),
   lastChatTarget: MobileTargetSchema.nullable().optional(),
@@ -267,7 +440,16 @@ export const MobileActionSchema = z.discriminatedUnion("kind", [
     data: z.string().max(512 * 1024),
     last: z.boolean(),
   }),
-  z.object({ kind: z.literal("open-preview"), preview: ProcessPreviewSchema }),
+  z.object({
+    kind: z.literal("open-preview"),
+    preview: ProcessPreviewSchema,
+    /** The page of the preview a link pointed at: a path and query only, never an address. */
+    path: z
+      .string()
+      .max(PREVIEW_PATH_MAX)
+      .regex(/^\/(?!\/)/)
+      .optional(),
+  }),
   z.object({ kind: z.literal("clipboard"), text: z.string().max(1_000_000) }),
   /**
    * The phone's clipboard image, as a PNG data URL or null, and whether there is one. The web
@@ -277,10 +459,18 @@ export const MobileActionSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("clipboard-has-image") }),
   z.object({ kind: z.literal("preferences"), preferences: MobilePreferencesSchema }),
   z.object({ kind: z.literal("remember-target"), target: MobileTargetSchema }),
+  /** Saves one chat's unsent draft, or forgets it when there is nothing left to keep. */
+  z.object({
+    kind: z.literal("draft"),
+    key: MobileDraftKeySchema,
+    value: MobileDraftValueSchema.nullable(),
+  }),
   z.object({ kind: z.literal("file-guard"), active: z.boolean() }),
   z.object({ kind: z.literal("dismiss-keyboard") }),
 ]);
 export type MobileAction = z.infer<typeof MobileActionSchema>;
+/** The longest message the host reads from the page, as sent. */
+export const MAX_RENDERER_MESSAGE_CHARS = 5_000_000;
 export const MobileRendererMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("ready") }),
   z.object({
@@ -296,6 +486,14 @@ export const MobileRendererMessageSchema = z.discriminatedUnion("type", [
     }),
   }),
   z.object({ type: z.literal("protocol"), connectionId: id, message: ClientMessageSchema }),
+  // An unsent message, kept by the host because the page has no storage and can be restarted.
+  // A draft can carry files inline, so its only limit is the message's own.
+  z.object({
+    type: z.literal("draft"),
+    scope: id,
+    key: z.string().min(1).max(500),
+    value: z.string().max(MAX_RENDERER_MESSAGE_CHARS).nullable(),
+  }),
   z.object({
     type: z.literal("action"),
     scope: id,
@@ -307,6 +505,8 @@ export type MobileRendererMessage = z.infer<typeof MobileRendererMessageSchema>;
 export const MobileHostMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("state"), state: MobileStateSchema }),
   z.object({ type: z.literal("foreground"), scope: id }),
+  // Sent before the first state, so a restarted page has its drafts when it first draws.
+  z.object({ type: z.literal("drafts"), drafts: z.record(z.string(), z.string()) }),
   z.object({
     type: z.literal("native-event"),
     scope: id,
@@ -329,7 +529,7 @@ export type MobileHostMessage = z.infer<typeof MobileHostMessageSchema>;
 
 export function parseMobileRendererMessage(raw: unknown): MobileRendererMessage | null {
   try {
-    if (typeof raw === "string" && raw.length > 5_000_000) return null;
+    if (typeof raw === "string" && raw.length > MAX_RENDERER_MESSAGE_CHARS) return null;
     const parsed = MobileRendererMessageSchema.safeParse(
       typeof raw === "string" ? JSON.parse(raw) : raw,
     );
@@ -339,3 +539,21 @@ export function parseMobileRendererMessage(raw: unknown): MobileRendererMessage 
   }
 }
 import { ShortcutOverridesSchema } from "./shortcuts.ts";
+
+/**
+ * A preview's address opened at `path`, the page a link named. A daemon that takes access out of
+ * the address first (its login page) is told the page in the fragment instead.
+ */
+export function previewPageUrl(previewUrl: string, path: string, loginPath: string): string {
+  const url = new URL(previewUrl);
+  const target = new URL(path, "http://preview");
+  if (url.pathname === loginPath) {
+    const fragment = new URLSearchParams(url.hash.slice(1));
+    fragment.set("path", target.pathname + target.search);
+    url.hash = fragment.toString();
+    return url.href;
+  }
+  url.pathname = target.pathname;
+  url.search = target.search;
+  return url.href;
+}

@@ -5,6 +5,7 @@ import {
   MobilePreferencesSchema,
   MobileStateSchema,
   parseMobileRendererMessage,
+  previewPageUrl,
 } from "./mobile-bridge.ts";
 describe("mobile host boundary", () => {
   it("limits bot automations to named per-room operations and bounded schedules", () => {
@@ -53,6 +54,13 @@ describe("mobile host boundary", () => {
     expect(MobileApiCallSchema.parse(call)).toEqual(call);
     for (const args of [[call.args[0]], [call.args[0], "bad"], [...call.args, { url: "x" }]])
       expect(MobileApiCallSchema.safeParse({ ...call, args }).success).toBe(false);
+  });
+  it("lets a finished bot step name the chat it ran in, so the server can bind it to the job", () => {
+    const args = [crypto.randomUUID(), "local", crypto.randomUUID(), "done", "ok"];
+    const call = { method: "teamAction", args: [...args, crypto.randomUUID()] };
+    expect(MobileApiCallSchema.parse(call)).toEqual(call);
+    expect(MobileApiCallSchema.parse({ ...call, args })).toEqual({ ...call, args });
+    expect(MobileApiCallSchema.safeParse({ ...call, args: [...args, "bad"] }).success).toBe(false);
   });
   it("forwards a team bot's originating daemon without sending workspace details", () => {
     const binding = { machine: "local", daemonId: crypto.randomUUID() };
@@ -126,6 +134,22 @@ describe("mobile host boundary", () => {
     ])
       expect(MobileActionSchema.safeParse({ kind: "open-preview", preview }).success).toBe(false);
   });
+  it("carries the page a preview link named, as a path and never an address", () => {
+    const preview = { port: 5173, protocol: "http" };
+    expect(
+      MobileActionSchema.parse({ kind: "open-preview", preview, path: "/mockup.html?a=1" }),
+    ).toEqual({ kind: "open-preview", preview, path: "/mockup.html?a=1" });
+    for (const path of ["https://attacker.example/", "//attacker.example/", "mockup.html"])
+      expect(MobileActionSchema.safeParse({ kind: "open-preview", preview, path }).success).toBe(
+        false,
+      );
+    expect(
+      previewPageUrl("https://5173.m.concors.app/#access_token=t", "/mockup.html?a=1", "/login"),
+    ).toBe("https://5173.m.concors.app/mockup.html?a=1#access_token=t");
+    expect(
+      previewPageUrl("https://5173.m.concors.app/login#access_token=t", "/mockup.html", "/login"),
+    ).toBe("https://5173.m.concors.app/login#access_token=t&path=%2Fmockup.html");
+  });
   it("validates arguments, sizes and supported device preferences", () => {
     expect(MobileApiCallSchema.safeParse({ method: "listMachines", args: [] }).success).toBe(true);
     expect(
@@ -176,6 +200,26 @@ describe("mobile host boundary", () => {
       expect(sent({ external }).data?.args[2]).toEqual({ ...message, external });
     expect(sent({ token: "secret" }).data?.args[2]).toEqual(message);
     expect(sent({ external: "other" }).success).toBe(false);
+  });
+  it("lets a phone control a bot task, and never pass on what its chat wrote", () => {
+    const uuid = "7b0c1c5e-3d7b-4f0e-9a51-6f1f6a1f3c11";
+    const parse = (method: string, ...args: unknown[]) =>
+      MobileApiCallSchema.safeParse({ method, args });
+    for (const kind of ["pause", "resume", "stop", "done"])
+      expect(parse("updateTeamTask", uuid, uuid, { kind }).success, kind).toBe(true);
+    const binding = { machine: "machine", daemonId: uuid };
+    expect(parse("updateTeamTask", uuid, uuid, { kind: "retry", binding }).success).toBe(true);
+    expect(parse("updateTeamTask", uuid, uuid, { kind: "delete" }).success).toBe(false);
+    const report = { machine: "machine", project: uuid, sessionId: uuid, state: "working" };
+    expect(
+      parse("teamActionProgress", uuid, { ...report, activity: "reading", note: "secret" }).data
+        ?.args[1],
+    ).toEqual({ ...report, activity: "reading" });
+    expect(parse("teamActionProgress", uuid, { ...report, activity: "cat .env" }).success).toBe(
+      false,
+    );
+    const answer = { id: uuid, text: "Yes", binding: null, answer: true };
+    expect(parse("sendTeamMessage", uuid, uuid, answer).data?.args[2]).toEqual(answer);
   });
   it("lets a phone connect a bot from a copied prompt, for the named providers only", () => {
     const team = "7b0c1c5e-3d7b-4f0e-9a51-6f1f6a1f3c11";

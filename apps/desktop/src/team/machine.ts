@@ -8,6 +8,7 @@ import {
 import {
   TEAM_DISCOVERY_CAPABILITY,
   QUEUED_COMPLETION_CAPABILITY,
+  START_IN_NEW_TAB_CAPABILITY,
   isPersonalBotChat,
   type AgentOperation,
   type MergeMethod,
@@ -163,7 +164,9 @@ export async function runPersonalAction(
         c.state.status === "ready" &&
         c.state.daemon.capabilities?.includes(QUEUED_COMPLETION_CAPABILITY);
       if (!track || !userId) {
-        await agent({ kind: "queue-add", sessionId, text });
+        // The queued entry takes the action's ID, which is how it is found if the bot loses the chat.
+        const { outcome } = await c.requestAgent({ kind: "queue-add", sessionId, text }, action.id);
+        if (outcome.status === "error") throw new Error(outcome.message);
         return;
       }
       const cancel = trackSessionCompletion(userId, action, workspace.machineId, sessionId);
@@ -183,7 +186,14 @@ export async function runPersonalAction(
       return { tabId, paneId };
     };
     const start = async (name: string, provider: "codex" | "claude", text: string) => {
-      const place = await createTab(name);
+      // One step where the machine takes it: a tab opened first is empty until the chat starts,
+      // and another window showing this project starts its own chat in an empty tab.
+      const together =
+        c.state.status === "ready" &&
+        c.state.daemon.capabilities?.includes(START_IN_NEW_TAB_CAPABILITY);
+      const place = together
+        ? { tabId: crypto.randomUUID(), paneId: crypto.randomUUID(), newTab: { name } }
+        : await createTab(name);
       const started = await agent({
         kind: "start",
         epoch,
@@ -268,8 +278,13 @@ export async function runPersonalAction(
           !isPersonalBotChat(a),
       );
       if (!session) throw new Error("This chat does not belong to the selected project.");
-      if (op.kind === "follow_up") await queue(session.id, op.instruction);
-      else if (op.kind === "read_session") {
+      if (op.kind === "follow_up") {
+        await queue(session.id, op.instruction);
+        // A stopped turn holds its queue for the person. Asking to go on is their answer, unless
+        // they left something of their own waiting there.
+        if (["failed", "interrupted"].includes(session.status) && !session.queue?.length)
+          await agent({ kind: "queue-pause", sessionId: session.id, paused: false });
+      } else if (op.kind === "read_session") {
         const transcript = await agent({ kind: "read", sessionId: session.id });
         // A missing answer cannot tell a bot whether the user has a pending decision.
         // Return the latest state separately, and never forward a provider login prompt.

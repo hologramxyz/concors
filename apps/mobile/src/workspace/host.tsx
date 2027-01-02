@@ -32,8 +32,9 @@ import {
   type MobileHostMessage,
   type MobileState,
   connectionNotice,
+  previewPageUrl,
 } from "@concors/client-core";
-import { createProtocolError } from "@concors/protocol";
+import { createProtocolError, PREVIEW_LOGIN_PATH } from "@concors/protocol";
 import { useAuth } from "../auth/provider";
 import { api } from "../auth/runtime";
 import { MachineSession, useMachine } from "../connection/provider";
@@ -44,6 +45,7 @@ import { disablePush, enablePush, pushEnabled } from "../platform/notifications"
 import { Button, Copy } from "../ui";
 import { readMachineIndex } from "./machine-index";
 import { WorkspaceRenderer } from "./renderer";
+import { afterRendererFailure, keepDraft } from "./renderer-recovery";
 import { attachmentReceiver } from "./attachment-transfer";
 import { AttachmentDemo, saveAttachment } from "./attachment-actions";
 import { openPreviewInApp } from "./open-preview";
@@ -54,6 +56,13 @@ import { dispatchMobileApi } from "./api";
 import { createTeamSharingPermission, teamSharingDisclosure } from "./team-sharing";
 import { assertWorkspaceActionAllowed } from "./access";
 import { deviceStorage } from "../platform/storage";
+import {
+  SAVED_DRAFTS_KEY,
+  parseSavedDrafts,
+  saveDraft,
+  serializeSavedDrafts,
+  type SavedDrafts,
+} from "./saved-drafts";
 import {
   createAISharingPermission,
   createAISharingStore,
@@ -265,6 +274,12 @@ function SignedInWorkspace() {
   const aiPermission = useRef<ReturnType<typeof createAISharingPermission> | null>(null);
   const renderer = useRef<WorkspaceRendererHandle>(null);
   const ready = useRef(false);
+  const restarts = useRef<number[]>([]);
+  const restartDrafts = useRef(new Map<string, string>());
+  const restartRenderer = useCallback(() => {
+    ready.current = false;
+    setRendererKey((value) => value + 1);
+  }, []);
   const alive = useRef(true);
   const [teamSharing, setTeamSharing] = useState(false);
   const [teamPermission] = useState(() =>
@@ -394,6 +409,27 @@ function SignedInWorkspace() {
     };
   }, []);
   const account = auth.direct ? "direct" : (auth.me?.user.id ?? "");
+  // Unsent chat drafts. The browser preview's frame has no localStorage, so a page reload would
+  // lose them; the host keeps them instead. The native apps' storage is for small values, so
+  // there they still last only as long as the renderer does. The renderer reads these once, at
+  // launch, and holds the current ones itself from then on, so typing never re-renders the host.
+  const [drafts, setDrafts] = useState<SavedDrafts | null>(null);
+  const draftsRef = useRef<SavedDrafts | null>(null);
+  useEffect(() => {
+    if (Platform.OS !== "web") return;
+    let cancelled = false;
+    void deviceStorage
+      .get(SAVED_DRAFTS_KEY)
+      .catch(() => null)
+      .then((raw) => {
+        if (cancelled || draftsRef.current) return;
+        draftsRef.current = parseSavedDrafts(raw, account);
+        setDrafts(draftsRef.current);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [account]);
   const target = MobileTargetSchema.safeParse(params);
   const state: MobileState | null =
     auth.me || auth.direct
@@ -434,6 +470,7 @@ function SignedInWorkspace() {
           aiSharing,
           ...(nativeTeams && auth.me?.user.teamPilot ? { teamSharing } : {}),
           target: target.success ? target.data : {},
+          ...(drafts ? { drafts } : {}),
           ...(machineId && lastTargets
             ? {
                 lastChatTarget: lastTargets[lastChatKey(account, machineId)] ?? null,
@@ -531,6 +568,9 @@ function SignedInWorkspace() {
         await query.invalidateQueries();
         return;
       case "sign-out":
+        // Leaving discards unsent input, as it did when drafts lived only in the renderer.
+        draftsRef.current = {};
+        await deviceStorage.set(SAVED_DRAFTS_KEY, null).catch(() => undefined);
         await auth.signOut();
         return;
       case "switch-organization":
@@ -601,6 +641,16 @@ function SignedInWorkspace() {
         await deviceStorage.set(LAST_TARGETS_KEY, JSON.stringify(next));
         return;
       }
+      case "draft": {
+        if (Platform.OS !== "web") return;
+        const stored =
+          draftsRef.current ??
+          parseSavedDrafts(await deviceStorage.get(SAVED_DRAFTS_KEY).catch(() => null), account);
+        const next = saveDraft(stored, action.key, action.value);
+        draftsRef.current = next;
+        await deviceStorage.set(SAVED_DRAFTS_KEY, serializeSavedDrafts(next, account));
+        return;
+      }
       case "open-url": {
         await openExternalLink(action.url);
         return;
@@ -613,20 +663,15 @@ function SignedInWorkspace() {
         return;
       }
       case "open-preview": {
+        // Not checked against the machine's process list first: that list is empty off Linux and
+        // lags a server that just started, so links to running previews were refused. The gateway
+        // answers for a port nothing listens on, with a way to restart it.
         if (!transport) throw new Error("Machine disconnected.");
-        const result = await transport.requestResource({ kind: "processes" }, newRequestId());
-        const confirmed =
-          result.outcome.status === "processes" &&
-          result.outcome.snapshot.processes.some((process) =>
-            process.previews.some(
-              (preview) =>
-                preview.port === action.preview.port &&
-                preview.protocol === action.preview.protocol,
-            ),
-          );
-        if (!confirmed) throw new Error("This preview is no longer available.");
-        const url = transport.previewUrl(action.preview);
-        if (!url) throw new Error("This machine connection does not support browser previews.");
+        const address = transport.previewUrl(action.preview);
+        if (!address) throw new Error("This machine connection does not support browser previews.");
+        const url = action.path
+          ? previewPageUrl(address, action.path, PREVIEW_LOGIN_PATH)
+          : address;
         if (Platform.OS === "web") await openExternalLink(url, true);
         else openPreviewInApp(url);
         return;
@@ -643,11 +688,17 @@ function SignedInWorkspace() {
     if (!message || !alive.current || !current.state) return;
     if (message.type === "ready") {
       ready.current = true;
+      renderer.current?.send({ type: "drafts", drafts: Object.fromEntries(restartDrafts.current) });
       renderer.current?.send({ type: "state", state: current.state });
       return;
     }
     // Native surface messages are handled by the renderer's UI layer, not the action/API relay.
     if (message.type === "native-surfaces") return;
+    if (message.type === "draft") {
+      if (message.scope === current.state.scope)
+        keepDraft(restartDrafts.current, message.key, message.value);
+      return;
+    }
     if (message.type === "protocol") {
       if (message.connectionId !== current.state.connectionId || !relay.current) return;
       void relay.current.receive(message.message).catch((cause: unknown) => {
@@ -724,17 +775,37 @@ function SignedInWorkspace() {
       >
         <View style={{ flex: 1, minHeight: 0 }}>
           {failed ? (
-            <SafeAreaView style={{ padding: 24, gap: 16 }}>
-              <Copy>The project renderer stopped. Your machine sessions are still running.</Copy>
-              <Button
-                onPress={() => {
-                  ready.current = false;
-                  setRendererKey((value) => value + 1);
-                  setFailed(false);
-                }}
+            <SafeAreaView
+              style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24 }}
+            >
+              <View
+                accessibilityRole="alert"
+                style={{ alignItems: "center", gap: 8, maxWidth: 320 }}
               >
-                Reload project
-              </Button>
+                <Copy
+                  size={20}
+                  weight="500"
+                  accessibilityRole="header"
+                  style={{ textAlign: "center" }}
+                >
+                  Couldn't load your project
+                </Copy>
+                <Copy muted size={14} style={{ textAlign: "center" }}>
+                  Your machine sessions are still running.
+                </Copy>
+                <View style={{ alignSelf: "stretch", marginTop: 8 }}>
+                  <Button
+                    testID="reload-project"
+                    onPress={() => {
+                      restarts.current = [];
+                      restartRenderer();
+                      setFailed(false);
+                    }}
+                  >
+                    Reload
+                  </Button>
+                </View>
+              </View>
             </SafeAreaView>
           ) : (
             <WorkspaceRenderer
@@ -742,7 +813,12 @@ function SignedInWorkspace() {
               ref={renderer}
               backgroundColor={backgroundColor}
               onMessage={onMessage}
-              onError={() => setFailed(true)}
+              onError={() => {
+                const next = afterRendererFailure(restarts.current, Date.now());
+                restarts.current = next.restarts;
+                if (next.restart) restartRenderer();
+                else setFailed(true);
+              }}
             />
           )}
         </View>

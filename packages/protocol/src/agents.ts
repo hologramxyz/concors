@@ -139,6 +139,24 @@ export const AgentPendingSchema = z.object({
   questions: z.array(AgentQuestionSchema).max(32),
 });
 export type AgentPending = z.infer<typeof AgentPendingSchema>;
+/** Where a request was answered: its own chat, Tasks, or the chat of the bot that delegated it. */
+export const AnswerSurfaceSchema = z.enum(["chat", "tasks", "bot"]);
+export type AnswerSurface = z.infer<typeof AnswerSurfaceSchema>;
+/**
+ * A request that has been answered, kept so every place that showed it can say what the answer was
+ * and where it was given, rather than only see it vanish. Never the answer's text: a question's
+ * answer stays in its chat.
+ */
+export const AgentAnsweredSchema = z.object({
+  id: Id,
+  decision: z.enum(["accept", "decline", "cancel"]).optional(),
+  /** The chosen action's label ("Allow once"), when the request offered labelled actions. */
+  label: z.string().max(100).optional(),
+  surface: AnswerSurfaceSchema.optional(),
+  at: z.string().datetime(),
+});
+export type AgentAnswered = z.infer<typeof AgentAnsweredSchema>;
+export const MAX_ANSWERED = 8;
 export const AgentSettingsSchema = z.object({
   model: AgentModelIdSchema.nullable().default(null),
   effort: AgentThinkingEffortSchema.default(null),
@@ -331,6 +349,11 @@ export const AgentInfoSchema = z.object({
   /** Kept at the top of its workspace, and never removed to make room for a new chat. */
   pinned: z.boolean().optional(),
   /**
+   * The person marked this chat's task done, or a scheduled check-in with nothing to act on did.
+   * It leaves Tasks until the chat has a new turn or asks for something, which clears it.
+   */
+  done: z.boolean().optional(),
+  /**
    * Sub-agents the chat left working in the background. They outlive the turn that started them,
    * so a chat can be done, and free to take a message, while some still run.
    */
@@ -339,10 +362,15 @@ export const AgentInfoSchema = z.object({
   /**
    * The account behind the chat reached a plan limit during its last turn, so the chat can offer
    * the machine's other subscriptions. It describes the account in use, so a new turn or an
-   * account switch clears it. `resetsAt` is ISO 8601 when the provider says.
+   * account switch clears it. `resetsAt` is ISO 8601 when the provider says. `continuesAt` is when
+   * the machine will carry a bot on by itself, set only for a bot whose turn the limit ended and
+   * whose reset time is known; cancelling clears it and leaves the limit.
    */
   limit: z
-    .object({ resetsAt: z.string().max(40).nullable() })
+    .object({
+      resetsAt: z.string().max(40).nullable(),
+      continuesAt: z.string().max(40).nullable().optional(),
+    })
     .nullable()
     .optional(),
   /**
@@ -356,6 +384,8 @@ export const AgentInfoSchema = z.object({
   updatedAt: z.string().datetime(),
   revision: z.number().int().nonnegative(),
   pending: z.array(AgentPendingSchema).max(16),
+  /** The latest answered requests, newest last. Absent from daemons that do not record them. */
+  answered: z.array(AgentAnsweredSchema).max(MAX_ANSWERED).optional(),
   attention: z
     .object({
       id: Id,
@@ -432,6 +462,12 @@ const QueuedCompletionSchema = z.object({
 export type QueuedCompletion = z.infer<typeof QueuedCompletionSchema>;
 export const BOT_JOB_CAPABILITY = "bot-jobs-v1";
 export const QUEUED_COMPLETION_CAPABILITY = "queued-completion-v1";
+/**
+ * The daemon's `start` takes `newTab`: it opens the chat's tab and starts the chat in one step.
+ * A tab opened first is empty for a moment, and every window showing that project starts a chat
+ * in an empty tab on its own, so the start that was meant for it could find the tab taken.
+ */
+export const START_IN_NEW_TAB_CAPABILITY = "agent-start-new-tab";
 export const AgentMessageIndexSchema = z.object({
   messages: z
     .array(
@@ -588,6 +624,8 @@ export const AgentOperationSchema = z.discriminatedUnion("kind", [
     turnId: z.string().min(1),
   }),
   z.object({ kind: z.literal("queue-pause"), sessionId: Id, paused: z.boolean() }),
+  /** Keeps a bot the plan limit stopped from carrying on by itself once the limit resets. */
+  z.object({ kind: z.literal("cancel-limit-continue"), sessionId: Id }),
   z.object({
     kind: z.literal("provider-catalog"),
     sessionId: Id,
@@ -625,6 +663,8 @@ export const AgentOperationSchema = z.discriminatedUnion("kind", [
     projectId: Id,
     tabId: Id,
     paneId: Id,
+    /** Opens `tabId` with `paneId` under this name for the chat, instead of using an open tab. */
+    newTab: z.object({ name: z.string().trim().min(1).max(120) }).optional(),
     expectedVersion: z.number().int().nonnegative(),
     model: AgentModelIdSchema.optional(),
   }),
@@ -645,6 +685,8 @@ export const AgentOperationSchema = z.discriminatedUnion("kind", [
   }),
   z.object({ kind: z.literal("seen"), sessionId: Id, attentionId: Id }),
   z.object({ kind: z.literal("pin"), sessionId: Id, pinned: z.boolean() }),
+  /** Marks the chat's task done, or moves it back to Needs you. */
+  z.object({ kind: z.literal("done"), sessionId: Id, done: z.boolean() }),
   /** Lists a chat that no pane shows under another workspace. It keeps running in its own folder. */
   z.object({ kind: z.literal("move"), sessionId: Id, projectId: Id }),
   /** Deletes a chat that no pane shows, with its messages, images and attachments. */
@@ -680,6 +722,8 @@ export const AgentOperationSchema = z.discriminatedUnion("kind", [
     actionId: z.string().min(1).max(512).optional(),
     decision: z.enum(["accept", "decline", "cancel"]).optional(),
     answers: z.record(z.string(), z.array(z.string().max(16000)).max(128)).optional(),
+    /** Where the person answered, so the other places showing the request can say so. */
+    surface: AnswerSurfaceSchema.optional(),
   }),
 ]);
 export type AgentOperation = z.infer<typeof AgentOperationSchema>;
@@ -731,6 +775,8 @@ export const AGENT_SESSION_LIMIT = 128;
 export const AGENT_SESSION_WARNING = 110;
 /** The daemon accepts `pin` and `delete`, and skips pinned chats when it makes room. */
 export const AGENT_PIN_DELETE_CAPABILITY = "agent-pin-delete";
+/** The daemon accepts `done`, keeps it on the chat, and clears it when the chat moves again. */
+export const AGENT_DONE_CAPABILITY = "agent-done";
 /** The daemon accepts `mcp-app-view`, `mcp-app-call` and `mcp-app-read`, and fills `mcpResult`. */
 export const MCP_APPS_CAPABILITY = "mcp-apps";
 /** The daemon accepts `mcp-reload`. */

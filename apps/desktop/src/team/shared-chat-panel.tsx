@@ -1,6 +1,14 @@
 import { EmptyState } from "@/components/ui/empty-state";
-import { useLayoutEffect, useRef, useState } from "react";
-import { Bookmark, Eye, FileText } from "lucide-react";
+import {
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type KeyboardEvent,
+} from "react";
+import { CompactLayoutContext } from "@/components/compact-layout";
+import { ArrowUp, Bookmark, Eye, FileText } from "lucide-react";
 import type { ChatShare } from "@concors/api-client";
 import { Button } from "@/components/ui/button";
 import { Field, fieldStack } from "@/components/ui/form-field";
@@ -89,6 +97,112 @@ function SaveArtifact({ sharing, share }: { sharing: Sharing; share: ChatShare }
   );
 }
 
+/** Steer access: the message goes to the host's app, which puts it in the chat. */
+function SteerComposer({
+  sharing,
+  share,
+  messages,
+}: {
+  sharing: Sharing;
+  share: ChatShare;
+  /** How many messages people have sent into the chat so far. */
+  messages: number;
+}) {
+  const [text, setText] = useState("");
+  // The count when a message was sent: the note goes once the chat shows one more.
+  const [sent, setSent] = useState<number | null>(null);
+  const waiting = sent !== null && messages <= sent;
+  const { busy, error, run } = useShareAction();
+  const phone = useContext(CompactLayoutContext);
+  const send = () => {
+    const message = text.trim();
+    if (!message) return;
+    void run(async () => {
+      await sharing.steer?.(share, message);
+      setText("");
+      setSent(messages);
+    });
+  };
+  const field = {
+    value: text,
+    disabled: busy,
+    maxLength: 4000,
+    "aria-label": "Message this chat",
+    placeholder: "Message this chat",
+    onChange: (e: ChangeEvent<HTMLTextAreaElement>) => {
+      setText(e.currentTarget.value);
+      setSent(null);
+    },
+    onKeyDown: (e: KeyboardEvent<HTMLTextAreaElement>) => {
+      if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+        e.preventDefault();
+        send();
+      }
+    },
+  };
+  return (
+    <form
+      className={
+        phone
+          ? "grid gap-ds-2 px-3 pb-3"
+          : "dock-aware-steer grid gap-ds-2 px-ds-gutter pb-ds-group"
+      }
+      onSubmit={(e) => {
+        e.preventDefault();
+        send();
+      }}
+    >
+      {error}
+      {waiting && !error && (
+        <p role="status" className="text-xs text-fg-secondary">
+          Sent. It appears here once the host’s machine picks it up.
+        </p>
+      )}
+      {/* On a phone it is the chat's own reply box: one rounded field holding the text and Send. */}
+      <div
+        className={
+          phone
+            ? "mobile-composer flex items-center gap-ds-1 rounded-2xl border bg-background p-2 shadow-sm focus-within:border-primary/40"
+            : "flex items-end gap-ds-2"
+        }
+      >
+        {phone ? (
+          <textarea
+            {...field}
+            rows={1}
+            data-steer-composer
+            className="agent-composer-input block field-sizing-content min-w-0 flex-1 resize-none bg-transparent px-3 outline-none"
+          />
+        ) : (
+          <Textarea {...field} className="max-h-48 min-w-0 flex-1 resize-none" />
+        )}
+        {phone ? (
+          <span className="mobile-composer-primary">
+            <button
+              type="submit"
+              aria-label="Send"
+              disabled={busy || !text.trim()}
+              className="rounded-lg bg-primary text-primary-foreground disabled:bg-surface-disabled disabled:text-fg-disabled"
+            >
+              <ArrowUp className="size-ds-icon-sm" />
+            </button>
+          </span>
+        ) : (
+          <Button
+            type="submit"
+            size="icon"
+            disabled={busy || !text.trim()}
+            aria-label="Send"
+            title="Send"
+          >
+            <ArrowUp />
+          </Button>
+        )}
+      </div>
+    </form>
+  );
+}
+
 export function SharedChatPanel({
   sharing,
   share,
@@ -113,6 +227,7 @@ export function SharedChatPanel({
   const hasContent = !!(turns?.length || current?.activity?.length);
   const length = (turns?.length ?? 0) + (current?.activity?.length ?? 0);
   const owner = share.hostId === sharing.user;
+  const steer = !owner && !revoked && share.access === "steer" && !!sharing.steer;
   useLayoutEffect(() => {
     if (follow.current && log.current) log.current.scrollTop = log.current.scrollHeight;
   }, [length, running]);
@@ -156,7 +271,10 @@ export function SharedChatPanel({
     >
       {!revoked && (
         <div className="flex items-center gap-ds-2 border-b px-ds-gutter py-ds-2 text-xs text-fg-secondary">
-          <span className="min-w-0 flex-1 truncate">Hosted by {host} · Read only</span>
+          <span className="min-w-0 truncate">Hosted by {host}</span>
+          <span className="flex-1 shrink-0 font-medium text-fg-primary">
+            {steer ? "Can steer" : "Read only"}
+          </span>
           {current && (
             <span role="status" className="flex shrink-0 items-center gap-ds-1">
               {running && <AgentLoadingIcon className="size-ds-icon-xs" />}
@@ -174,7 +292,7 @@ export function SharedChatPanel({
           const el = e.currentTarget;
           follow.current = el.scrollHeight - el.clientHeight - el.scrollTop < 56;
         }}
-        className="chat-scroll selectable min-h-0 flex-1 space-y-ds-4 overflow-y-auto pt-ds-group pr-[var(--bot-dock-gutter,var(--ds-layout-gutter))] pb-ds-group pl-ds-gutter"
+        className="chat-scroll selectable min-h-0 flex-1 space-y-ds-4 overflow-y-auto pt-ds-group pr-ds-gutter pb-ds-group pl-ds-gutter"
       >
         {!hasContent && !running && (
           <EmptyState
@@ -201,6 +319,13 @@ export function SharedChatPanel({
         )}
       </div>
       {error}
+      {steer && (
+        <SteerComposer
+          sharing={sharing}
+          share={share}
+          messages={turns?.filter((t) => t.role === "user").length ?? 0}
+        />
+      )}
       {!revoked && owner && (
         <div className="flex items-center gap-ds-2 px-ds-gutter pb-ds-group">
           {sharing.saveArtifact && <SaveArtifact sharing={sharing} share={share} />}

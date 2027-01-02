@@ -1,5 +1,5 @@
 import { useState, useSyncExternalStore, type ReactNode } from "react";
-import { Lock, Pencil, Plus, Star } from "lucide-react";
+import { Lock, Pencil, Pin, Plus, Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
@@ -113,6 +113,9 @@ export function BotDirectory({
   scopeOf,
   onCreate,
   connects,
+  pins,
+  locked,
+  footer,
 }: {
   entries: BotEntry[];
   total?: number;
@@ -124,6 +127,12 @@ export function BotDirectory({
   onCreate?: (() => void) | undefined;
   /** New bot can connect Devin or Grok Bot here, so the offer may say so. */
   connects?: boolean;
+  /** Along the top right, a bot is pinned to the bar from its row. `full`: no room for another. */
+  pins?: { pinned: string[]; full: boolean; toggle: (key: string) => void } | undefined;
+  /** Why a row cannot be picked just now (a bot with no settings, while managing), if it cannot. */
+  locked?: ((entry: BotEntry) => string | undefined) | undefined;
+  /** The list's own actions, after its bots. */
+  footer?: ReactNode;
 }) {
   const now = useMinuteClock();
   const [query, search] = useState("");
@@ -182,53 +191,77 @@ export function BotDirectory({
               }
             />
           ))}
-        {matching.map((entry) => (
-          <button
-            type="button"
-            key={entry.key}
-            disabled={busy}
-            aria-description={
-              [
-                entry.needsYou ? "Needs you" : entry.unread ? "Unread" : "",
-                entry.privateBot ? "Private bot. Only you can use it." : "",
-              ]
-                .filter(Boolean)
-                .join(". ") || undefined
-            }
-            onClick={() => openChat(entry)}
-            className="group/bot-row flex min-h-(--ds-size-touch) w-full items-center gap-ds-3 rounded-ds-sm px-ds-2 py-ds-1 text-left text-ui outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
-          >
-            {entry.avatar}
-            <span className="min-w-0 flex-1">
-              <span className="block truncate font-medium">{entry.name}</span>
-              {entry.draft && <Preview entry={entry} draft={entry.draft} />}
-            </span>
-            {scopeOf(entry) && (
-              <span className="max-w-[45%] truncate text-xs text-fg-secondary group-hover/bot-row:text-fg-primary">
-                {scopeOf(entry)}
+        {matching.map((entry) => {
+          const pinned = !!pins?.pinned.includes(entry.key);
+          const row = (
+            <button
+              type="button"
+              key={entry.key}
+              disabled={busy || !!locked?.(entry)}
+              title={locked?.(entry)}
+              aria-description={
+                [
+                  entry.needsYou ? "Needs you" : entry.unread ? "Unread" : "",
+                  entry.privateBot ? "Private bot. Only you can use it." : "",
+                ]
+                  .filter(Boolean)
+                  .join(". ") || undefined
+              }
+              onClick={() => openChat(entry)}
+              className="group/bot-row flex min-h-(--ds-size-touch) w-full min-w-0 flex-1 items-center gap-ds-3 rounded-ds-sm px-ds-2 py-ds-1 text-left text-ui outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
+            >
+              {entry.avatar}
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-medium">{entry.name}</span>
+                {entry.draft && <Preview entry={entry} draft={entry.draft} />}
               </span>
-            )}
-            {entry.privateBot && (
-              <span
-                title="Only you can use this bot. It can’t join team channels."
-                aria-hidden="true"
+              {scopeOf(entry) && (
+                <span className="max-w-[45%] truncate text-xs text-fg-secondary group-hover/bot-row:text-fg-primary">
+                  {scopeOf(entry)}
+                </span>
+              )}
+              {entry.privateBot && (
+                <span
+                  title="Only you can use this bot. It can’t join team channels."
+                  aria-hidden="true"
+                >
+                  <Lock className="size-ds-icon-xs text-fg-secondary" />
+                </span>
+              )}
+              {entry.draft && <DraftMark {...entry.draft} />}
+              {entry.lastActive > 0 && (
+                <span
+                  aria-hidden="true"
+                  className="text-xs text-fg-secondary tabular-nums group-hover/bot-row:text-fg-primary"
+                >
+                  {shortAge(new Date(entry.lastActive).toISOString(), now)}
+                </span>
+              )}
+              {entry.starred && <Star className="size-ds-icon-xs fill-current" />}
+              {(entry.needsYou || entry.unread) && <BotDot needsYou={entry.needsYou} />}
+            </button>
+          );
+          if (!pins) return row;
+          const label = pinned ? "Unpin " + entry.name : "Pin " + entry.name;
+          return (
+            <div key={entry.key} className="flex items-center gap-ds-1">
+              {row}
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={label}
+                aria-pressed={pinned}
+                title={!pinned && pins.full ? "Unpin a bot first" : label}
+                disabled={!pinned && pins.full}
+                className={cn(!pinned && "text-fg-secondary")}
+                onClick={() => pins.toggle(entry.key)}
               >
-                <Lock className="size-ds-icon-xs text-fg-secondary" />
-              </span>
-            )}
-            {entry.draft && <DraftMark {...entry.draft} />}
-            {entry.lastActive > 0 && (
-              <span
-                aria-hidden="true"
-                className="text-xs text-fg-secondary tabular-nums group-hover/bot-row:text-fg-primary"
-              >
-                {shortAge(new Date(entry.lastActive).toISOString(), now)}
-              </span>
-            )}
-            {entry.starred && <Star className="size-ds-icon-xs fill-current" />}
-            {(entry.needsYou || entry.unread) && <BotDot needsYou={entry.needsYou} />}
-          </button>
-        ))}
+                <Pin className={cn(pinned && "fill-current")} />
+              </Button>
+            </div>
+          );
+        })}
+        {footer}
       </div>
     </>
   );

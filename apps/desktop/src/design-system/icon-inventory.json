@@ -18,7 +18,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 4
+    "uses": 3
   },
   {
     "name": "ArchiveRestore",
@@ -28,7 +28,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 5
+    "uses": 2
   },
   {
     "name": "ArrowBigUp",
@@ -71,7 +71,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 9
+    "uses": 10
   },
   {
     "name": "ArrowRight",
@@ -107,7 +107,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 10
+    "uses": 12
   },
   {
     "name": "ArrowUpNarrowWide",
@@ -131,7 +131,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 10
+    "uses": 12
   },
   {
     "name": "AtSign",
@@ -212,13 +212,14 @@
     "sizes": [
       "12",
       "14",
+      "16",
       "inherits",
       "prop"
     ],
     "colors": [
       "inherits"
     ],
-    "uses": 12
+    "uses": 13
   },
   {
     "name": "Box",
@@ -322,7 +323,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 40
+    "uses": 41
   },
   {
     "name": "ChevronLeft",
@@ -332,7 +333,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 3
+    "uses": 4
   },
   {
     "name": "ChevronRight",
@@ -347,7 +348,7 @@
       "text-fg-secondary",
       "text-fg-tertiary"
     ],
-    "uses": 40
+    "uses": 38
   },
   {
     "name": "ChevronsDownUp",
@@ -401,7 +402,7 @@
       "text-status-danger-mark",
       "text-status-warning-mark"
     ],
-    "uses": 10
+    "uses": 11
   },
   {
     "name": "CircleArrowUp",
@@ -465,12 +466,14 @@
   {
     "name": "CircleOff",
     "sizes": [
-      "12"
+      "12",
+      "inherits"
     ],
     "colors": [
+      "inherits",
       "text-fg-secondary"
     ],
-    "uses": 3
+    "uses": 5
   },
   {
     "name": "CircleX",
@@ -532,14 +535,13 @@
   {
     "name": "Cloud",
     "sizes": [
-      "16",
       "20",
       "inherits"
     ],
     "colors": [
       "inherits"
     ],
-    "uses": 7
+    "uses": 6
   },
   {
     "name": "CloudMoon",
@@ -677,7 +679,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 14
+    "uses": 17
   },
   {
     "name": "ExternalLink",
@@ -702,7 +704,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 9
+    "uses": 11
   },
   {
     "name": "EyeOff",
@@ -757,7 +759,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 7
+    "uses": 9
   },
   {
     "name": "FileImage",
@@ -813,7 +815,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 16
+    "uses": 15
   },
   {
     "name": "FolderInput",
@@ -844,7 +846,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 16
+    "uses": 17
   },
   {
     "name": "FolderPlus",
@@ -887,7 +889,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 11
+    "uses": 10
   },
   {
     "name": "GitFork",
@@ -901,7 +903,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 10
+    "uses": 11
   },
   {
     "name": "GitMerge",
@@ -998,12 +1000,14 @@
   {
     "name": "Home",
     "sizes": [
-      "12"
+      "12",
+      "inherits"
     ],
     "colors": [
+      "inherits",
       "text-fg-secondary"
     ],
-    "uses": 1
+    "uses": 2
   },
   {
     "name": "ImageOff",
@@ -1025,7 +1029,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 3
+    "uses": 4
   },
   {
     "name": "Italic",
@@ -1063,7 +1067,6 @@
   {
     "name": "Laptop",
     "sizes": [
-      "16",
       "20",
       "inherits"
     ],
@@ -1071,7 +1074,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 3
+    "uses": 2
   },
   {
     "name": "LayoutGrid",
@@ -1172,7 +1175,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 38
+    "uses": 36
   },
   {
     "name": "LocateFixed",
@@ -1196,7 +1199,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 15
+    "uses": 18
   },
   {
     "name": "LogIn",
@@ -1237,7 +1240,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 2
+    "uses": 1
   },
   {
     "name": "MapPin",
@@ -1269,7 +1272,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 1
+    "uses": 2
   },
   {
     "name": "MessageCircleQuestionMark",
@@ -1294,7 +1297,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 17
+    "uses": 20
   },
   {
     "name": "MessageSquarePlus",
@@ -1468,7 +1471,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 29
+    "uses": 30
   },
   {
     "name": "Pin",
@@ -1480,7 +1483,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 8
+    "uses": 10
   },
   {
     "name": "PinOff",
@@ -1490,20 +1493,19 @@
     "colors": [
       "inherits"
     ],
-    "uses": 4
+    "uses": 5
   },
   {
     "name": "Play",
     "sizes": [
       "12",
       "14",
-      "16",
       "inherits"
     ],
     "colors": [
       "inherits"
     ],
-    "uses": 5
+    "uses": 4
   },
   {
     "name": "Plug",
@@ -1530,7 +1532,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 43
+    "uses": 44
   },
   {
     "name": "Presentation",
@@ -1644,14 +1646,13 @@
     "sizes": [
       "12",
       "14",
-      "16",
       "inherits"
     ],
     "colors": [
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 9
+    "uses": 8
   },
   {
     "name": "Settings",
@@ -1701,12 +1702,13 @@
   {
     "name": "ShieldAlert",
     "sizes": [
+      "12",
       "inherits"
     ],
     "colors": [
       "inherits"
     ],
-    "uses": 1
+    "uses": 2
   },
   {
     "name": "ShieldCheck",
@@ -1774,6 +1776,7 @@
   {
     "name": "Sparkles",
     "sizes": [
+      "14",
       "20",
       "inherits"
     ],
@@ -1781,7 +1784,7 @@
       "inherits",
       "text-fg-primary"
     ],
-    "uses": 2
+    "uses": 3
   },
   {
     "name": "Square",
@@ -1815,7 +1818,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 5
+    "uses": 6
   },
   {
     "name": "SquareTerminal",
@@ -1881,7 +1884,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 3
+    "uses": 4
   },
   {
     "name": "Trash2",
@@ -1892,7 +1895,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 20
+    "uses": 21
   },
   {
     "name": "TriangleAlert",
@@ -1917,7 +1920,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 1
+    "uses": 2
   },
   {
     "name": "User",
@@ -1932,7 +1935,6 @@
   {
     "name": "UserPlus",
     "sizes": [
-      "12",
       "14",
       "inherits"
     ],
@@ -2040,7 +2042,7 @@
       "text-fg-secondary",
       "text-status-danger-mark"
     ],
-    "uses": 43
+    "uses": 47
   },
   {
     "name": "Zap",

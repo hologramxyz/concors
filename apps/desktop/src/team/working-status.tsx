@@ -22,12 +22,15 @@ export function WorkingStatus({
   label,
   loader,
   wordless = false,
+  quiet = false,
   className,
 }: {
   label?: string | undefined;
   loader?: WorkingLoaderKind | undefined;
   /** The dots alone, the words gone at once: the reply's own words are taking their place. */
   wordless?: boolean;
+  /** Nothing is under way (a connected bot's answer never came): the words alone, no dots. */
+  quiet?: boolean | undefined;
   className?: string;
 }) {
   return (
@@ -36,7 +39,7 @@ export function WorkingStatus({
       data-working-status=""
       className={cn("flex min-w-0 items-center gap-ds-2 text-xs text-fg-secondary", className)}
     >
-      <StatusLoader kind={loader ?? "pulse"} />
+      {!quiet && <StatusLoader kind={loader ?? "pulse"} />}
       {!wordless && <StatusWords text={label} />}
     </span>
   );

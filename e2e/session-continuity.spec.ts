@@ -119,10 +119,22 @@ test("Codex and Claude panes reconnect to the same processes, then recover lost 
     ).toEqual(paneIds);
     await expect(page.getByRole("button", { name: "Start new session" })).toHaveCount(0);
     // A host crash is different from a gateway restart. Both devices may recover the same panes.
+    // The machine itself is connected, so each terminal says that it is restoring its session.
+    await page.evaluate(() => {
+      const seen = () =>
+        [...document.querySelectorAll("[role=status]")].some(
+          (status) => status.textContent === "Reconnecting…",
+        );
+      new MutationObserver(() => {
+        if (seen()) document.body.dataset.saidReconnecting = "true";
+      }).observe(document.body, { childList: true, subtree: true });
+    });
     const host = await ensureSessionHost(directory, launch);
     process.kill(host.pid, "SIGKILL");
     await expect(terminals.first()).toContainText("RECOVERY_PICKER_READY", { timeout: 20000 });
     await expect(terminals.last()).toContainText("RECOVERY_PICKER_READY", { timeout: 20000 });
+    await expect(page.locator("body")).toHaveAttribute("data-said-reconnecting", "true");
+    await expect(page.getByText("Reconnecting…", { exact: true })).toHaveCount(0);
     await expect(
       second.getByLabel("Terminal output").filter({ visible: true }).last(),
     ).toContainText("RECOVERY_PICKER_READY");

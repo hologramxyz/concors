@@ -6,6 +6,7 @@ import {
   useState,
   type DragEvent as ReactDragEvent,
   type ReactElement,
+  type ReactNode,
 } from "react";
 import {
   CHAT_MOVE_CAPABILITY,
@@ -75,6 +76,11 @@ export interface WorkspaceTreeProps {
    * a sidebar that is the only way to a pane, as on an unfolded phone.
    */
   onSelectPane?: ((projectId: string, tabId: string, paneId: string) => void) | undefined;
+  /**
+   * More items for a pane's row menu on a phone: what its tab bar's menu holds, where the sidebar
+   * stands in for a tab bar that is not shown.
+   */
+  paneMenu?: ((projectId: string, tabId: string, paneId: string) => ReactNode) | undefined;
   onSelectProject: (id: string) => void;
   onOpenPullRequests: (projectId?: string, repository?: string) => void;
   execute: (operation: WorkspaceOperation) => Promise<void>;
@@ -379,7 +385,7 @@ export function WorkspaceTree(props: WorkspaceTreeProps) {
       {props.workspace?.projects.length ? (
         <ul
           ref={list}
-          className="mt-1 space-y-0.5"
+          className="mt-0.5 space-y-0.5"
           onPointerLeave={followRows}
           // Both: the browser sends an "over" only once the pointer rests on one element.
           onDragEnter={overWorkspace}
@@ -428,6 +434,11 @@ export function WorkspaceTree(props: WorkspaceTreeProps) {
                         : undefined
                     }
                     selectedPane={props.selection?.paneId}
+                    paneMenu={
+                      row.kind === "tab" && props.paneMenu
+                        ? (paneId) => props.paneMenu?.(row.projectId, row.tabId, paneId)
+                        : undefined
+                    }
                     moveTargets={moveTargets(project.id)}
                     onMove={move}
                     draggable={!!move || !!join}

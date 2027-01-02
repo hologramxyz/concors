@@ -1,5 +1,6 @@
 import { ApiError } from "@concors/api-client";
 import {
+  MAX_RENDERER_MESSAGE_CHARS,
   MobileHostMessageSchema,
   type MobileAction,
   type MobileHostMessage,
@@ -8,10 +9,12 @@ import {
 } from "@concors/client-core";
 import {
   DaemonConnection,
+  DisconnectedError,
   describeDaemonEndpoint,
   type WebSocketLike,
 } from "@concors/daemon-client";
-import type { ClientMessage } from "@concors/protocol";
+import type { ClientMessage, ProcessPreview } from "@concors/protocol";
+import type { DraftStorage } from "@/agents/draft-storage";
 
 type NativeWindow = Window & {
   ReactNativeWebView?: { postMessage(raw: string): void };
@@ -32,10 +35,35 @@ export function sendHost(message: MobileRendererMessage) {
   if (native) native.postMessage(JSON.stringify(message));
   else window.parent.postMessage({ concorsMobile: message }, "*");
 }
+// The phone's page has no storage of its own and is restarted when iOS ends it, so unsent messages
+// are kept by the host and handed back before the page first draws.
+const drafts = new Map<string, string>();
+const keepDraft = (key: string, value: string | null) => {
+  if (value === null) drafts.delete(key);
+  else drafts.set(key, value);
+  if (!state) return;
+  const message = { type: "draft", scope: state.scope, key, value } as const;
+  // One too long for the host to read is forgotten there, so a restart never brings back an older one.
+  sendHost(
+    JSON.stringify(message).length > MAX_RENDERER_MESSAGE_CHARS
+      ? { ...message, value: null }
+      : message,
+  );
+};
+/** Drafts the host holds in memory for a page iOS restarts. */
+export const restartDraftStorage: DraftStorage = {
+  getItem: (key) => drafts.get(key) ?? null,
+  setItem: (key, value) => keepDraft(key, value),
+  removeItem: (key) => keepDraft(key, null),
+};
 function receive(raw: unknown) {
   const result = MobileHostMessageSchema.safeParse(raw);
   if (!result.success) return;
   const message = result.data;
+  if (message.type === "drafts") {
+    for (const [key, value] of Object.entries(message.drafts)) drafts.set(key, value);
+    return;
+  }
   if (message.type === "foreground" && message.scope === state?.scope)
     window.dispatchEvent(new Event("concors-foreground"));
   if (message.type === "state") {
@@ -90,6 +118,17 @@ export function guardMobileLeave(guard: () => boolean | Promise<boolean>) {
     if (beforeLeave === guard) beforeLeave = null;
   };
 }
+export class HostTimeoutError extends Error {
+  constructor() {
+    super("Request timed out. Check its state before retrying.");
+  }
+}
+/**
+ * Names a preview to the shared UI, which holds no machine access; never an address to open. The
+ * name is in the fragment so the path stays free for the page a link names.
+ */
+export const embeddedPreviewUrl = (preview: ProcessPreview) =>
+  `https://preview.invalid/#${preview.protocol}/${preview.port}`;
 export async function hostAction(action: MobileAction): Promise<unknown> {
   if (
     ["sign-out", "delete-account", "switch-organization"].includes(action.kind) &&
@@ -103,7 +142,7 @@ export async function hostAction(action: MobileAction): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       pending.delete(requestId);
-      reject(new Error("Request timed out. Check its state before retrying."));
+      reject(new HostTimeoutError());
     }, 35_000);
     pending.set(requestId, { resolve, reject, timer });
     sendHost({ type: "action", requestId, scope, action });
@@ -126,11 +165,11 @@ export function embeddedConnection(connectionId: () => string | null) {
     watchesSilence: false,
     webSocketFactory: () => {
       const id = connectionId();
-      if (!id) throw new Error("Machine is disconnected");
+      if (!id) throw new DisconnectedError("Machine is disconnected");
       return new BridgeSocket(id);
     },
     // The native host resolves the authenticated address when it receives open-preview.
-    previewUrl: (preview) => `https://preview.invalid/${preview.protocol}/${preview.port}`,
+    previewUrl: embeddedPreviewUrl,
   });
 }
 class BridgeSocket implements WebSocketLike {

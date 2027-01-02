@@ -252,7 +252,8 @@ test("the same project name on two machines keeps tasks and responses separate",
   await expect(dialog.getByRole("radio", { name: "Blue Use blue" })).not.toBeChecked();
   await expect.poll(async () => (await button("Close review").boundingBox())?.y).toBe(top);
   await button("Close review").click();
-  await expect(card("This computer")).toHaveCount(0);
+  // The answered chat finishes and waits as a result; only the other machine still asks.
+  await expect(card("This computer")).not.toContainText("Which color?");
   await expect(card("Second machine")).toContainText("Which color?");
   await card("Second machine").getByRole("button").filter({ hasText: project }).click();
   await dialog.getByRole("link").click();

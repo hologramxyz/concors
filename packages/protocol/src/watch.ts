@@ -4,6 +4,8 @@ import { SUPERVISOR_REFERENCES_MARKER } from "./supervisor.ts";
 /** Host export only. A viewer never receives a machine credential or opens a daemon connection. */
 export const WATCH_EXPORT_CAPABILITY = "chat-watch-export-v1";
 export const WATCH_ACTIVITY_CAPABILITY = "chat-watch-activity-v1";
+/** The machine lets the owner of a chat a bot started share it anywhere, like their own. */
+export const WATCH_BOT_START_CAPABILITY = "chat-watch-bot-start-v1";
 // Keep tool summaries separate so copying or forking a conversation can never
 // treat an operation as an instruction. "after" counts completed chat messages.
 export const WatchStepSchema = z.strictObject({

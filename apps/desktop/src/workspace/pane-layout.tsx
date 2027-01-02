@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { SessionAssignment } from "@/team/session-assignment";
 import { ProjectFileLinks } from "@/files/provider";
 import { SidePanelSlotContext } from "@/components/ui/side-panel";
@@ -31,8 +32,10 @@ import {
   DropdownMenuSubTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ChatPane } from "@/agents/chat";
+import { PANE_MOVED } from "@/agents/conversation-scroll";
 import { ChatVisibility } from "@/team/share-controls";
 import { BotStartedChatOwner } from "@/team/bot-started-chat";
+import { useBotPlacement } from "@/team/bot-placement";
 import { terminalPane } from "@/startup/desktop-chunks";
 import {
   Fragment,
@@ -737,6 +740,7 @@ function Pane({
   };
   // A single chat's tab already supplies its name and provider. Keep a separate
   // header when the user has given the tab a distinct name, or when panes split.
+  const botsAtEnd = useBotPlacement().placement === "top";
   const inline =
     toolbar &&
     node.profile === "chat" &&
@@ -761,6 +765,7 @@ function Pane({
       {placeHeader(
         <PaneHeader
           tabIndex={0}
+          data-pane-header={node.id}
           onPointerDown={(event) => {
             if (movable && !(event.target as HTMLElement).closest("button, input"))
               onHeaderPress(event);
@@ -791,6 +796,7 @@ function Pane({
             <input
               ref={renameInput}
               aria-label="Pane name"
+              data-pane-rename=""
               autoFocus
               value={renaming}
               maxLength={120}
@@ -813,7 +819,10 @@ function Pane({
               className="min-w-0 flex-1 rounded bg-background px-1.5 py-0.5 text-ui text-foreground ring-1 ring-ring outline-none"
             />
           ) : (
-            <div className="flex min-w-0 flex-1 items-center gap-ds-2" onDoubleClick={startRename}>
+            <div
+              className={cn("flex min-w-0 items-center gap-ds-2", !botsAtEnd && "flex-1")}
+              onDoubleClick={startRename}
+            >
               {!inline && (
                 <SidebarTooltip
                   place="title-bar"
@@ -1020,6 +1029,8 @@ function Pane({
           {agent && mcpOpen && (
             <McpStatusDialog agent={agent} open={mcpOpen} onOpenChange={setMcpOpen} />
           )}
+          {/* Bots placed top right sit over this corner: the pane's actions follow its title. */}
+          {botsAtEnd && renaming === null && <span className="min-w-0 flex-1" />}
           {/* The tab close button already closes the only pane in a merged header. */}
           {!inline && (
             <SidebarTooltip place="title-bar" content="Close pane" shortcut="close-pane">
@@ -1097,6 +1108,8 @@ function PaneSlot({ host }: { host: HTMLElement }) {
     for (const [element, top, left] of scrolled ?? []) {
       element.scrollTop = top;
       element.scrollLeft = left;
+      // A chat keeps its place by message: the same offset is elsewhere at the pane's new width.
+      element.dispatchEvent(new Event(PANE_MOVED));
     }
     return () => {
       const kept: [Element, number, number][] = [];

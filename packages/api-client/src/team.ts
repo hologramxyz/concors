@@ -17,6 +17,27 @@ export const devinSessions = z.object({
   ),
 });
 export type DevinSession = z.infer<typeof devinSessions>["sessions"][number];
+/** What the person asked their connected Grok Bots, one task per message. Grok reports no
+ *  progress, so a task is waiting for its reply or has it. */
+export const grokTasks = z.object({
+  tasks: z.array(
+    z.object({
+      id,
+      botId: id,
+      roomId: id,
+      title: z.string(),
+      stage: z.enum(["Working", "Done"]),
+      updatedAt: z.string(),
+    }),
+  ),
+});
+/** What the person asked any of their reply-connected bots, Devin included. A Devin connected by
+ *  its own prompt has no key to list sessions with, so this is how its work is known. */
+export const botTasks = z.object({
+  tasks: z.array(grokTasks.shape.tasks.element.extend({ provider: z.enum(["devin", "grok-bot"]) })),
+});
+export type BotTask = z.infer<typeof botTasks>["tasks"][number];
+export type GrokTask = z.infer<typeof grokTasks>["tasks"][number];
 export const teamHome = z.object({
   botJobs: z.boolean().optional(),
   sessionJobs: z.boolean().optional(),
@@ -27,8 +48,12 @@ export const teamHome = z.object({
   externalBots: z.boolean().optional(),
   externalReplies: z.boolean().optional(),
   devinSessions: z.boolean().optional(),
+  grokTasks: z.boolean().optional(),
+  botTasks: z.boolean().optional(),
   // Connected bots can live in a team and be shared with teammates.
   externalSharing: z.boolean().optional(),
+  // The owner of a connected bot can add it to a channel, where a mention reaches it.
+  externalChannels: z.boolean().optional(),
   // The owner can copy a prompt that lets their bot connect itself.
   externalSetup: z.boolean().optional(),
   // The owner can copy a prompt that lets a connected bot add its own reply connector.
@@ -288,7 +313,71 @@ export const replySnapshot = z.object({
   status: z.string().max(200).optional(),
 });
 export const replyFrame = z.union([replySnapshot, z.object({ done: z.literal(true) })]);
+export const TASK_ACTIVITIES = [
+  "starting",
+  "thinking",
+  "planning",
+  "reading",
+  "searching",
+  "editing",
+  "running",
+  "working",
+] as const;
+/** One bot task in a channel, drawn on its one message (`messageId`) and updated in place. */
+export const teamTask = z.object({
+  id,
+  origin: z.enum(["request", "mention"]).catch("request"),
+  messageId: id,
+  threadId: id,
+  botId: id,
+  hostId: id,
+  /** The bot turn behind it, whose own reply row it replaces. */
+  turnId: id.nullable(),
+  name: z.string(),
+  status: z.enum(["working", "needs_input", "paused", "waiting", "done", "stuck", "stopped"]),
+  progress: z.string(),
+  waiting: z.enum(["machine", "approval", "question"]).nullable().catch(null),
+  // A newer server can name a failure this app does not know. Its line still says what happened.
+  error: z
+    .enum([
+      "signed_out",
+      "rate_limited",
+      "model_unavailable",
+      "credits",
+      "timeout",
+      "context",
+      "launch",
+      "access",
+      "steps",
+      "failed",
+    ])
+    .nullable()
+    .catch("failed"),
+  offline: z.boolean(),
+  activity: z.enum(TASK_ACTIVITIES).nullable().catch("working"),
+  step: z.object({ now: z.number().int(), total: z.number().int() }).nullable(),
+  provider: id.nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+  actions: z.array(id),
+  // The rest is sent to its host alone.
+  doneWhen: z.string().optional(),
+  detail: z.string().nullish(),
+  machineId: id.nullish(),
+  machineName: z.string().nullish(),
+  projectId: id.nullish(),
+  sessions: z.array(id).optional(),
+});
+export type TeamTask = z.infer<typeof teamTask>;
+/** What a stopped or paused task still has on its machine. */
+export const teamTaskReceipt = z.object({
+  id,
+  running: z.array(z.object({ id, sessionId: id.nullish() })).optional(),
+});
+export type TeamTaskTurn = NonNullable<z.infer<typeof teamTaskReceipt>["running"]>[number];
 export const roomView = z.object({
+  /** Absent in direct messages, and on servers that still post every step. */
+  tasks: z.array(teamTask).optional(),
   external: z
     .object({
       state: z.enum(["ready", "sending", "working", "uncertain", "closed", "disconnected"]),
@@ -457,6 +546,7 @@ export const teamCommandSchema = z.discriminatedUnion("kind", [
     expectedVisibility: z.enum(["public", "private"]).optional(),
   }),
   z.object({ kind: z.literal("add"), roomId: z.uuid(), people, bots }),
+  z.object({ kind: z.literal("remove_bot"), roomId: z.uuid(), botId: z.uuid() }),
   z.object({
     kind: z.literal("task"),
     ...taskFields,

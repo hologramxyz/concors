@@ -89,6 +89,7 @@ export function WorkingRow({
   bot,
   direct = false,
   face = THINKING,
+  quiet = false,
   arriveAfter,
 }: {
   bot: TeamView["bots"][number] | undefined;
@@ -100,6 +101,8 @@ export function WorkingRow({
    * loader and the word. A team bot's turn says nothing more, so it is thinking (THINKING).
    */
   face?: WorkingFace | undefined;
+  /** The row reports something that is over, not work under way: its words alone, as said. */
+  quiet?: boolean;
 }) {
   // The row shows one short word; its accessible name says in full what the turn does.
   const status = face.word;
@@ -108,10 +111,11 @@ export function WorkingRow({
     return (
       <BubbleWorking
         role="status"
-        aria-label={workingLabel(face.label)}
+        aria-label={quiet ? face.label : workingLabel(face.label)}
         data-team-working=""
         status={status}
         loader={face.loader}
+        quiet={quiet}
         arriveAfter={arriveAfter}
         avatar={
           <BotAvatar

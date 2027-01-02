@@ -9,6 +9,8 @@ import { DAEMON_VERSION } from "../version.ts";
 import { resolvedDataDirEnv } from "../profile.ts";
 import type { DaemonConfig } from "../config.ts";
 import {
+  PreviewFailure,
+  type PreviewLaunchResult,
   type PreviewRecipe,
   PREVIEW_STARTUP_TIMEOUT,
   previewLaunchPath,
@@ -322,7 +324,7 @@ export async function requestPreviewLaunch(
   target: PreviewTarget,
   recipe?: PreviewRecipe,
   wait = false,
-): Promise<number> {
+): Promise<PreviewLaunchResult> {
   const path = previewLaunchPath(target) + (wait ? "?wait=1" : "");
   const response = await fetch(`http://127.0.0.1:${host.port}${path}`, {
     method: "POST",
@@ -334,8 +336,8 @@ export async function requestPreviewLaunch(
     redirect: "error",
     signal: AbortSignal.timeout(PREVIEW_STARTUP_TIMEOUT + 2000),
   });
-  await response.body?.cancel();
-  return response.status;
+  const failure = PreviewFailure.safeParse(await response.json().catch(() => null));
+  return { status: response.status, ...(failure.success ? { failure: failure.data } : {}) };
 }
 
 export async function startPreview(

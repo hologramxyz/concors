@@ -2,7 +2,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { MachineScope } from "@/machines/fleet";
 import { useFleet } from "@/machines/fleet-context";
 import { PersonalChannelPage } from "@/personal/channel-page";
-import { useContext, useState } from "react";
+import { useContext, useState, type ReactNode } from "react";
 import type { TeamView } from "@concors/api-client";
 import { PersonalTasks, type PersonalWorkspace } from "@/personal/tasks";
 import {
@@ -54,6 +54,8 @@ export function WorkspaceBotDock(
     returnHere?: (() => void) | undefined;
     onTeams?: boolean;
     page?: string;
+    single?: boolean;
+    places?: ((bot: ReactNode, over: boolean) => ReactNode) | undefined;
   },
 ) {
   const binding = useBinding(props);

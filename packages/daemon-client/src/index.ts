@@ -9,6 +9,7 @@
 export {
   DaemonConnection,
   DaemonConnectionError,
+  DisconnectedError,
   type ConnectionState,
   type ConnectionStateListener,
   type DaemonConnectionOptions,

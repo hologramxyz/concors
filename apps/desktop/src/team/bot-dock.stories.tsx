@@ -7,6 +7,7 @@ import { CompactLayoutContext } from "@/components/compact-layout";
 import { primitive } from "@/design-system/tokens";
 import { ShortcutProvider } from "@/shortcuts/provider";
 import { BotDock } from "./bot-dock";
+import { markAppearance, type ExternalProvider } from "./external-provider";
 import { TeamContext } from "./state";
 import { ids, storyTeam } from "./story-fixtures";
 
@@ -23,11 +24,16 @@ function Example({
   compact = false,
   empty = false,
   bots: only = names,
+  marks = {},
   row,
+  single = false,
 }: {
+  single?: boolean;
   compact?: boolean;
   empty?: boolean;
   bots?: string[];
+  /** Connected bots, by name: each wears its provider's mark in place of a character. */
+  marks?: Record<string, ExternalProvider>;
   row?: number;
 }) {
   const state = storyTeam();
@@ -40,6 +46,7 @@ function Example({
         ...sample,
         id: name,
         name,
+        appearance: marks[name] ? markAppearance(marks[name]) : sample.appearance,
         canDm: name !== "Indexer",
       }));
   const rooms = bots.map(({ id, name }) => ({
@@ -70,7 +77,7 @@ function Example({
             className="relative flex h-dvh justify-end bg-canvas p-ds-2"
             style={row ? { width: row } : undefined}
           >
-            <BotDock machine="local" workspace={null} canEdit onStartChat={fn()} />
+            <BotDock machine="local" workspace={null} canEdit onStartChat={fn()} single={single} />
           </div>
         </CompactLayoutContext.Provider>
       </TeamContext.Provider>
@@ -80,9 +87,10 @@ function Example({
 
 // The launcher keeps the touch size (40 on the phone) across, whatever it holds: its height on the
 // phone, where several faces run in a row, and its width on the desktop, where they make a rail
-// that grows upward. Several faces each sit in a solid circle, each overlapping the one before it
-// by about a third, each face about 75% of its circle, every circle but the first ringed in the
-// pill's colour where it lies over the one before, and "+N" is one more circle the same size at the end, all inside the launcher.
+// that grows upward. Several faces each sit in a solid circle, each face about 75% of its circle,
+// and "+N" is one more circle the same size at the end, all inside the launcher. In the rail the
+// circles stand a spacing step apart, so no face is covered; in the phone's row each overlaps the
+// one before it by about a third, ringed in the pill's colour where it lies over it.
 async function expectFits(launcher: HTMLElement, across: number) {
   const outer = launcher.getBoundingClientRect();
   const rail =
@@ -116,8 +124,10 @@ async function expectFits(launcher: HTMLElement, across: number) {
     const next = boxes[index + 1];
     if (next && circles.length > 1) {
       await expect(next.width).toBeCloseTo(box.width, 0);
-      // Each overlaps the one before it by about a third.
-      await expect(rail ? box.bottom - next.top : box.right - next.left).toBeCloseTo(8, 0);
+      await expect(rail ? next.top - box.bottom : box.right - next.left).toBeCloseTo(
+        rail ? 4 : 8,
+        0,
+      );
     }
   }
   if (count) {
@@ -130,14 +140,14 @@ async function expectFits(launcher: HTMLElement, across: number) {
   await expect(launcher.textContent?.trim()).toBe("");
   if (circles.length > 1) {
     for (const [index, circle] of circles.entries()) {
-      // Solid, so the circle on top hides what it covers, with a ring in the pill's colour on the
-      // side it does; nothing is masked.
       const style = getComputedStyle(circle);
       await expect(style.backgroundColor).toMatch(/^rgb\(/);
       await expect(style.maskImage).toBe("none");
-      const over = rail ? style.borderTopColor : style.borderLeftColor;
-      if (index) await expect(over).not.toBe("rgba(0, 0, 0, 0)");
-      else await expect(over).toBe("rgba(0, 0, 0, 0)");
+      // In the row the circle on top hides what it covers, with a ring in the pill's colour on the
+      // side it does; the rail's circles touch nothing, so they have no ring.
+      if (index && !rail) await expect(style.borderLeftColor).not.toBe("rgba(0, 0, 0, 0)");
+      else
+        await expect(rail ? style.borderTopColor : style.borderLeftColor).toBe("rgba(0, 0, 0, 0)");
       await expect(rail ? style.borderBottomColor : style.borderRightColor).toBe(
         "rgba(0, 0, 0, 0)",
       );
@@ -373,6 +383,25 @@ export const TwoBots: StoryObj = {
   },
 };
 
+const connected = { "Grok Bot": "grok-bot", Devin: "devin" } as const;
+
+export const ConnectedBots: StoryObj = {
+  render: () => <Example bots={["Grok Bot", "Devin"]} marks={connected} />,
+  play: async ({ canvas }) => {
+    // A mark is drawn on the stack's circle, with no disc of its own to leave a ring inside it.
+    const launcher = canvas.getByRole("button", { name: /^Bots(: |$)/ });
+    const marks = [...launcher.querySelectorAll("[data-provider-mark]")];
+    await expect(marks).toHaveLength(2);
+    for (const mark of marks)
+      await expect(getComputedStyle(mark).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+    await expectFits(launcher, 44);
+  },
+};
+
+export const ConnectedBotBesideCharacter: StoryObj = {
+  render: () => <Example bots={["Scout", "Devin"]} marks={connected} />,
+};
+
 export const ManyBots: StoryObj = {
   render: () => (
     <Example bots={Array.from({ length: 14 }, (_, index) => "Bot " + String(index + 1))} />
@@ -387,29 +416,62 @@ export const ManyBots: StoryObj = {
   },
 };
 
+// Where the launcher has no room to grow (the strip under a folded phone's clock), it is the same
+// round button for one bot and for many.
+const singlePlay: StoryObj["play"] = async ({ canvas }) => {
+  const launcher = canvas.getByRole("button", { name: /^Bots(: |$)/ });
+  await expect(launcher.querySelectorAll("[data-bot-character]")).toHaveLength(0);
+  await expect(launcher.querySelector("[data-bot-launcher-mark]")).not.toBeNull();
+  await expect(countOf(launcher)).toBeNull();
+  const box = launcher.getBoundingClientRect();
+  await expect(box.width).toBe(40);
+  await expect(box.height).toBe(40);
+};
+
+export const SingleOneBot: StoryObj = {
+  render: () => <Example compact single bots={["Editor"]} />,
+  play: async (context) => {
+    await singlePlay(context);
+    await expect(context.canvas.getByRole("button", { name: /^Bots/ })).toHaveAccessibleName(
+      "Bots: Editor",
+    );
+  },
+};
+
+export const SingleManyBots: StoryObj = {
+  render: () => (
+    <Example
+      compact
+      single
+      bots={Array.from({ length: 14 }, (_, index) => "Bot " + String(index + 1))}
+    />
+  ),
+  play: async (context) => {
+    await singlePlay(context);
+    await expect(context.canvas.getByRole("button", { name: /^Bots/ })).toHaveAccessibleName(
+      "Bots: Bot 1, Bot 2, Bot 3 and 11 more",
+    );
+  },
+};
+
 export const FirstBot: StoryObj = {
   render: () => <Example empty />,
   play: async ({ canvas, userEvent }) => {
-    // Use the bundled launcher mark until the first bot exists.
-    const launcher = canvas.getByRole("button", { name: /^Bots(: |$)/ });
+    // Until the first bot exists the launcher wears the bundled mark and says what it is for.
+    const launcher = canvas.getByRole("button", { name: "New bot" });
     await expect(launcher.querySelector("[data-bot-avatar]")).toBeNull();
     await expect(launcher.querySelector("[data-bot-launcher-mark]")).not.toBeNull();
+    await expect(launcher).toHaveTextContent("New bot");
+    // It has no list to open yet: it opens Add a bot itself.
     await userEvent.click(launcher);
-    await waitFor(() => expect(canvas.getByText("No bots yet")).toBeVisible());
-    // Signed out there is no Devin or Grok Bot to connect, so the offer does not name them.
-    await expect(canvas.getByText("Create your first bot.")).toBeVisible();
-    await expect(canvas.queryByText(/Devin|Grok/)).toBeNull();
-    // The first bot is offered once, in the middle of the panel, not also in its header.
-    await expect(canvas.getAllByRole("button", { name: "New bot" })).toHaveLength(1);
-    await expect(canvas.getByRole("button", { name: "New bot" })).toHaveTextContent("New bot");
-    await userEvent.click(canvas.getByRole("button", { name: "New bot" }));
     await waitFor(() => expect(screen.getByRole("dialog", { name: "Add a bot" })).toBeVisible(), {
       timeout: 5000,
     });
+    await expect(canvas.queryByText("No bots yet")).toBeNull();
     await expect(createPrivate).not.toHaveBeenCalled();
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull(), { timeout: 5000 });
-    await waitFor(() => expect(canvas.getByRole("button", { name: /^Bots(: |$)/ })).toBeVisible());
+    await waitFor(() => expect(canvas.getByRole("button", { name: "New bot" })).toBeVisible());
   },
 };
 
@@ -505,7 +567,6 @@ export const LocalOnly: StoryObj = {
   },
   play: async ({ canvas, userEvent }) => {
     createPrivate.mockClear();
-    await userEvent.click(canvas.getByRole("button", { name: /^Bots(: |$)/ }));
     await userEvent.click(canvas.getByRole("button", { name: "New bot" }));
     await waitFor(() => expect(screen.getByRole("dialog", { name: "Add a bot" })).toBeVisible(), {
       timeout: 5000,
@@ -541,5 +602,14 @@ export const SameName: StoryObj = {
     await expect(canvas.getByRole("button", { name: "scout Northwind" })).toBeVisible();
     // Checked for contrast once the list has faded in.
     await settled();
+  },
+};
+
+export const ConnectedBotsAroundCharacter: StoryObj = {
+  render: () => <Example bots={["Grok Bot", "Scout", "Devin"]} marks={connected} />,
+  play: async ({ canvas }) => {
+    // Nothing lies over a face: each is whole inside its own circle.
+    const launcher = canvas.getByRole("button", { name: /^Bots(: |$)/ });
+    await expectFits(launcher, 44);
   },
 };

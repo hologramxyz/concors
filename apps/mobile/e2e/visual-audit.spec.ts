@@ -56,16 +56,17 @@ for (const colorScheme of ["light", "dark"] as const) {
     await ui.getByRole("button", { name: "Browse your messages", exact: true }).click();
     await capture("message-history");
     await page.keyboard.press("Escape");
-    await ui.getByRole("button", { name: /^Project: / }).click();
-    await capture("workspaces");
-    await page.keyboard.press("Escape");
-    await ui.getByRole("button", { name: "New tab", exact: true }).click();
+    // A phone's project and tabs are the sidebar's.
+    await ui.locator("#mobile-sidebar-toggle").click();
+    await ui.getByRole("button", { name: "Actions for Concors", exact: true }).first().click();
+    await ui.getByRole("menuitem", { name: "New tab", exact: true }).click();
     await capture("new-tab");
     await page.keyboard.press("Escape");
     await ui.getByRole("button", { name: "Project files", exact: true }).click();
     await capture("files-capability");
     await ui.getByRole("button", { name: "Back to chat", exact: true }).click();
-    await ui.locator(".mobile-tab-strip [data-pane-choice]").nth(1).click();
+    await ui.locator("#mobile-sidebar-toggle").click();
+    await ui.locator(".mobile-sidebar [data-sidebar-pane]").first().click();
     await expect(ui.getByLabel("Terminal output", { exact: true })).toBeVisible();
     await capture("terminal");
     await ui.locator("#mobile-sidebar-toggle").click();

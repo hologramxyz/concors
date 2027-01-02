@@ -39,6 +39,53 @@ it("dispatches the explicit team, GitHub and machine metadata methods", async ()
     { method: "teamRoom", args: ["team", "room"] },
     { method: "teamKanban", args: ["team", { action: "list" }] },
     { method: "devinSessions", args: ["team"] },
+    { method: "botJobs", args: ["team"] },
+    { method: "hostJobs", args: [] },
+    { method: "hostShares", args: [] },
+    {
+      method: "assignSession",
+      args: [
+        "team",
+        {
+          id: "id",
+          botId: "bot",
+          sessionId: "chat",
+          machineId: "machine",
+          projectId: "project",
+          provider: "codex",
+          goal: "Review it",
+          doneWhen: "Reviewed",
+          autoContinue: false,
+          maxSteps: 1,
+        },
+      ],
+    },
+    {
+      method: "shareChat",
+      args: [
+        "team",
+        {
+          id: "id",
+          botId: "bot",
+          access: "steer",
+          sessionId: "chat",
+          machineId: "machine",
+          projectId: "project",
+          title: "Chat",
+          projectName: "Project",
+        },
+      ],
+    },
+    { method: "updateBotJob", args: ["team", "job", { kind: "stop" }] },
+    {
+      method: "teamSessionCompletion",
+      args: [
+        "action",
+        { machine: "machine", project: "project", sessionId: "chat", status: "done" },
+      ],
+    },
+    { method: "grokTasks", args: ["team"] },
+    { method: "botTasks", args: ["team"] },
     { method: "createBotSetup", args: ["team", { provider: "devin", name: "devin" }] },
     { method: "botSetup", args: ["team", "setup"] },
     { method: "cancelBotSetup", args: ["team", "setup"] },
@@ -47,6 +94,21 @@ it("dispatches the explicit team, GitHub and machine metadata methods", async ()
     {
       method: "sendTeamMessage",
       args: ["team", "room", { id: "id", text: "hello", binding: null }],
+    },
+    { method: "updateTeamTask", args: ["team", "task", { kind: "pause" }] },
+    {
+      method: "teamActionProgress",
+      args: [
+        "action",
+        { machine: "machine", project: "project", sessionId: "chat", state: "working" },
+      ],
+    },
+    {
+      method: "teamSessionCompletion",
+      args: [
+        "action",
+        { machine: "machine", project: "project", sessionId: "chat", status: "done" },
+      ],
     },
     { method: "githubStatus", args: [] },
     { method: "connectGitHub", args: [] },

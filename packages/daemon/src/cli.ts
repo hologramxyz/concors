@@ -272,7 +272,11 @@ async function previewStart(argv: readonly string[]): Promise<number> {
     existsSync("/etc/concors/daemon.json")
       ? "/var/lib/concors"
       : resolveDataDir();
-  const status = await startPreview(directory, { port: port.data, protocol }, recipe.data);
+  const { status, failure } = await startPreview(
+    directory,
+    { port: port.data, protocol },
+    recipe.data,
+  );
   if (status === 204) {
     process.stdout.write(`Preview running at ${protocol}://127.0.0.1:${port.data}\n`);
     return 0;
@@ -284,7 +288,7 @@ async function previewStart(argv: readonly string[]): Promise<number> {
   console.error(
     status === 409
       ? `Port ${port.data} is already in use or a preview is starting there.`
-      : `Could not start preview. Check ${join(directory, "preview-launches", `${port.data}.log`)}.`,
+      : `Could not start preview${failure?.detail ? `: ${failure.detail}` : "."} Check ${join(directory, "preview-launches", `${port.data}.log`)}.`,
   );
   return 1;
 }

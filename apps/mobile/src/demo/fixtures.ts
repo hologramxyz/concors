@@ -433,6 +433,27 @@ export function sidebarTreeDemo() {
  * A terminal profile saved on the machine, only with `?demo-terminal-profile`, so the New tab
  * sheet's specs and screenshots show one after the built-in ones.
  */
+/** Opt-in (`?demo-long-reply`): a reply several screens long ends the chat, so specs can read
+ * partway down one message. */
+export const LONG_REPLY_FLAG = "demo-long-reply";
+export const longReplyId = "demo-long-reply";
+export function longReplyDemo() {
+  const paragraph =
+    "The sidebar, the tab strip and the composer are shared with desktop, so a change to one shows up in both places and is tested once. The phone keeps a single pane on screen, and the unfolded Duo shows the sidebar beside it.";
+  return AgentItemSchema.parse({
+    id: longReplyId,
+    sessionId: ids.agent,
+    turnId: "demo-turn",
+    position: demoItems.length,
+    revision: 0,
+    kind: "assistant",
+    title: "Codex",
+    text: Array.from({ length: 24 }, (_, index) => `${index + 1}. ${paragraph}`).join("\n\n"),
+    detail: "",
+    status: "completed",
+    createdAt: date,
+  });
+}
 export const TERMINAL_PROFILE_FLAG = "demo-terminal-profile";
 export const demoTerminalProfiles = [
   ...DEFAULT_TERMINAL_PROFILES,
@@ -444,3 +465,23 @@ export const demoTerminalProfiles = [
     version: 1,
   },
 ];
+
+/** Opt-in, so the plain demo keeps a machine with no bots: `/?demo-bot` gives the project one. */
+export const BOT_FLAG = "demo-bot";
+/** A personal bot on the demo machine, for the layouts that place the bots button. */
+export const demoBot = AgentInfoSchema.parse({
+  ...demoAgent,
+  id: "00000000-0000-4000-8000-0000000000b0",
+  name: "scout",
+  threadId: "demo-bot-thread",
+  turnId: null,
+  status: "idle",
+  pending: [],
+  attention: null,
+  personalBot: {
+    id: "00000000-0000-4000-8000-0000000000b1",
+    name: "scout",
+    role: "Researcher",
+    instructions: "Look things up and report back.",
+  },
+});

@@ -1,10 +1,20 @@
 import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, screen, waitFor, within } from "storybook/test";
+import { expect, screen, spyOn, waitFor, within } from "storybook/test";
 import type { DaemonConnection } from "@concors/daemon-client";
-import type { AgentInfo, SupervisorBrief } from "@concors/protocol";
+import {
+  BOT_JOB_CAPABILITY,
+  QUEUED_COMPLETION_CAPABILITY,
+  type AgentInfo,
+  type SupervisorBrief,
+} from "@concors/protocol";
+import { FleetContext, type Source } from "@/machines/fleet-context";
+import { HostJobsContext } from "@/team/host-jobs";
+import { HostSharesContext } from "@/team/sharing";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
-import { storyTeam } from "@/team/story-fixtures";
+import { api } from "@/auth/api";
+import { apiCache } from "@/data/api-resource";
+import { storyTeam, view } from "@/team/story-fixtures";
 import { TeamContext } from "@/team/state";
 import type { TaskOrigin } from "./task-labels";
 import { TaskCard } from "./task-card";
@@ -173,7 +183,15 @@ const report = {
 };
 
 // Keep the real task controls and replace only the transport. A preview must never contact an agent.
-function TaskReview({ list, initial }: { list: boolean; initial?: Sample }) {
+function TaskReview({
+  list,
+  initial,
+  source,
+}: {
+  list: boolean;
+  initial?: Sample;
+  source?: Source;
+}) {
   const [active, setActive] = useState(initial);
   const rows = initial ? [initial] : samples;
   const [receipt, record] = useState("");
@@ -247,7 +265,7 @@ function TaskReview({ list, initial }: { list: boolean; initial?: Sample }) {
         </output>
         {active && (
           <TaskDialog
-            active={{ ...active.task, source: undefined }}
+            active={{ ...active.task, source }}
             keys={[key]}
             open={open}
             onDelivered={() => undefined}
@@ -426,5 +444,259 @@ export const LongReview: StoryObj = {
     await expect(dialog.queryByRole("button", { name: "Dismiss" })).toBeNull();
     await userEvent.click(dialog.getByRole("button", { name: "Show less" }));
     await expect(dialog.queryByRole("listitem")).toBeNull();
+  },
+};
+
+// A machine that can run bot jobs, holding the task's chat. Nothing on it runs.
+const ready = {
+  status: "ready",
+  daemon: { capabilities: [BOT_JOB_CAPABILITY, QUEUED_COMPLETION_CAPABILITY] },
+};
+const workspace = { epoch: "here", projects: [{ id: agent.projectId, name: "Concors" }] };
+const machine = {
+  host: { machineId: "local", label: "This computer" },
+  connection: { state: ready, workspace, transport: { state: ready, workspace } },
+  agents: [agent],
+  canEdit: true,
+} as unknown as Source;
+const team = storyTeam();
+const scout = view.bots[0];
+if (!scout) throw new Error("Missing bot fixture");
+const bots = [
+  scout,
+  { ...scout, id: "00000000-0000-4000-8000-0000000000f1", name: "reviewer" },
+  // A connected bot runs in its own app, so it cannot be given a chat on this machine.
+  {
+    ...scout,
+    id: "00000000-0000-4000-8000-0000000000f2",
+    name: "Devin",
+    externalProvider: "devin",
+  },
+] as typeof view.bots;
+
+export const OwnerMenu: StoryObj = {
+  render: () => (
+    <TeamContext.Provider
+      value={{ ...team, data: { ...team.data, data: { ...view, bots } } } as typeof team}
+    >
+      <FleetContext
+        value={{
+          sources: [machine],
+          focused: "local",
+          unavailable: [],
+          visit: () => undefined,
+          report: () => undefined,
+        }}
+      >
+        <HostSharesContext value={{ shares: [], stop: () => Promise.resolve() }}>
+          <HostJobsContext value={{ requestedAt: now, data: [], refresh: () => Promise.resolve() }}>
+            <TaskReview list initial={report} source={machine} />
+          </HostJobsContext>
+        </HostSharesContext>
+      </FleetContext>
+    </TeamContext.Provider>
+  ),
+  play: async ({ userEvent }) => {
+    const dialog = within(await screen.findByRole("dialog"));
+    await userEvent.click(await dialog.findByRole("button", { name: "Owner Codex" }));
+    const menu = within(await screen.findByRole("menu"));
+    await waitFor(() => expect(menu.getByText("Assign to bot")).toBeVisible());
+    await expect(menu.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "scout",
+      "reviewer",
+    ]);
+    await userEvent.click(menu.getByRole("menuitem", { name: "reviewer" }));
+    const form = within(await screen.findByRole("dialog", { name: "Assign to bot" }));
+    await expect(form.getByRole("combobox", { name: "Assign to" })).toHaveTextContent("reviewer");
+    await expect(form.getByRole("textbox", { name: "Goal" })).toHaveValue("Campaign review");
+    await userEvent.click(form.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(dialog.getByRole("button", { name: "Owner Codex" })).toHaveFocus());
+  },
+};
+
+// The person's own Tasks, with a Devin and a Grok Bot connected and no machine able to run a job.
+const personalSpace = { id: "00000000-0000-4000-8000-0000000000a0", name: "Personal" };
+const room = view.rooms[0];
+if (!room) throw new Error("Missing room fixture");
+const connectedBot = (n: number, name: string, mark: "devin" | "grok-bot") => ({
+  bot: {
+    ...scout,
+    id: "00000000-0000-4000-8000-0000000000c" + n,
+    name,
+    owner: team.user,
+    canDm: true,
+    externalProvider: mark,
+    appearance: { mark },
+  },
+  room: {
+    ...room,
+    id: "00000000-0000-4000-8000-0000000000d" + n,
+    kind: "dm",
+    bots: ["00000000-0000-4000-8000-0000000000c" + n],
+  },
+});
+const connected = [
+  connectedBot(1, "Devin", "devin"),
+  connectedBot(2, "Grok Bot", "grok-bot"),
+  connectedBot(3, "Old Grok", "grok-bot"),
+  connectedBot(4, "Quiet Grok", "grok-bot"),
+];
+const personalView = {
+  ...view,
+  bots: connected.map((c) => c.bot),
+  rooms: connected.map((c) => c.room),
+} as typeof view;
+
+export const SendToConnectedBot: StoryObj = {
+  render: () => (
+    <TeamContext.Provider
+      value={
+        {
+          ...team,
+          activeTeam: undefined,
+          solo: { ...personalSpace, owner: team.user },
+          soloData: { ...team.soloData, data: personalView },
+        } as unknown as typeof team
+      }
+    >
+      <TaskReview list initial={report} source={machine} />
+    </TeamContext.Provider>
+  ),
+  play: async ({ userEvent }) => {
+    const ready = {
+      state: "ready",
+      sessionUrl: null,
+      detail: null,
+      replyState: "verified",
+    } as const;
+    const lost = { ...ready, state: "disconnected" } as const;
+    const quiet = { ...ready, replyState: "off" } as const;
+    const read = spyOn(api, "teamRoom").mockImplementation((_, id) =>
+      Promise.resolve({
+        external:
+          id === connected[2]?.room.id ? lost : id === connected[3]?.room.id ? quiet : ready,
+        messages: [],
+      } as never),
+    );
+    const sent = spyOn(api, "sendTeamMessage").mockResolvedValue({ id: "sent" });
+    const kept = spyOn(api, "grokTasks").mockResolvedValue({ tasks: [] });
+    // The chats may have been read before the stand-in above was in place.
+    apiCache().invalidate(
+      "connected-chats:" + personalSpace.id + ":" + connected.map((c) => c.room.id).join(","),
+    );
+    try {
+      const dialog = within(await screen.findByRole("dialog"));
+      const owner = () => dialog.findByRole("button", { name: "Owner Codex" });
+      await userEvent.click(await owner());
+      const menu = within(await screen.findByRole("menu"));
+      await waitFor(() => expect(menu.getByText("Send to")).toBeVisible());
+      // No machine here can run a bot job, so only the connected bots are offered.
+      await expect(menu.queryByText("Assign to bot")).toBeNull();
+      // One Grok Bot has lost its connection and one has no replies set up, so its work would
+      // never show in Tasks: neither is offered.
+      await expect(menu.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+        "Devin",
+        "Grok Bot",
+      ]);
+      await userEvent.click(menu.getByRole("menuitem", { name: "Grok Bot" }));
+      const form = within(await screen.findByRole("dialog", { name: "Send to Grok Bot" }));
+      const goal = form.getByRole("textbox", { name: "Goal" });
+      await expect(goal).toHaveValue("Campaign review");
+      await waitFor(() => expect(form.getByText(/Only this text goes to Grok Bot/)).toBeVisible());
+      await userEvent.click(form.getByRole("button", { name: "Cancel" }));
+      await waitFor(async () => expect(await owner()).toHaveFocus());
+      await expect(sent).not.toHaveBeenCalled();
+
+      await userEvent.click(await owner());
+      await userEvent.click(await screen.findByRole("menuitem", { name: "Devin" }));
+      const devin = within(await screen.findByRole("dialog", { name: "Send to Devin" }));
+      const send = devin.getByRole("button", { name: "Send to Devin" });
+      await waitFor(() => expect(send).toBeEnabled());
+      // Devin's service refuses the message: the server says so in the chat, as the bot. The form
+      // stays open with the reason and the text, and the next send is a new message.
+      read.mockImplementation(() => {
+        const id = sent.mock.calls.at(-1)?.[2].id;
+        const messages = [
+          { id, botId: null, text: "Campaign review" },
+          { id: "refusal", botId: connected[0]?.bot.id, text: "Devin returned 404." },
+        ];
+        return Promise.resolve({ external: ready, messages } as never);
+      });
+      await userEvent.click(send);
+      await waitFor(() => expect(devin.getByText("Devin returned 404.")).toBeVisible());
+      await expect(devin.getByRole("textbox", { name: "Goal" })).toHaveValue("Campaign review");
+      const refused = sent.mock.calls.at(-1)?.[2].id;
+      read.mockResolvedValue({ external: ready, messages: [] } as never);
+      await userEvent.click(send);
+      await waitFor(() => expect(sent).toHaveBeenCalledTimes(2));
+      await expect(sent.mock.calls.at(-1)?.[2].id).not.toBe(refused);
+      await waitFor(() =>
+        expect(sent).toHaveBeenCalledWith(
+          personalSpace.id,
+          connected[0]?.room.id,
+          expect.objectContaining({ text: "Campaign review", binding: null, external: "devin" }),
+        ),
+      );
+      await waitFor(() =>
+        expect(screen.queryByRole("dialog", { name: "Send to Devin" })).toBeNull(),
+      );
+
+      // A Grok Bot answers in the same chat, so its answer after the message is not a refusal:
+      // the server still holds the request, and the form closes.
+      const grok = connected[1]?.bot.id ?? "";
+      kept.mockImplementation(() =>
+        Promise.resolve({
+          tasks: [{ id: sent.mock.calls.at(-1)?.[2].id + ":" + grok }],
+        } as never),
+      );
+      read.mockImplementation(() => {
+        const id = sent.mock.calls.at(-1)?.[2].id;
+        const messages = [
+          { id, botId: null, text: "Campaign review" },
+          { id: "answer", botId: grok, text: "Here is the review." },
+        ];
+        return Promise.resolve({ external: ready, messages } as never);
+      });
+      await userEvent.click(await owner());
+      await userEvent.click(await screen.findByRole("menuitem", { name: "Grok Bot" }));
+      const again = within(await screen.findByRole("dialog", { name: "Send to Grok Bot" }));
+      const sendGrok = again.getByRole("button", { name: "Send to Grok Bot" });
+      await waitFor(() => expect(sendGrok).toBeEnabled());
+      await userEvent.click(sendGrok);
+      await waitFor(() =>
+        expect(screen.queryByRole("dialog", { name: "Send to Grok Bot" })).toBeNull(),
+      );
+      await expect(sent).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.anything(),
+        expect.objectContaining({ external: "grok-bot" }),
+      );
+
+      // The service does not answer in time: the server holds the request but cannot confirm
+      // delivery, so the form stays open and says so instead of closing.
+      await userEvent.click(await owner());
+      await userEvent.click(await screen.findByRole("menuitem", { name: "Grok Bot" }));
+      const slow = within(await screen.findByRole("dialog", { name: "Send to Grok Bot" }));
+      const sendSlow = slow.getByRole("button", { name: "Send to Grok Bot" });
+      await waitFor(() => expect(sendSlow).toBeEnabled());
+      const calls = sent.mock.calls.length;
+      read.mockImplementation(() => {
+        const id = sent.mock.calls.length > calls ? sent.mock.calls.at(-1)?.[2].id : "none";
+        const messages = [
+          { id, botId: null, text: "Campaign review" },
+          { id: "receipt", botId: grok, text: "Delivery is unconfirmed." },
+        ];
+        const external = id === "none" ? ready : { ...ready, state: "uncertain" };
+        return Promise.resolve({ external, messages } as never);
+      });
+      await userEvent.click(sendSlow);
+      await waitFor(() => expect(slow.getByText("Delivery is unconfirmed.")).toBeVisible());
+      await expect(slow.getByRole("textbox", { name: "Goal" })).toHaveValue("Campaign review");
+      await waitFor(() => expect(sendSlow).toBeDisabled());
+    } finally {
+      kept.mockRestore();
+      read.mockRestore();
+      sent.mockRestore();
+    }
   },
 };

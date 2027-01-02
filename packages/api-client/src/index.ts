@@ -114,9 +114,11 @@ export {
 } from "./github.ts";
 
 export { MachineIconSchema } from "./machine-icon.ts";
-export { devinSessions } from "./team.ts";
+export { botTasks, devinSessions, grokTasks } from "./team.ts";
 export type {
   DevinSession,
+  GrokTask,
+  BotTask,
   TeamHome,
   TeamAutomation,
   TeamAutomationCommand,
@@ -130,9 +132,13 @@ export type {
   TeamAction,
   TeamCard,
   TaskStage,
+  TeamTask,
+  TeamTaskTurn,
 } from "./team.ts";
 
 export {
+  TASK_ACTIVITIES,
+  teamTask,
   devinOrganizationIdSchema,
   teamAutomationCommandSchema,
   teamCommandSchema,
@@ -140,11 +146,15 @@ export {
 } from "./team.ts";
 export type { BotSetup, BotSetupInput } from "./team.ts";
 
+export { chatSnapshot, shareAccess } from "./chat-shares.ts";
 export type {
   ChatTurn,
   ChatSnapshot,
   ChatShare,
   HostShare,
+  ShareAccess,
+  ShareTo,
+  SteerMessage,
   ShareArtifact,
   StartChatShare,
 } from "./chat-shares.ts";

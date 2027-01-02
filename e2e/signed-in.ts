@@ -45,6 +45,18 @@ export const test = base.extend({
           });
           expect(removed.outcome.status).toBe("accepted");
         }
+        // Chats outlive their projects, and the machine keeps 128 of them. A long shard reached
+        // that, and the "Removed 1 old chat" notice then sat over what the next spec pointed at.
+        // Bots' own chats and chats still running stay, as the machine's own cleanup leaves them.
+        for (const agent of connection.agents) {
+          if (agent.supervisor || agent.personalBot) continue;
+          if (["starting", "working", "needs_input"].includes(agent.status)) continue;
+          // One that a schedule or an open pane keeps is refused, and stays.
+          await connection.requestAgent(
+            { kind: "delete", sessionId: agent.id },
+            crypto.randomUUID(),
+          );
+        }
       } finally {
         unsubscribe();
         connection.disconnect();
@@ -148,8 +160,19 @@ export async function signedIn(
     userId?: string;
     teamPilot?: boolean;
     email?: string;
+    /** Where the bots sit. The app opens them top right; the specs written for the corner stay there. */
+    botPlacement?: "top" | "float";
   } = {},
 ): Promise<void> {
+  await page.addInitScript((placement) => {
+    // Every frame runs this, and a sandboxed one (an artifact's preview) has no storage to read.
+    try {
+      if (!localStorage.getItem("concors.bot-placement"))
+        localStorage.setItem("concors.bot-placement", placement);
+    } catch {
+      // No bots sit in such a frame.
+    }
+  }, options.botPlacement ?? "float");
   if (!options.freshSetup) await skipSetup(page);
   // Workspace-focused specs open the workspace deep link; a link a spec opens itself is left as it is.
   if (!options.freshSetup)

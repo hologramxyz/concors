@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   terminalProfileCli,
   type WorkspaceProject,
@@ -31,6 +31,14 @@ export function TerminalPane({
   const background = useContext(BackgroundTerminalsContext);
   const session = useTerminalSessions().find((item) => item.id === node.sessionId);
   const recovering = session?.status === "interrupted";
+  // A phone hears about its terminals before its projects, and starting one needs both.
+  const loaded = useSyncExternalStore(
+    useCallback(
+      (listener: () => void) => connection?.subscribeWorkspace(listener) ?? (() => undefined),
+      [connection],
+    ),
+    () => !!connection?.workspace,
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const attempted = useRef<string | null>(null);
@@ -88,12 +96,13 @@ export function TerminalPane({
       (node.sessionId && !recovering) ||
       !canEdit ||
       connection?.state.status !== "ready" ||
+      !loaded ||
       attempted.current === key
     )
       return;
     attempted.current = key;
     void start(recovering);
-  }, [node.sessionId, recovering, canEdit, busy, connection?.state.status, start]);
+  }, [node.sessionId, recovering, canEdit, busy, loaded, connection?.state.status, start]);
   if (node.sessionId)
     return (
       <TerminalSurface

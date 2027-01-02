@@ -37,10 +37,38 @@ async function closeKeyboard(ui: FrameLocator) {
   await ui.getByRole("log", { name: "Chat timeline" }).click({ position: { x: 200, y: 300 } });
   await expect(composer).toHaveCount(0);
 }
+/** The sidebar, which on a phone is where the project and its tabs are picked. */
+async function openSidebar(ui: FrameLocator) {
+  const shell = ui.locator(".mobile-shell");
+  if ((await shell.getAttribute("data-sidebar-open")) === "true") return;
+  await closeKeyboard(ui);
+  await ui.locator("#mobile-sidebar-toggle").click();
+  await expect(shell).toHaveAttribute("data-sidebar-open", "true");
+}
+/** A tab's row in the sidebar by `tabId:paneId`: the pane's own row where the tab is split. */
+async function sidebarTab(ui: FrameLocator, value: string) {
+  const [tabId] = value.split(":");
+  const row = ui.locator(`.mobile-sidebar [data-sidebar-row="tab:${tabId}"]`);
+  const panes = row.locator("[data-tab-sessions] [data-tab-row]");
+  if (!(await panes.count())) return row.getByRole("button").first();
+  const order = await ui
+    .locator(`.mobile-tab-strip [data-pane-choice][data-value^="${tabId}:"]`)
+    .evaluateAll((tabs) => tabs.map((tab) => tab.getAttribute("data-value")));
+  return panes.nth(Math.max(0, order.indexOf(value)));
+}
+/** Whether this screen keeps the tab strip under its header: a phone's tabs are the sidebar's. */
+const hasStrip = (ui: FrameLocator) =>
+  tabStrip(ui).locator("[data-pane-choice]").first().isVisible();
 async function choose(ui: FrameLocator, label: string, value: string) {
-  if (label === "Tabs") {
+  if (label === "Tabs" && (await hasStrip(ui))) {
     await closeKeyboard(ui);
     await stripTab(ui, value).click();
+    await expect(stripTab(ui, value)).toHaveAttribute("aria-pressed", "true");
+    return;
+  }
+  if (label === "Tabs") {
+    await openSidebar(ui);
+    await (await sidebarTab(ui, value)).click();
     await expect(stripTab(ui, value)).toHaveAttribute("aria-pressed", "true");
     return;
   }
@@ -48,15 +76,56 @@ async function choose(ui: FrameLocator, label: string, value: string) {
   await ui.locator(`[role="option"][data-value="${value}"]`).click();
 }
 async function newTab(ui: FrameLocator) {
-  await closeKeyboard(ui);
-  await tabStrip(ui).getByRole("button", { name: "New tab", exact: true }).click();
-}
-/** A tab's "…" sheet, through the button a screen reader finds beside it (long-press elsewhere). */
-async function tabActions(ui: FrameLocator, value: string) {
+  if (await hasStrip(ui)) {
+    await closeKeyboard(ui);
+    await tabStrip(ui).getByRole("button", { name: "New tab", exact: true }).click();
+    return;
+  }
+  await openSidebar(ui);
   await ui
-    .locator(`.mobile-tab-strip [data-tab-id="${value}"]`)
-    .getByRole("button", { name: /^More actions for / })
-    .press("Enter");
+    .locator(".mobile-sidebar [data-workspace-row]")
+    .first()
+    .getByRole("button")
+    .last()
+    .click();
+  await ui.getByRole("menuitem", { name: "New tab", exact: true }).click();
+}
+/**
+ * A tab's "…" sheet: from the button beside its row in the sidebar on a phone, and where there is a
+ * strip, through the button a screen reader finds beside the tab (long-press elsewhere).
+ */
+async function tabActions(ui: FrameLocator, value: string) {
+  if (await hasStrip(ui)) {
+    await ui
+      .locator(`.mobile-tab-strip [data-tab-id="${value}"]`)
+      .getByRole("button", { name: /^More actions for / })
+      .press("Enter");
+    return;
+  }
+  await openSidebar(ui);
+  const row = await sidebarTab(ui, value);
+  await row
+    .locator("xpath=..")
+    .getByRole("button", { name: /^Actions for / })
+    .first()
+    .click();
+}
+/** The project on screen, which a phone names only in its sidebar. */
+const currentProject = (ui: FrameLocator) =>
+  ui.locator('.mobile-sidebar [data-workspace-row] > button[aria-current="page"]');
+/** Saves a name from a tab menu's Rename: typed in the sidebar's row, or in the strip's dialog. */
+async function renameTo(ui: FrameLocator, name: string) {
+  await ui.getByRole("menuitem", { name: "Rename", exact: true }).click();
+  const inline = ui.getByRole("textbox", { name: "Tab name", exact: true });
+  const dialog = ui.getByRole("textbox", { name: "Name", exact: true });
+  await expect(inline.or(dialog)).toBeVisible();
+  if (await inline.isVisible()) {
+    await inline.fill(name);
+    await inline.press("Enter");
+    return;
+  }
+  await dialog.fill(name);
+  await ui.getByRole("button", { name: "Save", exact: true }).click();
 }
 async function workspaceActions(ui: FrameLocator) {
   const value = await currentTab(ui).getAttribute("data-value");
@@ -86,7 +155,8 @@ async function expectNewTabGroups(sheet: Locator, terminals: string[]) {
     expect(box).toBeGreaterThanOrEqual(44);
 }
 async function paneCount(ui: FrameLocator, count: number) {
-  await expect(tabStrip(ui).locator("[data-pane-choice]")).toHaveCount(count);
+  // By class: the open sidebar hides a phone's header from the accessibility tree.
+  await expect(ui.locator(".mobile-tab-strip [data-pane-choice]")).toHaveCount(count);
 }
 async function closePickerSheet(ui: FrameLocator, name = "Tabs") {
   const sheet = ui.getByRole("dialog", { name, exact: true });
@@ -136,7 +206,11 @@ for (const [device, width, height] of [
     for (const control of [
       panel.getByRole("heading", { name: "Changes", exact: true }),
       panel.getByRole("button", { name: "Close changes", exact: true }),
-      ui.getByRole("button", { name: "New tab", exact: true }),
+      // A phone's row starts with the sidebar button; the others' tab strip ends with New tab.
+      ui.getByRole("button", {
+        name: device === "phone" ? "Open sidebar" : "New tab",
+        exact: true,
+      }),
       ui.getByRole("button", { name: "Project files", exact: true }),
     ])
       expect(
@@ -146,9 +220,22 @@ for (const [device, width, height] of [
           return element.contains(hit);
         }),
       ).toBe(true);
+    // Its button keeps the focus once it has opened the panel, outside the panel's own Escape:
+    // Escape there closes it too, and its "×" gives the focus back to the button.
+    const toggle = ui.getByRole("button", { name: "Changes", exact: true });
+    await toggle.focus();
+    await page.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
+    await toggle.click();
     await panel.getByRole("button", { name: "Close changes", exact: true }).click();
     await expect(panel).toBeHidden();
+    await expect(toggle).toBeFocused();
   });
+/** A screen wide enough to keep its header's project button and tab strip, which a phone has not. */
+async function enterWithStrip(page: Page) {
+  await page.setViewportSize({ width: 744, height: 1133 });
+  return enter(page);
+}
 async function enter(page: Page) {
   await page.goto("/?view=workspaces");
   await page.getByRole("button", { name: "Explore demo" }).click();
@@ -581,9 +668,7 @@ test("flat tab changes use the authoritative project operations", async ({ page 
   await ui.getByRole("button", { name: "New chat", exact: true }).click();
   await expect(ui.getByRole("textbox", { name: "Message Codex" })).toBeEnabled();
   await workspaceActions(ui);
-  await ui.getByRole("menuitem", { name: "Rename", exact: true }).click();
-  await ui.getByRole("textbox", { name: "Name", exact: true }).fill("Second conversation");
-  await ui.getByRole("button", { name: "Save", exact: true }).click();
+  await renameTo(ui, "Second conversation");
   await expect(currentTab(ui)).toContainText("Second conversation");
   await workspaceActions(ui);
   await expect(
@@ -706,8 +791,8 @@ test("folder projects and shared settings remain available from the sidebar", as
     .getByRole("button", { name: "Open Phone project", exact: true })
     .click();
   await expect(ui.getByRole("dialog", { name: "Open folder" })).toHaveCount(0);
-  await expect(switcher(ui)).toContainText("Phone project");
   await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
+  await expect(currentProject(ui)).toHaveAccessibleName("Phone project");
   await openSettings(ui);
   await choose(ui, "Settings section", "notifications");
   await expect(ui.getByRole("switch", { name: "Push notifications" })).toBeDisabled();
@@ -729,16 +814,16 @@ test("new project completion opens its own project and closes the sidebar", asyn
   await ui.getByRole("button", { name: "Open project menu", exact: true }).click();
   await ui.getByRole("button", { name: "New project", exact: true }).click();
   await expect(ui.locator(".mobile-shell")).toHaveAttribute("data-sidebar-open", "false");
-  await expect(switcher(ui)).toContainText("New project");
   // An empty workspace starts its first tab from its row's menu.
   await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
+  await expect(currentProject(ui)).toHaveAccessibleName("New project");
   await ui.getByRole("button", { name: "Actions for New project", exact: true }).click();
   await ui.getByRole("menuitem", { name: "New tab", exact: true }).click();
   await ui.getByRole("button", { name: "New chat", exact: true }).click();
   await expect(ui.getByRole("textbox", { name: "Message Codex" })).toBeEnabled();
   await expect(ui.locator('[aria-label="New project tabs"] > li')).toHaveCount(1);
   await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
-  await tabRow(ui, "Mobile launch").click();
+  await (await sidebarTab(ui, activeChat)).click();
   await expect(ui.getByRole("textbox", { name: "Message Codex" })).toHaveValue(
     "Keep my original draft",
   );
@@ -755,7 +840,7 @@ test("returning to the app keeps the connection and an unsent draft", async ({ p
   await visibility("visible");
   // The connection stays open in the background, so coming back needs no reconnect.
   await page.waitForTimeout(2_500);
-  await expect(ui.getByText("Reconnecting… Saved project is read-only.")).toHaveCount(0);
+  await expect(ui.getByText(/^Reconnecting to /)).toHaveCount(0);
   await expect(ui.getByRole("textbox", { name: "Message Codex" })).toBeEnabled();
   await expect(ui.getByRole("textbox", { name: "Message Codex" })).toHaveValue(
     "Do not lose this draft",
@@ -802,20 +887,9 @@ test("compact toolbar keeps icon controls and send on one row at phone widths", 
     for (const rect of metrics) expect(rect.width).toBe(44);
     expect(metrics.map((rect) => rect.height)).toEqual(metrics.map(() => 44));
     await expect(ui.getByRole("button", { name: "Agent and model", exact: true })).toHaveText("");
-    // The header names the workspace; the tab's name is on the strip under it.
-    await expect(switcher(ui)).toHaveText("Concors");
-    const chevronInside = await switcher(ui).evaluate((picker) => {
-      const bounds = picker.getBoundingClientRect();
-      const chevron = picker.querySelector(".mobile-select-chevron")?.getBoundingClientRect();
-      if (!chevron) return false;
-      return (
-        chevron.right <= bounds.right &&
-        chevron.left >= bounds.left &&
-        chevron.top >= bounds.top &&
-        chevron.bottom <= bounds.bottom
-      );
-    });
-    expect(chevronInside).toBe(true);
+    // The project and the tab are named in the sidebar, not over the chat.
+    await expect(switcher(ui)).toHaveCount(0);
+    await expect(tabStrip(ui).locator("[data-pane-choice]").first()).toBeHidden();
   }
 });
 
@@ -931,9 +1005,10 @@ test("composer expands on focus, preserves portaled controls, and collapses afte
   await input.fill("Keep this multiline\ndraft");
   await expect(primary).toHaveCount(1);
   await expect(primary).toHaveAttribute("aria-label", "Queue message");
-  await switcher(ui).tap();
+  await ui.locator("#mobile-sidebar-toggle").tap();
   await expect(form).toHaveAttribute("data-expanded", "false");
-  await closePickerSheet(ui, "Projects");
+  await ui.locator(".mobile-scrim").tap();
+  await expect(ui.locator(".mobile-sidebar")).toHaveAttribute("aria-hidden", "true");
   await input.click();
   await page.setViewportSize({ width: 393, height: 420 });
   await expect(form).toHaveAttribute("data-expanded", "true");
@@ -968,7 +1043,7 @@ test("composer expands on focus, preserves portaled controls, and collapses afte
 test("the project switcher opens from its text and padding and dismisses without reopening", async ({
   page,
 }) => {
-  const ui = await enter(page);
+  const ui = await enterWithStrip(page);
   const picker = switcher(ui);
   const list = ui.getByRole("dialog", { name: "Projects", exact: true });
   // Android/web use this DOM button; exercise its text, padding and the chevron.
@@ -1000,7 +1075,7 @@ test("the project switcher opens from its text and padding and dismisses without
 });
 
 test("chats that share a desktop tab sit inside one outline on the strip", async ({ page }) => {
-  const ui = await enter(page);
+  const ui = await enterWithStrip(page);
   const group = ui.locator(`.mobile-tab-strip [data-tab-group="${ids.tab}"]`);
   await expect(group).toHaveAccessibleName(/, 2 side by side$/);
   await expect(group.locator("[data-pane-choice]")).toHaveText([
@@ -1025,7 +1100,7 @@ test("chats that share a desktop tab sit inside one outline on the strip", async
 });
 
 test("tapping a strip tab shows it, and + opens the New tab sheet", async ({ page }) => {
-  const ui = await enter(page);
+  const ui = await enterWithStrip(page);
   await expect(tabStrip(ui).locator("[data-pane-choice]")).toHaveText([
     "Mobile launch 1",
     "Mobile launch 2",
@@ -1084,7 +1159,8 @@ test("flat tab actions configure and close inactive leaves without changing the 
   const selected = await picker.getAttribute("data-value");
   if (!selected) throw new Error("New tab was not selected");
   await tabActions(ui, activeTerminal);
-  await expect(ui.getByRole("dialog", { name: "Mobile launch 2", exact: true })).toBeVisible();
+  // The sidebar calls the tab's terminal by its own name.
+  await expect(ui.getByRole("dialog", { name: "Terminal", exact: true })).toBeVisible();
   // One pane of a split tab can be renamed on its own, as desktop's Rename pane does.
   await expect(ui.getByRole("menuitem", { name: "Rename", exact: true })).toHaveCount(1);
   await expect(ui.getByRole("menuitem", { name: /Add pane|Move tab|Split/ })).toHaveCount(0);
@@ -1105,8 +1181,8 @@ test("flat tab actions configure and close inactive leaves without changing the 
   await expect(ui.getByRole("textbox", { name: "Message Codex" })).toBeEnabled();
   // The old pane-close shortcut is a compatibility alias, not another mobile action.
   for (const prefix of ["p", "t"]) {
-    await picker.press(`Control+Shift+${prefix}`);
-    await picker.press("Backspace");
+    await page.keyboard.press(`Control+Shift+${prefix}`);
+    await page.keyboard.press("Backspace");
     await expect(ui.getByRole("dialog", { name: "Close tab?", exact: true })).toBeVisible();
     await ui.getByRole("button", { name: "Cancel", exact: true }).click();
   }
@@ -1133,7 +1209,7 @@ test("a phone tab that shares its desktop tab renames itself, leaving its siblin
 });
 
 test("a tab that grows wider keeps the selected tab after it in view", async ({ page }) => {
-  const ui = await enter(page);
+  const ui = await enterWithStrip(page);
   const strip = tabStrip(ui);
   for (let count = 3; count <= 5; count++) {
     await newTab(ui);
@@ -1252,14 +1328,14 @@ test("tab menus pin, fork and delete chats with desktop's actions, and undo a de
   await paneCount(ui, 4);
   await expect(picker).not.toHaveAttribute("data-value", chat);
 
-  // The sidebar's tab rows open desktop's sidebar menu as a sheet: no tab type or close, which
-  // are the tab's own.
+  // The sidebar's tab rows open desktop's sidebar menu as a sheet. A phone's tabs are only there,
+  // so the row closes its tab too.
   await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
   await ui
     .getByRole("dialog", { name: "Workspace sidebar" })
     .getByRole("button", { name: /^Actions for .*\(fork\)$/ })
     .click();
-  expect(await menuItems()).toEqual(["Pin", "Rename", "Fork chat", "Delete"]);
+  expect(await menuItems()).toEqual(["Pin", "Rename", "Fork chat", "Close tab", "Delete"]);
 });
 test("glass controls retain their shape and composer height animates with reduced-motion support", async ({
   page,
@@ -1298,30 +1374,17 @@ test("glass controls retain their shape and composer height animates with reduce
   });
   expect(alignment).toBe(0);
   const header = ui.locator(".mobile-header-row");
-  await expect(header.getByRole("button")).toHaveCount(3);
-  await expect(header.locator(".mobile-glass")).toHaveCount(3);
+  // A phone's header is the sidebar and files buttons; its projects are the sidebar's.
+  await expect(header.getByRole("button")).toHaveCount(2);
+  await expect(header.locator(".mobile-glass:visible")).toHaveCount(2);
   await expect(header.getByRole("button", { name: "New tab", exact: true })).toHaveCount(0);
-  const picker = switcher(ui);
-  const normal = await picker.evaluate((el) => ({
-    radius: getComputedStyle(el).borderRadius,
+  const normal = await ui.locator("#mobile-sidebar-toggle").evaluate((el) => ({
     background: getComputedStyle(el).backgroundColor,
     blur: getComputedStyle(el).backdropFilter,
   }));
   expect(normal.background).toMatch(/(?:\/|,)\s*0\.38\)/);
   expect(normal.blur).toContain("blur(24px)");
-  await picker.tap();
-  const coveredPicker = ui.locator(".mobile-header .mobile-picker");
-  await expect(coveredPicker).toHaveCSS("border-radius", normal.radius);
-  await expect(coveredPicker).toHaveCSS("background-color", normal.background);
-  await expect(ui.locator(".mobile-picker-help")).toHaveCount(0);
-  const list = ui.getByRole("dialog", { name: "Projects", exact: true });
-  expect(
-    await list
-      .locator("[data-workspace-choice]")
-      .first()
-      .evaluate((el) => getComputedStyle(el, "::before").content),
-  ).toBe("none");
-  await closePickerSheet(ui, "Projects");
+  await closeKeyboard(ui);
   await expect(form).toHaveAttribute("data-expanded", "false");
   await form.evaluate(async (el) =>
     Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => undefined))),
@@ -1635,18 +1698,26 @@ test("sidebar, chat and files share header spacing at narrow phone widths", asyn
     // spaces them as the other two headers do.
     const geometry = async (selector: string) =>
       ui.locator(selector).evaluate((el) => {
-        const row = el.querySelector(".mobile-header-row");
+        // A phone's chat header is its one row of buttons, so it is measured itself.
+        const row = el.matches("[data-floating-buttons]")
+          ? null
+          : el.querySelector(".mobile-header-row");
         const style = getComputedStyle(el);
         const outer = el.getBoundingClientRect();
         // The chat header measured to 12px under its control row, as the others end.
         const bottom = row ? row.getBoundingClientRect().bottom + 12 : outer.bottom;
         const box = { top: outer.top, left: outer.left, right: outer.right, bottom };
-        const controls = [...(row ?? el).querySelectorAll<HTMLButtonElement>("button")];
+        const controls = [...(row ?? el).querySelectorAll<HTMLButtonElement>("button")].filter(
+          (button) => button.getClientRects().length > 0,
+        );
         const firstControl = controls[0];
         const lastControl = controls.at(-1);
         if (!firstControl || !lastControl) throw new Error("Missing glass header controls");
         const first = firstControl.getBoundingClientRect();
-        const last = lastControl.getBoundingClientRect();
+        // The rightmost one: a phone's row ends with Project files whatever the order inside.
+        const last = controls
+          .map((button) => button.getBoundingClientRect())
+          .reduce((a, b) => (b.right > a.right ? b : a), lastControl.getBoundingClientRect());
         return {
           padding: `${style.paddingTop} ${style.paddingRight}`,
           gap: getComputedStyle(row ?? el).gap,
@@ -1783,7 +1854,7 @@ test("an image on the phone's clipboard can be pasted into the composer", async 
   await expect(ui.getByLabel("Remove Pasted image.png")).toBeVisible();
 });
 test("the tab strip draws each tab as desktop's tab bar does", async ({ page }) => {
-  const ui = await enter(page);
+  const ui = await enterWithStrip(page);
   // The header names the workspace; the strip under it names the tab.
   await expect(switcher(ui)).toHaveText("Concors");
   await expect(currentTab(ui)).toHaveText("Mobile launch 1");
@@ -1825,6 +1896,7 @@ test("the tab strip draws each tab as desktop's tab bar does", async ({ page }) 
 test("the tab strip marks replies in progress, finishes and failures as desktop does", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 744, height: 1133 });
   await page.goto(`/?view=workspaces&${SIDEBAR_TREE_FLAG}`);
   await page.getByRole("button", { name: "Explore demo" }).click();
   const ui = workspace(page);
@@ -1855,6 +1927,7 @@ test("the tab strip marks replies in progress, finishes and failures as desktop 
 test("the tab strip scrolls sideways with fades and keeps the current tab in view", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 744, height: 1133 });
   await page.goto(`/?view=workspaces&${SIDEBAR_TREE_FLAG}`);
   await page.getByRole("button", { name: "Explore demo" }).click();
   const ui = workspace(page);
@@ -1885,14 +1958,11 @@ test("the tab strip scrolls sideways with fades and keeps the current tab in vie
       return tab.x + tab.width <= strip.x + strip.width + 1;
     })
     .toBe(true);
-  // Panel swipes still work from the content area.
-  await touchSwipe(page, { x: 30, y: 400 }, { x: 320, y: 400 });
-  await expect(ui.locator(".mobile-shell")).toHaveAttribute("data-sidebar-open", "true");
 });
 test("holding a strip tab opens its menu sheet, which a screen reader reaches too", async ({
   page,
 }) => {
-  const ui = await enter(page);
+  const ui = await enterWithStrip(page);
   const menuItems = () => ui.locator('[role="menu"]').getByRole("menuitem").allTextContents();
   const terminal = stripTab(ui, activeTerminal);
   const held = await box(terminal);
@@ -1924,6 +1994,7 @@ test("holding a strip tab opens its menu sheet, which a screen reader reaches to
 test("the Projects sheet unfolds each project into its chats and goes to the one tapped", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 744, height: 1133 });
   await page.goto(`/?view=workspaces&${SIDEBAR_TREE_FLAG}`);
   await page.getByRole("button", { name: "Explore demo" }).click();
   const ui = workspace(page);
@@ -1989,7 +2060,7 @@ test("schedules and pull requests keep their page title in the header, with no t
 test("the tab strip slides away while typing and returns when the keyboard closes", async ({
   page,
 }) => {
-  const ui = await enter(page);
+  const ui = await enterWithStrip(page);
   const strip = ui.locator(".mobile-tab-strip");
   const stripHeight = () =>
     ui
@@ -2009,8 +2080,7 @@ test("the tab strip slides away while typing and returns when the keyboard close
   await expect(strip).toBeHidden();
   await expect.poll(stripHeight).toBe("0px");
   // The header's controls stay, and the chat's fade moves up by the strip's height.
-  for (const name of ["Open sidebar", "Project files"])
-    await expect(ui.getByRole("button", { name, exact: true })).toBeVisible();
+  await expect(ui.getByRole("button", { name: "Project files", exact: true })).toBeVisible();
   await expect(ui.getByRole("button", { name: /^Project: / })).toBeVisible();
   await expect.poll(fade).toBe(`${parseFloat(open) - 44}px`);
   await page.screenshot({ path: test.info().outputPath("mobile-typing-strip-hidden.png") });
@@ -2081,7 +2151,7 @@ test("pages opened from a chat start below the header, and the chat scrolls unde
       .toBeGreaterThanOrEqual(0);
   }
   await ui.locator("#mobile-sidebar-toggle").click();
-  await tabRow(ui, "Mobile launch").click();
+  await (await sidebarTab(ui, activeChat)).click();
   await expect(ui.getByRole("textbox", { name: "Message Codex" })).toBeVisible();
   await expect(ui.locator(".mobile-pane")).toHaveCSS("padding-top", "0px");
 });
@@ -2146,7 +2216,7 @@ test("the sidebar lists each project's tabs under it, as desktop does", async ({
   let ui = await enterTree();
   const sidebar = ui.getByRole("dialog", { name: "Workspace sidebar" });
   const row = (id: string) => sidebar.locator(`[data-sidebar-row$="${id}"]`);
-  const state = (id: string) => row(id).locator("[data-row-state]");
+  const state = (id: string) => row(id).locator("[data-row-state]").first();
   // Two workspaces with one name are told apart by their parent folders.
   const workspaces = sidebar.locator("[data-workspace-id]");
   await expect(workspaces).toHaveCount(2);
@@ -2156,7 +2226,10 @@ test("the sidebar lists each project's tabs under it, as desktop does", async ({
   const first = sidebar.getByRole("list", { name: "Concors tabs" }).first();
   await expect(first.getByRole("listitem")).toHaveText([
     /^Roadmap/,
-    /^Mobile launch/,
+    // A split tab lists its chat and its terminal under it.
+    /Mobile launch/,
+    "Mobile launch",
+    "Terminal",
     /Release notes/,
     /^Fix sign-in/,
     /^Flaky upload test/,
@@ -2179,21 +2252,22 @@ test("the sidebar lists each project's tabs under it, as desktop does", async ({
   ])
     expect((await target.boundingBox())?.height).toBeGreaterThanOrEqual(44);
 
-  // Tapping a workspace folds it alone, keeps the sidebar open, and moves its dot to the folder.
-  const fork = workspaces.nth(1);
-  await expect(fork).toHaveAttribute("aria-expanded", "true");
+  // Tapping the workspace on screen folds it alone, keeps the sidebar open, and moves its dot to
+  // the folder. Another workspace's row opens it: a phone has no project button in its header.
+  const shown = workspaces.nth(0);
+  await expect(shown).toHaveAttribute("aria-expanded", "true");
   await expect(sidebar.locator("[data-workspace-attention]")).toHaveCount(0);
-  await fork.click();
-  await expect(fork).toHaveAttribute("aria-expanded", "false");
-  await expect(workspaces.nth(0)).toHaveAttribute("aria-expanded", "true");
-  await expect(row(treeIds.forkTab)).toBeHidden();
-  await expect(sidebar.locator('[data-workspace-attention="done"]')).toBeVisible();
+  await shown.click();
+  await expect(shown).toHaveAttribute("aria-expanded", "false");
+  await expect(workspaces.nth(1)).toHaveAttribute("aria-expanded", "true");
+  await expect(row(treeIds.doneTab)).toBeHidden();
+  await expect(sidebar.locator("[data-workspace-attention]")).toBeVisible();
   await expect(ui.locator(".mobile-shell")).toHaveAttribute("data-sidebar-open", "true");
   // Folded stays folded, as desktop remembers it.
   ui = await enterTree();
-  await expect(fork).toHaveAttribute("aria-expanded", "false");
-  await fork.click();
-  await expect(row(treeIds.forkTab)).toBeVisible();
+  await expect(shown).toHaveAttribute("aria-expanded", "false");
+  await shown.click();
+  await expect(row(treeIds.doneTab)).toBeVisible();
 
   // Tapping a tab opens it, in its own workspace, and closes the sidebar.
   await row(treeIds.forkTab).locator("button[data-sidebar-tab-id]").click();
@@ -2226,9 +2300,14 @@ test("project rows show their fold chevron, and their menu starts a tab there", 
     chevron.boundingBox(),
   ]);
   expect(mark && icon && mark.x > icon.x + 100).toBe(true);
+  // A phone has no project button in its header: the row opens its project, and folds once it is
+  // the one on screen.
+  await fork.locator("[data-workspace-id]").click();
+  await expect(ui.locator(".mobile-shell")).toHaveAttribute("data-sidebar-open", "false");
+  await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
+  await expect(fork.locator("[data-workspace-id]")).toHaveAttribute("aria-current", "page");
   await fork.locator("[data-workspace-id]").click();
   await expect(chevron).toHaveAttribute("data-workspace-chevron", "collapsed");
-  await expect(fork.locator('[data-workspace-attention="done"]')).toBeVisible();
   await fork.locator("[data-workspace-id]").click();
   await expect(chevron).toHaveAttribute("data-workspace-chevron", "expanded");
   await expect(fork.locator("[data-workspace-attention]")).toHaveCount(0);

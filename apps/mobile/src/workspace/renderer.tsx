@@ -40,6 +40,9 @@ export const WorkspaceRenderer = forwardRef<WorkspaceRendererHandle, WorkspaceRe
           ref={view}
           source={workspaceSource(workspaceHtml, Platform.OS)}
           style={{ flex: 1, backgroundColor }}
+          // Left on, the web view puts back the status bar style it saw when it was created each
+          // time the keyboard opens, which is dark text before the saved theme has loaded.
+          autoManageStatusBarEnabled={false}
           // Route every navigation through the deny-by-default callback. An origin excluded
           // here would otherwise be handed to the OS by react-native-webview itself.
           originWhitelist={["*"]}

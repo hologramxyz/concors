@@ -137,6 +137,7 @@ export class WorkspaceStore {
         CREATE TABLE IF NOT EXISTS agent_requests (id TEXT PRIMARY KEY, request TEXT NOT NULL, session_id TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS agent_item_images (session_id TEXT NOT NULL, item_id TEXT NOT NULL, position INTEGER NOT NULL, attachment TEXT NOT NULL, PRIMARY KEY (session_id, item_id, position));
         CREATE TABLE IF NOT EXISTS supervisor_records (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS one_time_changes (name TEXT PRIMARY KEY);
         CREATE TABLE IF NOT EXISTS agent_defaults (provider TEXT PRIMARY KEY, settings TEXT NOT NULL, used_at INTEGER NOT NULL);
         PRAGMA user_version = ${version === 5 ? 5 : 4};
       `);
@@ -157,10 +158,38 @@ export class WorkspaceStore {
       this.#closeStrandedChats();
       // Stores from before receipts were bounded can hold any number of them.
       this.#pruneReceipts();
+      this.#startTasksDone();
     } catch (error) {
       this.#db.close();
       throw error;
     }
+  }
+
+  /**
+   * Tasks used to call every finished turn completed. Now a task stays until the person marks it
+   * done, so on the first start with that rule the turns that finished over a day ago begin done,
+   * and only recent results wait for an answer.
+   */
+  #startTasksDone(now = Date.now()) {
+    this.transaction(() => {
+      if (!this.once("tasks-start-done")) return;
+      for (const agent of this.agents())
+        if (
+          (agent.status === "done" || agent.status === "idle") &&
+          !agent.pending.length &&
+          // Follow-ups that wait to be resumed are a request, not a result.
+          !agent.queue?.length &&
+          !agent.done &&
+          now - Date.parse(agent.updatedAt) > 24 * 60 * 60 * 1000
+        )
+          this.saveAgent({ ...agent, done: true, revision: agent.revision + 1 });
+    });
+  }
+
+  /** True the first time it is asked about a change, for what a store does once in its life. */
+  once(name: string) {
+    return !!this.#db.prepare("INSERT OR IGNORE INTO one_time_changes (name) VALUES (?)").run(name)
+      .changes;
   }
 
   snapshot(): WorkspaceSnapshot {
@@ -1250,12 +1279,14 @@ export class WorkspaceStore {
             "INSERT INTO agent_queue_completions (id, session_id, delivery_id) VALUES (?, ?, ?)",
           )
           .run(request.requestId, info.id, queue.add.requestId);
-      if (queue?.remove && request.operation.kind === "queue-remove")
-        this.finishQueuedCompletion(queue.remove, info.id, { status: "interrupted" });
-      if (queue?.remove)
-        this.#db
+      if (queue?.remove) {
+        const { changes } = this.#db
           .prepare("DELETE FROM agent_queue WHERE id = ? AND session_id = ?")
           .run(queue.remove, info.id);
+        // One that was delivered meanwhile runs on, and its turn says how it ended.
+        if (changes && request.operation.kind === "queue-remove")
+          this.finishQueuedCompletion(queue.remove, info.id, { status: "interrupted" });
+      }
       if (queue?.resolution) this.saveAgentItem(queue.resolution);
       this.saveAgent(info);
       this.#db.exec("COMMIT");
@@ -1567,19 +1598,33 @@ export class WorkspaceStore {
         paneId = op.paneId;
         if (state.epoch !== op.epoch || project?.version !== op.expectedVersion)
           throw new Error("Workspace changed; refresh before starting");
+        // The tab opens already holding its chat, so no window sees it empty and starts its own.
+        if (op.newTab && project) {
+          state = applyWorkspaceOperation(state, {
+            kind: "tab.create",
+            projectId: project.id,
+            expectedVersion: project.version,
+            tabId: op.tabId,
+            paneId: op.paneId,
+            name: op.newTab.name,
+            profile: "chat",
+          });
+          project = sessionProjects(state).find((p) => p.id === info.projectId);
+        }
       }
       if (!restoring) this.makeRoomForAgent(state);
       // A bot has no pane. Its profile, rather than the workspace layout, identifies
       // the active provider's session.
       if (!info.personalBot) {
         const pane = project?.tabs.find((t) => t.id === tabId)?.nodes.find((n) => n.id === paneId);
-        if (
-          !pane ||
-          pane.kind !== "pane" ||
-          pane.profile !== "chat" ||
-          pane.sessionId !== (op.kind === "switch-provider" ? op.sessionId : null)
-        )
+        // Each refusal says which it was: a start that fails now and then is traced by its wording.
+        if (!pane) throw new Error("That chat pane is no longer open");
+        if (pane.kind !== "pane" || pane.profile !== "chat")
           throw new Error("Select an empty chat pane");
+        if (pane.sessionId !== (op.kind === "switch-provider" ? op.sessionId : null))
+          throw new Error(
+            pane.sessionId ? "That pane already has a chat" : "Select an empty chat pane",
+          );
         pane.sessionId = info.id;
         state.revision++;
         this.#db

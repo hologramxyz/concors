@@ -140,5 +140,5 @@ it("shows and copies only the server address, never login details or the native 
     "https://5173.example.test/",
   );
   expect(previewAddress("http://127.0.0.1:5173/")).toBe("http://127.0.0.1:5173/");
-  expect(previewAddress("https://preview.invalid/http/5173")).toBeNull();
+  expect(previewAddress("https://preview.invalid/#http/5173")).toBeNull();
 });

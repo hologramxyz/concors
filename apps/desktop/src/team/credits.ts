@@ -30,6 +30,8 @@ export function addressedBots(
   return view.bots.filter(
     (b) =>
       room.bots.includes(b.id) &&
+      // A connected bot answers on its owner's account at its provider: nothing to hold.
+      !b.externalProvider &&
       (handles.has("bot:" + b.name) ||
         (handles.has(b.name) &&
           !view.members.some(

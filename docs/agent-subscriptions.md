@@ -76,10 +76,26 @@ signed-in accounts for that engine, roomiest first, each with its two fullest wi
 one is the same machine-wide `activate` Settings performs. Claude reports the limit while the turn
 runs (a `rate_limit_event` with status `rejected`, or its own reply flagged `rate_limit`), which
 the provider forwards as `account/limitReached` with the reset time; Codex fails the turn with
-`codexErrorInfo: "usageLimitExceeded"`. Either way the daemon sets `AgentInfo.limit`, and clears it
+`codexErrorInfo: "usageLimitExceeded"`, which names no reset, so the daemon then reads the
+account's rate limits (`account/rateLimits/read`) and takes the latest reset among the windows that
+are used up (`exhaustedReset`); with no window full, or a full one undated, the reset stays
+unknown. Either way the daemon sets `AgentInfo.limit`, and clears it
 when the chat starts another turn or the machine switches that engine's account. Accounts that are
 not signed in on the machine, or are at a limit themselves, are not offered; with none left the
 chat shows only the provider's own message. Nothing switches automatically.
+
+A bot is carried on once its limit resets; a regular chat is not. A bot is left to work unattended,
+so a stop that waits for someone to look loses the night. When the limit ends a bot's turn and the
+provider named the reset, the daemon sets `limit.continuesAt` (the reset plus 30 seconds), saves
+it, and at that time sends the bot "Continue from where you stopped." with the sharing its person
+last approved. The bot's chat says so above the composer, naming the time it continues rather
+than the reset before it, with a Cancel button (`cancel-limit-continue`), since the turn spends
+the person's own plan; cancelling clears `continuesAt` and leaves the limit, and so does removing
+the subscription in use (a bot whose configuration has its own credential directory keeps
+waiting, since it never ran on that account). A carry-on that cannot be sent also clears
+`continuesAt`, so the chat shows the error instead of the wait. A reset that is unknown or already past
+sets no time, so a provider that keeps refusing cannot make a loop. The wait survives a daemon
+restart, and ends with the limit: a message from the person or an account switch.
 
 A turn the limit ends takes the chat's background sub-agents with it: they ran on the same account,
 so they are marked interrupted instead of left looking busy. The chat shows the limit once, in the

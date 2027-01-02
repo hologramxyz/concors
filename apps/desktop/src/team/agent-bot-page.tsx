@@ -23,6 +23,8 @@ import { RevealList } from "@/components/ui/reveal";
 import { approvalItemId } from "@/agents/approval-details";
 import { AgentModelPicker } from "@/agents/model-picker";
 import { AgentAccountPrompt } from "@/agents/account-prompt";
+import { limitContinueNotice } from "@/agents/limit-switch";
+import { useElapsed } from "@/agents/use-elapsed";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { storedAs, taskOperation } from "@/personal/task-operation";
 import { TeamConversation } from "./conversation";
@@ -297,7 +299,11 @@ function MachineConversation({
       setBusy(false);
     }
   }
-  const problem = error || history.error?.message || agent.error;
+  // Ticks while a bot waits, so the notice counts down to when it carries on.
+  useElapsed(agent.updatedAt, Boolean(agent.limit?.continuesAt));
+  const limitWait = limitContinueNotice(agent);
+  // The notice already says why it stopped.
+  const problem = error || history.error?.message || (limitWait ? null : agent.error);
   return (
     <TeamConversation
       id={bot.id}
@@ -385,6 +391,25 @@ function MachineConversation({
                 </div>
               </TerminalConnectionContext>
             )}
+            {limitWait && (
+              <section
+                aria-label="Usage limit"
+                className="mb-ds-2 flex items-center justify-between gap-3 rounded-xl border bg-muted/50 p-3 text-sm"
+              >
+                <div>
+                  <p className="font-medium">{limitWait.headline}</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">{limitWait.detail}</p>
+                </div>
+                <Button
+                  variant="outline"
+                  disabled={disabled || busy}
+                  aria-label="Cancel continuing after the limit resets"
+                  onClick={() => void control({ kind: "cancel-limit-continue", sessionId })}
+                >
+                  Cancel
+                </Button>
+              </section>
+            )}
             {!!agent.queue?.length && (
               <div className="mb-ds-2 max-h-32 overflow-y-auto px-ds-2 text-xs text-fg-secondary">
                 <div className="flex items-center justify-between gap-ds-2">
@@ -430,7 +455,13 @@ function MachineConversation({
                   disabled={disabled || busy}
                   reveal
                   onRespond={(value) =>
-                    control({ kind: "respond", sessionId, pendingId: pending.id, ...value })
+                    control({
+                      kind: "respond",
+                      sessionId,
+                      pendingId: pending.id,
+                      ...value,
+                      surface: "chat",
+                    })
                   }
                 />
               ))}

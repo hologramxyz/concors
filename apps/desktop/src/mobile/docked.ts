@@ -104,11 +104,44 @@ export function useUnfoldedPhone() {
   return unfoldedPhone(width, height);
 }
 
+/** A header button and the room around it: the least a strip beside the chat must be to hold one. */
+const STRIP_BUTTON = 68;
+
+/**
+ * Whether the screen keeps its clock in a strip down its right edge that the chat can use: a folded
+ * phone held upright whose safe area leaves a column there wide enough for a button. The clock has
+ * only the top of it, so the header runs across above the clock and the project's buttons go under
+ * it, rather than every row stopping short of an empty column.
+ */
+export function clockStrip(width: number, height: number, safeRight: number): boolean {
+  return dockedSidebarWidth(width, height) === null && height > width && safeRight >= STRIP_BUTTON;
+}
+
+/**
+ * Whether the screen keeps its clock in a column down its right edge, as an iPhone Duo does folded
+ * either way and unfolded on its side: the safe area leaves the column out, wide enough for a
+ * button. The project's buttons stand in it under the clock, so the chat needs no bar above it and
+ * starts at the top edge; the tabs, and what their menus do, are the sidebar's.
+ */
+export function sideClock(safeRight: number): boolean {
+  return safeRight >= STRIP_BUTTON;
+}
+
+/** Whether the window has a clock strip, which the keyboard never changes. */
+export function useClockStrip(safeRight: number) {
+  const { width, height } = useSettledWindow();
+  return clockStrip(width, height, safeRight);
+}
+
 /** Under this much beside the sidebar, the tabs beside the header's buttons would show barely one. */
 const MIN_TABS_ROW = 600;
 
-/** What the clock and the status icons take from the end of a header that shares their strip. */
-const STATUS_CORNER = 132;
+/**
+ * What the clock and the status icons take from the end of a header that shares their strip,
+ * measured on an iPhone Duo with two live activities beside the clock: the window is not told how
+ * many there are, and with fewer the controls only stand further from the clock.
+ */
+const STATUS_CORNER = 228;
 
 /**
  * Whether the tabs sit in the header's one row, between the sidebar button and the project's

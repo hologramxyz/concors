@@ -1,4 +1,5 @@
-import { Archive, Clock3 } from "lucide-react";
+import { Check, Clock3, Undo2 } from "lucide-react";
+import { useTaskDone } from "./use-task-done";
 import { agentProviderName, type SupervisorBrief } from "@concors/protocol";
 import { cn } from "cn";
 import { formatDuration } from "@/agents/duration";
@@ -24,7 +25,11 @@ import { QuickResponses } from "./task-responses";
 function TurnTime({ since }: { since: string }) {
   const seconds = useElapsed(since, true);
   return (
-    <time dateTime={since} className="inline-flex shrink-0 items-center gap-ds-1 tabular-nums">
+    <time
+      dateTime={since}
+      data-task-clock=""
+      className="inline-flex shrink-0 items-center gap-ds-1 tabular-nums"
+    >
       <Clock3 className="size-ds-icon-xs" />
       <span className="sr-only">Working for </span>
       {formatDuration(seconds)}
@@ -46,7 +51,8 @@ export function TaskCard({
   now,
   canEdit,
   open,
-  dismiss,
+  setDone,
+  marked,
   review,
 }: {
   task: PersonalTask;
@@ -61,12 +67,14 @@ export function TaskCard({
   now: number;
   canEdit: boolean;
   open: () => void;
-  dismiss?: () => void;
+  /** Remembers Done on this device, for a machine that does not keep it on the chat. */
+  setDone?: ((done: boolean) => void) | undefined;
+  marked?: (done: boolean) => void;
   review: (() => void) | undefined;
 }) {
   const { agent, stage, project } = task;
   const title = taskTitle(task, brief);
-  const unread = task.stage === "Done" && unreadResult(agent) && (
+  const unread = task.stage === "Ready for review" && unreadResult(agent) && (
     <span
       role="img"
       aria-label="Unread result"
@@ -80,20 +88,24 @@ export function TaskCard({
   );
   const showSummary = properties?.Summary !== false;
   const showAge = properties?.Age !== false;
+  const done = useTaskDone(agent, setDone, marked);
+  const back = stage === "Done";
+  // Work in progress cannot be done; a new turn would bring it straight back.
+  const dismiss = stage !== "Working" && done.available && canEdit;
   const dismissButton = dismiss && (
     <Button
       type="button"
       variant="ghost"
       size="icon-sm"
-      aria-label={`Dismiss task: ${title}`}
-      title="Dismiss task and keep chat"
+      aria-label={`${back ? "Move back to Needs you" : "Mark done"}: ${title}`}
+      title={back ? "Move back to Needs you" : "Mark done"}
       className={cn(
         "mobile-hit-area text-fg-secondary opacity-0 group-hover/task:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100",
-        list ? "relative" : "absolute top-ds-2 right-ds-2",
+        list ? "mobile-task-dismiss relative" : "absolute top-ds-2 right-ds-2",
       )}
-      onClick={dismiss}
+      onClick={() => void done.set(!back)}
     >
-      <Archive />
+      {back ? <Undo2 /> : <Check />}
     </Button>
   );
   const heading = origin?.project ?? project;
@@ -122,6 +134,8 @@ export function TaskCard({
       data-task-metadata=""
       className={cn(
         "flex min-w-0 items-center gap-ds-2 text-xs text-fg-secondary",
+        // A narrow board column gives each label its own line rather than squeezing them to nothing.
+        !list && "flex-wrap content-start gap-y-ds-1",
         !list && dismiss && "pr-ds-6",
       )}
       title={[heading, provider, origin?.label].filter(Boolean).join(" / ")}
@@ -129,7 +143,12 @@ export function TaskCard({
       {projectPill}
       {owner}
       {status}
-      {showMachine && (origin ? <TaskMachine origin={origin} /> : machineName)}
+      {showMachine &&
+        (origin ? (
+          <TaskMachine origin={origin} />
+        ) : (
+          <span className="truncate">{machineName}</span>
+        ))}
     </span>
   );
   const workingSince = stage === "Working" && agent.status === "working" && agent.turnStartedAt;
@@ -174,7 +193,7 @@ export function TaskCard({
         data-session-card=""
         className={cn(
           taskCardClass({ list: true }),
-          "flex items-center gap-ds-2 px-ds-3 py-ds-2 text-ui",
+          "mobile-task-row flex items-center gap-ds-2 px-ds-3 py-ds-2 text-ui",
         )}
       >
         <button
@@ -184,7 +203,6 @@ export function TaskCard({
             focus,
             "grid flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-ds-3 gap-y-ds-1 after:rounded-ds-sm [&>[data-task-owner]]:col-start-1 [&>[data-task-owner]]:row-start-1",
             owner && "grid-cols-[min(30%,4*var(--ds-size-control-lg))_minmax(0,1fr)_auto]",
-            stage === "Working" && "[--task-age-width:calc(2*var(--ds-size-control-lg))]",
             owner && "@3xl:[--task-owner:calc(4*var(--ds-size-control-lg))]",
             showSummary && "@3xl:[--task-title:min(28%,8*var(--ds-size-control-lg))]",
             "@3xl:grid-cols-[var(--task-owner,)_var(--task-title,)_minmax(0,1fr)_fit-content(min(30%,8*var(--ds-size-control-lg)))_var(--task-age-width,var(--ds-size-control))]",
@@ -214,6 +232,7 @@ export function TaskCard({
             </span>
           )}
           <span
+            data-task-details=""
             className={cn(
               "row-start-3 flex min-w-0 items-center gap-ds-1 empty:hidden @3xl:col-start-[-3] @3xl:row-start-1 @3xl:justify-end",
               owner ? "col-start-2" : "col-start-1",
@@ -231,17 +250,29 @@ export function TaskCard({
             )}
           </span>
           {showAge && (
-            <span className="col-start-[-2] row-start-1 text-right text-xs text-fg-secondary tabular-nums">
+            <span
+              data-task-age=""
+              className="col-start-[-2] row-start-1 flex justify-end text-xs text-fg-secondary tabular-nums"
+            >
               {time}
             </span>
           )}
         </button>
-        {dismissButton}
+        {dismissButton || (
+          // Rows without the button keep its place, or their columns would sit further right. The
+          // phone gives the button 44px to tap, and the spacer the same. On a phone's narrow list
+          // the button sits under the age, out of the row's line, so there the spacer is gone.
+          <span
+            aria-hidden
+            className="mobile-row-spacer mobile-task-row-end size-(--ds-size-control-sm) shrink-0"
+          />
+        )}
       </article>
     );
   return (
     <article
       data-session-card=""
+      data-task-board=""
       className={cn(taskCardClass({ list: false }), "flex flex-col gap-ds-2 p-ds-3 text-ui")}
     >
       <button

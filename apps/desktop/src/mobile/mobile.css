@@ -28,7 +28,14 @@
    leaving the strip empty above them; only the row under them starts below it. */
 :root[data-status-corner] {
   --mobile-header-top: calc(var(--mobile-safe-top) - 68px);
-  --mobile-status-corner: 132px;
+  --mobile-status-corner: 228px;
+}
+/* Beside an open sidebar the clock's corner leaves a page's title and a project's bots no room, so
+   there the header goes back under the status bar and runs the pane's whole width. */
+:root[data-status-corner] .mobile-shell[data-sidebar-docked="true"] .mobile-workspace {
+  --mobile-header-top: var(--mobile-safe-top);
+  --mobile-header-height: calc(68px + var(--mobile-header-top));
+  --mobile-status-corner: 0px;
 }
 :root:has(.mobile-header .mobile-tab-strip) {
   --mobile-strip-height: 44px;
@@ -82,6 +89,20 @@ body {
 [data-slot="button"] {
   min-width: 44px;
 }
+/* A board column on a phone is about 160px wide. The card's dismiss button is a full tap target
+   here, so it sits in the card's corner over its own room (`.mobile-hit-area` would otherwise put
+   it back in the flow, below the card). */
+[data-task-board] > .mobile-hit-area[data-slot="button"] {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+/* Whatever the card starts with, labels or its title, keeps clear of the button: a tap beside
+   it opens the task, and one line of labels is shorter than the button. */
+[data-task-board]:has(> .mobile-hit-area) > button:not(.mobile-hit-area) > :first-child {
+  min-height: 32px;
+  padding-right: 32px;
+}
 /* The shared size for controls desktop draws smaller. Only this stylesheet gives these classes
    any style, so shared components can carry them without changing desktop. */
 .mobile-tap-target {
@@ -90,6 +111,50 @@ body {
 }
 .mobile-row-spacer {
   width: 44px;
+}
+/* A row in the Tasks list. */
+.mobile-task-row {
+  min-height: 44px;
+}
+/* On a narrow list the button that dismisses a chat's task sits under the row's age, not beside
+   it, so the title keeps the row's width and every row's age ends at the same edge. A wide list
+   has one line a row and keeps the button at its end. */
+@container (width < 48rem) {
+  /* The row is tall enough for the button's 44px square to start under the title line and end
+     inside the row, so a tap on the age, the title or the next row never dismisses. */
+  .mobile-task-row:has(> .mobile-task-dismiss) {
+    align-items: flex-start;
+    min-height: calc(var(--ds-space-2) + var(--ds-font-leading-14) + 44px);
+  }
+  /* The square ends where the age does, the row's padding in from its edge, and so does its icon.
+     A touch just past a button still presses it, so the square keeps that far from the gutter. */
+  .mobile-task-row > .mobile-task-dismiss {
+    position: absolute;
+    right: var(--ds-space-3);
+    bottom: 0;
+    justify-content: flex-end;
+    padding: 0;
+  }
+  /* The hit area is the button's own square; the shared one would reach up over the age. */
+  .mobile-task-row > .mobile-task-dismiss::after {
+    content: none;
+  }
+  /* An owner with a second line makes the first row taller. The title and the age stay on its
+     first line, above the square, instead of centring down into it. */
+  .mobile-task-row:has(> .mobile-task-dismiss) :is([data-task-title], [data-task-age]) {
+    align-self: start;
+  }
+  .mobile-task-row:has(> .mobile-task-dismiss) [data-task-age] {
+    line-height: var(--ds-font-leading-14);
+  }
+  /* The lines under the title stop where the square starts, whatever the age's width. */
+  .mobile-task-row:has(> .mobile-task-dismiss) :is([data-task-summary], [data-task-details]) {
+    grid-column-end: -1;
+    margin-inline-end: 44px;
+  }
+  .mobile-task-row-end {
+    display: none;
+  }
 }
 /* Drawn at desktop's size and laid out as if it were, so a message's actions don't push its
    neighbours away. The square around the icon takes the tap. */
@@ -464,8 +529,9 @@ body {
   overflow-y: auto;
   padding: 0 12px 0 max(12px, var(--mobile-safe-left));
 }
+/* A section's 44px heading already sets it apart, so the groups sit one small step apart. */
 .mobile-sidebar-content > * {
-  margin-bottom: 24px;
+  margin-bottom: var(--ds-space-2);
 }
 .mobile-sidebar-content button {
   min-height: 44px;
@@ -818,6 +884,51 @@ body {
 .mobile-header[data-tabs-in-sidebar] .mobile-tab-strip > :first-child {
   display: none;
 }
+/* There the row is the sidebar button, the tab's name, the bots, then one "…" for New tab, Changes
+   and Files. The strip's own box goes, so "…" can come after the bots. */
+.mobile-header[data-tabs-in-sidebar] .mobile-tab-strip {
+  display: contents;
+}
+.mobile-header[data-tabs-in-sidebar] .mobile-tab-strip > * {
+  order: 1;
+}
+.mobile-header[data-tabs-in-sidebar] .mobile-tab-strip > .mobile-tab-strip-new {
+  order: 3;
+}
+/* The name is centred on the screen, not on the room the buttons leave it: the space before it
+   makes up for what stands to its right (the bots, "…" and the clock's corner) beyond the sidebar
+   button to its left, and gives way before the name is cut short. */
+.mobile-header[data-tabs-in-sidebar] .mobile-tab-strip > h1 {
+  display: flex;
+  justify-content: center;
+  --mobile-title-lead: calc(
+    var(--mobile-status-corner) + max(12px, var(--mobile-safe-right)) -
+      max(12px, var(--mobile-safe-left))
+  );
+}
+.mobile-header[data-tabs-in-sidebar]:has([data-bot-dock] > button) .mobile-tab-strip > h1 {
+  --mobile-title-lead: calc(
+    var(--mobile-status-corner) + max(12px, var(--mobile-safe-right)) -
+      max(12px, var(--mobile-safe-left)) + 54px
+  );
+}
+.mobile-header[data-tabs-in-sidebar] .mobile-tab-strip > h1::before {
+  content: "";
+  flex: 0 9999 var(--mobile-title-lead);
+}
+.mobile-header[data-tabs-in-sidebar] .mobile-tab-strip > h1 > button {
+  min-width: 0;
+}
+/* Share is a row behind "…" here, so who has the chat is only a bot's status or a fork's mark: with
+   neither it takes no place in the row, and the name stays centred. */
+.mobile-header[data-tabs-in-sidebar] .mobile-tab-strip > [data-chat-access]:empty {
+  display: none;
+}
+/* Beside an open sidebar the row has no name: the space keeps the buttons at its end. */
+.mobile-header[data-tabs-in-sidebar]:not(:has([data-tab-title])) .mobile-header-space {
+  display: block;
+  order: 1;
+}
 /* With the tabs on a row of their own, the space where a phone has its project button. */
 .mobile-header-space {
   flex: 1;
@@ -831,6 +942,15 @@ body {
 .mobile-tab-strip-tab {
   position: relative;
   height: 44px;
+}
+/* A lone tab has nothing to scroll to: it gives way to what sits after it in the row and keeps
+   the start of its name, where scrolling cut the start off. */
+.mobile-tab-strip-tab:only-child {
+  flex-shrink: 1;
+  min-width: 0;
+}
+.mobile-tab-strip .tab-strip > :has(> .mobile-tab-strip-tab:only-child) {
+  max-width: 100%;
 }
 .mobile-tab-strip-tab[data-active-tab]::before,
 .mobile-tab-strip-tab[data-shown-tab]::before {
@@ -900,7 +1020,8 @@ body {
   margin-bottom: 0;
 }
 :is(.mobile-header, .mobile-files-header, .mobile-sidebar-head, .mobile-sidebar-footer)
-  .mobile-glass {
+  .mobile-glass,
+.mobile-strip-sidebar {
   position: relative;
   z-index: 30;
   pointer-events: auto;
@@ -916,14 +1037,16 @@ body {
 }
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   :is(.mobile-header, .mobile-files-header, .mobile-sidebar-head, .mobile-sidebar-footer)
-    .mobile-glass {
+    .mobile-glass,
+  .mobile-strip-sidebar {
     background: color-mix(in srgb, var(--background) 38%, transparent);
     -webkit-backdrop-filter: blur(24px) saturate(1.6);
     backdrop-filter: blur(24px) saturate(1.6);
   }
 }
 :is(.mobile-header, .mobile-files-header, .mobile-sidebar-head, .mobile-sidebar-footer)
-  .mobile-icon {
+  .mobile-icon,
+.mobile-strip-sidebar {
   width: 44px;
   height: 44px;
   border-radius: var(--mobile-round-radius);
@@ -1459,11 +1582,50 @@ body {
   min-height: 32px;
   color: var(--primary);
 }
+/* The line for a machine that is away: desktop's, on the page's own surface. It opens its own height,
+   so the room it takes is inside it. */
+.mobile-notice.mobile-connection-line {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  /* The line's own 8px at its end is inside the safe area, as the header's buttons are. */
+  padding: 0 max(0px, var(--mobile-safe-right) - 8px) 0 var(--mobile-safe-left);
+  background: none;
+}
+.mobile-connection-line span {
+  flex: initial;
+}
+.mobile-connection-line [role] > span:first-child {
+  flex: auto;
+}
+/* The actions keep their own padding apart, so a short machine name shares its row with them. */
+.mobile-connection-line [role] > span:last-child {
+  gap: 0;
+}
+.mobile-connection-line [data-slot="button"] {
+  position: relative;
+  overflow: visible;
+  min-height: 32px;
+}
+.mobile-connection-line [data-slot="button"]::after {
+  content: "";
+  position: absolute;
+  inset: -6px 0;
+}
 /* Desktop's undo toast, moved from under desktop's title bar to under the phone's header. */
 .mobile-undo-toast > [role="status"] {
   top: calc(var(--mobile-header-height) + var(--mobile-strip-height) + 4px);
   padding-block: 0;
   padding-inline: 16px 0;
+}
+/* Why a link did not open, under the header and above Files, whose previews have links too. */
+.mobile-link-toast {
+  position: fixed;
+  top: calc(var(--mobile-header-height) + var(--mobile-strip-height) + 4px);
+  left: 50%;
+  z-index: 80;
+  transform: translateX(-50%);
+  pointer-events: none;
 }
 .mobile-terminal-controls {
   display: flex;
@@ -1786,6 +1948,23 @@ body {
 .mobile-composer-primary button {
   border-radius: var(--mobile-round-radius);
 }
+/* A teammate's reply box in a shared chat: the chat's own collapsed box, with nothing to attach. */
+.mobile-pane [data-steer-composer] {
+  font-size: 16px;
+  line-height: 24px;
+  min-height: 44px;
+  max-height: 128px;
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+.mobile-composer:has([data-steer-composer]) .mobile-composer-primary button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+}
 .mobile-composer-primary button svg {
   display: block;
 }
@@ -1856,6 +2035,7 @@ body {
   }
   :is(.mobile-header, .mobile-files-header, .mobile-sidebar-head, .mobile-sidebar-footer)
     .mobile-glass,
+  .mobile-strip-sidebar,
   :is(.mobile-header, .mobile-files-header, .mobile-sidebar-head, .mobile-sidebar-footer)
     .mobile-glass:is(:active, [data-state="open"]) {
     background: var(--background);
@@ -2218,6 +2398,15 @@ body {
   }
 }
 
+/* A wide pane on a desktop has a rail of ticks down its left edge, one a message, which a pointer
+   hovers to read. A finger has no hover, so no phone or tablet shows it at any width: the button
+   that opens the list of messages stays instead. */
+.mobile-pane .message-rail {
+  display: none;
+}
+.mobile-pane .message-list-trigger {
+  display: flex;
+}
 /* Keep message navigation below the floating header, with room for touch targets. */
 .mobile-pane .message-list-trigger {
   top: calc(var(--mobile-header-height) + var(--mobile-strip-height));
@@ -2275,6 +2464,18 @@ body {
     margin-right: 52px;
   }
 }
+/* A wide pane's rows already end 48px from the edge, so less keeps the same 8px off the button. */
+@container (min-width: 640px) {
+  :root[data-unfolded-phone]
+    .mobile-main:not(:has(.mobile-notice))
+    .mobile-pane
+    .chat-timeline-shell
+    [aria-label="Chat timeline"]
+    > div
+    > :first-child {
+    margin-right: 20px;
+  }
+}
 .mobile-main:has(.mobile-notice) .message-list-trigger {
   top: 4px;
 }
@@ -2292,7 +2493,8 @@ body {
 }
 /* Glass to match the web header's controls, so it stays on web and Android beside them.
    Rows run the full width, so a narrower chat column would cost every message for one button. */
-.mobile-main:not(:has(.mobile-header [data-native-surface="true"])) .message-list-trigger {
+.mobile-main:not(:has(.mobile-header [data-native-surface="true"])) .message-list-trigger,
+.mobile-header:is([data-floating-buttons], [data-no-top-bar]) [data-chat-access] button {
   border-color: color-mix(in srgb, var(--border) 50%, transparent);
   box-shadow:
     inset 0 1px 0 #ffffff38,
@@ -2300,14 +2502,16 @@ body {
     0 1px 3px #00000008;
 }
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .mobile-main:not(:has(.mobile-header [data-native-surface="true"])) .message-list-trigger {
+  .mobile-main:not(:has(.mobile-header [data-native-surface="true"])) .message-list-trigger,
+  .mobile-header:is([data-floating-buttons], [data-no-top-bar]) [data-chat-access] button {
     background: color-mix(in srgb, var(--background) 38%, transparent);
     -webkit-backdrop-filter: blur(24px) saturate(1.6);
     backdrop-filter: blur(24px) saturate(1.6);
   }
 }
 @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
-  .mobile-main:not(:has(.mobile-header [data-native-surface="true"])) .message-list-trigger {
+  .mobile-main:not(:has(.mobile-header [data-native-surface="true"])) .message-list-trigger,
+  .mobile-header:is([data-floating-buttons], [data-no-top-bar]) [data-chat-access] button {
     background: var(--background);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
@@ -2383,4 +2587,667 @@ body {
 }
 .mobile-main:has(.mobile-notice) .changes-panel {
   padding-top: 0;
+}
+
+/* A phone has no bar over the chat either: the header's one row keeps the sidebar button at its
+   start and the project's buttons at its end, Changes among them, and the message button joins
+   them from the chat. The project and its tabs are the sidebar's (shell.tsx). The chat starts
+   under the row and fades out behind it as it scrolls (Edge fade). */
+.mobile-header[data-floating-buttons] .mobile-tab-strip,
+:root:has(.mobile-pane form[data-expanded="true"])
+  .mobile-header[data-floating-buttons]
+  .mobile-tab-strip {
+  justify-content: flex-end;
+  /* The message button sits where the tabs were: only Changes takes a tap here, typing or not. */
+  pointer-events: none;
+}
+@media (max-width: 360px) {
+  /* A narrow phone's row keeps the tighter spacing its other headers have. */
+  .mobile-header[data-floating-buttons] {
+    gap: 6px;
+    padding-right: 8px;
+  }
+}
+.mobile-header[data-floating-buttons] .mobile-tab-strip-new[aria-label="Changes"],
+.mobile-header[data-floating-buttons] .mobile-tab-strip > [data-chat-access] {
+  pointer-events: auto;
+}
+/* Who has the chat (Share, a bot's status, where it was forked from) stays in the row with
+   Changes: the tabs went to the sidebar, and these have nowhere else on a phone. */
+.mobile-header[data-floating-buttons]
+  .mobile-tab-strip
+  > :not(.mobile-tab-strip-new[aria-label="Changes"], [data-chat-access]) {
+  display: none;
+}
+/* They are as wide as what they say ("Shared", a bot's status), so the message button cannot count
+   its way past them: it stands after the sidebar's button instead. */
+.mobile-main:has(> .mobile-header[data-floating-buttons] [data-chat-access] button):not(
+    :has(.mobile-notice)
+  )
+  .mobile-pane
+  .message-list-trigger {
+  right: auto;
+  left: calc(max(12px, var(--mobile-safe-left)) + 54px);
+}
+/* A bot's status fills the row on a phone: with it, files, changes and the message button have no
+   room, and go behind "…" as they do on a closed Duo. Nothing moves down onto the chat. */
+.mobile-header[data-floating-buttons]:not(:has([data-bot-work])) .mobile-strip-more,
+.mobile-header[data-floating-buttons]:has([data-bot-work])
+  :is(#mobile-files-toggle, .mobile-tab-strip-new[aria-label="Changes"]),
+.mobile-main:has(> .mobile-header[data-floating-buttons] [data-bot-work])
+  .mobile-pane
+  .message-list-trigger {
+  display: none;
+}
+/* An unfolded phone held upright with its sidebar open has "…" in the row, and Messages is a row
+   behind it: the button would stand under the row, over the messages scrolling beside it. With no
+   button, the first row runs the full width. */
+.mobile-main:has(> .mobile-header[data-tabs-in-sidebar] [data-more-trigger])
+  .mobile-pane
+  .message-list-trigger {
+  display: none;
+}
+/* At any width of the pane: its sidebar collapsed, it is as wide as the screen. */
+:root[data-unfolded-phone]
+  .mobile-main:has(> .mobile-header[data-tabs-in-sidebar] [data-more-trigger]):not(
+    :has(.mobile-notice)
+  )
+  .mobile-pane
+  .chat-timeline-shell
+  [aria-label="Chat timeline"]
+  > div
+  > :first-child {
+  margin-right: 0;
+}
+:root:has(.mobile-header[data-floating-buttons]) {
+  --mobile-floating-buttons: 1;
+}
+/* With the message button in the row, a question above the reply box may take the chat's room down
+   to the row itself. */
+@media (min-height: 321px) {
+  .mobile-main:has(> .mobile-header[data-floating-buttons]):not(:has(.mobile-notice))
+    .mobile-pane
+    .chat-timeline-shell {
+    min-height: var(--mobile-header-height);
+  }
+  .mobile-main:has(> .mobile-header[data-floating-buttons]):not(:has(.mobile-notice))
+    .mobile-pane
+    [aria-label="Agent conversation"]:has([data-native-composer="true"])
+    [data-chat-footer] {
+    max-height: calc(100% - var(--mobile-header-height));
+  }
+}
+:root:has(.mobile-header[data-floating-buttons] .mobile-tab-strip-new[aria-label="Changes"]) {
+  --mobile-floating-changes: 1;
+}
+:root:has(.mobile-header[data-floating-buttons] [data-bot-dock] > button) {
+  --mobile-floating-bot: 1;
+}
+.mobile-main:has(> .mobile-header[data-floating-buttons]):not(:has(.mobile-notice))
+  .mobile-pane
+  .message-list-trigger {
+  top: calc(var(--mobile-header-top) + 12px);
+  right: calc(
+    12px + 54px *
+      (
+        var(--mobile-floating-buttons, 0) + var(--mobile-floating-changes, 0) +
+          var(--mobile-floating-bot, 0)
+      )
+  );
+}
+.mobile-main:has(> .mobile-header[data-floating-buttons]):not(:has(.mobile-notice))
+  .mobile-pane
+  .chat-timeline-shell
+  [aria-label="Chat timeline"] {
+  padding-top: var(--mobile-header-height);
+  scroll-padding-top: var(--mobile-header-height);
+}
+
+/* The chat runs up behind the buttons, to the screen's top edge, as a system chat does: nothing of
+   it is cut at the row's foot. Only the upper half of the fade's curve is on screen (Edge fade,
+   begun a header's height above the edge): the text is whole at the row's foot, still readable
+   between the buttons and dimmer behind the clock, where it also blurs. The same holds for an
+   unfolded phone held upright, whose row shares the status bar. */
+.mobile-main:has(> .mobile-header:is([data-floating-buttons], [data-tabs-in-sidebar])):not(
+    :has(.mobile-notice)
+  )
+  .mobile-pane
+  .chat-timeline-shell {
+  --edge-inset-start: calc(-1 * var(--mobile-header-height));
+}
+
+.mobile-main:has(> .mobile-header:is([data-floating-buttons], [data-tabs-in-sidebar])):not(
+    :has(.mobile-notice)
+  )
+  .mobile-pane
+  .chat-timeline-shell
+  .ds-edge-fade {
+  --edge-start: calc(2 * var(--mobile-header-height)) !important;
+}
+
+.mobile-main:has(> .mobile-header:is([data-floating-buttons], [data-tabs-in-sidebar])):not(
+    :has(.mobile-notice)
+  )
+  .mobile-pane
+  .chat-timeline-shell
+  .ds-edge-fade
+  > [data-edge-blur="start"] {
+  --edge-length: calc(var(--mobile-header-height) / 2) !important;
+  top: 0;
+}
+
+/* With the clock down the side the buttons stand under it and nothing is over the chat's top, on
+   a closed Duo either way up and an unfolded one on its side, so nothing fades there: the text
+   is whole to the screen's edge. */
+.mobile-main:has(> .mobile-header[data-no-top-bar]):not(:has(.mobile-notice))
+  .mobile-pane
+  .chat-timeline-shell
+  .ds-edge-fade {
+  --edge-start: 0px !important;
+}
+.mobile-main:has(> .mobile-header[data-no-top-bar]):not(:has(.mobile-notice))
+  .mobile-pane
+  .chat-timeline-shell
+  .ds-edge-fade
+  > [data-edge-blur="start"] {
+  display: none;
+}
+.mobile-main:has(> .mobile-header[data-no-top-bar]):not(:has(.mobile-notice))
+  .mobile-pane
+  .chat-timeline-shell {
+  --edge-inset-start: 0px;
+}
+
+/* Message navigation is the exception where it has no "…" to go behind and no strip of its own: on
+   an unfolded Duo on its side, where two chats side by side each keep theirs, it does stand over
+   the chat's top. There the chat is gone from the button's foot up, as it is under a bar, so no
+   message reads under the button, and the first message starts below it: whole at the top of the
+   chat, and in one too short to scroll. No blur: the fade alone ends the text. Only at the width
+   that shows the button (styles.css hides it from 640px, where the rail takes over). */
+@container (max-width: 639.98px) {
+  .mobile-main:has(> .mobile-header[data-no-top-bar]:not([data-strip-more])):not(
+      :has(.mobile-notice)
+    )
+    .mobile-pane
+    .chat-timeline-shell
+    .ds-edge-fade {
+    --edge-inset-start: calc(var(--mobile-header-height) + 44px);
+    --edge-start: 8px !important;
+  }
+  .mobile-main:has(> .mobile-header[data-no-top-bar]:not([data-strip-more])):not(
+      :has(.mobile-notice)
+    )
+    .mobile-pane
+    .chat-timeline-shell
+    [aria-label="Chat timeline"] {
+    padding-top: calc(var(--mobile-header-height) + 52px);
+    scroll-padding-top: calc(var(--mobile-header-height) + 52px);
+  }
+  .mobile-main:has(> .mobile-header[data-no-top-bar]:not([data-strip-more])):not(
+      :has(.mobile-notice)
+    )
+    .mobile-pane
+    .chat-timeline-shell
+    [aria-label="Chat timeline"]
+    > div
+    > :first-child {
+    margin-right: 0;
+  }
+}
+
+/* The home indicator's inset is already under the reply box, so the footer keeps only a hairline
+   gap of its own, as on the Duo on its side. */
+.mobile-main:has(> .mobile-header[data-floating-buttons]) .mobile-pane [data-chat-footer] {
+  padding-bottom: 4px;
+}
+
+/* A folded phone held upright keeps its clock at the top of a strip down the right edge, and the
+   safe area leaves that whole column out (docked.ts: clockStrip). The clock has only the top of it:
+   the header's one row runs across above the clock, the project's buttons, message navigation and
+   Latest stand in the column under it. Upright the reply box ends where the messages do; on its
+   side the composer runs the full width. The messages keep
+   their column, so no line runs under a button. */
+:root:has(.mobile-header[data-no-top-bar]) {
+  /* Where the first button starts, clear of the clock and the status ring under it. */
+  --mobile-clock-strip-top: 164px;
+  /* Under the clock and the status ring, which iOS centres 6pt inward of the column's middle. */
+  --mobile-clock-strip-inset: calc((var(--mobile-safe-right) - 44px) / 2 + 6px);
+  --mobile-clock-strip-bot: 0;
+  --mobile-clock-strip-changes: 0;
+}
+/* No bar: what the chat's side of the screen measures from the header is the gap a pane keeps from
+   the screen's top edge. The sidebar and the files keep their own headers. */
+.mobile-main:has(> .mobile-header[data-no-top-bar]) {
+  --mobile-header-height: 12px;
+  --mobile-strip-height: 0px;
+}
+/* The home indicator needs 21pt, on its side as on any iPhone and no more upright, and the reply
+   box keeps only that under it: the rest of the upright inset and the pane's own gap on top of it
+   are height a short screen can't spare. */
+.mobile-main:has(> .mobile-header[data-no-top-bar]) .mobile-pane {
+  padding-bottom: min(var(--mobile-safe-bottom), 21px);
+}
+.mobile-main:has(> .mobile-header[data-no-top-bar]) .mobile-pane [data-chat-footer] {
+  padding-bottom: 4px;
+}
+:root:has(.mobile-header[data-no-top-bar] [data-bot-dock] > button) {
+  --mobile-clock-strip-bot: 1;
+}
+:root:has(.mobile-header[data-no-top-bar] .mobile-tab-strip-new[aria-label="Changes"]) {
+  --mobile-clock-strip-changes: 1;
+}
+/* The header keeps its buttons and nothing else: no row, no tabs, no glass behind them. The tabs
+   and New tab are the sidebar's (shell.tsx). */
+.mobile-header[data-no-top-bar] {
+  height: 0;
+  margin: 0;
+  padding: 0;
+  gap: 0;
+  background: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+.mobile-header[data-no-top-bar]::before,
+.mobile-header[data-no-top-bar]::after {
+  display: none;
+}
+.mobile-header[data-no-top-bar] :is(.mobile-header-row, .mobile-tab-strip) {
+  display: contents;
+}
+.mobile-header[data-no-top-bar]
+  :is(
+    .mobile-header-space,
+    .mobile-tab-strip > :not(.mobile-tab-strip-new[aria-label="Changes"], [data-chat-access])
+  ) {
+  display: none;
+}
+/* Who has the chat (Share, a bot's status, where it was forked from) has no bar to stand in, and
+   anything over the chat's top covers a message on a screen this short. They are round buttons in
+   the strip instead, after the project's own: a bot's status is its avatar, with the dot when it
+   needs the person. */
+.mobile-header[data-no-top-bar] .mobile-tab-strip > [data-chat-access] {
+  position: absolute;
+  z-index: 30;
+  top: calc(
+    var(--mobile-clock-strip-top) + 52px *
+      (2 + var(--mobile-clock-strip-bot) + var(--mobile-clock-strip-changes))
+  );
+  right: var(--mobile-clock-strip-inset);
+  flex-direction: column;
+  gap: 8px;
+  height: auto;
+  pointer-events: auto;
+}
+/* On a closed Duo they stand under "…", and Share is one of its rows. */
+.mobile-header[data-no-top-bar][data-strip-more] .mobile-tab-strip > [data-chat-access] {
+  top: calc(var(--mobile-clock-strip-top) + 104px);
+}
+.mobile-header[data-no-top-bar] [data-chat-access] button {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 9999px;
+  /* The dot stands on the circle's edge, as on the bots' button. */
+  overflow: visible;
+}
+/* A round button has room for the mark alone; its label still names it. */
+.mobile-header[data-no-top-bar] [data-bot-work] > :is(.truncate, svg:last-of-type),
+.mobile-header[data-no-top-bar] [data-chat-access] button:not([data-bot-work]) > span {
+  display: none;
+}
+.mobile-header[data-no-top-bar] [data-bot-needs] {
+  display: contents;
+}
+.mobile-header[data-no-top-bar] [data-bot-needs] > span {
+  top: 5px;
+  right: 5px;
+}
+/* On its side the bots' button is in the strip too, under "…", and these come after it. */
+.mobile-header[data-no-top-bar][data-strip-more]:not([data-places])
+  .mobile-tab-strip
+  > [data-chat-access] {
+  top: calc(var(--mobile-clock-strip-top) + 156px);
+}
+.mobile-header[data-strip-more]:not([data-places])
+  :is(#mobile-files-toggle, .mobile-tab-strip-new[aria-label="Changes"]),
+.mobile-main:has(> .mobile-header[data-strip-more]:not([data-places]))
+  .mobile-pane
+  .message-list-trigger {
+  display: none;
+}
+.mobile-header[data-strip-more]:not([data-places]) .mobile-strip-more {
+  position: absolute;
+  z-index: 30;
+  top: calc(var(--mobile-clock-strip-top) + 52px);
+  right: var(--mobile-clock-strip-inset);
+  pointer-events: auto;
+}
+.mobile-header[data-no-top-bar]
+  :where(
+    #mobile-sidebar-toggle,
+    #mobile-files-toggle,
+    [data-bot-dock] > button,
+    .mobile-tab-strip-new[aria-label="Changes"]
+  ) {
+  position: absolute;
+  z-index: 30;
+  top: var(--mobile-clock-strip-top);
+  right: var(--mobile-clock-strip-inset);
+  pointer-events: auto;
+}
+.mobile-header[data-no-top-bar] #mobile-files-toggle {
+  top: calc(var(--mobile-clock-strip-top) + 52px);
+}
+.mobile-header[data-no-top-bar] [data-bot-dock] > button {
+  top: calc(var(--mobile-clock-strip-top) + 104px);
+}
+/* Its button is in the strip, so the dock leaves no gap for itself in the row. */
+.mobile-header[data-no-top-bar] [data-bot-dock] {
+  display: contents;
+}
+.mobile-header[data-no-top-bar] .mobile-tab-strip-new[aria-label="Changes"] {
+  top: calc(var(--mobile-clock-strip-top) + 52px * (2 + var(--mobile-clock-strip-bot)));
+}
+:root[data-clock-strip] .mobile-pane:has([aria-label="Agent conversation"]) {
+  padding-right: 0;
+}
+:root[data-clock-strip]
+  .mobile-pane
+  [aria-label="Agent conversation"]
+  [aria-label="Chat timeline"] {
+  padding-right: var(--mobile-safe-right);
+}
+/* What opens over the conversation (Changes, a sub-agent) keeps clear of the clock. */
+:root[data-clock-strip]
+  .mobile-pane
+  .chat-with-sub-agent
+  > :not([aria-label="Agent conversation"]) {
+  padding-right: var(--mobile-safe-right);
+}
+/* With message navigation in the strip, nothing stands over the first row. */
+:root[data-clock-strip]
+  .mobile-main:not(:has(.mobile-notice))
+  .mobile-pane
+  .chat-timeline-shell
+  [aria-label="Chat timeline"] {
+  padding-top: calc(var(--mobile-header-height) + var(--mobile-strip-height));
+}
+:root[data-clock-strip] .mobile-main:not(:has(.mobile-notice)) .mobile-pane .message-list-trigger {
+  top: calc(
+    var(--mobile-clock-strip-top) + 52px *
+      (2 + var(--mobile-clock-strip-bot) + var(--mobile-clock-strip-changes))
+  );
+  right: var(--mobile-clock-strip-inset);
+}
+/* Latest is the arrow alone, the last button in the strip, instead of over the lines being read. It
+   is placed from the strip's top like the others, so a tall footer never lifts it onto them. While
+   the composer is typed in it is the pill above the composer, as on any phone (see below). */
+:root[data-clock-strip]:not(:has(.mobile-pane form[data-expanded="true"]))
+  .mobile-pane
+  [aria-label="Agent conversation"]
+  [data-chat-latest] {
+  inset-block: calc(
+      var(--mobile-clock-strip-top) + 52px *
+        (3 + var(--mobile-clock-strip-bot) + var(--mobile-clock-strip-changes))
+    )
+    auto;
+  inset-inline: auto var(--mobile-clock-strip-inset);
+  width: 44px;
+  padding: 0;
+}
+:root[data-clock-strip]:not(:has(.mobile-pane form[data-expanded="true"]))
+  .mobile-pane
+  [aria-label="Agent conversation"]
+  [data-chat-latest]
+  > button {
+  gap: 0;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: var(--radius-3xl);
+  font-size: 0;
+}
+:root[data-clock-strip]:not(:has(.mobile-pane form[data-expanded="true"]))
+  .mobile-pane
+  [aria-label="Agent conversation"]
+  [data-chat-latest]
+  > button
+  svg {
+  width: 20px;
+  height: 20px;
+}
+/* The keyboard and the composer it opens take the strip's height, and the buttons are placed from
+   its top, so they would be left under the composer. They step aside while it is typed in, as the
+   tabs' row does on a phone, and come back when the keyboard closes. They leave the layout rather
+   than turn invisible: a button iOS draws is placed from its box (native-surfaces.tsx), and is
+   already invisible here. */
+:root:has(.mobile-pane form[data-expanded="true"])
+  :is(
+    .mobile-header[data-no-top-bar]
+      :is(
+        #mobile-sidebar-toggle,
+        #mobile-files-toggle,
+        [data-bot-dock] > button,
+        .mobile-tab-strip-new[aria-label="Changes"]
+      ),
+    :root[data-clock-strip]
+      .mobile-main:not(:has(.mobile-notice))
+      .mobile-pane
+      .message-list-trigger
+  ) {
+  display: none;
+}
+/* The strip runs down to the screen's foot: the reply box and what stands above it (a question,
+   the tasks) end where the messages do. */
+:root[data-clock-strip]
+  .mobile-pane
+  [aria-label="Agent conversation"]
+  [data-chat-footer]
+  > div
+  > * {
+  margin-right: calc(var(--mobile-safe-right) - 12px);
+}
+/* Typed in, the buttons have stepped aside and the reply box takes the full width. */
+:root[data-clock-strip]:has(.mobile-pane form[data-expanded="true"])
+  .mobile-pane
+  [aria-label="Agent conversation"]
+  [data-chat-footer]
+  > div
+  > :last-child {
+  margin-right: 0;
+}
+/* One row of 44pt controls and a hairline around it, as thin as the row allows. */
+:root[data-clock-strip] .mobile-pane .mobile-composer[data-expanded="false"] {
+  padding: 2px;
+}
+/* The native composer is glass over the timeline. With the strip beside it there is nothing to gain
+   from the chat running on under it, so the footer covers what has scrolled past. */
+:root[data-clock-strip]
+  .mobile-pane
+  [aria-label="Agent conversation"]:has([data-native-composer="true"])
+  [data-chat-footer] {
+  background: var(--background);
+}
+
+/* Upright, a closed Duo's strip holds two kinds of button (places.tsx). Under the clock: the
+   sidebar's, and "…" for what acts on the chat on screen (files, changes, its messages). At its
+   foot, beside the reply box: one pill of the places the phone moves between (the open chat, the
+   bots, Tasks), which stays where it is on every page and over the bots' sheet. */
+:root[data-clock-strip] {
+  --mobile-clock-strip-top: 164px;
+  --mobile-clock-strip-inset: calc((var(--mobile-safe-right) - 44px) / 2 + 6px);
+}
+/* Files and changes are under "…", and so is message navigation wherever "…" is. A chat on a page
+   (a channel's, a bot's) has no "…", so its message navigation stands in that place instead. */
+.mobile-header[data-places] :is(#mobile-files-toggle, .mobile-tab-strip-new[aria-label="Changes"]),
+:root[data-clock-strip]
+  .mobile-main:has(.mobile-header .mobile-strip-more)
+  .mobile-pane
+  .message-list-trigger {
+  display: none;
+}
+:root[data-clock-strip]
+  .mobile-main:not(:has(.mobile-header .mobile-strip-more), :has(.mobile-notice))
+  .mobile-pane
+  .message-list-trigger {
+  top: calc(var(--mobile-clock-strip-top) + 52px);
+}
+/* The bots' button is in the pill, so the dock takes no room. */
+.mobile-header[data-places] [data-bot-dock] {
+  display: contents;
+}
+.mobile-header[data-places] :where(#mobile-sidebar-toggle, .mobile-strip-more) {
+  position: absolute;
+  z-index: 30;
+  top: var(--mobile-clock-strip-top);
+  right: var(--mobile-clock-strip-inset);
+  pointer-events: auto;
+}
+.mobile-header[data-places] .mobile-strip-more {
+  top: calc(var(--mobile-clock-strip-top) + 52px);
+}
+/* The sidebar's button over the bots' sheet, where the header's own is under it. */
+.mobile-strip-sidebar {
+  position: absolute;
+  z-index: 30;
+  top: var(--mobile-clock-strip-top);
+  right: var(--mobile-clock-strip-inset);
+}
+/* Latest follows "…", the strip's last button over a chat. */
+:root[data-clock-strip]:not(:has(.mobile-pane form[data-expanded="true"]))
+  .mobile-pane
+  [aria-label="Agent conversation"]
+  [data-chat-latest] {
+  inset-block: calc(var(--mobile-clock-strip-top) + 104px) auto;
+}
+/* A bot's status and a fork's mark come before it. */
+:root[data-clock-strip]:has(.mobile-header[data-places] [data-chat-access] button):not(
+    :has(.mobile-pane form[data-expanded="true"])
+  )
+  .mobile-pane
+  [aria-label="Agent conversation"]
+  [data-chat-latest] {
+  inset-block: calc(var(--mobile-clock-strip-top) + 156px) auto;
+}
+:root[data-clock-strip]:has(.mobile-header[data-places] [data-chat-access] button ~ button):not(
+    :has(.mobile-pane form[data-expanded="true"])
+  )
+  .mobile-pane
+  [aria-label="Agent conversation"]
+  [data-chat-latest] {
+  inset-block: calc(var(--mobile-clock-strip-top) + 208px) auto;
+}
+/* Three 44pt places 4pt apart inside a hairline, centred on the clock like the buttons above, its
+   foot level with the reply box's. Placed from the screen's height: the header it is in has none. */
+.mobile-places {
+  position: absolute;
+  z-index: 30;
+  top: calc(100dvh - min(var(--mobile-safe-bottom), 21px) - 4px);
+  translate: 0 -100%;
+  right: calc(var(--mobile-clock-strip-inset) - 4px);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 3px;
+  pointer-events: auto;
+  border: 1px solid;
+  border-color: color-mix(in srgb, var(--border) 50%, transparent);
+  border-radius: 26px;
+  background: var(--background);
+  box-shadow:
+    inset 0 1px 0 #ffffff38,
+    0 3px 14px #0000000b,
+    0 1px 3px #00000008;
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .mobile-places {
+    background: color-mix(in srgb, var(--background) 38%, transparent);
+    -webkit-backdrop-filter: blur(24px) saturate(1.6);
+    backdrop-filter: blur(24px) saturate(1.6);
+  }
+}
+.mobile-place {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 9999px;
+  color: var(--foreground);
+  outline: none;
+}
+.mobile-place svg {
+  width: 20px;
+  height: 20px;
+}
+.mobile-place:active {
+  background: var(--ds-fill-hover);
+}
+.mobile-place[aria-current="page"] {
+  background: var(--ds-fill-active);
+}
+.mobile-place:focus-visible {
+  box-shadow: 0 0 0 1px var(--ds-focus-ring);
+}
+.mobile-place:disabled {
+  opacity: var(--ds-opacity-40);
+}
+/* A page's title starts on the page's gutter, where its rows do, not on the header's own 12pt. */
+.mobile-header[data-places] h1 {
+  padding-left: calc(var(--ds-layout-gutter) - 12px);
+}
+/* The bots' sheet is a place like Tasks (team/bot-dock.tsx): its title stands where a page's does,
+   so nothing jumps between the two, and its "×" ends on the rows' edge (a 20pt glyph in 44pt). */
+:root[data-clock-strip] .mobile-bots-head {
+  height: calc(var(--mobile-header-height) + var(--mobile-strip-height));
+  padding-right: calc(var(--ds-layout-gutter) - 12px);
+  padding-left: var(--ds-layout-gutter);
+}
+/* Typed in, the reply box takes the strip's width and the keyboard its height: they step aside
+   with the buttons above. */
+:root:has(.mobile-pane form[data-expanded="true"])
+  .mobile-header[data-places]
+  :is(#mobile-sidebar-toggle, .mobile-strip-more, .mobile-places, [data-chat-access]) {
+  display: none;
+}
+
+/* A page's controls at the end of its title's row, on a closed Duo held upright (parts.tsx:
+   TeamHeader). The title gives way to them. */
+.mobile-page-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 70%;
+  /* They end where the page under them does. */
+  margin-right: var(--ds-layout-gutter);
+  pointer-events: auto;
+}
+/* With the controls up on the title's row, the row's own height is the space over the first group
+   (personal/tasks.tsx). */
+:root[data-clock-strip] .mobile-pane [data-task-groups] {
+  padding-top: 0;
+}
+/* A list's groups and rows start on the title's edge: their own 12pt inset comes out of the page's
+   gutter. A board's columns are cards, and keep it. */
+:root[data-clock-strip] .mobile-pane [data-task-groups="list"] {
+  padding-left: calc(var(--ds-layout-gutter) - var(--ds-space-3));
+}
+/* The title row's foot comes off over a list too, all but 8pt: a group's name has its own space
+   inside its 44pt row. The pane gives the room up, so nothing of the list is drawn under its edge. */
+:root[data-clock-strip]
+  .mobile-main:not(:has(.mobile-notice))
+  .mobile-pane:has([data-task-groups="list"]) {
+  padding-top: calc(
+    var(--mobile-header-height) + var(--mobile-strip-height) - var(--ds-space-4) - var(--ds-space-1)
+  );
+}
+/* 4pt of that is the list's own, over its first group: room for the group's focus ring, which is
+   drawn outside it. */
+:root[data-clock-strip] .mobile-pane [data-task-groups="list"] {
+  padding-top: var(--ds-space-1);
 }

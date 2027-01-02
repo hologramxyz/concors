@@ -24,11 +24,11 @@ import {
 } from "./bot-windows";
 
 it("leaves room below a narrow composer for the rail, including the extra count", () => {
-  expect([0, 1, 2, 3, 4, 13].map(railClearance)).toEqual([76, 76, 96, 116, 136, 136]);
+  expect([0, 1, 2, 3, 4, 13].map(railClearance)).toEqual([76, 76, 108, 140, 172, 172]);
 });
 
 it("ends the row of chats just left of the rail, or of the panel while it is open", () => {
-  // The 16 margin, the 44 rail or the 360 panel, and the 12 gap.
+  // The rail's 16 margin, its 44 and the 12 gap; or the margin, the 360 panel and the gap.
   expect(rowRight(false)).toBe(72);
   expect(rowRight(true)).toBe(388);
   expect(rowWidth(1200, false)).toBe(1112);
@@ -37,7 +37,18 @@ it("ends the row of chats just left of the rail, or of the panel while it is ope
   expect(dockLayout(407).narrow).toBe(true);
   expect(dockLayout(408).narrow).toBe(false);
   expect(dockLayout(407).capacity).toBe(1);
-  expect(dockLayout(408).capacity).toBe(Infinity);
+});
+
+it("shows as many chats as fit side by side, the oldest going back to its icon", () => {
+  // 512 each with 12 between, in the pane less its 16 margin and the 72 the rail keeps.
+  expect(dockLayout(408).capacity).toBe(1);
+  expect(dockLayout(88 + 1035).capacity).toBe(1);
+  expect(dockLayout(88 + 1036).capacity).toBe(2);
+  expect(dockLayout(88 + 1560).capacity).toBe(3);
+  // The Bots list, open, is 360 where the rail was 44: two chats need that much more.
+  expect(dockLayout(88 + 1036, true).capacity).toBe(1);
+  expect(dockLayout(88 + 1036 + 315, true).capacity).toBe(1);
+  expect(dockLayout(88 + 1036 + 316, true).capacity).toBe(2);
 });
 
 it("puts the newest chat at the right end, and scrolls by exactly what does not fit", () => {
@@ -112,14 +123,14 @@ it("shows two faces on a phone header row under 360 and three everywhere else", 
   expect(clusterLimitFor(false, 300)).toBe(3);
 });
 
-// A chat in its corner of a pane from (240, 0), its bottom-right at (1424, 784): 16 margins all
-// round, under the 48 header.
+// A chat on the foot of a pane from (240, 0), its bottom-right at (1424, 784): a 16 margin at
+// the left and under the 48 header.
 const room = floatRoom({ right: 1424, bottom: 784 }, { left: 240, top: 0 });
 const chat = { width: 384, height: 480 };
 
 it("lets a floating chat grow to the pane's left margin and the margin under its header", () => {
   expect(room).toEqual({ width: 1168, height: 720 });
-  expect(floatMaxHeight(800)).toBe(720);
+  expect(floatMaxHeight(784)).toBe(720);
 });
 
 it("resizes from the top, the left and the corner between, up and left making it larger", () => {

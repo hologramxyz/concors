@@ -30,6 +30,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -810,38 +811,49 @@ export function Chat({
     if (agent?.turnId)
       void run(() => perform({ kind: "interrupt", sessionId, turnId: agent.turnId ?? "" }));
   };
-  useEffect(() => {
+  const stopOnEscape = useEffectEvent((event: KeyboardEvent) => {
     if (!visible || !active || !connected || busy || !agent?.turnId) return;
-    const keydown = (event: KeyboardEvent) => {
-      if (
-        event.key !== "Escape" ||
-        event.repeat ||
-        event.isComposing ||
-        event.defaultPrevented ||
-        event.ctrlKey ||
-        event.altKey ||
-        event.metaKey ||
-        event.shiftKey
+    if (
+      event.key !== "Escape" ||
+      event.repeat ||
+      event.isComposing ||
+      event.defaultPrevented ||
+      event.ctrlKey ||
+      event.altKey ||
+      event.metaKey ||
+      event.shiftKey
+    )
+      return;
+    const pane = root.current?.closest<HTMLElement>("[data-pane-id]");
+    const focused = document.activeElement;
+    // A single chat's header sits in the toolbar, outside its pane.
+    const header = focused?.closest<HTMLElement>("[data-pane-header]");
+    if (!pane || (!pane.contains(focused) && header?.dataset.paneHeader !== pane.dataset.paneId))
+      return;
+    // Escape in the pane's name field only leaves the rename.
+    if (focused?.closest("[data-pane-rename]")) return;
+    // Changes opened from its button keeps the focus there: Escape closes it, not the turn.
+    if (focused?.closest('[data-changes-toggle][aria-pressed="true"]')) return;
+    // Escape there closes the sub-agent panel; it must not also stop the turn behind it.
+    if (document.activeElement?.closest(".sub-agent-panel, [data-side-panel-header]")) return;
+    // Escape dismisses menus, dialogs and shortcut sequences before stopping a turn.
+    if (
+      document.querySelector(
+        ':is([role="dialog"], [role="alertdialog"], [role="menu"]):not([data-state="closed"])',
       )
-        return;
-      const pane = root.current?.closest("[data-pane-id]");
-      if (!pane?.contains(document.activeElement)) return;
-      // Escape there closes the sub-agent panel; it must not also stop the turn behind it.
-      if (document.activeElement?.closest(".sub-agent-panel, [data-side-panel-header]")) return;
-      // Escape dismisses menus, dialogs and shortcut sequences before stopping a turn.
-      if (
-        document.querySelector(
-          ':is([role="dialog"], [role="alertdialog"], [role="menu"]):not([data-state="closed"])',
-        )
-      )
-        return;
-      event.preventDefault();
-      // Leave propagation intact so an in-progress dictation is canceled too.
-      interrupt();
-    };
+    )
+      return;
+    event.preventDefault();
+    // Leave propagation intact so an in-progress dictation is canceled too.
+    interrupt();
+  });
+  // Added once, not on each draw. A listener swapped while a key press is being handled, as a draw
+  // between two of the window's listeners does, never hears that press, and the turn kept running.
+  useEffect(() => {
+    const keydown = (event: KeyboardEvent) => stopOnEscape(event);
     window.addEventListener("keydown", keydown, true);
     return () => window.removeEventListener("keydown", keydown, true);
-  });
+  }, []);
   const pendingInputs = (agent?.pending ?? []).map((pending) => (
     <div key={pending.id} className="pb-2">
       <PendingInput
@@ -852,7 +864,15 @@ export function Chat({
         disabled={!connected || busy}
         reveal={atBottom}
         onRespond={(value) =>
-          run(() => perform({ kind: "respond", sessionId, pendingId: pending.id, ...value }))
+          run(() =>
+            perform({
+              kind: "respond",
+              sessionId,
+              pendingId: pending.id,
+              ...value,
+              surface: "chat",
+            }),
+          )
         }
       />
     </div>

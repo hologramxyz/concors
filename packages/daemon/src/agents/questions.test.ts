@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { AgentQuestionSchema } from "@concors/protocol";
-import { questionAnswers } from "./questions.ts";
+import { answeredWith, questionAnswers } from "./questions.ts";
 import { approvalActions } from "./approval-actions.ts";
 const choose = AgentQuestionSchema.parse({
   id: "choice",
@@ -70,4 +70,24 @@ it("preserves editor indentation and line endings", () => {
   expect(questionAnswers([q], { editor: ["  line one\n  line two\n"] })).toEqual({
     editor: { answers: ["  line one\n  line two\n"] },
   });
+});
+
+it("records where a request was answered, and keeps the first answer to it", () => {
+  const at = "2027-01-01T10:24:00.000Z";
+  const first = answeredWith({}, "ask", { surface: "bot" }, "Allow once", "accept", at);
+  expect(first).toEqual([
+    { id: "ask", at, decision: "accept", label: "Allow once", surface: "bot" },
+  ]);
+  // A late second answer is refused upstream; a retried first one must not move it to Tasks.
+  expect(answeredWith({ answered: first }, "ask", { surface: "tasks" }, "Decline", "decline")).toBe(
+    first,
+  );
+  // An answer to a question carries no decision, and never its words.
+  expect(answeredWith({}, "q", {}, undefined, undefined, at)).toEqual([{ id: "q", at }]);
+  const many = Array.from({ length: 12 }, (_, i) => `r${i}`).reduce(
+    (answered, id) => answeredWith({ answered }, id, {}, undefined, "accept", at),
+    first,
+  );
+  expect(many).toHaveLength(8);
+  expect(many.at(-1)?.id).toBe("r11");
 });

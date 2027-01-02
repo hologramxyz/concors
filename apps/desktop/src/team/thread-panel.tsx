@@ -17,7 +17,14 @@ function savedWidth() {
   return DEFAULT;
 }
 
-export function ThreadPanel({ header, children }: { header: ReactNode; children: ReactNode }) {
+export function ThreadPanel({
+  header,
+  children,
+}: {
+  /** Told whether the conversation shows beside it. Where it does not, the thread is a page. */
+  header: (beside: boolean) => ReactNode;
+  children: ReactNode;
+}) {
   const handle = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; width: number } | null>(null);
   const [preferred, setPreferred] = useState(savedWidth);
@@ -51,7 +58,7 @@ export function ThreadPanel({ header, children }: { header: ReactNode; children:
     <SidePanel
       label="Thread"
       data-team-thread-panel=""
-      header={header}
+      header={header(beside)}
       style={{ "--thread-size": preferred + "px" } as CSSProperties}
       className={
         beside

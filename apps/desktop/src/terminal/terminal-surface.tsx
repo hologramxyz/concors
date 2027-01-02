@@ -5,7 +5,14 @@ import { openableLink } from "./links";
 import { ATTACHMENT_LIMIT_BYTES, fileBase64, fitImage } from "@/agents/image-attachment";
 import { carriesFiles } from "@/window/file-drops";
 import { terminalTheme } from "./theme";
-import { useContext, useLayoutEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useTabVisible } from "@/workspace/tab-visibility";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
@@ -49,11 +56,23 @@ export function TerminalSurface({
   const [session, setSession] = useState<TerminalInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reconnecting, setReconnecting] = useState(false);
+  /** Whether the session has been running on this connection. */
+  const [alive, setAlive] = useState(false);
   const [dropping, setDropping] = useState(false);
   /** The link under the pointer, and the one a right-click menu was opened on. */
   const [link, setLink] = useState<string | null>(null);
   const [menuLink, setMenuLink] = useState("");
   const isRecovering = recovering || session?.status === "interrupted";
+  const online = useSyncExternalStore(
+    useCallback(
+      (listener: () => void) => connection?.subscribe(listener) ?? (() => undefined),
+      [connection],
+    ),
+    () => connection?.state.status === "ready",
+  );
+  // The line over the page speaks for a machine that is away, once for all its panes. A session lost
+  // while its connection holds is a machine that is stopping, whose socket closes soon after.
+  const restoring = isRecovering && online && !alive;
 
   useLayoutEffect(() => {
     if (!host.current || !connection) return;
@@ -371,6 +390,7 @@ export function TerminalSurface({
         setSession(event.session);
         setError(null);
         setReconnecting(false);
+        if (running) setAlive(true);
         const early = earlyInput;
         earlyInput = "";
         if (running && early) {
@@ -396,6 +416,7 @@ export function TerminalSurface({
         setSession(event.session);
         running = event.session.status === "running";
         agent = (event.session.detectedAgent ?? event.session.profile) !== "shell";
+        if (running) setAlive(true);
         // A session still starting will run; its keys are held until the snapshot, not refused.
         if (!running && event.session.status !== "starting") terminal.options.disableStdin = true;
       } else if (event.type === "terminal.error" && event.sessionId === sessionId)
@@ -439,6 +460,7 @@ export function TerminalSurface({
     const unsubscribeState = connection.subscribe((state) => {
       if (state.status !== "ready") {
         setReconnecting(true);
+        setAlive(false);
         setError(null);
         terminal.options.disableStdin = true;
         queuedInput = "";
@@ -481,7 +503,7 @@ export function TerminalSurface({
 
   return (
     <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-      {(isRecovering || reconnecting) && !launchError && (
+      {restoring && !launchError && (
         <span
           role="status"
           className="absolute top-2 right-3 z-10 rounded bg-background/90 px-2 py-1 text-xs text-muted-foreground"

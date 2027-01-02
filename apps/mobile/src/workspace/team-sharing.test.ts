@@ -58,6 +58,17 @@ function setup(ask = vi.fn(async () => true)) {
 }
 
 describe("native team bot permission", () => {
+  it("asks before a task runs again, and not before it stops", async () => {
+    const state = setup();
+    const change = (kind: "stop" | "resume"): MobileApiCall => ({
+      method: "updateTeamTask",
+      args: ["team", "task", { kind }],
+    });
+    await state.authorize(change("stop"));
+    expect(state.ask).not.toHaveBeenCalled();
+    await state.authorize(change("resume"));
+    expect(state.ask).toHaveBeenCalledOnce();
+  });
   it("covers a bot DM without a machine, a delegated result and automation changes in the same session", async () => {
     const { authorize, permission, ask, api, change } = setup();
     expect(teamSharingDisclosure).toContain("OpenRouter");
@@ -72,6 +83,90 @@ describe("native team bot permission", () => {
     await expect(authorize(report)).rejects.toThrow("Settings");
     expect(ask).toHaveBeenCalledTimes(1);
     await authorize(automation({ kind: "enable", id: "auto", enabled: true }));
+    expect(ask).toHaveBeenCalledTimes(2);
+  });
+  it("asks before handing a chat to a bot or resuming its job, and never from a finished turn", async () => {
+    const { authorize, permission, ask } = setup();
+    const completion: MobileApiCall = {
+      method: "teamSessionCompletion",
+      args: [
+        "action",
+        { machine: "machine", project: "project", sessionId: "chat", status: "done", result: "x" },
+      ],
+    };
+    const job = (kind: "pause" | "resume" | "stop"): MobileApiCall => ({
+      method: "updateBotJob",
+      args: ["team", "job", { kind }],
+    });
+    await expect(authorize(completion)).rejects.toThrow("Settings");
+    expect(ask).not.toHaveBeenCalled();
+    await authorize(job("pause"));
+    await authorize(job("stop"));
+    expect(ask).not.toHaveBeenCalled();
+    await authorize({
+      method: "assignSession",
+      args: [
+        "team",
+        {
+          id: "id",
+          botId: "bot",
+          sessionId: "chat",
+          machineId: "machine",
+          projectId: "project",
+          provider: "codex",
+          goal: "Ship",
+          doneWhen: "Shipped",
+          autoContinue: true,
+          maxSteps: 1,
+        },
+      ],
+    });
+    expect(ask).toHaveBeenCalledTimes(1);
+    await authorize(completion);
+    permission.withdraw();
+    await expect(authorize(completion)).rejects.toThrow("Settings");
+    await authorize(job("resume"));
+    expect(ask).toHaveBeenCalledTimes(2);
+  });
+  it("asks before sharing a chat with a bot or resuming its job, and never from a finished turn", async () => {
+    const { authorize, permission, ask } = setup();
+    const completion: MobileApiCall = {
+      method: "teamSessionCompletion",
+      args: [
+        "action",
+        { machine: "machine", project: "project", sessionId: "chat", status: "done", result: "x" },
+      ],
+    };
+    const job = (kind: "pause" | "resume" | "stop"): MobileApiCall => ({
+      method: "updateBotJob",
+      args: ["team", "job", { kind }],
+    });
+    await expect(authorize(completion)).rejects.toThrow("Settings");
+    expect(ask).not.toHaveBeenCalled();
+    await authorize(job("pause"));
+    await authorize(job("stop"));
+    expect(ask).not.toHaveBeenCalled();
+    await authorize({
+      method: "shareChat",
+      args: [
+        "team",
+        {
+          id: "id",
+          botId: "bot",
+          access: "steer",
+          sessionId: "chat",
+          machineId: "machine",
+          projectId: "project",
+          title: "Chat",
+          projectName: "Project",
+        },
+      ],
+    });
+    expect(ask).toHaveBeenCalledTimes(1);
+    await authorize(completion);
+    permission.withdraw();
+    await expect(authorize(completion)).rejects.toThrow("Settings");
+    await authorize(job("resume"));
     expect(ask).toHaveBeenCalledTimes(2);
   });
   it("keeps human DMs, reading, pausing and deletion available without sharing", async () => {

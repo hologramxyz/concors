@@ -4,13 +4,14 @@ import { MachineScope } from "@/machines/fleet";
 import { useFleet } from "@/machines/fleet-context";
 import { MachineIcon } from "@/machines/machine-icon";
 import { TeamConversations, TeamNav } from "@/team/sidebar";
+import { SharedWithMe } from "@/team/shared-with-me";
 import { PullRequestsNav } from "@/pull-requests/nav";
 import { NewWorkspaceMenu } from "@/workspace/new-workspace-menu";
 import { recentlyClosed } from "@/workspace/closed-workspaces";
 import { WorkspaceTree } from "@/workspace/workspace-tree";
 import { useState, type ReactNode } from "react";
 import { setWorkspaceExpanded, useCollapsedWorkspaces } from "@/workspace/collapsed-workspaces";
-import { Bot, ChevronRight, FolderOpen, GitBranch, LogIn, Plus, Settings } from "lucide-react";
+import { ChevronRight, FolderOpen, GitBranch, LogIn, Plus, Settings } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -40,7 +41,7 @@ import type { View } from "@/navigation";
 import { type SignedInAuth } from "@/auth/auth-state";
 import { AccountMenu } from "@/components/account-menu";
 import type { AddBotAction } from "@/team/bot-connect";
-import { ExploreConcors } from "./explore-concors";
+import { ExploreCard, ExploreConcors } from "./explore-concors";
 import { SidebarTooltip } from "./sidebar-tooltip";
 import { SidebarItem } from "./ui/sidebar-item";
 import { SidebarList } from "@/components/ui/sidebar-card";
@@ -139,6 +140,13 @@ export function AppSidebar(props: AppSidebarProps) {
                 execute={props.execute}
               />
               <SidebarNotice />
+              {(props.guest || props.auth) && (
+                <ExploreCard
+                  addBot={props.addBot ?? null}
+                  onMachines={props.onViewCloud}
+                  whatsNew={props.guest ? props.whatsNew : undefined}
+                />
+              )}
             </>
           }
         >
@@ -153,15 +161,6 @@ export function AppSidebar(props: AppSidebarProps) {
               onIntent={pullRequests.preload}
             />
             <TeamNav section="artifacts" active={props.view === "teams"} />
-            {/* In place before bots have loaded: a row arriving late would move the projects, and
-                close a menu open over them. */}
-            <SidebarItem
-              icon={<Bot aria-hidden className="size-ds-icon-sm" />}
-              label="Manage bots"
-              className="text-fg-secondary"
-              disabled={!props.addBot}
-              onClick={() => props.addBot?.list()}
-            />
           </div>
           <TeamConversations active={props.view === "teams"} />
           <>
@@ -222,7 +221,7 @@ export function AppSidebar(props: AppSidebarProps) {
                                       fold(host.machineId, false);
                                       void connection
                                         .execute({ kind: "project.reopen", projectId: p.id })
-                                        .catch(fleet.report);
+                                        .catch((reason: unknown) => fleet.report(reason, host));
                                     }}
                                   >
                                     {p.name}
@@ -274,15 +273,17 @@ export function AppSidebar(props: AppSidebarProps) {
                     const command = here
                       ? props.onCommand
                       : (operation: WorkspaceOperation) =>
-                          void execute(operation).catch(fleet.report);
+                          void execute(operation).catch((reason: unknown) =>
+                            fleet.report(reason, host),
+                          );
                     return (
                       <MachineScope source={source} key={host.machineId}>
                         <section
                           aria-label={host.label}
                           {...rows.dropTarget(host.machineId)}
                           className={cn(
-                            "rounded-(--ds-sidebar-row-radius)",
-                            multiple && "pb-ds-2 last:pb-0",
+                            "group/machine rounded-(--ds-sidebar-row-radius)",
+                            multiple && "mb-0.5 last:mb-0",
                             rows.over === host.machineId && "ring-1 ring-focus",
                           )}
                         >
@@ -332,7 +333,16 @@ export function AppSidebar(props: AppSidebarProps) {
                             </div>
                           )}
                           <MachineFold open={!collapsed(host.machineId)}>
-                            <div className={multiple ? "pl-ds-4" : undefined}>
+                            {/* The gap after a machine belongs to its open project list, so folded and
+                                empty machines sit as close as any two rows. */}
+                            <div
+                              className={cn(
+                                multiple && "pl-ds-4",
+                                multiple &&
+                                  workspace?.projects.length &&
+                                  "pb-ds-2 group-last/machine:pb-0",
+                              )}
+                            >
                               <WorkspaceTree
                                 workspace={workspace}
                                 canEdit={canEdit}
@@ -375,7 +385,7 @@ export function AppSidebar(props: AppSidebarProps) {
                                         id: project.id,
                                         tab: tabId,
                                       }),
-                                    fleet.report,
+                                    (reason: unknown) => fleet.report(reason, host),
                                   );
                                 }}
                               />
@@ -388,6 +398,7 @@ export function AppSidebar(props: AppSidebarProps) {
                       </MachineScope>
                     );
                   })}
+                <SharedWithMe />
               </SidebarSection>
             </div>
           </>
