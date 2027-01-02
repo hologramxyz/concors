@@ -6,7 +6,14 @@ import {
   type ConversationHistory,
 } from "./conversation-history";
 import { atHistoryEdge, useHistoryInput } from "./history-input";
-import { firstBelow } from "./message-geometry";
+import {
+  blockAcross,
+  blockAt,
+  firstBelow,
+  heldTop,
+  placeOf,
+  type RowOffset,
+} from "./message-geometry";
 import type { MessageEntry } from "./message-index";
 
 /** Sent to what scrolls inside a pane once the pane is in its new place in the page. */
@@ -15,11 +22,6 @@ export const PANE_MOVED = "concors:pane-moved";
 /** How long after a wheel or key press its scroll (smooth or kinetic) is still the user's. */
 const INPUT = 400;
 const UP_KEYS = new Set(["ArrowUp", "PageUp", "Home"]);
-
-interface RowOffset {
-  id: string;
-  top: number;
-}
 
 interface ReadingPosition extends RowOffset {
   fallback: RowOffset | undefined;
@@ -109,17 +111,25 @@ export function useConversationScroll(
   const hold = useCallback(() => {
     const viewport = scroll.current;
     displaced.current = false;
-    if (!viewport || !anchor.current) return;
+    if (!viewport || !anchor.current) return 0;
     for (const saved of [anchor.current, anchor.current.fallback]) {
       if (!saved) continue;
       const item = findMessage(viewport, saved.id);
       if (!item) continue;
-      const offset = () => item.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
-      const moved = offset() - saved.top;
+      // A message whose elements changed since is held by its own top.
+      const block = saved.block && blockAt(item, saved.block.path);
+      const held = block ?? item;
+      const top =
+        block && saved.block ? heldTop(saved.block, placeOf(block, saved.block.until)) : saved.top;
+      const offset = () => held.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
+      const moved = offset() - top;
       if (moved) viewport.scrollTop += moved;
-      displaced.current = Math.abs(offset() - saved.top) > 1;
-      break;
+      // Scrolling goes by whole pixels, so it lands beside where it aimed.
+      const off = offset() - top;
+      displaced.current = Math.abs(off) > 1;
+      return off;
     }
+    return 0;
   }, []);
   const remember = useCallback(() => {
     const viewport = scroll.current;
@@ -138,16 +148,43 @@ export function useConversationScroll(
     // A page can start mid-turn. When earlier calls join its first folded group,
     // the header takes a new ID. The next row still identifies the same place.
     const next = index === 0 ? rows[1] : undefined;
+    const place = (row: HTMLElement, id: string): RowOffset => {
+      const across = blockAcross(row, top);
+      const placed = across && placeOf(across.block, across.until);
+      return {
+        id,
+        top: row.getBoundingClientRect().top - top,
+        block: across &&
+          placed && {
+            ...placed,
+            top: placed.top - top,
+            path: across.path,
+            until: across.until,
+          },
+      };
+    };
     anchor.current = {
-      id: item.dataset.messageId,
-      top: item.getBoundingClientRect().top - top,
-      fallback: next?.dataset.messageId
-        ? { id: next.dataset.messageId, top: next.getBoundingClientRect().top - top }
-        : undefined,
+      ...place(item, item.dataset.messageId),
+      fallback: next?.dataset.messageId ? place(next, next.dataset.messageId) : undefined,
       reset: restored.current.reset,
     };
     readingPositions.set(history, anchor.current);
   }, [history]);
+  /** Remembers where a hold aimed, `off` from where it landed, so holds do not add up to a drift. */
+  const keep = useCallback(
+    (off: number) => {
+      if (displaced.current) return;
+      remember();
+      const kept = anchor.current;
+      if (!off || !kept) return;
+      for (const row of [kept, kept.fallback]) {
+        if (!row) continue;
+        row.top -= off;
+        if (row.block) row.block.top -= off;
+      }
+    },
+    [remember],
+  );
   // Movement is toward one particular page boundary. A prepend can leave us in
   // the buffer (even at the top) when calls fold together. Neither its resize
   // nor the scroll event from restoring the anchor asks for another page.
@@ -289,33 +326,35 @@ export function useConversationScroll(
           : null;
       following.current = !anchor.current && !hasNewer;
     }
+    let off = 0;
     if (following.current && !hasNewer) pin();
-    else hold();
+    else off = hold();
     lastTop.current = viewport.scrollTop;
     history.setFollowing(following.current && !hasNewer);
     setAtBottom(following.current && !hasNewer);
-    if (!displaced.current) remember();
-  }, [items, historyReset, hasNewer, history, visible, remember, pin, hold]);
+    keep(off);
+  }, [items, historyReset, hasNewer, history, visible, keep, pin, hold]);
   useEffect(() => {
     const viewport = scroll.current;
     const content = viewport?.firstElementChild;
     if (!viewport || !content || !visible) return;
     const observer = new ResizeObserver(() => {
+      let off = 0;
       if (following.current && !hasNewer) pin();
       // A pane that changes width rewraps every row above the reader: the same scrollTop is then
       // another message, or past the end. Their own scrolling is left alone.
       else if (!userScrolling()) {
-        hold();
+        off = hold();
         lastTop.current = viewport.scrollTop;
       }
-      if (!displaced.current) remember();
+      keep(off);
       edges();
     });
     observer.observe(content);
     observer.observe(viewport);
     edges();
     return () => observer.disconnect();
-  }, [visible, hasNewer, remember, edges, pin, hold, userScrolling]);
+  }, [visible, hasNewer, keep, edges, pin, hold, userScrolling]);
   useEffect(() => {
     const viewport = scroll.current;
     if (!viewport) return;

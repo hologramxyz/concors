@@ -35,6 +35,8 @@ import {
   ids,
   BOT_FLAG,
   demoBot,
+  LONG_REPLY_FLAG,
+  longReplyDemo,
   SIDEBAR_TREE_FLAG,
   sidebarTreeDemo,
   TERMINAL_PROFILE_FLAG,
@@ -62,6 +64,7 @@ export function createDemoServer({
   sidebarTree = requested(SIDEBAR_TREE_FLAG),
   terminalProfile = requested(TERMINAL_PROFILE_FLAG),
   bot = requested(BOT_FLAG),
+  longReply = requested(LONG_REPLY_FLAG),
   storeCapture = process.env.EXPO_PUBLIC_STORE_CAPTURE === "true",
 } = {}) {
   const resources = demoResources();
@@ -74,7 +77,10 @@ export function createDemoServer({
       ids.agent,
       {
         agent: structuredClone(capture?.agent ?? demoAgent),
-        items: structuredClone(capture?.items ?? demoItems),
+        items: [
+          ...structuredClone(capture?.items ?? demoItems),
+          ...(longReply ? [longReplyDemo()] : []),
+        ],
       },
     ],
   ]);
