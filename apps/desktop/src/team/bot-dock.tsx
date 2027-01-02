@@ -259,6 +259,8 @@ function Dock(props: Props & { page: string }) {
   // The workspace pane on the page, which a resized chat stays inside.
   const [pane, setPane] = useState<DOMRect | null>(null);
   const [sized, setSized] = useState(() => new Map(sizes));
+  /** The bots' place in the pill drawn over the open sheet. */
+  const placeRef = useRef<HTMLButtonElement>(null);
   const launcherRef = useRef<HTMLButtonElement>(null);
   // Set while a press lands in the directory or on the launcher; React portals count as inside.
   const inside = useRef(false);
@@ -1375,7 +1377,12 @@ function Dock(props: Props & { page: string }) {
             showCloseButton={false}
             aria-describedby={undefined}
             className="bg-surface pt-[var(--mobile-safe-top)] pr-[var(--mobile-safe-right)] pb-[var(--mobile-safe-bottom)] pl-[var(--mobile-safe-left)]"
-            onOpenAutoFocus={(event) => event.preventDefault()}
+            // Among places the sheet's own pill takes the focus the launcher under it had, so the
+            // keyboard stays in the sheet instead of walking the page it covers.
+            onOpenAutoFocus={(event) => {
+              event.preventDefault();
+              placeRef.current?.focus();
+            }}
           >
             <div className="flex min-h-ds-header shrink-0 items-center gap-ds-2 px-ds-3">
               <DialogTitle className="min-w-0 flex-1 truncate">Bots</DialogTitle>
@@ -1386,7 +1393,7 @@ function Dock(props: Props & { page: string }) {
             </div>
             {directory}
             {props.places?.(
-              <button type="button" className="mobile-place" aria-label="Bots">
+              <button ref={placeRef} type="button" className="mobile-place" aria-label="Bots">
                 <img src={botLauncher} width={28} height={28} alt="" draggable={false} />
               </button>,
               true,
