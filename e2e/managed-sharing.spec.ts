@@ -131,6 +131,13 @@ test("a teammate watches a live coding chat, forks privately and loses access on
       bots: [bot],
       introduce: false,
     });
+    await post(owner, command, {
+      kind: "bot",
+      name: "auditor",
+      model: "fixture",
+      instructions: "Check release notes",
+      people: [],
+    });
     // Personal has its own bot, which is given a chat there the way a team's bot is.
     const personal = await post(owner, "personal", {});
     await post(owner, personal + "/commands", {
@@ -441,6 +448,64 @@ test("a teammate watches a live coding chat, forks privately and loses access on
       expect(jobs[0]).toMatchObject({ status: "done", steps: 2, hostId: owner.id });
       for (const field of ["machineId", "projectId", "sessions"])
         expect(jobs[0]).not.toHaveProperty(field);
+    });
+
+    await test.step("a chat the bot started is its owner's to share, like their own", async () => {
+      await button(page, "release").click();
+      await page
+        .getByLabel("Message", { exact: true })
+        .fill("@reviewer start a QA session and create the release checklist");
+      await button(page, "Send message").click();
+      const started = page.locator('[data-team-action="start_session"]');
+      await expect(started).toContainText("Done", { timeout: 30000 });
+      await started.locator("[data-bot-started-chat-card]").click();
+      const pane = page.locator("[data-pane-id]");
+      await expect(pane.getByRole("img", { name: "Started by reviewer" })).toBeVisible();
+      await pane.getByRole("button", { name: "Only you", exact: true }).click();
+      const access = page.getByRole("dialog", { name: "Chat access" });
+      await expect(access.getByRole("group", { name: "Who has access" })).toContainText("Owner");
+      for (const colorScheme of ["light", "dark"] as const) {
+        await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+        await page.screenshot({
+          path: testInfo.outputPath("bot-started-" + colorScheme + ".png"),
+          animations: "disabled",
+        });
+      }
+      // Not only the channel that asked for it: a teammate gets it the same way.
+      await access
+        .getByRole("group", { name: "People" })
+        .getByRole("button", { name: viewer.name })
+        .click();
+      await access.getByRole("button", { name: "Share", exact: true }).click();
+      await expect(access).toHaveCount(0);
+      await expect(button(page, "Shared with " + viewer.name)).toBeVisible();
+      await expect(other.getByRole("region", { name: "Shared with you" })).toContainText(
+        "Can read",
+        { timeout: 20000 },
+      );
+      // Another bot working in the chat does not take the place of the one that started it.
+      const starter = pane.getByRole("img", { name: "Started by reviewer" });
+      await pane.getByRole("button", { name: /^Shared with/ }).click();
+      await access
+        .getByRole("group", { name: "Bots" })
+        .getByRole("button", { name: "auditor" })
+        .click();
+      await access.getByRole("combobox", { name: "Access for auditor" }).click();
+      await page.getByRole("option", { name: "Can steer" }).click();
+      await access.getByRole("textbox", { name: "Message" }).fill("Check the list");
+      await access.getByRole("button", { name: "Share", exact: true }).click();
+      await expect(access).toHaveCount(0);
+      await expect(pane.getByRole("button", { name: /^auditor / })).toBeVisible({ timeout: 20000 });
+      await expect(starter).toBeVisible();
+      await page.screenshot({ path: testInfo.outputPath("bot-started-other-bot.png") });
+      await pane.getByRole("button", { name: /^Shared with/ }).click();
+      await page.getByRole("combobox", { name: "Access for auditor" }).click();
+      await page.getByRole("option", { name: "Stop sharing" }).click();
+      await expect(pane.getByRole("button", { name: "auditor Stopped" })).toBeVisible({
+        timeout: 20000,
+      });
+      await expect(starter).toBeVisible();
+      await page.screenshot({ path: testInfo.outputPath("bot-started-other-bot-stopped.png") });
     });
   } finally {
     // Both apps keep polling; stop forwarding before the control plane goes away.

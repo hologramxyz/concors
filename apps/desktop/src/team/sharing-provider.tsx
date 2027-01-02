@@ -217,8 +217,7 @@ function useTeamShares(
     });
     for (const a of source.agents) {
       const choice = shareChoice(source, a, teamId, user, projects);
-      if (choice && (!choice.roomId || channels.some((r) => r.id === choice.roomId)))
-        chats.push(choice);
+      if (choice) chats.push(choice);
     }
   }
   const changed = (roomId: string) => {
@@ -273,13 +272,14 @@ function useTeamShares(
     ).id;
   };
   const publish = async (chat: ShareChoice, to: ShareTo, access: ShareAccess, note: string) => {
-    const { machineId, sessionId, projectId, projectName, title, provider, repository, actionId } =
-      chat;
+    const { machineId, sessionId, projectId, projectName, title, provider, repository } = chat;
     if (
-      to.kind === "channel" &&
-      (!channels.some((r) => r.id === to.id) || (chat.roomId && chat.roomId !== to.id))
+      (to.kind === "channel" && !channels.some((r) => r.id === to.id)) ||
+      (chat.roomOnly && (to.kind !== "channel" || to.id !== chat.roomId))
     )
       throw new Error("Choose an available channel.");
+    // Only the channel a bot started the chat from threads it under that request.
+    const actionId = to.kind === "channel" && to.id === chat.roomId ? chat.actionId : undefined;
     const { c } = machine(machineId);
     const roomId = await roomFor(to);
     const team =

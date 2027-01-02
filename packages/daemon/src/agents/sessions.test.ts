@@ -282,7 +282,7 @@ it("excludes machine details from a watch grant and fails closed on oversized hi
   }
 });
 
-it("denies watch grants for a different bot requester, team or channel", async () => {
+it("lets only the person a bot started a chat for share it, in any team or channel", async () => {
   const botStart = {
     roomId: randomUUID(),
     actionId: randomUUID(),
@@ -300,10 +300,14 @@ it("denies watch grants for a different bot requester, team or channel", async (
     teamId: botStart.teamId,
     roomId: botStart.roomId,
   };
-  for (const key of ["teamId", "hostId", "roomId"]) {
+  expect(
+    (await a.requestWatch({ kind: "grant", target: { ...target, hostId: randomUUID() } })).kind,
+  ).toBe("error");
+  // It is the owner's chat: they share it like one they started themselves.
+  for (const key of ["teamId", "roomId"]) {
     expect(
       (await a.requestWatch({ kind: "grant", target: { ...target, [key]: randomUUID() } })).kind,
-    ).toBe("error");
+    ).toBe("granted");
   }
   expect((await a.requestWatch({ kind: "grant", target })).kind).toBe("granted");
 });

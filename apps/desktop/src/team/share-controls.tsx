@@ -88,10 +88,9 @@ function ShareForm({
     taken.some((a) => a.to?.kind === kind && a.to.id === id);
   const picks: Pick[] = [
     ...sharing.channels
-      .filter((c) => (!chat.roomId || c.id === chat.roomId) && !has("channel", c.id))
+      .filter((c) => (!chat.roomOnly || c.id === chat.roomId) && !has("channel", c.id))
       .map((channel) => ({ kind: "channel" as const, id: channel.id, channel })),
-    // A chat a bot started in a channel stays with that channel.
-    ...(chat.roomId ? [] : (sharing.recipients ?? []).filter((r) => !has(r.kind, r.id))),
+    ...(chat.roomOnly ? [] : (sharing.recipients ?? []).filter((r) => !has(r.kind, r.id))),
   ];
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<Pick>();
@@ -109,6 +108,8 @@ function ShareForm({
       ["bot", "Bots"],
     ] as const
   ).map(([kind, title]) => ({ title, rows: matches.filter((p) => p.kind === kind) }));
+  // An older machine shares a bot-started chat only with the channel that asked for it.
+  const add = chat.roomOnly ? "Add the channel" : "Add people, bots or channels";
   const submit = () => {
     if (!picked) return;
     void run(async () => {
@@ -195,8 +196,8 @@ function ShareForm({
             type="search"
             size="lg"
             autoFocus
-            aria-label="Add people, bots or channels"
-            placeholder="Add people, bots or channels"
+            aria-label={add}
+            placeholder={add}
             value={query}
             onChange={(e) => setQuery(e.currentTarget.value)}
           />
@@ -278,11 +279,14 @@ export function ChatVisibility({
   const source = !sharedOnly && sharing?.source?.(machineId, sessionId);
   const first = shared[0];
   const visible = audienceSummary(shared);
+  // A chat a bot started is its owner's: the list says so before anyone else is given it.
+  const started = !!chat?.startedBy;
   const canShare =
     !!chat &&
     !!sharing &&
-    (sharing.channels.some((c) => !chat.roomId || chat.roomId === c.id) ||
-      (!chat.roomId && !!sharing.recipients?.length));
+    (chat.roomOnly
+      ? sharing.channels.some((c) => c.id === chat.roomId)
+      : sharing.channels.length > 0 || !!sharing.recipients?.length);
   return (
     <>
       {sharing && source && !source.revoked && (
@@ -314,7 +318,7 @@ export function ChatVisibility({
                   close={() => setOpen(false)}
                 />
               )}
-              {first && (
+              {(first || started) && (
                 <div role="group" aria-label="Who has access">
                   <p className="pb-ds-1 text-xs text-fg-secondary">Who has access</p>
                   <div className="flex min-h-(--ds-size-menu-item) items-center justify-between gap-ds-2">
@@ -353,9 +357,11 @@ export function ChatVisibility({
                       )}
                     </div>
                   ))}
-                  <p className="pt-ds-2 text-xs text-fg-secondary">
-                    Stopping access leaves the message and any private forks in place.
-                  </p>
+                  {first && (
+                    <p className="pt-ds-2 text-xs text-fg-secondary">
+                      Stopping access leaves the message and any private forks in place.
+                    </p>
+                  )}
                   {error}
                 </div>
               )}

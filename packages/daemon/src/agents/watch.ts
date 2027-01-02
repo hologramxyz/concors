@@ -28,10 +28,8 @@ function perform(store: WorkspaceStore, op: WatchRequest["operation"]): WatchRes
     agent.projectId !== target.projectId ||
     agent.supervisor ||
     isPersonalBotChat(agent) ||
-    (agent.botStart &&
-      (agent.botStart.teamId !== target.teamId ||
-        agent.botStart.userId !== target.hostId ||
-        agent.botStart.roomId !== target.roomId))
+    // A chat a bot started is its owner's to share, wherever the bot was asked for it.
+    (agent.botStart && agent.botStart.userId !== target.hostId)
   )
     throw new WatchError("This chat is unavailable for sharing.");
 
