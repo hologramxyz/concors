@@ -6,6 +6,7 @@ import {
   FolderOpen,
   Home,
   Lock,
+  Menu,
   SquareKanban,
   TextSearch,
 } from "lucide-react";
@@ -38,46 +39,63 @@ export function Places({
   bot,
   over,
   onHome,
+  onSidebar,
 }: {
   page: string | undefined;
   bot: ReactNode;
   /** Drawn over the bots' sheet, which leaving for another place closes. */
   over: boolean;
   onHome: () => void;
+  onSidebar: () => void;
 }) {
   const { place, go } = useTeam();
   const current = over ? "bots" : placeOf(page, place.section);
   const leaving = (button: ReactElement) =>
     over ? <DialogClose asChild>{button}</DialogClose> : button;
   return (
-    <nav className="mobile-places" aria-label="Places">
-      {leaving(
-        <button
-          type="button"
-          className="mobile-place"
-          aria-label="Home"
-          aria-current={current === "home" ? "page" : undefined}
-          onClick={onHome}
-        >
-          <Home />
-        </button>,
+    <>
+      {/* The sheet covers the sidebar's button under the clock, so it has one of its own there. */}
+      {over && (
+        <DialogClose asChild>
+          <button
+            type="button"
+            className="mobile-icon mobile-glass mobile-strip-sidebar"
+            aria-label="Open sidebar"
+            onClick={onSidebar}
+          >
+            <Menu />
+          </button>
+        </DialogClose>
       )}
-      {isValidElement(bot) &&
-        cloneElement(bot as ReactElement<{ "aria-current"?: "page" | undefined }>, {
-          "aria-current": current === "bots" ? "page" : undefined,
-        })}
-      {leaving(
-        <button
-          type="button"
-          className="mobile-place"
-          aria-label="Tasks"
-          aria-current={current === "tasks" ? "page" : undefined}
-          onClick={() => go("personal")}
-        >
-          <SquareKanban />
-        </button>,
-      )}
-    </nav>
+      <nav className="mobile-places" aria-label="Places">
+        {leaving(
+          <button
+            type="button"
+            className="mobile-place"
+            aria-label="Home"
+            aria-current={current === "home" ? "page" : undefined}
+            onClick={onHome}
+          >
+            <Home />
+          </button>,
+        )}
+        {isValidElement(bot) &&
+          cloneElement(bot as ReactElement<{ "aria-current"?: "page" | undefined }>, {
+            "aria-current": current === "bots" ? "page" : undefined,
+          })}
+        {leaving(
+          <button
+            type="button"
+            className="mobile-place"
+            aria-label="Tasks"
+            aria-current={current === "tasks" ? "page" : undefined}
+            onClick={() => go("personal")}
+          >
+            <SquareKanban />
+          </button>,
+        )}
+      </nav>
+    </>
   );
 }
 

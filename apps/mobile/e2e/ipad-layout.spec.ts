@@ -569,6 +569,10 @@ test("a closed iPhone Duo held upright moves between the chat, the bots and Task
   await expect(current(over)).toHaveAccessibleName("Bots");
   await expect.poll(() => over.boundingBox()).toEqual(pill);
   await page.screenshot({ path: test.info().outputPath("places-bots.png") });
+  // The sidebar's button stays where it was, over the sheet that covers the header's own.
+  const under = await ui.locator("#mobile-sidebar-toggle").boundingBox();
+  const menuOver = sheet.getByRole("button", { name: "Open sidebar" });
+  expect(await menuOver.boundingBox()).toEqual(under);
 
   // A bot's chat is a page: the bots stay marked, and with no "…" there its message navigation
   // stands in that place under the sidebar's button.
@@ -585,6 +589,13 @@ test("a closed iPhone Duo held upright moves between the chat, the bots and Task
   await expect(sheet).toBeHidden();
   await expect(ui.locator('.mobile-pane [aria-label="Chat timeline"]')).toBeVisible();
   await expect(current(places)).toHaveAccessibleName("Home");
+
+  // The sidebar's button over the sheet closes it and opens the sidebar.
+  await places.getByRole("button", { name: /^Bots/ }).click();
+  await menuOver.click();
+  await expect(sheet).toBeHidden();
+  await expect(ui.locator(".mobile-sidebar")).toHaveAttribute("aria-hidden", "false");
+  await page.screenshot({ path: test.info().outputPath("places-bots-sidebar.png") });
 });
 
 test("an unfolded iPhone Duo upright shows one pane beside the sidebar", async ({ page }) => {
