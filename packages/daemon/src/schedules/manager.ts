@@ -33,14 +33,14 @@ export class ScheduleManager {
   private jobs = new Set<Promise<void>>();
   private readonly store: ScheduleStore;
   private readonly workspace: WorkspaceStore;
-  private readonly agents: Pick<AgentManager, "request" | "startScheduled">;
+  private readonly agents: Pick<AgentManager, "request" | "startScheduled" | "finishCheckIn">;
   private readonly providers: Pick<ProviderRegistry, "config" | "installed">;
   private readonly changed: (schedules: AgentSchedule[]) => void;
   private readonly clock: () => Date;
   constructor(
     store: ScheduleStore,
     workspace: WorkspaceStore,
-    agents: Pick<AgentManager, "request" | "startScheduled">,
+    agents: Pick<AgentManager, "request" | "startScheduled" | "finishCheckIn">,
     providers: Pick<ProviderRegistry, "config" | "installed">,
     changed: (schedules: AgentSchedule[]) => void,
     clock: () => Date = () => new Date(),
@@ -291,6 +291,9 @@ export class ScheduleManager {
           if (!active(run)) {
             run.finishedAt = this.now();
             run.message = agent.error;
+            // After this event settles, so the turn's own proposal is saved first.
+            if (status === "done")
+              queueMicrotask(() => this.agents.finishCheckIn(agent.id, actualTurn));
           }
           changed = true;
         }
@@ -327,6 +330,8 @@ export class ScheduleManager {
         } else {
           run.status = agent.status === "idle" ? "done" : agent.status;
           run.message = agent.error;
+          if (run.status === "done" && agent.turnId)
+            this.agents.finishCheckIn(agent.id, agent.turnId);
         }
         run.finishedAt = this.now();
         changed = true;

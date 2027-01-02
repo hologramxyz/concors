@@ -19,7 +19,7 @@ describe("groupShape", () => {
   });
 
   it("makes an empty group a label and hides an empty In progress in the list", () => {
-    expect(groupShape({ list: true, status: "Completed", rows: 0 })).toMatchObject({
+    expect(groupShape({ list: true, status: "Done", rows: 0 })).toMatchObject({
       folds: false,
       hidden: false,
     });
@@ -30,7 +30,7 @@ describe("groupShape", () => {
     });
     // A board keeps its columns, and a column never folds.
     expect(groupShape({ list: false, status: "In progress", rows: 0 }).hidden).toBe(false);
-    expect(groupShape({ list: false, status: "Completed", rows: 3 }).folds).toBe(false);
+    expect(groupShape({ list: false, status: "Done", rows: 3 }).folds).toBe(false);
   });
 
   it("says caught up only when nothing waits, is inactive or is in progress", () => {
@@ -41,6 +41,6 @@ describe("groupShape", () => {
     expect(groupShape({ list: true, status: "Needs you", rows: 0, inactive: 1 }).caughtUp).toBe(
       false,
     );
-    expect(groupShape({ list: true, status: "Completed", rows: 0 }).caughtUp).toBe(false);
+    expect(groupShape({ list: true, status: "Done", rows: 0 }).caughtUp).toBe(false);
   });
 });

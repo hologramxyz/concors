@@ -9,15 +9,16 @@ import { hasConversation } from "@/agents/provider-switch";
 import { briefLine } from "./brief";
 import { taskAction, webhookTitle } from "./task-action";
 
-export const taskGroups = ["Needs you", "In progress", "Completed"] as const;
+export const taskGroups = ["Needs you", "In progress", "Done"] as const;
 export type TaskGroup = (typeof taskGroups)[number];
 
-// Only live requests enter the decision queue. Proposed actions have their own send flow.
+// Only live requests enter the decision queue. A finished turn waits beside them until the person
+// replies, picks a next step or marks it done.
 export const groupForStage = {
   "Needs you": "Needs you",
   "Ready for review": "Needs you",
   Working: "In progress",
-  Done: "Completed",
+  Done: "Done",
 } as const satisfies Record<string, TaskGroup>;
 export type Stage = keyof typeof groupForStage;
 
@@ -37,8 +38,11 @@ export function unreadResult(agent: AgentInfo) {
   );
 }
 
-/** A task is a view of a chat. Only a current proposal can make a finished turn actionable. */
-export function stageFor(agent: AgentInfo, brief?: SupervisorBrief): Stage | null {
+/**
+ * A task is a view of a chat. A finished turn is the person's to close: it never becomes Done by
+ * itself here. `personalTasks` applies Done, which the person (or a quiet check-in) marked.
+ */
+export function stageFor(agent: AgentInfo): Exclude<Stage, "Done"> | null {
   if (
     agent.pending.length ||
     agent.status === "needs_input" ||
@@ -48,20 +52,16 @@ export function stageFor(agent: AgentInfo, brief?: SupervisorBrief): Stage | nul
   )
     return "Needs you";
   if (agent.status === "working" || agent.backgroundAgents || agent.queue?.length) return "Working";
-  if (agent.status === "done") {
-    // An unread receipt says nothing about whether the user has a decision to make.
-    return unreadResult(agent) && currentBrief(agent, brief)?.nextSteps?.length
-      ? "Ready for review"
-      : "Done";
-  }
+  if (agent.status === "done") return "Ready for review";
   if (!hasConversation(agent)) return null;
-  return agent.status === "starting" ? "Working" : "Done";
+  return agent.status === "starting" ? "Working" : "Ready for review";
 }
 
 export function personalTasks(
   agents: readonly AgentInfo[],
   workspace: WorkspaceSnapshot | null,
-  briefs?: ReadonlyMap<string, SupervisorBrief>,
+  /** Whether the task was marked done. Machines that do not keep it on the chat pass their own. */
+  done: (task: PersonalTask) => boolean = ({ agent }) => !!agent.done,
 ) {
   if (!workspace) return [];
   const projects = new Map(
@@ -70,10 +70,12 @@ export function personalTasks(
   return agents
     .flatMap<PersonalTask>((agent) => {
       const project = projects.get(agent.projectId);
-      const stage = stageFor(agent, briefs?.get(agent.id));
+      const stage = stageFor(agent);
       if (agent.supervisor || !project || !stage) return [];
       const title = agent.paneName || agent.tabName || agent.name;
-      return [{ agent, stage, project, title: webhookTitle(title) ?? title }];
+      const task = { agent, stage, project, title: webhookTitle(title) ?? title };
+      // Work in progress is never done: a new turn brings a done task back.
+      return [stage !== "Working" && done(task) ? { ...task, stage: "Done" as const } : task];
     })
     .sort((a, b) => b.agent.updatedAt.localeCompare(a.agent.updatedAt));
 }

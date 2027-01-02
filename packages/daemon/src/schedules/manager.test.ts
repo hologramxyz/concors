@@ -132,6 +132,8 @@ it("runs without clients, selects the model, reuses the session and resumes it a
   expect(session.model).toBe("fixture");
   expect(session.settings?.mode).toBe("default");
   expect(f.manager.list()[0]?.runs[0]?.status).toBe("done");
+  // The check-in left nothing to choose from, so it does not wait in Needs you.
+  await expect.poll(() => f.workspace.agents()[0]?.done).toBe(true);
   expect(f.providers[0]?.requests.filter((r) => r.method === "turn/start")).toHaveLength(1);
   expect(f.workspace.snapshot().projects[0]?.tabs).toHaveLength(0);
   // No pane shows the finished run, so its CLI does not idle until the next one.

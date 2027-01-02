@@ -402,6 +402,14 @@ export class AgentManager {
    * opened it: the chat keeps its time and its place among the recent ones. The time is read here
    * rather than passed in, because a message sent while the CLI starts has already moved it on.
    */
+  /** A scheduled check-in that ended with nothing to choose from needs no one: it marks itself done. */
+  finishCheckIn(id: string, turnId: string) {
+    const info = this.#store.agents().find((agent) => agent.id === id);
+    if (!info || info.done || info.turnId !== turnId || info.pending.length) return;
+    if (info.status !== "done" && info.status !== "idle") return;
+    if (this.#store.taskProposal(id, turnId)?.nextSteps?.length) return;
+    this.update(id, { done: true, updatedAt: info.updatedAt });
+  }
   private updateQuietly(id: string, patch: Partial<AgentInfo>): AgentInfo {
     return this.update(id, { ...patch, updatedAt: this.#store.agent(id).updatedAt });
   }
@@ -425,6 +433,15 @@ export class AgentManager {
     else if (next.status === "done" && (prior.status !== "done" || next.turnId !== prior.turnId))
       next.attention = { id: randomUUID(), kind: "done", createdAt: next.updatedAt, seen: false };
     else if (!["done", "needs_input"].includes(next.status)) next.attention = null;
+    // Done describes the turn it was marked on: new work or a new request brings the task back.
+    if (
+      prior.done &&
+      (next.turnId !== prior.turnId ||
+        (next.status !== prior.status &&
+          ["starting", "working", "needs_input"].includes(next.status)) ||
+        next.pending.some((p) => !prior.pending.some((old) => old.id === p.id)))
+    )
+      delete next.done;
     if (
       prior.turnId === next.turnId &&
       (next.status === "done" || next.status === "failed" || next.status === "interrupted")
@@ -1251,7 +1268,7 @@ export class AgentManager {
           throw new Error("Remove this bot from Bot settings first.");
         if (
           current.privateBotHistory &&
-          !["read", "list-messages", "seen", "delete", "pin"].includes(original.kind) &&
+          !["read", "list-messages", "seen", "delete", "pin", "done"].includes(original.kind) &&
           !this.#store.agentReceipt(request)
         )
           throw new Error(
@@ -1409,6 +1426,13 @@ export class AgentManager {
         // Pinning is not activity: the chat keeps its place among the recent ones.
         if (!!info.pinned !== op.pinned)
           this.update(info.id, { pinned: op.pinned || undefined, updatedAt: info.updatedAt });
+        return this.result(request, op.sessionId);
+      }
+      if (op.kind === "done") {
+        const info = this.#store.agent(op.sessionId);
+        // Like pinning, marking done is not activity.
+        if (!!info.done !== op.done)
+          this.update(info.id, { done: op.done || undefined, updatedAt: info.updatedAt });
         return this.result(request, op.sessionId);
       }
       if (op.kind === "move") {

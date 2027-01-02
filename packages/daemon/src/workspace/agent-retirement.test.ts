@@ -278,3 +278,62 @@ it("deletes a closed chat with its history and files, and refuses an open or sch
     await agents.close();
   }
 });
+
+it("marks a chat's task done without counting it as activity, and moves it back", async () => {
+  const agents = manager();
+  try {
+    const chat = closed(agent(0, { turnId: "turn" }));
+    const result = await request(agents, { kind: "done", sessionId: chat.id, done: true });
+    expect(result.outcome.status).toBe("ok");
+    expect(store.agent(chat.id)).toMatchObject({ done: true, updatedAt: chat.updatedAt });
+    await request(agents, { kind: "done", sessionId: chat.id, done: false });
+    expect(store.agent(chat.id).done).toBeUndefined();
+  } finally {
+    await agents.close();
+  }
+});
+
+it("lets a scheduled check-in mark itself done only when it leaves nothing to choose", async () => {
+  const agents = manager();
+  try {
+    const quiet = closed(agent(0, { turnId: "turn" }));
+    agents.finishCheckIn(quiet.id, "earlier");
+    expect(store.agent(quiet.id).done).toBeUndefined();
+    agents.finishCheckIn(quiet.id, "turn");
+    expect(store.agent(quiet.id)).toMatchObject({ done: true, updatedAt: quiet.updatedAt });
+
+    const asks = closed(agent(1, { turnId: "turn" }));
+    store.saveTaskProposal(asks.id, "turn", {
+      nextSteps: [{ id: "fix", label: "Fix the test", reply: "Fix the failing test." }],
+    });
+    agents.finishCheckIn(asks.id, "turn");
+    expect(store.agent(asks.id).done).toBeUndefined();
+
+    const failed = closed(agent(2, { turnId: "turn", status: "failed" }));
+    agents.finishCheckIn(failed.id, "turn");
+    expect(store.agent(failed.id).done).toBeUndefined();
+  } finally {
+    await agents.close();
+  }
+});
+
+it("starts turns that finished over a day ago as done, once", () => {
+  const now = Date.now();
+  const ago = (hours: number) => new Date(now - hours * 60 * 60 * 1000).toISOString();
+  const old = closed(agent(0, { updatedAt: ago(30) }));
+  const recent = closed(agent(0, { updatedAt: ago(2) }));
+  const failed = closed(agent(0, { updatedAt: ago(30), status: "failed" }));
+  // As a store from before tasks waited to be marked done.
+  db.exec("DELETE FROM one_time_changes");
+  store.close();
+  store = new WorkspaceStore(join(directory, "state.db"));
+  expect(store.agent(old.id).done).toBe(true);
+  expect(store.agent(recent.id).done).toBeUndefined();
+  expect(store.agent(failed.id).done).toBeUndefined();
+
+  // The rule is a starting point: a later start leaves what the person moved back.
+  store.saveAgent({ ...store.agent(old.id), done: undefined });
+  store.close();
+  store = new WorkspaceStore(join(directory, "state.db"));
+  expect(store.agent(old.id).done).toBeUndefined();
+});

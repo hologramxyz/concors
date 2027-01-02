@@ -154,7 +154,7 @@ export function useTaskDisplay(multipleMachines = false) {
 
 // A finished external session has no decision to act on in Concors.
 function devinGroup(task: DevinTask) {
-  return task.stage === "Ready for review" ? "Completed" : groupForStage[task.stage];
+  return task.stage === "Ready for review" ? "Done" : groupForStage[task.stage];
 }
 
 export function filterDevin(
@@ -170,8 +170,8 @@ export function filterDevin(
     (filters.Agent !== allValues && filters.Agent !== "Devin")
   )
     return [];
-  const rows = sessions.filter(
-    (s) => filters.Status === allValues || filters.Status === devinGroup(s),
+  const rows = sessions.filter((s) =>
+    filters.Status === allValues ? devinGroup(s) !== "Done" : filters.Status === devinGroup(s),
   );
   if (display.order === "Title") rows.sort((a, b) => a.title.localeCompare(b.title));
   if (display.reverse) rows.reverse();
@@ -198,6 +198,8 @@ export function sectionsFor<T extends Row>(
     options.push({ id: "external/devin", name: "Devin" });
   return options.flatMap((option) => {
     if (filters[group] !== allValues && filters[group] !== option.id) return [];
+    // Done is not a group of the page: it shows only when the Status filter asks for it.
+    if (group === "Status" && option.id === "Done" && filters.Status !== "Done") return [];
     const tasks = buckets.get(option.id) ?? [];
     const sessions = devin.filter(
       (session) =>
