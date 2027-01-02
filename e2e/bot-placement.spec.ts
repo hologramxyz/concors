@@ -324,6 +324,8 @@ test("with bots top right, a page's actions follow its title and leave that corn
   await expect(page.locator("[data-bot-face] [data-bot-avatar]")).toHaveCount(3);
   // Beside the title, and well clear of the bots.
   expect(group.x - (title.x + title.width)).toBeLessThan(80);
+  // Further from the title than its buttons are from each other (12pt), so they read as a group.
+  expect(group.x - (title.x + title.width)).toBe(24);
   expect(bar.x - (group.x + group.width)).toBeGreaterThan(200);
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
@@ -353,6 +355,19 @@ test("with bots top right, a page's actions follow its title and leave that corn
   const end = await rectOf(actions);
   const band = await rectOf(header);
   expect(band.x + band.width - (end.x + end.width)).toBeLessThan(8);
+  // With the sidebar closed the window's own buttons lead the band: the page's header stands as
+  // far from them as its actions do from its title with bots top right, so the two read apart.
+  await page.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
+  const expand = page.getByRole("button", { name: "Expand sidebar", exact: true });
+  await expect(expand).toBeVisible();
+  await expect
+    .poll(async () => {
+      const buttons = await rectOf(
+        expand.locator("xpath=ancestor::div[contains(@class,'window-buttons')]"),
+      );
+      return (await rectOf(header)).x - (buttons.x + buttons.width);
+    })
+    .toBe(24);
 });
 
 test("with bots top right, a coding chat's changes and actions follow its tabs", async ({
