@@ -136,6 +136,9 @@ export function TeamHeader({
         className={cn(
           "flex items-center gap-1 empty:hidden",
           shrinkActions ? "min-w-0" : "shrink-0",
+          // Beside the title they stand further from it than from each other, so they read as a
+          // group of their own rather than as part of the name.
+          beside && "ml-ds-4",
         )}
         data-tauri-drag-region="false"
       >

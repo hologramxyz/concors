@@ -846,7 +846,7 @@ function AppContent() {
   // them: pinned beside the traffic lights over the window's band, which leaves them room.
   // Without a native title bar they simply lead the band.
   const collapsedToggle = view !== "settings" && sidebarCollapsed && (
-    <div className="flex shrink-0 items-center gap-0.5">
+    <div className="window-buttons flex shrink-0 items-center gap-0.5">
       <SidebarToggle collapsed onToggle={() => toggleSidebar(false)} className="p-1.5" />
       <SearchButton onOpenSearch={openSearch} />
     </div>
