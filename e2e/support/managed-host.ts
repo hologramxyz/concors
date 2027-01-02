@@ -7,6 +7,7 @@ export async function managedHost(
   page: Page,
   includeUnavailable = false,
   workspaceSnapshotDelayMs = 0,
+  daemonUrl = "ws://127.0.0.1:7430/ws",
 ) {
   let overrides: Partial<Machine> = {};
   let tokens = 0;
@@ -92,7 +93,7 @@ export async function managedHost(
   });
   const sockets = new Set<{ close(): Promise<void> | void }>();
   await page.routeWebSocket("wss://second.example/ws", (client) => {
-    const server = new WebSocket("ws://127.0.0.1:7430/ws");
+    const server = new WebSocket(daemonUrl);
     sockets.add(client);
     const pending: (string | Buffer)[] = [];
     client.onMessage((message) => {
