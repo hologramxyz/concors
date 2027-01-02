@@ -122,6 +122,8 @@ export function TaskCard({
       data-task-metadata=""
       className={cn(
         "flex min-w-0 items-center gap-ds-2 text-xs text-fg-secondary",
+        // A narrow board column gives each label its own line rather than squeezing them to nothing.
+        !list && "flex-wrap content-start gap-y-ds-1",
         !list && dismiss && "pr-ds-6",
       )}
       title={[heading, provider, origin?.label].filter(Boolean).join(" / ")}
@@ -133,7 +135,7 @@ export function TaskCard({
         (origin ? (
           <TaskMachine origin={origin} />
         ) : (
-          <span data-task-machine="">{machineName}</span>
+          <span className="truncate">{machineName}</span>
         ))}
     </span>
   );
