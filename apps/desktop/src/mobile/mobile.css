@@ -818,6 +818,51 @@ body {
 .mobile-header[data-tabs-in-sidebar] .mobile-tab-strip > :first-child {
   display: none;
 }
+/* There the row is the sidebar button, the tab's name, the bots, then one "…" for New tab, Changes
+   and Files. The strip's own box goes, so "…" can come after the bots. */
+.mobile-header[data-tabs-in-sidebar] .mobile-tab-strip {
+  display: contents;
+}
+.mobile-header[data-tabs-in-sidebar] .mobile-tab-strip > * {
+  order: 1;
+}
+.mobile-header[data-tabs-in-sidebar] .mobile-tab-strip > .mobile-tab-strip-new {
+  order: 3;
+}
+/* The name is centred on the screen, not on the room the buttons leave it: the space before it
+   makes up for what stands to its right (the bots, "…" and the clock's corner) beyond the sidebar
+   button to its left, and gives way before the name is cut short. */
+.mobile-header[data-tabs-in-sidebar] .mobile-tab-strip > h1 {
+  display: flex;
+  justify-content: center;
+  --mobile-title-lead: calc(
+    var(--mobile-status-corner) + max(12px, var(--mobile-safe-right)) -
+      max(12px, var(--mobile-safe-left))
+  );
+}
+.mobile-header[data-tabs-in-sidebar]:has([data-bot-dock] > button) .mobile-tab-strip > h1 {
+  --mobile-title-lead: calc(
+    var(--mobile-status-corner) + max(12px, var(--mobile-safe-right)) -
+      max(12px, var(--mobile-safe-left)) + 54px
+  );
+}
+.mobile-header[data-tabs-in-sidebar] .mobile-tab-strip > h1::before {
+  content: "";
+  flex: 0 9999 var(--mobile-title-lead);
+}
+.mobile-header[data-tabs-in-sidebar] .mobile-tab-strip > h1 > button {
+  min-width: 0;
+}
+/* Share is a row behind "…" here, so who has the chat is only a bot's status or a fork's mark: with
+   neither it takes no place in the row, and the name stays centred. */
+.mobile-header[data-tabs-in-sidebar] .mobile-tab-strip > [data-chat-access]:empty {
+  display: none;
+}
+/* Beside an open sidebar the row has no name: the space keeps the buttons at its end. */
+.mobile-header[data-tabs-in-sidebar]:not(:has([data-tab-title])) .mobile-header-space {
+  display: block;
+  order: 1;
+}
 /* With the tabs on a row of their own, the space where a phone has its project button. */
 .mobile-header-space {
   flex: 1;
@@ -831,6 +876,15 @@ body {
 .mobile-tab-strip-tab {
   position: relative;
   height: 44px;
+}
+/* A lone tab has nothing to scroll to: it gives way to what sits after it in the row and keeps
+   the start of its name, where scrolling cut the start off. */
+.mobile-tab-strip-tab:only-child {
+  flex-shrink: 1;
+  min-width: 0;
+}
+.mobile-tab-strip .tab-strip > :has(> .mobile-tab-strip-tab:only-child) {
+  max-width: 100%;
 }
 .mobile-tab-strip-tab[data-active-tab]::before,
 .mobile-tab-strip-tab[data-shown-tab]::before {
@@ -1785,6 +1839,23 @@ body {
 }
 .mobile-composer-primary button {
   border-radius: var(--mobile-round-radius);
+}
+/* A teammate's reply box in a shared chat: the chat's own collapsed box, with nothing to attach. */
+.mobile-pane [data-steer-composer] {
+  font-size: 16px;
+  line-height: 24px;
+  min-height: 44px;
+  max-height: 128px;
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+.mobile-composer:has([data-steer-composer]) .mobile-composer-primary button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
 }
 .mobile-composer-primary button svg {
   display: block;

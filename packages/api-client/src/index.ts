@@ -140,11 +140,15 @@ export {
 } from "./team.ts";
 export type { BotSetup, BotSetupInput } from "./team.ts";
 
+export { chatSnapshot, shareAccess } from "./chat-shares.ts";
 export type {
   ChatTurn,
   ChatSnapshot,
   ChatShare,
   HostShare,
+  ShareAccess,
+  ShareTo,
+  SteerMessage,
   ShareArtifact,
   StartChatShare,
 } from "./chat-shares.ts";

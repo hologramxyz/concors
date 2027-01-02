@@ -107,7 +107,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 10
+    "uses": 12
   },
   {
     "name": "ArrowUpNarrowWide",
@@ -702,7 +702,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 9
+    "uses": 10
   },
   {
     "name": "EyeOff",
@@ -1198,7 +1198,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 15
+    "uses": 16
   },
   {
     "name": "LogIn",
@@ -1296,7 +1296,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 17
+    "uses": 18
   },
   {
     "name": "MessageSquarePlus",
@@ -1532,7 +1532,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 43
+    "uses": 44
   },
   {
     "name": "Presentation",
@@ -2042,7 +2042,7 @@
       "text-fg-secondary",
       "text-status-danger-mark"
     ],
-    "uses": 43
+    "uses": 44
   },
   {
     "name": "Zap",

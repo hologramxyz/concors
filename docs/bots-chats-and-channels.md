@@ -16,12 +16,16 @@ The panel shows the host and live session status. New shares with updated client
 
 Switching to Personal or another team keeps existing grants active. Choose the audience label to stop sharing. This ends live access and leaves existing forks intact.
 
-## Assign work
+## Share with a person or a bot
 
-From a task or a project chat, choose **Assign to bot**. Pick a bot, describe the goal and specify how to tell when the work is done. Check the machine, project, automatic follow-ups and maximum cost. Assigning keeps the same chat, project and provider. The request and progress go to your bot DM. Existing channel shares of the coding chat still show new turns.
+The chat's audience label lists channels, people and bots together. Pick one, choose **Can read** or **Can steer**, and add an optional message. A channel can only read. The chat goes to your private conversation with that person or bot, and a person also finds it under **Shared with you** in Projects. The same menu shows who has access, changes it, or stops it.
+
+**Can steer** lets a person send messages into your chat. Their message reaches the chat when your machine next reports, with their name on it, so your machine must stay connected.
+
+Giving a bot **Can steer** hands it the chat: the message is its instructions, and it keeps the same chat, project and provider. Progress goes to your bot DM and the bot stays on your personal Tasks board. Existing channel shares of the chat still show new turns. Devin and Grok cannot be given a chat yet.
 
 A channel thread can also start a fresh coding request. Channel members see the goal and progress. You decide separately whether to share the conversation.
 
-Each planning step can spend up to $0.25 in bot credits. Coding uses your own account. With automatic follow-ups, the bot receives the coding result and can request another pass or report completion. Your machine must stay connected. Approvals remain yours. Replying in the chat pauses further bot steps. To continue, open the assignment and choose **Hand back**. To cancel, stop the assignment and interrupt any already-running work in the chat.
+Each planning step can spend up to $0.25 in bot credits. Coding uses your own account. With automatic follow-ups, the bot receives the coding result and can request another pass or report completion. Your machine must stay connected. Approvals remain yours. Replying in the chat pauses further bot steps. To continue, open the bot's status in the chat header and choose **Hand back**. To cancel, stop its access and interrupt any already-running work in the chat.
 
-The pilot has a four-step maximum and a 30-minute limit. Budget limits, missing results and failed checks may require your input. See [managed team pilot verification](managed-teams.md#pilot-verification) for setup and release checks.
+A request from a channel thread has a four-step maximum and a 30-minute limit. A bot given a chat has no time limit and stops at $5.00 of bot credits for that chat. Budget limits, missing results and failed checks may require your input. See [managed team pilot verification](managed-teams.md#pilot-verification) for setup and release checks.
