@@ -242,9 +242,12 @@ it("keeps a finished turn for the person until it is marked done", () => {
   expect(stageFor(finished)).toBe("Ready for review");
   // Only a mark makes it done, and never while the chat is working again.
   const stages = (agent: AgentInfo) => personalTasks([agent], workspace).map((t) => t.stage);
+  const queue = [{ id: "next", text: "Then this", attachments: [], queuedAt: session.updatedAt }];
   expect(stages(finished)).toEqual(["Ready for review"]);
   expect(stages({ ...finished, done: true })).toEqual(["Done"]);
-  expect(stages({ ...finished, done: true, status: "failed" })).toEqual(["Done"]);
+  // A request always shows: a follow-up that failed, or a queue waiting to be resumed.
+  expect(stages({ ...finished, done: true, status: "failed" })).toEqual(["Needs you"]);
+  expect(stages({ ...finished, done: true, queuePaused: true, queue })).toEqual(["Needs you"]);
   expect(stages({ ...finished, done: true, status: "working" })).toEqual(["Working"]);
 });
 
@@ -502,7 +505,8 @@ it("keeps Done on this device for a machine that cannot keep it on the chat", ()
   const old = now + 25 * 60 * 60 * 1000;
   const row = personalTasks([{ ...session, status: "done", turnId: "turn" }], workspace)[0]!;
   expect(locallyDone(new Map(), "mac/chat", row, now)).toBe(false);
-  // Turns that finished over a day ago start done, as on machines that keep it.
+  // Turns that finished a day before this device first used the rule start done; the last
+  // argument is that moment, so later turns never age into done.
   expect(locallyDone(new Map(), "mac/chat", row, old)).toBe(true);
   const marked = changeDismissal(new Map(), "mac/chat", setLocallyDone(row, true));
   expect(locallyDone(marked, "mac/chat", row, now)).toBe(true);

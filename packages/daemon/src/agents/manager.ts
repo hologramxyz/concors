@@ -437,8 +437,9 @@ export class AgentManager {
     if (
       prior.done &&
       (next.turnId !== prior.turnId ||
-        (next.status !== prior.status &&
-          ["starting", "working", "needs_input"].includes(next.status)) ||
+        // Any change away from a finished turn, a follow-up that failed to start included.
+        (next.status !== prior.status && next.status !== "done" && next.status !== "idle") ||
+        (!!next.queuePaused && !prior.queuePaused) ||
         next.pending.some((p) => !prior.pending.some((old) => old.id === p.id)))
     )
       delete next.done;

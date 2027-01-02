@@ -74,8 +74,10 @@ export function personalTasks(
       if (agent.supervisor || !project || !stage) return [];
       const title = agent.paneName || agent.tabName || agent.name;
       const task = { agent, stage, project, title: webhookTitle(title) ?? title };
-      // Work in progress is never done: a new turn brings a done task back.
-      return [stage !== "Working" && done(task) ? { ...task, stage: "Done" as const } : task];
+      // Only a finished turn can be done: work in progress and requests always show.
+      return [
+        stage === "Ready for review" && done(task) ? { ...task, stage: "Done" as const } : task,
+      ];
     })
     .sort((a, b) => b.agent.updatedAt.localeCompare(a.agent.updatedAt));
 }
