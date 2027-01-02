@@ -1,3 +1,4 @@
+import { setPageActions } from "@/window/band";
 import { EmptyState } from "@/components/ui/empty-state";
 import { MachineIcon } from "@/machines/machine-icon";
 import { MobileFleet, IndexedProjects } from "./fleet";
@@ -103,6 +104,7 @@ import {
 import { useSidebarGesture } from "./sidebar-gesture";
 import { SettingsDrawer } from "./settings-drawer";
 import { MobileTabStrip } from "./tab-strip";
+import { ChatMore, Places } from "./places";
 import { WorkspaceSwitcher } from "./workspace-switcher";
 import { MobileFiles, MobileFilesProvider } from "./files";
 import { fileScope, useFiles } from "@/files/context";
@@ -1454,6 +1456,9 @@ function MobileWorkspaceContent({
                                 : undefined
                             }
                             data-no-top-bar={clockAside && !page && project ? "" : undefined}
+                            // Upright, the strip has the sidebar's button and "…" under the clock
+                            // and the places at its foot, on a page as over the chat.
+                            data-places={strip ? "" : undefined}
                             data-floating-buttons={floating && !page && project ? "" : undefined}
                             data-tabs-in-sidebar={
                               headerTabs.inSidebar && !page && project ? "" : undefined
@@ -1511,6 +1516,11 @@ function MobileWorkspaceContent({
                                   Project
                                 </h1>
                               )}
+                              {/* Upright, a page's title has its row to itself, so the page's
+                                  controls stand at the end of it. */}
+                              {strip && page && (
+                                <div ref={setPageActions} className="mobile-page-actions" />
+                              )}
                               <WorkspaceBotDock
                                 machine={host.machineId ?? ""}
                                 workspace={workspace}
@@ -1519,7 +1529,34 @@ function MobileWorkspaceContent({
                                   project ? createTab("chat") : setAddingProject("open")
                                 }
                                 single={bare}
+                                places={
+                                  strip
+                                    ? (bot, over) => (
+                                        <Places
+                                          page={page?.kind}
+                                          bot={bot}
+                                          over={over}
+                                          onHome={() => setPage(null)}
+                                          onSidebar={showSidebar}
+                                        />
+                                      )
+                                    : undefined
+                                }
                               />
+                              {strip && !page && project && (
+                                <ChatMore
+                                  session={
+                                    pane?.profile === "chat"
+                                      ? (pane.sessionId ?? undefined)
+                                      : undefined
+                                  }
+                                  onFiles={() => {
+                                    preloadCodeEditor();
+                                    files.select(scope, null);
+                                    files.sidebar.setOpen(true);
+                                  }}
+                                />
+                              )}
                               <NativeHeaderButton
                                 icon="files"
                                 id="mobile-files-toggle"

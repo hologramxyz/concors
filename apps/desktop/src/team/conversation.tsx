@@ -1556,6 +1556,7 @@ export function TeamConversation({
       // On a phone a bot's conversation names it under its avatar (the Agent header), not in this
       // row, and its avatar shares the row's band; the conversation scrolls under both.
       overlay={!!bot}
+      ownRow={!!(activeParent || activeShare)}
     >
       {room.kind === "channel" && notif === "muted" && (
         <BellOff

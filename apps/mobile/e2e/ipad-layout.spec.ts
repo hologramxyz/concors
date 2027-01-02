@@ -5,8 +5,8 @@ import { drag, hold } from "./support/swipe";
 // phone-shaped pieces across it: the chat keeps its readable column and sheets stay centered.
 test.use({ viewport: { width: 1180, height: 820 } });
 
-async function openDemoProject(page: Page) {
-  await page.goto("/?view=workspaces");
+async function openDemoProject(page: Page, url = "/?view=workspaces") {
+  await page.goto(url);
   await page.getByRole("button", { name: "Explore demo" }).click();
   return page.frameLocator('iframe[title="Concors project"]');
 }
@@ -77,7 +77,7 @@ const duo = {
 type DuoPose = (typeof duo)[keyof typeof duo];
 
 /** `turned` is the pose a test turns the phone to, whose safe area the window then reports. */
-async function openDuo(page: Page, pose: DuoPose, turned?: DuoPose) {
+async function openDuo(page: Page, pose: DuoPose, turned?: DuoPose, url?: string) {
   await page.setViewportSize({ width: pose.width, height: pose.height });
   await page.addInitScript(
     ({ pose, turned }) => {
@@ -93,7 +93,7 @@ async function openDuo(page: Page, pose: DuoPose, turned?: DuoPose) {
     },
     { pose, turned },
   );
-  const ui = await openDemoProject(page);
+  const ui = await openDemoProject(page, url);
   await expect(ui.locator(".mobile-shell")).toBeVisible();
   return ui;
 }
@@ -403,14 +403,18 @@ test("a closed iPhone Duo held upright puts the chat's buttons in the strip unde
     }),
   ).toEqual(["0px", "0px"]);
   await expect(fade.locator('> [data-edge-blur="start"]')).toBeHidden();
-  // The sidebar's button, files, changes and message navigation stand in the strip, one under the
-  // other, below the clock.
+  // The sidebar's button and "…" stand in the strip, one under the other, below the clock. Files,
+  // changes and message navigation are under "…", not buttons of their own.
   const strip = [
     await box("#mobile-sidebar-toggle"),
-    await box("#mobile-files-toggle"),
-    await box('.mobile-header [aria-label="Changes"]'),
-    await box(".mobile-pane .message-list-trigger"),
+    await box(".mobile-header .mobile-strip-more"),
   ];
+  for (const selector of [
+    "#mobile-files-toggle",
+    '.mobile-header [aria-label="Changes"]',
+    ".mobile-pane .message-list-trigger",
+  ])
+    await expect(ui.locator(selector).first()).toBeHidden();
   let foot = 160;
   for (const button of strip) {
     expect(button.x).toBeGreaterThanOrEqual(column);
@@ -451,10 +455,12 @@ test("a closed iPhone Duo held upright puts the chat's buttons in the strip unde
   const arrow = await box(".mobile-pane [data-chat-latest] button");
   expect(arrow.x).toBeGreaterThanOrEqual(column);
   expect(arrow.width).toBe(44);
-  // It is the strip's last button, under message navigation, however tall the footer: the approval
-  // and the tasks end where the messages do, so the strip runs down to the composer.
+  // It is the last button under the clock, below "…", however tall the footer, and clear of the
+  // places at the strip's foot.
   expect(arrow.y).toBeGreaterThanOrEqual(foot);
-  expect(arrow.y + arrow.height).toBeLessThanOrEqual(composer.y);
+  expect(arrow.y + arrow.height).toBeLessThanOrEqual(
+    (await box(".mobile-header .mobile-places")).y,
+  );
   const prompts = await box(".mobile-pane [data-chat-prompts]");
   expect(prompts.height).toBeGreaterThan(0);
   expect(prompts.x + prompts.width).toBeLessThanOrEqual(column);
@@ -465,9 +471,8 @@ test("a closed iPhone Duo held upright puts the chat's buttons in the strip unde
   await page.setViewportSize({ width: pose.width, height: pose.height - 290 });
   for (const selector of [
     "#mobile-sidebar-toggle",
-    "#mobile-files-toggle",
-    '.mobile-header [aria-label="Changes"]',
-    ".mobile-pane .message-list-trigger",
+    ".mobile-header .mobile-strip-more",
+    ".mobile-header .mobile-places",
   ])
     await expect(ui.locator(selector).first()).toBeHidden();
   await expect(latest).toBeVisible();
@@ -483,8 +488,8 @@ test("a closed iPhone Duo held upright puts the chat's buttons in the strip unde
     .locator('.mobile-pane [aria-label="Chat timeline"]')
     .click({ position: { x: 40, y: 200 } });
   await expect(ui.locator('.mobile-pane form[data-expanded="true"]')).toHaveCount(0);
-  await expect(ui.locator(".mobile-pane .message-list-trigger")).toBeVisible();
-  await expect(ui.locator("#mobile-files-toggle")).toBeVisible();
+  await expect(ui.locator(".mobile-header .mobile-strip-more")).toBeVisible();
+  await expect(ui.locator(".mobile-header .mobile-places")).toBeVisible();
   // With no tabs over the chat, the sidebar lists the tab's chat and terminal and says which is on
   // screen; its project menu opens New tab.
   await ui.locator("#mobile-sidebar-toggle").click();
@@ -502,6 +507,116 @@ test("a closed iPhone Duo held upright puts the chat's buttons in the strip unde
       .locator(".mobile-pane")
       .evaluate((node) => Number.parseFloat(getComputedStyle(node).paddingTop)),
   ).toBe(12);
+});
+
+test("a closed iPhone Duo held upright moves between the chat, the bots and Tasks from one pill", async ({
+  page,
+}) => {
+  // Every place, the sheet and the sidebar, each waited out.
+  test.slow();
+  const pose = duo.foldedPortrait;
+  const ui = await openDuo(page, pose, undefined, "/?view=workspaces&demo-bot");
+  const column = pose.width - pose.safe.right;
+  const places = ui.locator(".mobile-header .mobile-places");
+  const current = (scope: Locator) => scope.locator('[aria-current="page"]');
+  // The pill stands at the strip's foot, centred under the clock, its foot level with the reply
+  // box's: three 44pt places, with the open chat's marked.
+  await expect(places.getByRole("button")).toHaveCount(3);
+  const pill = await places.boundingBox();
+  const composer = await ui.locator(".mobile-pane .mobile-composer").boundingBox();
+  if (!pill || !composer) throw new Error("Missing the places or the reply box");
+  expect(pill.x).toBeGreaterThanOrEqual(column);
+  expect(pill.x + pill.width).toBeLessThanOrEqual(pose.width);
+  expect(pill.x + pill.width / 2).toBe(column + pose.safe.right / 2 - 6);
+  expect(Math.abs(pill.y + pill.height - (composer.y + composer.height))).toBeLessThanOrEqual(2);
+  for (const place of await places.getByRole("button").all())
+    expect(await place.boundingBox()).toMatchObject({ width: 44, height: 44 });
+  await expect(current(places)).toHaveAccessibleName("Home");
+  await page.screenshot({ path: test.info().outputPath("places-chat.png") });
+
+  // "…" opens the chat's files, changes and messages.
+  await ui.locator(".mobile-header .mobile-strip-more").click();
+  await expect(ui.getByRole("menuitem")).toHaveText(["Files", "Changes", "Messages"]);
+  await ui.getByRole("menuitem", { name: "Messages" }).click();
+  await expect(ui.getByRole("dialog", { name: "Your messages" })).toBeVisible();
+  // Closed, focus is back on "…": the buttons these would return it to are out of sight.
+  await page.keyboard.press("Escape");
+  await expect(ui.locator(".mobile-header .mobile-strip-more")).toBeFocused();
+  await ui.locator(".mobile-header .mobile-strip-more").click();
+  await ui.getByRole("menuitem", { name: "Files" }).click();
+  await ui.getByRole("button", { name: "Back to chat" }).click();
+  await expect(ui.locator(".mobile-header .mobile-strip-more")).toBeFocused();
+  await ui.locator(".mobile-header .mobile-strip-more").click();
+  await ui.getByRole("menuitem", { name: "Changes" }).click();
+  await expect(ui.locator('.mobile-pane [aria-label="Changes"]').first()).toBeVisible();
+  await ui.locator(".mobile-header .mobile-strip-more").click();
+  await ui.getByRole("menuitem", { name: "Changes" }).click();
+
+  // Tasks keeps the pill in place and marks itself; the sidebar's button stays under the clock and
+  // "…" goes, with no chat for it to act on.
+  await places.getByRole("button", { name: "Tasks" }).click();
+  await expect(ui.locator("[data-team-page]")).toBeVisible();
+  await expect(current(places)).toHaveAccessibleName("Tasks");
+  expect(await places.boundingBox()).toEqual(pill);
+  await expect(ui.locator(".mobile-header .mobile-strip-more")).toHaveCount(0);
+  const menu = await ui.locator("#mobile-sidebar-toggle").boundingBox();
+  expect(menu).toMatchObject({ x: pill.x + 4, y: 164 });
+  // Filter and view stand on the title's row and end where the groups do, so no row of their own
+  // is left empty above the first group.
+  const title = await ui.locator(".mobile-header h1").boundingBox();
+  const view = await ui.getByRole("group", { name: "Personal task view" }).boundingBox();
+  const group = await ui.locator("[data-team-page] section").first().boundingBox();
+  if (!title || !view || !group) throw new Error("Tasks has no title, view or group on screen");
+  expect(Math.abs(view.y + view.height / 2 - (title.y + title.height / 2))).toBeLessThanOrEqual(1);
+  expect(view.x + view.width).toBe(group.x + group.width);
+  expect(group.y - (view.y + view.height)).toBeLessThan(44);
+  // The first group starts where the title's row ends, with no padding of the list's own over it.
+  const header = await ui.locator(".mobile-header").boundingBox();
+  expect(group.y).toBe((header?.y ?? 0) + (header?.height ?? 0));
+  await ui.getByRole("group", { name: "Personal task view" }).getByRole("button").first().click();
+  await expect(ui.getByPlaceholder("Add filter…")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.screenshot({ path: test.info().outputPath("places-tasks.png") });
+
+  // The bots open as a sheet with the pill still there, the bots marked.
+  await places.getByRole("button", { name: /^Bots/ }).click();
+  const sheet = ui.getByRole("dialog", { name: "Bots" });
+  await expect(sheet).toBeVisible();
+  const over = sheet.locator(".mobile-places");
+  await expect(current(over)).toHaveAccessibleName("Bots");
+  await expect.poll(() => over.boundingBox()).toEqual(pill);
+  await page.screenshot({ path: test.info().outputPath("places-bots.png") });
+  // The keyboard is in the sheet, on its pill, not on the page the sheet covers.
+  await expect(over.getByRole("button", { name: "Bots" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(sheet.locator(":focus")).toHaveCount(1);
+  // The sidebar's button stays where it was, over the sheet that covers the header's own.
+  const under = await ui.locator("#mobile-sidebar-toggle").boundingBox();
+  const menuOver = sheet.getByRole("button", { name: "Open sidebar" });
+  expect(await menuOver.boundingBox()).toEqual(under);
+
+  // A bot's chat is a page: the bots stay marked, and with no "…" there its message navigation
+  // stands in that place under the sidebar's button.
+  await sheet.getByText("scout").click();
+  await expect(sheet).toBeHidden();
+  await expect(current(places)).toHaveAccessibleName(/^Bots/);
+  await expect(ui.locator(".mobile-header .mobile-strip-more")).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath("places-bot-chat.png") });
+  await places.getByRole("button", { name: /^Bots/ }).click();
+  await expect(sheet).toBeVisible();
+
+  // Home closes the sheet and returns to the open chat.
+  await over.getByRole("button", { name: "Home" }).click();
+  await expect(sheet).toBeHidden();
+  await expect(ui.locator('.mobile-pane [aria-label="Chat timeline"]')).toBeVisible();
+  await expect(current(places)).toHaveAccessibleName("Home");
+
+  // The sidebar's button over the sheet closes it and opens the sidebar.
+  await places.getByRole("button", { name: /^Bots/ }).click();
+  await menuOver.click();
+  await expect(sheet).toBeHidden();
+  await expect(ui.locator(".mobile-sidebar")).toHaveAttribute("aria-hidden", "false");
+  await page.screenshot({ path: test.info().outputPath("places-bots-sidebar.png") });
 });
 
 test("an unfolded iPhone Duo upright shows one pane beside the sidebar", async ({ page }) => {

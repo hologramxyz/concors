@@ -171,13 +171,18 @@ export function MobileFiles({
   }, [open]);
   const close = () => {
     files.sidebar.setOpen(false);
-    // Focus goes back to what opened Files: its own button, or the "…" that holds it instead.
+    // Focus goes back to what opened Files: its own button, or the "…" that holds it instead (the
+    // open Duo's header, or the strip of a closed Duo held upright).
     requestAnimationFrame(() => {
       const toggle = document.getElementById("mobile-files-toggle");
-      (toggle?.hidden
-        ? document.querySelector<HTMLElement>(".mobile-header [data-more-trigger]")
-        : toggle
-      )?.focus({ preventScroll: true });
+      const back = toggle?.checkVisibility()
+        ? toggle
+        : [
+            ...document.querySelectorAll<HTMLElement>(
+              ".mobile-header [data-more-trigger], .mobile-strip-more",
+            ),
+          ].find((more) => more.checkVisibility());
+      back?.focus({ preventScroll: true });
     });
   };
   return (
