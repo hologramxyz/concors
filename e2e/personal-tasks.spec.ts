@@ -502,6 +502,12 @@ test("groups count inactive tasks on the header and only fold when they hold som
     await page.clock.resume();
     await waiting.locator("[data-session-card]").getByRole("button").first().click();
     const review = page.getByRole("dialog", { name: "Review Needs you item" });
+    // Marking one done closes the review rather than stepping to the next, so Undo is in reach.
+    await expect(review).toContainText("1 of 2");
+    await review.getByRole("button", { name: "Mark done", exact: true }).click();
+    await expect(review).toHaveCount(0);
+    await button("Undo").click();
+    await waiting.locator("[data-session-card]").getByRole("button").first().click();
     for (let left = 2; left > 0; left -= 1) {
       await expect(review).toContainText(`1 of ${left}`);
       const allow = review.getByRole("button", { name: /^Allow once/ });
