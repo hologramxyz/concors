@@ -2619,6 +2619,22 @@ body {
   --edge-inset-start: 0px;
 }
 
+/* Message navigation is the exception where it has no "…" to go behind and no strip of its own: on
+   an unfolded Duo on its side, where two chats side by side each keep theirs, it does stand over
+   the chat's top. There the chat is gone from the button's foot up, as it is under a bar, so no
+   message reads under the button. No blur: the fade alone ends the text. */
+.mobile-main:has(> .mobile-header[data-no-top-bar]:not([data-strip-more])):not(:has(.mobile-notice))
+  .mobile-pane:has(.message-list-trigger)
+  .chat-timeline-shell {
+  --edge-inset-start: calc(var(--mobile-header-height) + 44px);
+}
+.mobile-main:has(> .mobile-header[data-no-top-bar]:not([data-strip-more])):not(:has(.mobile-notice))
+  .mobile-pane:has(.message-list-trigger)
+  .chat-timeline-shell
+  .ds-edge-fade {
+  --edge-start: 8px !important;
+}
+
 /* The home indicator's inset is already under the reply box, so the footer keeps only a hairline
    gap of its own, as on the Duo on its side. */
 .mobile-main:has(> .mobile-header[data-floating-buttons]) .mobile-pane [data-chat-footer] {
