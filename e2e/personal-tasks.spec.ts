@@ -343,19 +343,12 @@ test("the first Tasks visit leads from an empty board to a project and a chat", 
   await button("Tasks").click();
   const closed = page.getByRole("region", { name: "Completed", exact: true });
   const toggle = closed.getByRole("button", { name: /^Completed\s*1\b/ });
-  // The result is unread, so Completed opens on it without a click.
+  // The reply may land before or after Tasks opens, so the result is unread or not: Completed
+  // opens by itself only when it is. The unread case has a test of its own below.
+  if ((await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
-  await expect(toggle).toContainText("1 unread");
   await expect(closed.locator("[data-session-card]")).toHaveCount(1);
   await expect(page.getByText("You’re all caught up")).toBeVisible();
-  for (const theme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: theme });
-    await page.screenshot({
-      path: info.outputPath(`task-groups-unread-${theme}.png`),
-      animations: "disabled",
-    });
-  }
-  await page.emulateMedia({ colorScheme: "light" });
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   await expect(intro).toHaveCount(0);
@@ -492,6 +485,21 @@ test("groups count inactive tasks on the header and only fold when they hold som
     await expect(waiting.locator("[data-session-card]")).toHaveCount(2);
     await expect(waiting.getByRole("button", { name: /inactive/ })).toHaveCount(1);
     await capture("inactive-open");
+    // Answer both: an agent left waiting counts against the eight the machine runs at once.
+    await page.clock.resume();
+    await waiting.locator("[data-session-card]").getByRole("button").first().click();
+    const review = page.getByRole("dialog", { name: "Review Needs you item" });
+    for (let left = 2; left > 0; left -= 1) {
+      await expect(review).toContainText(`1 of ${left}`);
+      const allow = review.getByRole("button", { name: /^Allow once/ });
+      if (await allow.count()) await allow.click();
+      else {
+        await review.getByRole("radio", { name: "Blue Use blue" }).click();
+        await button("Confirm").click();
+      }
+    }
+    await expect(review).toHaveCount(0);
+    await expect(waiting.locator("[data-session-card]")).toHaveCount(0);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
