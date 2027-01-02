@@ -609,6 +609,12 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
           now={now}
           canEdit={active.source?.canEdit ?? props.canEdit}
           open={() => open(active)}
+          setDone={setLocal(active)}
+          marked={() => {
+            // Closed as the details are, so Undo is not left under the next item.
+            setUndo(active.key);
+            setReview(null);
+          }}
         />
       )}
       {inspected && (

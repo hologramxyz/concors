@@ -502,8 +502,15 @@ test("groups count inactive tasks on the header and only fold when they hold som
     await page.clock.resume();
     await waiting.locator("[data-session-card]").getByRole("button").first().click();
     const review = page.getByRole("dialog", { name: "Review Needs you item" });
+    // Marking one done closes the review rather than stepping to the next, so Undo is in reach.
+    await expect(review).toContainText("1 of 2");
+    await review.getByRole("button", { name: "Mark done", exact: true }).click();
+    await expect(review).toHaveCount(0);
+    await button("Undo").click();
+    await waiting.locator("[data-session-card]").getByRole("button").first().click();
     for (let left = 2; left > 0; left -= 1) {
-      await expect(review).toContainText(`1 of ${left}`);
+      // The one brought back by Undo may be listed first or second.
+      await expect(review).toContainText(`of ${left}`);
       const allow = review.getByRole("button", { name: /^Allow once/ });
       if (await allow.count()) await allow.click();
       else {
@@ -580,6 +587,31 @@ test("answer a personal task and follow up in the same session without a team", 
           .toBeLessThan(1);
       }
     }
+    // The phone's stylesheet gives every button 44px to tap, Mark done included. Rows without
+    // the button keep that much room too, so titles start at the same place in both groups.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await button("Collapse sidebar").click();
+    const phone = await page.addStyleTag({ path: "apps/desktop/src/mobile/mobile.css" });
+    for (const scheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      for (const part of ["[data-task-title]", "[data-task-summary]"]) {
+        const starts = await Promise.all(
+          ["Needs you", "In progress"].map(async (name) => {
+            const row = page
+              .getByRole("region", { name, exact: true })
+              .locator("[data-session-card]")
+              .first();
+            return (await row.locator(part).boundingBox())?.x;
+          }),
+        );
+        const [first = NaN, second = NaN] = starts;
+        expect(Math.abs(first - second), `${part} on a phone`).toBeLessThan(1);
+      }
+      await page.screenshot({ path: info.outputPath(`aligned-phone-${scheme}.png`) });
+    }
+    await page.emulateMedia({ colorScheme: "light" });
+    await phone.evaluate((style) => style.remove());
+    await button("Expand sidebar").click();
     await page.setViewportSize({ width: 1360, height: 850 });
     // A working row's clock sits on the same line as its title.
     const lines = await page.locator("[data-session-card]").evaluateAll((rows) =>
@@ -632,6 +664,8 @@ test("answer a personal task and follow up in the same session without a team", 
     await button("List").click();
     await waiting.getByRole("button").filter({ hasText: "Personal studio" }).click();
     await expect(dialog.getByRole("radio", { name: "Blue Use blue" })).toBeVisible();
+    // A question can be marked done from its review too, as from its row.
+    await expect(dialog.getByRole("button", { name: "Mark done", exact: true })).toBeVisible();
     await captureTaskPopup(page, info, "needs-you");
     await page.screenshot({ path: info.outputPath("answer.png") });
     await dialog.getByRole("radio", { name: "Blue Use blue" }).click();

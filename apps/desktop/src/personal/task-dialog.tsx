@@ -148,6 +148,9 @@ export function TaskDialog({
     close();
     open();
   };
+  const markDone = (
+    <MarkDone agent={agent} local={setDone} canEdit={canEdit} onDone={() => marked?.()} />
+  );
   return (
     <Dialog open onOpenChange={(visible) => !visible && close()}>
       <DialogContent
@@ -209,6 +212,7 @@ export function TaskDialog({
                 step={review}
                 onClose={close}
                 onOpen={openChat}
+                done={markDone}
               />
             ) : (
               <div className="grid gap-ds-3 pb-ds-4">
@@ -252,14 +256,7 @@ export function TaskDialog({
                 ) : null}
                 <TaskMedia key={agent.id} agent={agent} names={task?.attachmentNames} />
                 {steps && <div ref={setNextStepActions} />}
-                {active.stage === "Ready for review" && (
-                  <MarkDone
-                    agent={agent}
-                    local={setDone}
-                    canEdit={canEdit}
-                    onDone={() => marked?.()}
-                  />
-                )}
+                {active.stage === "Ready for review" && markDone}
               </div>
             )}
           </div>
