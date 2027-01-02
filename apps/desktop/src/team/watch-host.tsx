@@ -3,6 +3,7 @@ import type { ChatShare } from "@concors/api-client";
 import type { DaemonConnection } from "@concors/daemon-client";
 import type { WatchTarget } from "@concors/protocol";
 import { api } from "@/auth/api";
+import { useApiResource } from "@/data/api-resource";
 import { useFleet } from "@/machines/fleet-context";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { steerText } from "./share-choices";
@@ -29,14 +30,21 @@ export function WatchPublisher({
   teamId,
   machineId,
   shares,
+  elsewhere,
 }: {
   teamId: string;
   machineId: string;
   shares: readonly PublishedShare[];
+  /** A team its owner does not have open, whose people are read for their names. */
+  elsewhere?: boolean;
 }) {
   const { user, home, data } = useTeam();
   const local = useContext(TerminalConnectionContext);
   const fleet = useFleet();
+  const team = useApiResource("team:" + teamId, () => api.teamView(teamId), {
+    enabled: !!user && !!elsewhere,
+  });
+  const names = elsewhere ? team.data?.members : data.data?.members;
   if (!user) return null;
   return shares.map((share) => {
     if (
@@ -62,7 +70,7 @@ export function WatchPublisher({
         connection={connection}
         grantId={share.id}
         steer={share.access === "steer"}
-        names={data.data?.members}
+        names={names}
         hostId={user}
         teamId={teamId}
         roomId={share.roomId}

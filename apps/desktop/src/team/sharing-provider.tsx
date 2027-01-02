@@ -94,6 +94,7 @@ export function SharingProvider({ children }: Props) {
         [...elsewhere].map(([team, shares]) => (
           <WatchPublisher
             key={team}
+            elsewhere
             teamId={team}
             machineId={fleet.focused}
             shares={shares.flatMap((s) => {
