@@ -853,6 +853,11 @@ body {
 .mobile-header[data-tabs-in-sidebar] .mobile-tab-strip > h1 > button {
   min-width: 0;
 }
+/* Share is a row behind "…" here, so who has the chat is only a bot's status or a fork's mark: with
+   neither it takes no place in the row, and the name stays centred. */
+.mobile-header[data-tabs-in-sidebar] .mobile-tab-strip > [data-chat-access]:empty {
+  display: none;
+}
 /* Beside an open sidebar the row has no name: the space keeps the buttons at its end. */
 .mobile-header[data-tabs-in-sidebar]:not(:has([data-tab-title])) .mobile-header-space {
   display: block;

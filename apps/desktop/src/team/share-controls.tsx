@@ -18,10 +18,10 @@ import { Field, fieldStack } from "@/components/ui/form-field";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectOption } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { useFleet } from "@/machines/fleet-context";
 import { ChannelName } from "./channel-name";
 import { BotAvatar, PersonAvatar } from "./avatars";
-import { useAudience, useSharing, type Audience } from "./sharing";
+import type { Audience } from "./sharing";
+import { audienceSummary, useChatAccess } from "./chat-access";
 import type { ShareChoice, ShareRecipient, Sharing } from "./share-types";
 
 import { stateLabel } from "./share-choices";
@@ -252,46 +252,34 @@ function ShareForm({
   );
 }
 
-function audienceSummary(shared: readonly Audience[]) {
-  const first = shared[0];
-  if (!first) return "Only you";
-  if (shared.length > 1) return "Shared with " + shared.length;
-  return (first.to && first.to.kind !== "channel" ? "Shared with " : "Shared in ") + first.label;
-}
-
 export function ChatVisibility({
   sessionId,
   machine,
   sharedOnly = false,
+  surface,
 }: {
   sessionId: string;
   machine?: string | undefined;
   sharedOnly?: boolean;
+  /** Something else opens it (a menu's row, see `useChatAccessRow`), so it has no button. */
+  surface?: { open: boolean; onOpenChange: (open: boolean) => void } | undefined;
 }) {
-  const sharing = useSharing();
-  const focused = useFleet()?.focused;
-  const machineId = machine ?? focused;
-  const [open, setOpen] = useState(false);
+  const { sharing, machineId, shared, chat, canShare, first } = useChatAccess(sessionId, machine);
+  const [own, setOwn] = useState(false);
+  const open = surface ? surface.open : own;
+  const setOpen = surface ? surface.onOpenChange : setOwn;
   const phone = useContext(CompactLayoutContext);
   const { busy, error, run } = useShareAction();
-  const shared = useAudience(machineId, sessionId);
   if (!machineId) return null;
   if (!shared)
-    return (
+    return surface ? null : (
       <span className="text-xs text-fg-secondary">
         {shared === null ? "Sharing unavailable" : "Checking sharing…"}
       </span>
     );
   if (sharedOnly && !shared.length) return null;
-  const chat = sharing?.chats.find((c) => c.machineId === machineId && c.sessionId === sessionId);
   const source = !sharedOnly && sharing?.source?.(machineId, sessionId);
-  const first = shared[0];
   const visible = audienceSummary(shared);
-  const canShare =
-    !!chat &&
-    !!sharing &&
-    (sharing.channels.some((c) => !chat.roomId || chat.roomId === c.id) ||
-      (!chat.roomId && !!sharing.recipients?.length));
   return (
     <>
       {sharing && source && !source.revoked && (
@@ -312,23 +300,25 @@ export function ChatVisibility({
           open={open}
           onOpenChange={setOpen}
           trigger={
-            // A phone's header has no room for who it is shared with, which shrank to one letter
-            // there: it says that the chat is shared, and the sheet says with whom.
-            <Button
-              size={phone && !first ? "icon-sm" : "sm"}
-              variant="ghost"
-              className={phone ? "shrink-0" : "max-w-[40%] min-w-0"}
-              title={visible}
-              aria-label={visible}
-            >
-              {first ? <Eye /> : <Lock />}
-              {phone ? (
-                // Beside a bot's status the eye alone says it is shared: the tab keeps its name.
-                first && <span className="[[data-bot-work]~button>&]:hidden">Shared</span>
-              ) : (
-                <span className="truncate">{visible}</span>
-              )}
-            </Button>
+            surface ? null : (
+              // A phone's header has no room for who it is shared with, which shrank to one letter
+              // there: it says that the chat is shared, and the sheet says with whom.
+              <Button
+                size={phone && !first ? "icon-sm" : "sm"}
+                variant="ghost"
+                className={phone ? "shrink-0" : "max-w-[40%] min-w-0"}
+                title={visible}
+                aria-label={visible}
+              >
+                {first ? <Eye /> : <Lock />}
+                {phone ? (
+                  // Beside a bot's status the eye alone says it is shared: the tab keeps its name.
+                  first && <span className="[[data-bot-work]~button>&]:hidden">Shared</span>
+                ) : (
+                  <span className="truncate">{visible}</span>
+                )}
+              </Button>
+            )
           }
         >
           <div className={fieldStack}>
@@ -408,7 +398,7 @@ function AccessSurface({
   if (phone)
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogTrigger asChild>{trigger}</DialogTrigger>
+        {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
         <DialogContent aria-describedby={undefined}>
           <DialogHeader>
             <DialogTitle>Chat access</DialogTitle>

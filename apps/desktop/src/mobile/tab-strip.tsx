@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
-import { ChevronDown, Ellipsis, FileDiff, FolderOpen, Plus } from "lucide-react";
+import { ChevronDown, Ellipsis, Eye, FileDiff, FolderOpen, Lock, Plus } from "lucide-react";
 import type { MobileTarget } from "@concors/client-core";
 import type { WorkspaceOperation, WorkspaceProject, WorkspaceTab } from "@concors/protocol";
 import { useAgents } from "@/agents/context";
@@ -8,6 +8,7 @@ import { ChangeSize, ChangesToggle } from "@/changes/changes-toggle";
 import { toggleChanges, useChangesOpen } from "@/changes/open";
 import { RowMenuItem, RowMenuSheet } from "@/components/row-menu-sheet";
 import { SessionAssignment } from "@/team/session-assignment";
+import { useChatAccessRow } from "@/team/chat-access";
 import { ChatVisibility } from "@/team/share-controls";
 import { useChangeSummary } from "@/changes/change-summary";
 import { TabStrip } from "@/workspace/tab-strip";
@@ -148,6 +149,9 @@ export function MobileTabStrip({
   const agent =
     pane?.profile === "chat" ? agents.find((agent) => agent.id === pane.sessionId) : undefined;
   const changes = useChangeSummary(agent, true);
+  // Beside the centred name there is no room for Share's button: it is a row behind "…".
+  const access = useChatAccessRow(onFiles ? agent?.id : undefined);
+  const [accessOpen, setAccessOpen] = useState(false);
   // Closing the panel removes the button that had focus. Where "…" opened it, focus goes back there
   // instead of falling to the page.
   const changesOpen = useChangesOpen(pane?.profile === "chat" ? pane.sessionId : undefined);
@@ -420,7 +424,27 @@ export function MobileTabStrip({
         {pane?.profile === "chat" && agent && (
           <div data-chat-access className="flex shrink-0 items-center">
             <SessionAssignment key={"job-" + agent.id} agent={agent} />
-            <ChatVisibility key={agent.id} sessionId={agent.id} />
+            <ChatVisibility
+              key={agent.id}
+              sessionId={agent.id}
+              surface={
+                onFiles
+                  ? {
+                      open: accessOpen,
+                      onOpenChange: (open) => {
+                        setAccessOpen(open);
+                        // "…" opened it, so focus goes back there.
+                        if (!open)
+                          requestAnimationFrame(() =>
+                            document
+                              .querySelector<HTMLElement>(".mobile-header [data-more-trigger]")
+                              ?.focus({ preventScroll: true }),
+                          );
+                      },
+                    }
+                  : undefined
+              }
+            />
           </div>
         )}
         {onFiles ? (
@@ -459,6 +483,14 @@ export function MobileTabStrip({
             <RowMenuItem icon={<FolderOpen />} onSelect={onFiles}>
               Files
             </RowMenuItem>
+            {access && (
+              <RowMenuItem
+                icon={access.shared ? <Eye /> : <Lock />}
+                onSelect={() => setAccessOpen(true)}
+              >
+                {access.label}
+              </RowMenuItem>
+            )}
           </RowMenuSheet>
         ) : (
           <>

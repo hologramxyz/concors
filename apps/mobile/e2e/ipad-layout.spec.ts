@@ -532,6 +532,9 @@ test("an unfolded iPhone Duo held upright puts the header's controls beside the 
   if (!name || !toggle || !moved || !pill) throw new Error("Missing title");
   expect(name.x).toBeGreaterThanOrEqual(toggle.x + toggle.width);
   expect(name.x + name.width).toBeLessThanOrEqual(moved.x);
+  // Share is a row behind "…" where the chat can be shared, never a button that pushes the name
+  // off the middle.
+  await expect(header.locator("[data-chat-access]")).toBeHidden();
   // The name is in the middle of the screen, not of the room the buttons leave it.
   expect(Math.abs(pill.x + pill.width / 2 - pose.width / 2)).toBeLessThanOrEqual(8);
   expect((await header.boundingBox())?.height).toBe(pose.safe.top);
