@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { join } from "node:path";
+import type { Page } from "@playwright/test";
 
 const PORT = 7431;
 
@@ -26,8 +27,25 @@ export async function restartableDaemon(directory: string) {
     };
   };
   let stop = await launch();
+  const url = `ws://127.0.0.1:${PORT}/ws`;
   return {
-    url: `ws://127.0.0.1:${PORT}/ws`,
+    url,
+    /** Puts this daemon behind the machine that `managedHost` lists. Call it after that. */
+    serve: (page: Page) =>
+      page.routeWebSocket("wss://second.example/ws", (client) => {
+        const server = new WebSocket(url);
+        const pending: (string | Buffer)[] = [];
+        client.onMessage((message) => {
+          if (server.readyState === WebSocket.OPEN) server.send(message);
+          else pending.push(message);
+        });
+        server.addEventListener("open", () => {
+          for (const message of pending) server.send(message);
+        });
+        server.addEventListener("message", (event) => client.send(String(event.data)));
+        server.addEventListener("close", () => client.close());
+        client.onClose(() => server.close());
+      }),
     stop: () => stop(),
     start: async () => {
       stop = await launch();

@@ -19,7 +19,8 @@ test("an open phone terminal works again by itself after its machine restarts", 
   });
   try {
     await signedIn(desktop);
-    await managedHost(desktop, false, 0, daemon.url);
+    await managedHost(desktop);
+    await daemon.serve(desktop);
     await desktop.goto("/");
     await seedProject(desktop, "Phone terminal", directory, { url: daemon.url });
     await expect(desktop.locator(".concors-terminal")).toBeVisible();
@@ -27,7 +28,8 @@ test("an open phone terminal works again by itself after its machine restarts", 
     await desktop.close();
 
     await signedIn(phone);
-    await managedHost(phone, false, 0, daemon.url);
+    await managedHost(phone);
+    await daemon.serve(phone);
     await phone.goto("http://localhost:8088/?view=workspaces");
     const terminal = phone
       .frameLocator('iframe[title="Concors project"]')
