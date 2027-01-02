@@ -113,6 +113,11 @@ test("a reply names the task above it, and a task without a model opens its botâ
     }),
   );
   await openRoom(page, "design");
+  // The bot's chat floats over the thread's reply box until it is closed.
+  await page
+    .getByRole("complementary", { name: "Bot chats" })
+    .getByRole("button", { name: "Close bot chats", exact: true })
+    .click();
   await log.locator("[data-team-thread-summary]").click();
   await expect(panel).toContainText("Check the links");
   await expect(reply).toHaveValue("Keep it short");
