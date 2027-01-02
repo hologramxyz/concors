@@ -309,6 +309,21 @@ test("share a chat with a teammate and a bot from a phone, and steer it from ano
     await phone.keyboard.press("Escape");
     await expect(more).toBeFocused();
     await phone.screenshot({ path: info.outputPath("phone-bot-row.png") });
+    // On a closed Duo the status is a button of the strip under the clock, below "…", so it
+    // covers no message; it opens the same sheet.
+    await phone.setViewportSize(closedDuo);
+    const [under, status] = await Promise.all(
+      [strip, bot].map((control) =>
+        control.evaluate((element) => {
+          const { left, top, bottom, width, height } = element.getBoundingClientRect();
+          return { left, top, bottom, width, height };
+        }),
+      ),
+    );
+    expect(status).toMatchObject({ left: under?.left, width: 44, height: 44 });
+    expect(status?.top).toBeGreaterThanOrEqual(under?.bottom ?? 0);
+    await phone.screenshot({ path: info.outputPath("duo-bot-strip.png") });
+    await phone.setViewportSize(handset.viewport);
     await bot.click();
     const work = ui.getByRole("dialog", { name: "reviewer in this chat" });
     await expect(work).toBeVisible();
