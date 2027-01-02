@@ -1207,9 +1207,17 @@ for (const [name, pose] of [
         return getComputedStyle(rail).display;
       }),
     ).toBe("none");
-    await expect(
-      shell.getByRole("button", { name: "Browse your messages", exact: true }),
-    ).toBeVisible();
+    const button = shell.getByRole("button", { name: "Browse your messages", exact: true });
+    const more = ui.locator(".mobile-header [data-more-trigger]");
+    if (!(await more.isVisible())) {
+      await expect(button).toBeVisible();
+      return;
+    }
+    // Upright, the row keeps "…" with the sidebar collapsed too, and Messages is a row behind it.
+    await expect(button).toBeHidden();
+    await more.click();
+    await ui.getByRole("menuitem", { name: "Messages", exact: true }).click();
+    await expect(ui.getByRole("dialog", { name: "Your messages" })).toBeVisible();
   });
 
 for (const [name, pose] of [
