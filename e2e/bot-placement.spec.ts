@@ -414,3 +414,29 @@ test("with bots top right, a coding chat's changes and actions follow its tabs",
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("with bots top right, a tab dropped in the blank band past the tabs still moves", async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signedIn(page, "Maya", undefined, { teamPilot: true, botPlacement: "top" });
+  await studio(page, ["orchestrator"]);
+  const project = testInfo.outputPath("project");
+  await mkdir(project, { recursive: true });
+  await seedProject(page, "Website", project);
+  await page.getByRole("button", { name: "New tab options", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Terminal", exact: true }).click();
+  const ids = () =>
+    page
+      .getByLabel("Project tabs")
+      .locator("[data-tab-id]")
+      .evaluateAll((tabs) => tabs.map((tab) => tab.getAttribute("data-tab-id")));
+  await expect.poll(async () => (await ids()).length).toBe(2);
+  const [first, second] = await ids();
+  const row = page.locator("[data-workspace-tab-row]");
+  const band = await rectOf(row);
+  await page
+    .locator(`[data-tab-id="${first}"]`)
+    .dragTo(row, { targetPosition: { x: band.width - 40, y: band.height / 2 } });
+  await expect.poll(ids).toEqual([second, first]);
+});

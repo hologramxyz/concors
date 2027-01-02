@@ -358,36 +358,37 @@ export function ProjectWorkspace({
               data-workspace-tab-row
               data-tauri-drag-region={titleBar ? "true" : undefined}
               className="flex min-w-0 flex-1 items-center gap-2 select-none"
+              // On the row, not the tabs: a tab dropped in the blank band past them still moves.
+              onDragOver={(event) => {
+                const drag = tabDrag;
+                const list = tabList.current;
+                if (!canEdit || !list || !drag || drag.dropped || drag.projectId !== project.id)
+                  return;
+                event.preventDefault();
+                event.dataTransfer.dropEffect = "move";
+                list.scrollLeft += tabDragEdgeScroll(event.clientX, list.getBoundingClientRect());
+                const to = tabDropIndex(drag, tabListX(list, event.clientX));
+                if (to !== drag.to) setTabDrag({ ...drag, to });
+              }}
+              onDrop={(event) => {
+                const drag = tabDrag;
+                if (!drag || drag.dropped || drag.projectId !== project.id) return;
+                event.preventDefault();
+                if (!canEdit || drag.to === drag.from) return setTabDrag(null);
+                setTabDrag({ ...drag, dropped: true });
+                onCommand({
+                  kind: "tab.move",
+                  projectId: project.id,
+                  expectedVersion: project.version,
+                  tabId: drag.tabId,
+                  index: drag.to,
+                });
+              }}
             >
               <div
                 className={cn("flex min-w-0 items-center gap-1", !botsAtEnd && "flex-1")}
                 data-tauri-drag-region={titleBar ? "true" : undefined}
                 aria-label="Project tabs"
-                onDragOver={(event) => {
-                  const drag = tabDrag;
-                  const list = tabList.current;
-                  if (!canEdit || !list || !drag || drag.dropped || drag.projectId !== project.id)
-                    return;
-                  event.preventDefault();
-                  event.dataTransfer.dropEffect = "move";
-                  list.scrollLeft += tabDragEdgeScroll(event.clientX, list.getBoundingClientRect());
-                  const to = tabDropIndex(drag, tabListX(list, event.clientX));
-                  if (to !== drag.to) setTabDrag({ ...drag, to });
-                }}
-                onDrop={(event) => {
-                  const drag = tabDrag;
-                  if (!drag || drag.dropped || drag.projectId !== project.id) return;
-                  event.preventDefault();
-                  if (!canEdit || drag.to === drag.from) return setTabDrag(null);
-                  setTabDrag({ ...drag, dropped: true });
-                  onCommand({
-                    kind: "tab.move",
-                    projectId: project.id,
-                    expectedVersion: project.version,
-                    tabId: drag.tabId,
-                    index: drag.to,
-                  });
-                }}
               >
                 <TabStrip
                   listRef={tabList}
