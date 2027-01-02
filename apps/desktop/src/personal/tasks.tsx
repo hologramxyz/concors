@@ -55,6 +55,7 @@ import {
   unreadResult,
   type TaskGroup,
 } from "./work";
+import { groupShape } from "./task-groups";
 import { TaskDialog } from "./task-dialog";
 import {
   currentReview,
@@ -198,7 +199,7 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
   }, [receipt]);
   const [showInactive, setShowInactive] = useState(false);
   const [showCompleted, setShowCompleted] = useState(false);
-  const [collapsed, collapse] = useState<Record<string, boolean>>({ "Status/Completed": true });
+  const [collapsed, collapse] = useState<Record<string, boolean>>({});
   const compact = useContext(CompactLayoutContext);
   const now = useMinuteClock();
   const fleet = useFleet();
@@ -296,6 +297,21 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
   if (display.reverse) rows.reverse();
   const devin = filterDevin(sessions, filters, display);
   const sections = sectionsFor(rows, choices, filters, display, devin);
+  const busy = sections.some(
+    (section) =>
+      section.key === "Status/In progress" && section.tasks.length + section.sessions.length,
+  );
+  // Completed opens for unread results and stays open for the visit, so reading the last one
+  // does not fold the list under the reader.
+  const [sawUnread, setSawUnread] = useState(false);
+  if (
+    !sawUnread &&
+    sections.some(
+      (section) =>
+        section.key === "Status/Completed" && section.tasks.some((row) => unreadResult(row.agent)),
+    )
+  )
+    setSawUnread(true);
   const waiting = sections
     .flatMap((section) => section.tasks)
     .filter(
@@ -401,7 +417,7 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
             // On a phone that gutter is a fifth of the row and cuts titles short. Rows run the
             // full width instead, and the last one scrolls up clear of the launcher.
             "max-sm:pb-[calc(var(--ds-size-touch)+var(--ds-space-8))]",
-            list ? "space-y-ds-group" : "flex gap-ds-board-gap",
+            !list && "flex gap-ds-board-gap",
           )}
         >
           {sections.map(({ key, title: group, tasks, sessions }) => {
@@ -411,26 +427,44 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
               status === "Completed" ? tasks.filter((row) => unreadResult(row.agent)).length : 0;
             const earlier = reminders
               ? tasks.filter((t) => inactiveReminder(t, now)).length
-              : status === "Completed" && recentFirst
-                ? earlierCount(tasks, now)
-                : 0;
+              : list && unread
+                ? tasks.length - unread
+                : status === "Completed" && recentFirst
+                  ? earlierCount(tasks, now)
+                  : 0;
             const [showEarlier, setShowEarlier] = reminders
               ? ([showInactive, setShowInactive] as const)
               : ([showCompleted, setShowCompleted] as const);
             const visible = reminders
               ? [...waiting, ...tasks.filter((task) => task.stage === "Ready for review")]
               : earlier && !showEarlier
-                ? tasks.slice(0, -earlier)
+                ? // Unread results are what Completed opens for; the rest wait behind Earlier.
+                  list && unread
+                  ? tasks.filter((row) => unreadResult(row.agent))
+                  : tasks.slice(0, -earlier)
                 : tasks;
             const inView =
-              status === "Completed" && recentFirst
-                ? devinDoneInView(visible.length, sessions.length)
-                : sessions.length;
+              list && unread
+                ? 0
+                : status === "Completed" && recentFirst
+                  ? devinDoneInView(visible.length, sessions.length)
+                  : sessions.length;
             const older = sessions.length - inView;
-            const count = (reminders ? visible.length : tasks.length) + sessions.length;
+            // Needs you counts what waits now; inactive tasks are named beside it instead.
+            const count =
+              (reminders
+                ? visible.filter((task) => !inactiveReminder(task, now)).length
+                : tasks.length) + sessions.length;
+            const shape = groupShape({ list, status, rows: count, inactive: earlier, busy });
+            if (shape.hidden) return null;
+            const inHeader = shape.inactive === "header";
             const foldKey =
               status === "Completed" && filters.Status === "Completed" ? "filtered/Completed" : key;
-            const folded = list && !!collapsed[foldKey];
+            // Completed opens by itself on unread results; once read, the next visit finds it folded.
+            const folded = inHeader
+              ? !showInactive
+              : shape.folds &&
+                (collapsed[foldKey] ?? (foldKey === "Status/Completed" && !sawUnread));
             const heading = (
               <>
                 {status ? (
@@ -460,6 +494,11 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
                     {unread} unread
                   </span>
                 )}
+                {inHeader && (
+                  <span className="shrink-0 text-xs font-medium text-fg-secondary">
+                    {earlier} inactive
+                  </span>
+                )}
               </>
             );
             return (
@@ -469,11 +508,15 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
                 className={cn(!list && "flex min-w-ds-board-column flex-1 flex-col")}
               >
                 <h3 className="text-ui font-medium">
-                  {list ? (
+                  {shape.folds ? (
                     <button
                       type="button"
                       aria-expanded={!folded}
-                      onClick={() => collapse({ ...collapsed, [foldKey]: !folded })}
+                      onClick={() =>
+                        inHeader
+                          ? setShowInactive(!showInactive)
+                          : collapse({ ...collapsed, [foldKey]: !folded })
+                      }
                       className="flex h-(--ds-size-control-lg) w-full items-center gap-ds-2 rounded-ds-md px-ds-3 outline-none hover:bg-fill-control focus-visible:ring-1 focus-visible:ring-focus pointer-coarse:h-(--ds-size-touch)"
                     >
                       {heading}
@@ -484,6 +527,10 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
                         )}
                       />
                     </button>
+                  ) : list ? (
+                    <span className="flex h-(--ds-size-control-lg) items-center gap-ds-2 px-ds-3 pointer-coarse:h-(--ds-size-touch)">
+                      {heading}
+                    </span>
                   ) : (
                     <span className="mb-ds-1 flex h-[32px] shrink-0 items-center gap-ds-2 px-ds-2">
                       {heading}
@@ -543,21 +590,25 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
                         now={now}
                       />
                     ))}
-                    {earlier + older > 0 && (
+                    {shape.caughtUp && (
+                      <EmptyState compact title="You’re all caught up" className="px-ds-3" />
+                    )}
+                    {!inHeader && earlier + older > 0 && (
                       <Button
                         variant="ghost"
                         size="md"
                         aria-expanded={showEarlier}
                         className={cn(
-                          "text-fg-secondary",
+                          // Starts where the rows' text does.
+                          "px-ds-3 text-fg-secondary",
                           compact ? "w-full" : "w-fit justify-self-start",
                         )}
                         onClick={() => setShowEarlier(!showEarlier)}
                       >
-                        {showEarlier
-                          ? "Show fewer"
-                          : reminders
-                            ? `Inactive for 7+ days (${earlier})`
+                        {reminders
+                          ? `${earlier} inactive`
+                          : showEarlier
+                            ? "Show fewer"
                             : `Earlier (${earlier + older})`}
                         <ChevronDown
                           className={cn("size-ds-icon-sm", showEarlier && "rotate-180")}

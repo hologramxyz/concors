@@ -203,7 +203,9 @@ test("a personal bot runs independently of coding projects while team bots stay 
   await expect(page.getByRole("log")).toContainText("Hello from Codex");
   await button("Tasks").click();
   const done = page.getByRole("region", { name: "Completed", exact: true });
-  await done.getByRole("button", { name: /^Completed/ }).click();
+  // Completed opens by itself when the result is unread; otherwise open it.
+  const completed = done.getByRole("button", { name: /^Completed/ });
+  if ((await completed.getAttribute("aria-expanded")) === "false") await completed.click();
   await expect(done).toContainText("Website");
   const dock = await openBotList(page);
   await expect(
