@@ -168,7 +168,9 @@ export function useDaemonConnection(
     if (known) setFailure(null);
   } else if (message !== null ? known?.message !== message : dropped !== null && !known)
     setFailure({ key, message });
-  const error = current.status === "ready" ? null : (message ?? known?.message ?? null);
+  // A retry that got past the failure and lost the machine anyway is a drop like any other.
+  const held = current.status === "ready" || dropped !== null ? null : known?.message;
+  const error = message ?? held ?? null;
   const failed = error !== null || dropped !== null || known !== null;
   return useMemo<DaemonConnectionHandle>(
     () => ({

@@ -529,6 +529,40 @@ test("a machine away for a minute is out of reach, and Retry now shows that it t
   }
 });
 
+test("a machine still away once access is given back is no longer called revoked", async ({
+  page,
+}) => {
+  await signedIn(page);
+  const host = await managedHost(page);
+  await page.goto("/");
+  await seedProject(page, "Given back", process.cwd(), { url: "ws://127.0.0.1:7430/ws" });
+  await expect(page.getByRole("heading", { name: "Given back", exact: true })).toBeVisible();
+  const token = "**/api/v1/machines/*/token";
+  await page.route(token, (route) =>
+    route.fulfill({
+      status: 403,
+      headers: {
+        "access-control-allow-origin": route.request().headers()["origin"] ?? "*",
+        "access-control-allow-credentials": "true",
+        "access-control-allow-headers": "authorization, content-type",
+      },
+      json: { message: "No access", error: "Forbidden", statusCode: 403 },
+    }),
+  );
+  await host.dropSockets();
+  const revoked = page.getByRole("alert").filter({ hasText: "Access revoked" });
+  await expect(revoked).toBeVisible();
+
+  await page.unroute(token);
+  await page.routeWebSocket("wss://second.example/ws", (client) =>
+    client.close({ code: 1011, reason: "Unavailable" }),
+  );
+  await revoked.getByRole("button", { name: "Retry now" }).click();
+  const line = page.getByRole("status").filter({ hasText: "Reconnecting to Second machine…" });
+  await expect(line.getByRole("button", { name: "What's wrong?" })).toBeVisible();
+  await expect(revoked).toHaveCount(0);
+});
+
 test("direct settings links can open without waiting for a workspace connection", async ({
   page,
 }) => {
