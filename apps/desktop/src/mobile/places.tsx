@@ -18,7 +18,7 @@ import {
   SquareKanban,
   TextSearch,
 } from "lucide-react";
-import { toggleChanges, useChangesOpen } from "@/changes/open";
+import { setChangesOpen, toggleChanges, useChangesOpen } from "@/changes/open";
 import { DialogClose } from "@/components/ui/dialog";
 import { RowMenuItem, RowMenuSheet } from "@/components/row-menu-sheet";
 import { useChatAccessRow } from "@/team/chat-access";
@@ -228,6 +228,20 @@ function ChatMoreMenu({
     });
     return () => cancelAnimationFrame(frame);
   }, [changes]);
+  // Focus stays on "…" once it has opened the panel, outside the panel's own Escape, so Escape
+  // there closes the panel too.
+  const openChanges = changes ? session : undefined;
+  useEffect(() => {
+    if (!openChanges) return;
+    const close = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (!document.activeElement?.matches(".mobile-strip-more")) return;
+      event.preventDefault();
+      setChangesOpen(openChanges, false);
+    };
+    document.addEventListener("keydown", close);
+    return () => document.removeEventListener("keydown", close);
+  }, [openChanges]);
   return (
     <RowMenuSheet
       label="More"

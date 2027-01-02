@@ -586,6 +586,14 @@ test("a closed iPhone Duo held upright moves between the chat, the bots and Task
   await ui.getByRole("menuitem", { name: "Changes" }).click();
   await expect(changes).toBeHidden();
   await expect(more).toBeFocused();
+  // Escape closes it from "…" too, where focus is left once it opens.
+  await more.click();
+  await ui.getByRole("menuitem", { name: "Changes" }).click();
+  await expect(changes).toBeVisible();
+  await expect(more).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(changes).toBeHidden();
+  await expect(more).toBeFocused();
   await more.click();
   await ui.getByRole("menuitem", { name: "Changes" }).click();
   await changes.getByRole("button", { name: "Close changes" }).click();
