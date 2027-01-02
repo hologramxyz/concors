@@ -98,9 +98,20 @@ function SaveArtifact({ sharing, share }: { sharing: Sharing; share: ChatShare }
 }
 
 /** Steer access: the message goes to the host's app, which puts it in the chat. */
-function SteerComposer({ sharing, share }: { sharing: Sharing; share: ChatShare }) {
+function SteerComposer({
+  sharing,
+  share,
+  messages,
+}: {
+  sharing: Sharing;
+  share: ChatShare;
+  /** How many messages people have sent into the chat so far. */
+  messages: number;
+}) {
   const [text, setText] = useState("");
-  const [sent, setSent] = useState(false);
+  // The count when a message was sent: the note goes once the chat shows one more.
+  const [sent, setSent] = useState<number | null>(null);
+  const waiting = sent !== null && messages <= sent;
   const { busy, error, run } = useShareAction();
   const phone = useContext(CompactLayoutContext);
   const send = () => {
@@ -109,7 +120,7 @@ function SteerComposer({ sharing, share }: { sharing: Sharing; share: ChatShare 
     void run(async () => {
       await sharing.steer?.(share, message);
       setText("");
-      setSent(true);
+      setSent(messages);
     });
   };
   const field = {
@@ -120,7 +131,7 @@ function SteerComposer({ sharing, share }: { sharing: Sharing; share: ChatShare 
     placeholder: "Message this chat",
     onChange: (e: ChangeEvent<HTMLTextAreaElement>) => {
       setText(e.currentTarget.value);
-      setSent(false);
+      setSent(null);
     },
     onKeyDown: (e: KeyboardEvent<HTMLTextAreaElement>) => {
       if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -142,7 +153,7 @@ function SteerComposer({ sharing, share }: { sharing: Sharing; share: ChatShare 
       }}
     >
       {error}
-      {sent && !error && (
+      {waiting && !error && (
         <p role="status" className="text-xs text-fg-secondary">
           Sent. It appears here once the host’s machine picks it up.
         </p>
@@ -308,7 +319,13 @@ export function SharedChatPanel({
         )}
       </div>
       {error}
-      {steer && <SteerComposer sharing={sharing} share={share} />}
+      {steer && (
+        <SteerComposer
+          sharing={sharing}
+          share={share}
+          messages={turns?.filter((t) => t.role === "user").length ?? 0}
+        />
+      )}
       {!revoked && owner && (
         <div className="flex items-center gap-ds-2 px-ds-gutter pb-ds-group">
           {sharing.saveArtifact && <SaveArtifact sharing={sharing} share={share} />}

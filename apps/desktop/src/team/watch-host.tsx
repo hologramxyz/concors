@@ -3,6 +3,7 @@ import type { ChatShare } from "@concors/api-client";
 import type { DaemonConnection } from "@concors/daemon-client";
 import type { WatchTarget } from "@concors/protocol";
 import { api } from "@/auth/api";
+import { useApiResource } from "@/data/api-resource";
 import { useFleet } from "@/machines/fleet-context";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { steerText } from "./share-choices";
@@ -10,20 +11,40 @@ import { useTeam } from "./state";
 
 import { canWatch, forbidden, supportsActivity } from "./watch-state";
 
+type PublishedShare = Pick<
+  ChatShare,
+  | "id"
+  | "teamId"
+  | "roomId"
+  | "hostId"
+  | "revoked"
+  | "machineId"
+  | "projectId"
+  | "sessionId"
+  | "access"
+>;
+
 /** The owner contributes only the named session on its original machine. The relay expires
  * in 15 seconds without a heartbeat and checks the audience on every read and write. */
 export function WatchPublisher({
   teamId,
   machineId,
   shares,
+  elsewhere,
 }: {
   teamId: string;
   machineId: string;
-  shares: readonly ChatShare[];
+  shares: readonly PublishedShare[];
+  /** A team its owner does not have open, whose people are read for their names. */
+  elsewhere?: boolean;
 }) {
   const { user, home, data } = useTeam();
   const local = useContext(TerminalConnectionContext);
   const fleet = useFleet();
+  const team = useApiResource("team:" + teamId, () => api.teamView(teamId), {
+    enabled: !!user && !!elsewhere,
+  });
+  const names = elsewhere ? team.data?.members : data.data?.members;
   if (!user) return null;
   return shares.map((share) => {
     if (
@@ -49,7 +70,7 @@ export function WatchPublisher({
         connection={connection}
         grantId={share.id}
         steer={share.access === "steer"}
-        names={data.data?.members}
+        names={names}
         hostId={user}
         teamId={teamId}
         roomId={share.roomId}
