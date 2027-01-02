@@ -700,7 +700,11 @@ test("a chat read above its end stays on that message when the sidebar closes an
     timeline.evaluate((list) => list.scrollHeight - list.clientHeight - list.scrollTop);
   const sidebar = ui.locator(".mobile-sidebar");
   const toggle = async (name: string, hidden: boolean) => {
-    await ui.getByRole("button", { name, exact: true }).click();
+    // A tap, as on the device: the finger lifting off the button is not the chat being scrolled.
+    await ui.getByRole("button", { name, exact: true }).evaluate((button: HTMLElement) => {
+      window.dispatchEvent(new Event("touchend"));
+      button.click();
+    });
     if (hidden) await expect(sidebar).toHaveAttribute("aria-hidden", "true");
     else await expect(sidebar).not.toHaveAttribute("aria-hidden", "true");
   };

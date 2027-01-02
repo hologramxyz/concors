@@ -346,6 +346,8 @@ export function useConversationScroll(
       input.current.touch = true;
     };
     const untouch = () => {
+      // A finger lifted off something else (the sidebar's button) scrolled nothing here.
+      if (!input.current.touch) return;
       input.current.touch = false;
       intend(true); // momentum keeps scrolling after the finger lifts
     };
