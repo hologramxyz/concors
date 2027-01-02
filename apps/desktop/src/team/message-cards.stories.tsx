@@ -171,8 +171,11 @@ function StartedChat({
   pending,
   offline = false,
   width = 640,
+  job,
 }: {
   pending: AgentPending;
+  /** The job with steps this chat is a step of. */
+  job?: string;
   offline?: boolean;
   width?: number;
 }) {
@@ -186,6 +189,7 @@ function StartedChat({
     pending: [pending],
     botStart: {
       actionId: started,
+      ...(job && { jobId: job }),
       botId: ids.bot,
       teamId: team.activeTeam?.id,
       userId: team.user,
@@ -307,6 +311,14 @@ export const StartedChatOffline: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText("Offline. Reconnect to answer.")).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Allow once" })).toBeDisabled();
+  },
+};
+// A step's chat asks on its job's card. Its start line stays bare, before the job list has the job.
+export const StartedChatOfJob: Story = {
+  render: () => <StartedChat pending={approval} job="3f6c1f0e-7a55-4a0e-9d5b-2f1f6f3a9c11" />,
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("Needs you")).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Allow once" })).not.toBeInTheDocument();
   },
 };
 export const StartedChatOnPhone: Story = {

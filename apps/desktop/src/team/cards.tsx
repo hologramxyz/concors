@@ -175,6 +175,8 @@ export function MessageCards({
               heard &&
               source &&
               action.operation.kind === "start_session" &&
+              // A step's chat names its job from the start, before the job list has it.
+              !heard.botStart?.jobId &&
               !jobs?.data?.some((job) => job.sessions?.includes(heard.id))
                 ? heard
                 : undefined;
