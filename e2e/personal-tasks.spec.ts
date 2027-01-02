@@ -580,6 +580,31 @@ test("answer a personal task and follow up in the same session without a team", 
           .toBeLessThan(1);
       }
     }
+    // The phone's stylesheet gives every button 44px to tap, Mark done included. Rows without
+    // the button keep that much room too, so titles start at the same place in both groups.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await button("Collapse sidebar").click();
+    const phone = await page.addStyleTag({ path: "apps/desktop/src/mobile/mobile.css" });
+    for (const scheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      for (const part of ["[data-task-title]", "[data-task-summary]"]) {
+        const starts = await Promise.all(
+          ["Needs you", "In progress"].map(async (name) => {
+            const row = page
+              .getByRole("region", { name, exact: true })
+              .locator("[data-session-card]")
+              .first();
+            return (await row.locator(part).boundingBox())?.x;
+          }),
+        );
+        const [first = NaN, second = NaN] = starts;
+        expect(Math.abs(first - second), `${part} on a phone`).toBeLessThan(1);
+      }
+      await page.screenshot({ path: info.outputPath(`aligned-phone-${scheme}.png`) });
+    }
+    await page.emulateMedia({ colorScheme: "light" });
+    await phone.evaluate((style) => style.remove());
+    await button("Expand sidebar").click();
     await page.setViewportSize({ width: 1360, height: 850 });
     await button("Display options").click();
     await button("Board").click();

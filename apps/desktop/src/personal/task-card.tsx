@@ -248,8 +248,9 @@ export function TaskCard({
           )}
         </button>
         {dismissButton || (
-          // Rows without the button keep its place, or their columns would sit further right.
-          <span aria-hidden className="size-(--ds-size-control-sm) shrink-0" />
+          // Rows without the button keep its place, or their columns would sit further right. The
+          // phone gives the button 44px to tap, and the spacer the same.
+          <span aria-hidden className="mobile-row-spacer size-(--ds-size-control-sm) shrink-0" />
         )}
       </article>
     );
