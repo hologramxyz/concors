@@ -21,6 +21,7 @@ export function AttachmentDemo({ html, close }: { html: string; close: () => voi
         <WebView
           source={{ html }}
           incognito
+          autoManageStatusBarEnabled={false}
           originWhitelist={["*"]}
           onShouldStartLoadWithRequest={({ url }) =>
             url === "about:blank" || url.startsWith("data:text/html;base64,")
