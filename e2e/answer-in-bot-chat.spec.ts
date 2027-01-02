@@ -154,9 +154,10 @@ test("a request from a chat the bot started is answered once, in the bot's chat"
       ]);
       await page.screenshot({ path: info.outputPath("answered.png") });
       await button(page, "Tasks").click();
+      // The finished turn stays in Needs you until it is marked done, with its result, not the ask.
       await expect(
         page.getByRole("region", { name: "Needs you", exact: true }).locator("[data-session-card]"),
-      ).toHaveCount(0);
+      ).toContainText("The fixture test suite finished.");
       // Drawn again after a visit elsewhere, the card still knows the answer was given on it.
       await openRoom(page, "scout");
       await expect(job).toContainText("You allowed once");
@@ -171,7 +172,8 @@ test("a request from a chat the bot started is answered once, in the bot's chat"
       const card = page
         .getByRole("region", { name: "Needs you", exact: true })
         .locator("[data-session-card]");
-      await card.getByRole("button").filter({ hasText: "Storefront" }).click();
+      // The first chat's finished turn waits there too; the one to answer still asks.
+      await card.getByRole("button").filter({ hasText: "Decide whether to run" }).click();
       const review = page.getByRole("dialog", { name: "Review Needs you item" });
       await review.getByRole("button", { name: "Decline" }).click();
       await expect.poll(() => agent(second.id)?.answered?.[0]?.surface).toBe("tasks");

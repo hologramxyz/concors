@@ -260,8 +260,12 @@ export function TaskCard({
         </button>
         {dismissButton || (
           // Rows without the button keep its place, or their columns would sit further right. The
-          // phone gives the button 44px to tap, and the spacer the same.
-          <span aria-hidden className="mobile-row-spacer size-(--ds-size-control-sm) shrink-0" />
+          // phone gives the button 44px to tap, and the spacer the same. On a phone's narrow list
+          // the button sits under the age, out of the row's line, so there the spacer is gone.
+          <span
+            aria-hidden
+            className="mobile-row-spacer mobile-task-row-end size-(--ds-size-control-sm) shrink-0"
+          />
         )}
       </article>
     );
