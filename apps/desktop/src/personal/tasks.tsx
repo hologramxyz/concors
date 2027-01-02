@@ -425,6 +425,9 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
           data-task-groups={list ? "list" : "board"}
           className={cn(
             // Keep task controls clear of the floating bot dock.
+            // A running turn's clock is wider than an age. Every row makes room for it while one
+            // shows, so the columns line up from one group to the next.
+            "has-[[data-task-clock]]:[--task-age-width:calc(2*var(--ds-size-control-lg))]",
             "@container min-h-0 flex-1 overflow-auto py-ds-group pr-ds-gutter pl-ds-gutter sm:pb-12",
             // On a phone that gutter is a fifth of the row and cuts titles short. Rows run the
             // full width instead, and the last one scrolls up clear of the launcher.

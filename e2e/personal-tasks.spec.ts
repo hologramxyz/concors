@@ -556,6 +556,63 @@ test("answer a personal task and follow up in the same session without a team", 
     await button("Send message").click();
     await expect(page.getByRole("log")).toContainText("Hello from");
     await button("Tasks").click();
+    // List rows line up from one group to the next, though only some have a Mark done button:
+    // side by side when wide, stacked when narrow.
+    for (const width of [1360, 900]) {
+      await page.setViewportSize({ width, height: 850 });
+      await page.screenshot({ path: info.outputPath(`aligned-${width}.png`) });
+      for (const part of ["[data-task-title]", "[data-task-summary]", "time"]) {
+        const edges = async () => {
+          const boxes = await Promise.all(
+            ["Needs you", "In progress"].map((name) =>
+              page
+                .getByRole("region", { name, exact: true })
+                .locator("[data-session-card]")
+                .first()
+                .locator(part)
+                .boundingBox(),
+            ),
+          );
+          // The time ends at the same place; the rest starts at the same place.
+          return boxes.map((box) => box && (part === "time" ? box.x + box.width : box.x));
+        };
+        await expect
+          .poll(
+            async () => {
+              const [first, second] = await edges();
+              return first == null || second == null ? null : Math.abs(first - second);
+            },
+            { message: `${part} at ${width}px` },
+          )
+          .toBeLessThan(1);
+      }
+    }
+    // The phone's stylesheet gives every button 44px to tap, Mark done included. Rows without
+    // the button keep that much room too, so titles start at the same place in both groups.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await button("Collapse sidebar").click();
+    const phone = await page.addStyleTag({ path: "apps/desktop/src/mobile/mobile.css" });
+    for (const scheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      for (const part of ["[data-task-title]", "[data-task-summary]"]) {
+        const starts = await Promise.all(
+          ["Needs you", "In progress"].map(async (name) => {
+            const row = page
+              .getByRole("region", { name, exact: true })
+              .locator("[data-session-card]")
+              .first();
+            return (await row.locator(part).boundingBox())?.x;
+          }),
+        );
+        const [first = NaN, second = NaN] = starts;
+        expect(Math.abs(first - second), `${part} on a phone`).toBeLessThan(1);
+      }
+      await page.screenshot({ path: info.outputPath(`aligned-phone-${scheme}.png`) });
+    }
+    await page.emulateMedia({ colorScheme: "light" });
+    await phone.evaluate((style) => style.remove());
+    await button("Expand sidebar").click();
+    await page.setViewportSize({ width: 1360, height: 850 });
     await button("Display options").click();
     await button("Board").click();
     const working = page.getByRole("region", { name: "In progress", exact: true });
