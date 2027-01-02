@@ -48,16 +48,17 @@ export function blockAcross(row: Element, line: number, depth = 8) {
       until = index;
       break;
     }
-    const { display, position, overflowY } = getComputedStyle(child);
+    const { display, position, overflowY, maxHeight } = getComputedStyle(child);
     // Text runs move sideways when their paragraph rewraps, and a code block's header sticks to
     // the top of the chat: neither is a place in the message. What holds them is.
     if (display.startsWith("inline") || (position !== "static" && position !== "relative")) break;
     path.push(index);
     block = child;
-    // What scrolls by itself (a tool's output) moves its lines without the chat moving. A table
-    // that only scrolls sideways reports the same overflow, and does not.
+    // What scrolls by itself (a tool's output) moves its lines without the chat moving, and so
+    // does what will once a narrower pane makes it taller than it is allowed to be. A table that
+    // only scrolls sideways reports the same overflow, and never does.
     const scrolls = overflowY === "auto" || overflowY === "scroll";
-    if (scrolls && child.scrollHeight > child.clientHeight + 1) break;
+    if (scrolls && (maxHeight !== "none" || child.scrollHeight > child.clientHeight + 1)) break;
   }
   return path.length ? { path, block, until } : undefined;
 }
