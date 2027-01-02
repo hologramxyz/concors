@@ -122,7 +122,8 @@ interface Props {
   reply?: Reply;
   viewer?: boolean;
   offline?: boolean;
-  readOnly?: boolean;
+  /** The machine is connected again and has not sent its projects yet. */
+  unready?: boolean;
   repliedAt?: string;
   width?: number;
   /** A button outside the card that stops the task, as stopping it from the coding chat would. */
@@ -137,7 +138,7 @@ function Card({
   reply = "ok",
   viewer = false,
   offline = false,
-  readOnly = false,
+  unready = false,
   repliedAt,
   width = 560,
   stoppable = false,
@@ -202,7 +203,7 @@ function Card({
     },
     agents: stopped ? chats.map((c) => ({ ...c, pending: [], status: "interrupted" })) : chats,
     // As in the app: nothing on a machine can be changed while its connection is down.
-    canEdit: !readOnly && !offline,
+    canEdit: !unready && !offline,
   } as unknown as Source;
   const home = state.home.data;
   if (!home) throw new Error("Missing team home fixture");
@@ -454,6 +455,14 @@ export const Offline: Story = {
     await expect(request.queryByText(/not answer for it/)).toBeNull();
     await expect(request.getByRole("button", { name: "Allow once" })).toBeDisabled();
     await expect(request.getByRole("button", { name: "Decline" })).toBeDisabled();
+  },
+};
+
+// The machine answers again before it has sent its projects: still away, not a chat to only read.
+export const Reconnected: Story = {
+  args: { chats: [chat([approval()])], unready: true },
+  play: async (context) => {
+    await Offline.play?.(context);
   },
 };
 

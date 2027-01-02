@@ -203,6 +203,20 @@ test("a plain chat the bot started is answered on its line in the bot's chat", a
         ...mockMessage("started", { botId: "scout" }, "I started a coding chat in Storefront.", 5),
       },
     ];
+    // The app's line to the machine, so it can be cut. While it is away the machine answers a new
+    // line but its projects do not arrive, as on a slow network: connected, with nothing to change.
+    let back: Promise<null> | undefined;
+    const lines = new Set<{ close(): Promise<void> | void }>();
+    await page.routeWebSocket("ws://127.0.0.1:7429/ws", (client) => {
+      lines.add(client);
+      const server = client.connectToServer();
+      client.onMessage((message) => server.send(message));
+      server.onMessage((message) => {
+        const held = back && (JSON.parse(String(message)) as { type?: string }).type;
+        if (back && held === "workspace.snapshot") void back.then(() => client.send(message));
+        else client.send(message);
+      });
+    });
     await openMockTeam(page, { design: [], scout }, "public", {}, team);
     await page.route(/\/api\/v1\/team\/[^/]+\/rooms\/scout(\?.*)?$/, (route) => {
       if (route.request().method() !== "GET") return route.fallback();
@@ -273,6 +287,25 @@ test("a plain chat the bot started is answered on its line in the bot's chat", a
       await page.emulateMedia({ colorScheme: theme });
       await page.screenshot({ path: info.outputPath(`plain-request-${theme}.png`) });
     }
+    // A machine that is away is not a chat the person may only read: the offline line and the
+    // disabled answers stay until it is back, past the moment the line itself is up again.
+    const { promise, resolve: resume } = Promise.withResolvers<null>();
+    back = promise;
+    for (const socket of lines) await socket.close();
+    const offline = request.getByText("Offline. Reconnect to answer.");
+    await expect(offline).toBeVisible();
+    for (const wait of [4_000, 4_000]) {
+      await page.waitForTimeout(wait);
+      await expect(offline).toBeVisible();
+      await expect(request.getByRole("button", { name: "Allow once" })).toBeDisabled();
+      await expect(request.getByText(/not answer for it/)).toHaveCount(0);
+    }
+    resume(null);
+    back = undefined;
+    await expect(request.getByRole("button", { name: "Allow once" })).toBeEnabled({
+      timeout: 30_000,
+    });
+    await expect(offline).toHaveCount(0);
     await request.getByRole("button", { name: "Allow once" }).click();
     await expect(line.getByText("You allowed once")).toBeVisible();
     await expect(line.getByRole("button", { name: "Allow once" })).toHaveCount(0);
