@@ -168,11 +168,11 @@ for (const native of [false, true]) {
     const trigger = ui.getByRole("button", { name: "Browse your messages", exact: true });
     await expect(trigger).toBeVisible();
     await expect(trigger).toHaveCSS("backdrop-filter", native ? "none" : /blur\(24px\)/);
-    // The chat scrolls under the header's one row of buttons and is gone at its foot: the status
-    // bar's 59 and the row's 68, less the 12 the fade's own mask takes.
+    // The chat scrolls behind the header's one row of buttons to the screen's edge: its fade begins
+    // a header's height (the status bar's 59 and the row's 68) above the edge, so it only dims.
     expect(
       await chat.evaluate((el) => getComputedStyle(el).getPropertyValue("--edge-inset-start")),
-    ).toBe("115px");
+    ).toBe("-127px");
     await expect(chat).toHaveAttribute("data-edge-fade", "small");
     const log = ui.getByRole("log", { name: "Chat timeline" });
     await log.evaluate(

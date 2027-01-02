@@ -130,6 +130,10 @@ export function MobileTabStrip({
   const agents = useAgents();
   const groups = projectTabs(project, agents);
   const entries = groups.flatMap((group) => group.panes);
+  // The change's size needs room to give: beside the clock there is none, and with the tabs in an
+  // open sidebar the row has no name to shorten, so the size would push Changes over the sidebar's
+  // button.
+  const changesIcon = changesAside || (newTabAlone && !titled);
   const changes = useChangeSummary(
     pane?.profile === "chat" ? agents.find((agent) => agent.id === pane.sessionId) : undefined,
     true,
@@ -374,7 +378,8 @@ export function MobileTabStrip({
             <button
               type="button"
               data-tab-title
-              className="mobile-tap-target flex max-w-full items-center gap-ds-1 text-left"
+              // The chat runs behind this row, so the name stands on glass like the buttons.
+              className="mobile-tap-target mobile-glass flex max-w-full items-center gap-ds-1 px-ds-3 text-left"
               aria-haspopup="dialog"
               aria-description="Tab actions"
               onClick={() => openMenu(current.tab.id, current.pane.id)}
@@ -389,11 +394,14 @@ export function MobileTabStrip({
           <ChangesToggle
             sessionId={pane.sessionId}
             className={
-              changesAside
+              changesIcon
                 ? "mobile-tab-strip-new mobile-icon mobile-glass"
-                : "mobile-tab-strip-new"
+                : newTabAlone
+                  ? // Glass without the icon's fixed width: here it still shows the change's size.
+                    "mobile-tab-strip-new mobile-glass"
+                  : "mobile-tab-strip-new"
             }
-            summary={changesAside ? null : changes}
+            summary={changesIcon ? null : changes}
           />
         )}
         <button
