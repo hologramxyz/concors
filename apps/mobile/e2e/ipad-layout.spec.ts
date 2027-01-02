@@ -616,6 +616,29 @@ test("a closed iPhone Duo held upright moves between the chat, the bots and Task
   await expect(ui.locator(".mobile-header .mobile-strip-more")).toHaveCount(0);
   const menu = await ui.locator("#mobile-sidebar-toggle").boundingBox();
   expect(menu).toMatchObject({ x: pill.x + 4, y: 164 });
+  // Filter and view stand on the title's row and end where the groups do, so no row of their own
+  // is left empty above the first group.
+  const title = await ui.locator(".mobile-header h1").boundingBox();
+  const view = await ui.getByRole("group", { name: "Personal task view" }).boundingBox();
+  const group = await ui.locator("[data-team-page] section").first().boundingBox();
+  if (!title || !view || !group) throw new Error("Tasks has no title, view or group on screen");
+  expect(Math.abs(view.y + view.height / 2 - (title.y + title.height / 2))).toBeLessThanOrEqual(1);
+  expect(view.x + view.width).toBe(group.x + group.width);
+  expect(group.y - (view.y + view.height)).toBeLessThan(44);
+  expect(group.y).toBeGreaterThanOrEqual(view.y + view.height);
+  // The first group starts where the title's row ends, less 16pt of the row's foot, with no padding
+  // of the list's own over it.
+  const header = await ui.locator(".mobile-header").boundingBox();
+  expect(group.y).toBe((header?.y ?? 0) + (header?.height ?? 0) - 16);
+  // Nothing of it is cut off, nor of its focus ring: the list it scrolls in starts 4pt over it.
+  const room = await ui.locator("[data-task-groups]").boundingBox();
+  expect(room?.y).toBe(group.y - 4);
+  // The group's name starts on the title's edge, 4pt into the title's box.
+  const mark = await ui.locator("[data-team-page] section h3 svg").first().boundingBox();
+  expect(mark?.x).toBe(title.x + 4);
+  await ui.getByRole("group", { name: "Personal task view" }).getByRole("button").first().click();
+  await expect(ui.getByPlaceholder("Add filter…")).toBeVisible();
+  await page.keyboard.press("Escape");
   await page.screenshot({ path: test.info().outputPath("places-tasks.png") });
 
   // The bots open as a sheet with the pill still there, the bots marked.

@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import type { TaskStage, TeamView } from "@concors/api-client";
 import { cn } from "cn";
 import { CompactLayoutContext } from "@/components/compact-layout";
-import { WindowBandContext } from "@/window/band";
+import { usePageActions, WindowBandContext } from "@/window/band";
 import { useWindowChrome } from "@/window/context";
 import { linkedSession } from "@/agents/linked-session";
 import { SessionLink } from "@/agents/session-link";
@@ -82,6 +82,7 @@ export function TeamHeader({
   overlay = false,
   shrinkActions = false,
   keepTitle = false,
+  ownRow = false,
   children,
 }: {
   icon?: ReactNode;
@@ -97,14 +98,31 @@ export function TeamHeader({
   shrinkActions?: boolean;
   /** A short title stays whole in a narrow window: the selector beside it gives way instead. */
   keepTitle?: boolean;
+  /** The row stays in the page, which something is drawn over (a thread over its channel on a
+   *  phone): controls on the title's row would show through and act on what can't be seen. */
+  ownRow?: boolean;
   children?: ReactNode;
 }) {
   // The phone's own header already names the page; here only the page's controls remain.
   const compact = useContext(CompactLayoutContext);
   const windowChrome = useWindowChrome();
   const band = useContext(WindowBandContext);
+  const actions = usePageActions();
   if (compact && ((!children && !selector) || phone === "hidden"))
     return <h2 className="sr-only">{title}</h2>;
+  if (compact && actions && !overlay && !ownRow)
+    return (
+      <>
+        <h2 className="sr-only">{title}</h2>
+        {createPortal(
+          <>
+            {selector}
+            <div className="flex shrink-0 items-center gap-1">{children}</div>
+          </>,
+          actions,
+        )}
+      </>
+    );
   const content = (
     <>
       {!compact && icon}

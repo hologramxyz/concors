@@ -2851,3 +2851,41 @@ body {
   :is(#mobile-sidebar-toggle, .mobile-strip-more, .mobile-places) {
   display: none;
 }
+
+/* A page's controls at the end of its title's row, on a closed Duo held upright (parts.tsx:
+   TeamHeader). The title gives way to them. */
+.mobile-page-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 70%;
+  /* They end where the page under them does. */
+  margin-right: var(--ds-layout-gutter);
+  pointer-events: auto;
+}
+/* With the controls up on the title's row, the row's own height is the space over the first group
+   (personal/tasks.tsx). */
+:root[data-clock-strip] .mobile-pane [data-task-groups] {
+  padding-top: 0;
+}
+/* A list's groups and rows start on the title's edge: their own 12pt inset comes out of the page's
+   gutter. A board's columns are cards, and keep it. */
+:root[data-clock-strip] .mobile-pane [data-task-groups="list"] {
+  padding-left: calc(var(--ds-layout-gutter) - var(--ds-space-3));
+}
+/* The title row's foot comes off over a list too, all but 8pt: a group's name has its own space
+   inside its 44pt row. The pane gives the room up, so nothing of the list is drawn under its edge. */
+:root[data-clock-strip]
+  .mobile-main:not(:has(.mobile-notice))
+  .mobile-pane:has([data-task-groups="list"]) {
+  padding-top: calc(
+    var(--mobile-header-height) + var(--mobile-strip-height) - var(--ds-space-4) - var(--ds-space-1)
+  );
+}
+/* 4pt of that is the list's own, over its first group: room for the group's focus ring, which is
+   drawn outside it. */
+:root[data-clock-strip] .mobile-pane [data-task-groups="list"] {
+  padding-top: var(--ds-space-1);
+}

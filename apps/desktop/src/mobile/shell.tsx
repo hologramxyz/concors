@@ -1,3 +1,4 @@
+import { setPageActions } from "@/window/band";
 import { EmptyState } from "@/components/ui/empty-state";
 import { MachineIcon } from "@/machines/machine-icon";
 import { MobileFleet, IndexedProjects } from "./fleet";
@@ -1453,6 +1454,11 @@ function MobileWorkspaceContent({
                                 <h1 className="min-w-0 flex-1 truncate text-base font-medium">
                                   Project
                                 </h1>
+                              )}
+                              {/* Upright, a page's title has its row to itself, so the page's
+                                  controls stand at the end of it. */}
+                              {strip && page && (
+                                <div ref={setPageActions} className="mobile-page-actions" />
                               )}
                               <WorkspaceBotDock
                                 machine={host.machineId ?? ""}
