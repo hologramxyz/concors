@@ -3,6 +3,7 @@ import { ApiError, type ChatSnapshot } from "@concors/api-client";
 import type { DaemonConnection } from "@concors/daemon-client";
 import {
   WATCH_ACTIVITY_CAPABILITY,
+  WATCH_BOT_START_CAPABILITY,
   WATCH_EXPORT_CAPABILITY,
   type WatchTarget,
 } from "@concors/protocol";
@@ -18,6 +19,14 @@ export function canWatch(
     connection?.state.status === "ready" &&
     !!connection.state.daemon.capabilities?.includes(WATCH_EXPORT_CAPABILITY) &&
     !!connection.workspace
+  );
+}
+
+/** An older machine shares a chat a bot started only with the channel that asked for it. */
+export function sharesBotStarts(connection: DaemonConnection | null | undefined) {
+  return (
+    connection?.state.status === "ready" &&
+    !!connection.state.daemon.capabilities?.includes(WATCH_BOT_START_CAPABILITY)
   );
 }
 

@@ -185,6 +185,7 @@ describe("WebSocket handshake", () => {
           "bot-jobs-v1",
           "chat-watch-export-v1",
           "chat-watch-activity-v1",
+          "chat-watch-bot-start-v1",
           "personal-agent-bots-v2",
           "workspace-private-bots-v1",
           "agent-resume-sessions",

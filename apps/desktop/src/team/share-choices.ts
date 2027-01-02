@@ -18,8 +18,9 @@ export function channelChoices(sharing: Sharing, roomId: string) {
   return sharing.chats
     .filter(
       (c) =>
-        !c.actionId &&
-        (!c.roomId || c.roomId === roomId) &&
+        // The channel that asked a bot for the chat already holds it, on the bot's request.
+        !c.roomOnly &&
+        !(c.actionId && c.roomId === roomId) &&
         !visible.some((s) => s.machineId === c.machineId && s.sessionId === c.sessionId),
     )
     .sort((a, b) => Number(isLive(b.status)) - Number(isLive(a.status)));

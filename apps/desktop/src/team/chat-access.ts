@@ -18,8 +18,9 @@ export function useChatAccess(sessionId: string | undefined, machine: string | u
   const canShare =
     !!chat &&
     !!sharing &&
-    (sharing.channels.some((c) => !chat.roomId || chat.roomId === c.id) ||
-      (!chat.roomId && !!sharing.recipients?.length));
+    (chat.roomOnly
+      ? sharing.channels.some((c) => c.id === chat.roomId)
+      : sharing.channels.length > 0 || !!sharing.recipients?.length);
   return { sharing, machineId, shared, chat, canShare, first: shared?.[0] };
 }
 

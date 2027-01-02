@@ -89,7 +89,8 @@ const sharing: Sharing = {
   chats: [
     choice,
     { ...choice, sessionId: "build", title: "Build website", status: "working" },
-    { ...choice, sessionId: "bot", title: "Bot request", actionId: "request" },
+    { ...choice, sessionId: "bot", title: "Bot request", actionId: "request", roomId: ids.design },
+    { ...choice, sessionId: "started", title: "Prepare a release checklist", startedBy: ids.bot },
   ],
   destinations: [
     {
@@ -135,7 +136,7 @@ const given: ChatShare[] = [
   { ...share, id: "scout", hostId: ids.you, access: "steer", to: { kind: "bot", id: ids.bot } },
 ];
 
-function Header({ shared = false, everyone = false }) {
+function Header({ shared = false, everyone = false, sessionId = "launch" }) {
   return (
     <FleetContext
       value={{ sources: [], unavailable: [], focused: "local", visit: fn(), report: fn() }}
@@ -147,7 +148,7 @@ function Header({ shared = false, everyone = false }) {
         }}
       >
         <div className="flex w-full justify-end p-ds-2">
-          <ChatVisibility sessionId="launch" />
+          <ChatVisibility sessionId={sessionId} />
         </div>
       </SharingContext>
     </FleetContext>
@@ -276,6 +277,25 @@ export const ShareFromMenu: StoryObj = {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     // Focus goes back to what opened the menu, not to the sidebar.
     await waitFor(() => expect(canvas.getByRole("button", { name: "More" })).toHaveFocus());
+  },
+};
+
+/** A chat a bot started is its owner's, shared from the same control as their own. */
+export const BotStartedChat: StoryObj = {
+  render: () => <Header sessionId="started" />,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Only you" }));
+    const list = within(await screen.findByRole("group", { name: "Who has access" }));
+    await waitFor(() => expect(list.getByText("Owner")).toBeVisible());
+    const picker = within(screen.getByRole("dialog", { name: "Chat access" }));
+    await userEvent.click(picker.getByRole("button", { name: "Sam" }));
+    await userEvent.click(picker.getByRole("button", { name: "Share" }));
+    await expect(publish).toHaveBeenCalledWith(
+      expect.objectContaining({ sessionId: "started" }),
+      { kind: "person", id: ids.sam },
+      "read",
+      "",
+    );
   },
 };
 

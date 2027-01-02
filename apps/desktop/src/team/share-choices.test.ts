@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import type { ChatShare } from "@concors/api-client";
-import { sharedWithMe, shareRecipients, steerText } from "./share-choices";
+import { channelChoices, sharedWithMe, shareRecipients, steerText } from "./share-choices";
+import type { ShareChoice, Sharing } from "./share-types";
 
 const share = (over: Partial<ChatShare>): ChatShare => ({
   id: "share",
@@ -65,4 +66,23 @@ test("a private bot is offered with its Personal space, beside the team's people
     { kind: "bot", id: "scout", name: "scout", appearance: null, team: "personal" },
   ]);
   expect(shareRecipients(view, undefined, "me").some((r) => r.team)).toBe(false);
+});
+
+test("a channel's composer offers a bot-started chat except where the bot was asked for it", () => {
+  const chat = (over: Partial<ShareChoice>): ShareChoice => ({
+    machineId: "machine",
+    projectId: "project",
+    sessionId: "session",
+    title: "Fix the test",
+    projectName: "Website",
+    provider: "claude",
+    status: "idle",
+    ...over,
+  });
+  const asked = chat({ sessionId: "asked", actionId: "action", roomId: "room", startedBy: "bot" });
+  const old = chat({ ...asked, sessionId: "old", roomOnly: true });
+  const dm = chat({ sessionId: "dm", startedBy: "bot" });
+  const sharing = { user: "me", shares: [], chats: [asked, old, dm] } as unknown as Sharing;
+  expect(channelChoices(sharing, "room")).toEqual([dm]);
+  expect(channelChoices(sharing, "other")).toEqual([asked, dm]);
 });

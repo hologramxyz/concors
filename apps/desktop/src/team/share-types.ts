@@ -11,8 +11,13 @@ export interface ShareChoice {
   repository?: string | undefined;
   status: string;
   provider?: AgentProviderId | undefined;
+  /** The channel a bot started the chat from, and the request that started it. */
   roomId?: string | undefined;
   actionId?: string | undefined;
+  /** The bot that started the chat for its owner. */
+  startedBy?: string | undefined;
+  /** Its machine shares it only with `roomId`. */
+  roomOnly?: boolean | undefined;
 }
 
 export interface ShareMachine {
