@@ -123,6 +123,16 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
   const pill = await globalLauncher.boundingBox();
   expect(pill?.width).toBe(44);
   expect(pill?.height).toBeGreaterThan(44);
+  // The page is told how tall the rail is, so a list that scrolls under it can end above it.
+  const clearance = await globalLauncher.evaluate((rail) => {
+    const probe = document.createElement("div");
+    probe.style.height = "var(--bot-dock-clearance)";
+    rail.closest("[data-content-panel]")?.append(probe);
+    const height = probe.offsetHeight;
+    probe.remove();
+    return height;
+  });
+  expect(clearance).toBe(Math.round(pill?.height ?? 0) + 32);
   const stacked = await faces.evaluateAll((list) =>
     list.map((face) => face.getBoundingClientRect().y),
   );
