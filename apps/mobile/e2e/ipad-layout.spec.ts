@@ -628,6 +628,9 @@ test("a closed iPhone Duo held upright moves between the chat, the bots and Task
   // The first group starts where the title's row ends, with no padding of the list's own over it.
   const header = await ui.locator(".mobile-header").boundingBox();
   expect(group.y).toBe((header?.y ?? 0) + (header?.height ?? 0));
+  // The group's name starts on the title's edge, 4pt into the title's box.
+  const mark = await ui.locator("[data-team-page] section h3 svg").first().boundingBox();
+  expect(mark?.x).toBe(title.x + 4);
   await ui.getByRole("group", { name: "Personal task view" }).getByRole("button").first().click();
   await expect(ui.getByPlaceholder("Add filter…")).toBeVisible();
   await page.keyboard.press("Escape");
