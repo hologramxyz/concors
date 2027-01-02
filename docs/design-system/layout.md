@@ -63,7 +63,9 @@ control spacing. Widths, heights and icon sizes keep their own sizing rules.
 ## Side panels
 
 The band is the page's header. Side panels are part of the page and use the split-pane header at the top
-of the panel. The page's actions stay at the far right of the band, whether or not a panel is open.
+of the panel. The page's actions stay at the far right of the band, whether or not a panel is open. With bots
+placed top right (Appearance), that end of the band holds only the bots, and the page's actions
+follow its title and detail instead.
 
 A panel that opens beside a page or a pane (a thread, a sub-agent's details):
 

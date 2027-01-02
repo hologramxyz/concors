@@ -1,5 +1,5 @@
 import { mkdir } from "node:fs/promises";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expect, signedIn, test } from "./signed-in";
 import { seedProject } from "./support/projects";
 
@@ -297,4 +297,55 @@ test("Manage bots opens a connected bot's chat for its owner, and leaves others'
   await managing.getByRole("button", { name: "devin", exact: true }).click();
   await expect(managing).toBeHidden();
   await expect(chat).toBeVisible();
+});
+
+async function rectOf(locator: Locator) {
+  const found = await locator.boundingBox();
+  if (!found) throw new Error("not on screen");
+  return found;
+}
+
+test("with bots top right, a page's actions follow its title and leave that corner to the bots", async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signedIn(page, "Maya", undefined, { teamPilot: true, botPlacement: "top" });
+  await studio(page, ["orchestrator", "scribe", "research", "reviewer", "planner"]);
+  const header = page.locator("[data-page-header]");
+  const actions = header.locator("[data-page-actions]");
+  await expect(actions.getByRole("button").first()).toBeVisible();
+  const title = await rectOf(header.locator("[data-page-title]"));
+  const group = await rectOf(actions);
+  const bar = await rectOf(page.getByRole("group", { name: "Bots", exact: true }));
+  await expect(page.locator("[data-bot-face] [data-bot-avatar]")).toHaveCount(3);
+  // Beside the title, and well clear of the bots.
+  expect(group.x - (title.x + title.width)).toBeLessThan(80);
+  expect(bar.x - (group.x + group.width)).toBeGreaterThan(200);
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await page.screenshot({
+      path: testInfo.outputPath(`top-actions-${colorScheme}.png`),
+      animations: "disabled",
+    });
+  }
+  // A bot's full-page chat keeps to the same rule.
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.locator("[data-bot-face]").first().click();
+  await page.getByRole("button", { name: "Expand", exact: true }).click();
+  const star = header.getByRole("button", { name: "Star conversation", exact: true });
+  await expect(star).toBeVisible();
+  const chatTitle = await rectOf(header.locator("[data-page-title]"));
+  expect((await rectOf(star)).x - (chatTitle.x + chatTitle.width)).toBeLessThan(80);
+  await page.screenshot({
+    path: testInfo.outputPath("top-chat-light.png"),
+    animations: "disabled",
+  });
+  await page.getByRole("button", { name: "Tasks", exact: true }).click();
+  // Bottom right, the corner is free and the actions end the band as before.
+  await page.evaluate(() => localStorage.setItem("concors.bot-placement", "float"));
+  await page.reload();
+  await expect(actions.getByRole("button").first()).toBeVisible();
+  const end = await rectOf(actions);
+  const band = await rectOf(header);
+  expect(band.x + band.width - (end.x + end.width)).toBeLessThan(8);
 });
