@@ -13,6 +13,7 @@ import { ChatVisibility } from "@/team/share-controls";
 import { useChangeSummary } from "@/changes/change-summary";
 import { TabStrip } from "@/workspace/tab-strip";
 import { TabButton } from "@/workspace/tab-button";
+import { MessagesItem } from "./places";
 import { projectTabs, type PaneNode } from "./selection";
 import { WorkspaceActions } from "./workspace-actions";
 
@@ -503,6 +504,17 @@ export function MobileTabStrip({
             <RowMenuItem icon={<FolderOpen />} onSelect={onFiles}>
               Files
             </RowMenuItem>
+            {pane?.profile === "chat" && (
+              <MessagesItem
+                returnFocus={() =>
+                  requestAnimationFrame(() =>
+                    document
+                      .querySelector<HTMLElement>(".mobile-header [data-more-trigger]")
+                      ?.focus({ preventScroll: true }),
+                  )
+                }
+              />
+            )}
             {access && (
               <RowMenuItem
                 icon={access.shared ? <Eye /> : <Lock />}
