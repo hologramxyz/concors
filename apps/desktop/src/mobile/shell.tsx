@@ -1524,6 +1524,7 @@ function MobileWorkspaceContent({
                                   return (
                                     <MobileTabStrip
                                       project={project}
+                                      shareElsewhere={strip}
                                       tab={tab}
                                       pane={pane}
                                       shown={shownIds}

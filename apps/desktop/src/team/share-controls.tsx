@@ -1,5 +1,5 @@
 import { EmptyState } from "@/components/ui/empty-state";
-import { useContext, useState, type ReactNode } from "react";
+import { useContext, useRef, useState, type ReactNode } from "react";
 import { ChevronRight, Eye, EyeOff, GitFork, Lock, MessageSquare, Plus, X } from "lucide-react";
 import type { ChatShare, ShareAccess } from "@concors/api-client";
 import { useShareAction } from "./use-share-action";
@@ -267,12 +267,18 @@ export function ChatVisibility({
   machine,
   sharedOnly = false,
   surface,
+  parts,
 }: {
   sessionId: string;
   machine?: string | undefined;
   sharedOnly?: boolean;
   /** Something else opens it (a menu's row, see `useChatAccessRow`), so it has no button. */
   surface?: ChatAccessSurface | undefined;
+  /**
+   * Where the two stand apart (a closed Duo held upright): "marks" is only what the chat shows of
+   * itself (where it was forked from), "sheet" only Chat access, opened from somewhere else.
+   */
+  parts?: "marks" | "sheet" | undefined;
 }) {
   const { sharing, machineId, shared, chat, canShare, first } = useChatAccess(sessionId, machine);
   const [own, setOwn] = useState(false);
@@ -282,7 +288,7 @@ export function ChatVisibility({
   const { busy, error, run } = useShareAction();
   if (!machineId) return null;
   if (!shared)
-    return surface ? null : (
+    return surface || parts ? null : (
       <span className="text-xs text-fg-secondary">
         {shared === null ? "Sharing unavailable" : "Checking sharing…"}
       </span>
@@ -292,7 +298,7 @@ export function ChatVisibility({
   const visible = audienceSummary(shared);
   return (
     <>
-      {sharing && source && !source.revoked && (
+      {parts !== "sheet" && sharing && source && !source.revoked && (
         <Button
           size="sm"
           variant="ghost"
@@ -305,7 +311,7 @@ export function ChatVisibility({
           {!phone && <span className="truncate">Forked from {source.title}</span>}
         </Button>
       )}
-      {(first || canShare) && (
+      {parts !== "marks" && (first || canShare) && (
         <AccessSurface
           open={open}
           onOpenChange={setOpen}
@@ -408,16 +414,24 @@ function AccessSurface({
   children: ReactNode;
 }) {
   const phone = useContext(CompactLayoutContext);
+  const button = useRef<HTMLButtonElement>(null);
   if (phone)
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
-        {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
+        {trigger && (
+          <DialogTrigger asChild ref={button}>
+            {trigger}
+          </DialogTrigger>
+        )}
         <DialogContent
           aria-describedby={undefined}
           onCloseAutoFocus={(event) => {
-            if (!returnFocus) return;
+            // Its own button while that is still there; a tap does not always leave focus on it
+            // for the sheet to find, and a sheet with nothing to go back to picks the sidebar.
+            const back = returnFocus ? returnFocus() : button.current;
+            if (!returnFocus && !back?.isConnected) return;
             event.preventDefault();
-            returnFocus()?.focus({ preventScroll: true });
+            back?.focus({ preventScroll: true });
           }}
         >
           <DialogHeader>

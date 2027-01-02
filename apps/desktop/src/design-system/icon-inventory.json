@@ -677,7 +677,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 16
+    "uses": 17
   },
   {
     "name": "ExternalLink",
@@ -702,7 +702,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 10
+    "uses": 11
   },
   {
     "name": "EyeOff",
@@ -757,7 +757,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 8
+    "uses": 9
   },
   {
     "name": "FileImage",
@@ -844,7 +844,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 17
+    "uses": 18
   },
   {
     "name": "FolderPlus",
@@ -1198,7 +1198,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 16
+    "uses": 17
   },
   {
     "name": "LogIn",

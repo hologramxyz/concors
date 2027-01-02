@@ -187,6 +187,9 @@ test("share a chat with a teammate and a bot from a phone, and steer it from ano
     await expect(sheet.getByRole("group", { name: "Who has access" })).toBeVisible();
     await phone.screenshot({ path: info.outputPath("phone-access.png") });
     await phone.keyboard.press("Escape");
+    // Focus goes back to the button that opened the sheet, not to the sidebar's.
+    await expect(sheet).toHaveCount(0);
+    await expect(access).toBeFocused();
 
     // The teammate finds the chat in their own Projects and steers it from their phone.
     await asPerson(other, fixture.url, viewer);

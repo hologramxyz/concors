@@ -82,6 +82,7 @@ export function MobileTabStrip({
   newTabAlone = false,
   changesAside = false,
   onFiles,
+  shareElsewhere,
   titled = false,
 }: {
   project: WorkspaceProject;
@@ -109,6 +110,8 @@ export function MobileTabStrip({
    * then share one "…" menu, so the row keeps the sidebar button, the tab's name and the bots.
    */
   onFiles?: (() => void) | undefined;
+  /** Share is a row of a "…" elsewhere (a closed Duo held upright): the row keeps the chat's marks. */
+  shareElsewhere?: boolean | undefined;
 }) {
   const list = useRef<HTMLDivElement>(null);
   const changesSession = pane?.profile === "chat" ? pane.sessionId : undefined;
@@ -434,6 +437,7 @@ export function MobileTabStrip({
             <ChatVisibility
               key={agent.id}
               sessionId={agent.id}
+              parts={shareElsewhere ? "marks" : undefined}
               surface={
                 onFiles
                   ? {

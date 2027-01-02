@@ -2363,7 +2363,8 @@ body {
 }
 /* Glass to match the web header's controls, so it stays on web and Android beside them.
    Rows run the full width, so a narrower chat column would cost every message for one button. */
-.mobile-main:not(:has(.mobile-header [data-native-surface="true"])) .message-list-trigger {
+.mobile-main:not(:has(.mobile-header [data-native-surface="true"])) .message-list-trigger,
+.mobile-header:is([data-floating-buttons], [data-no-top-bar]) [data-chat-access] button {
   border-color: color-mix(in srgb, var(--border) 50%, transparent);
   box-shadow:
     inset 0 1px 0 #ffffff38,
@@ -2371,14 +2372,16 @@ body {
     0 1px 3px #00000008;
 }
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .mobile-main:not(:has(.mobile-header [data-native-surface="true"])) .message-list-trigger {
+  .mobile-main:not(:has(.mobile-header [data-native-surface="true"])) .message-list-trigger,
+  .mobile-header:is([data-floating-buttons], [data-no-top-bar]) [data-chat-access] button {
     background: color-mix(in srgb, var(--background) 38%, transparent);
     -webkit-backdrop-filter: blur(24px) saturate(1.6);
     backdrop-filter: blur(24px) saturate(1.6);
   }
 }
 @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
-  .mobile-main:not(:has(.mobile-header [data-native-surface="true"])) .message-list-trigger {
+  .mobile-main:not(:has(.mobile-header [data-native-surface="true"])) .message-list-trigger,
+  .mobile-header:is([data-floating-buttons], [data-no-top-bar]) [data-chat-access] button {
     background: var(--background);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
@@ -2475,13 +2478,26 @@ body {
     padding-right: 8px;
   }
 }
-.mobile-header[data-floating-buttons] .mobile-tab-strip-new[aria-label="Changes"] {
+.mobile-header[data-floating-buttons] .mobile-tab-strip-new[aria-label="Changes"],
+.mobile-header[data-floating-buttons] .mobile-tab-strip > [data-chat-access] {
   pointer-events: auto;
 }
+/* Who has the chat (Share, a bot's status, where it was forked from) stays in the row with
+   Changes: the tabs went to the sidebar, and these have nowhere else on a phone. */
 .mobile-header[data-floating-buttons]
   .mobile-tab-strip
-  > :not(.mobile-tab-strip-new[aria-label="Changes"]) {
+  > :not(.mobile-tab-strip-new[aria-label="Changes"], [data-chat-access]) {
   display: none;
+}
+/* They are as wide as what they say ("Shared", a bot's status), so the message button cannot count
+   its way past them: it stands after the sidebar's button instead. */
+.mobile-main:has(> .mobile-header[data-floating-buttons] [data-chat-access] button):not(
+    :has(.mobile-notice)
+  )
+  .mobile-pane
+  .message-list-trigger {
+  right: auto;
+  left: calc(max(12px, var(--mobile-safe-left)) + 54px);
 }
 :root:has(.mobile-header[data-floating-buttons]) {
   --mobile-floating-buttons: 1;
@@ -2643,8 +2659,25 @@ body {
   display: contents;
 }
 .mobile-header[data-no-top-bar]
-  :is(.mobile-header-space, .mobile-tab-strip > :not(.mobile-tab-strip-new[aria-label="Changes"])) {
+  :is(
+    .mobile-header-space,
+    .mobile-tab-strip > :not(.mobile-tab-strip-new[aria-label="Changes"], [data-chat-access])
+  ) {
   display: none;
+}
+/* Who has the chat (Share, a bot's status, where it was forked from) has no bar to stand in and is
+   too wide for the strip, so it stands over the chat's top corner, beside the message button. */
+.mobile-header[data-no-top-bar] .mobile-tab-strip > [data-chat-access] {
+  position: absolute;
+  z-index: 30;
+  top: calc(var(--mobile-safe-top) + 12px);
+  right: calc(var(--mobile-safe-right) + 68px);
+  height: 44px;
+  pointer-events: auto;
+}
+/* Upright, the message button is behind "…" and the corner is free. */
+.mobile-header[data-no-top-bar][data-places] .mobile-tab-strip > [data-chat-access] {
+  right: calc(var(--mobile-safe-right) + 16px);
 }
 .mobile-header[data-no-top-bar]
   :where(

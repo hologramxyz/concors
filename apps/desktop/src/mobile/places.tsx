@@ -1,8 +1,19 @@
-import { cloneElement, isValidElement, type ReactElement, type ReactNode } from "react";
-import { Ellipsis, FileDiff, FolderOpen, Home, SquareKanban, TextSearch } from "lucide-react";
+import { cloneElement, isValidElement, useState, type ReactElement, type ReactNode } from "react";
+import {
+  Ellipsis,
+  Eye,
+  FileDiff,
+  FolderOpen,
+  Home,
+  Lock,
+  SquareKanban,
+  TextSearch,
+} from "lucide-react";
 import { toggleChanges } from "@/changes/open";
 import { DialogClose } from "@/components/ui/dialog";
 import { RowMenuItem, RowMenuSheet } from "@/components/row-menu-sheet";
+import { useChatAccessRow } from "@/team/chat-access";
+import { ChatVisibility } from "@/team/share-controls";
 import { useTeam } from "@/team/state";
 
 type Place = "home" | "bots" | "tasks";
@@ -117,6 +128,53 @@ export function ChatMore({
   session: string | undefined;
   onFiles: () => void;
 }) {
+  const access = useChatAccessRow(session);
+  const [accessOpen, setAccessOpen] = useState(false);
+  // The sheet goes with its row: another chat, or nothing left to share, must not find it open.
+  const accessKey = access ? session : undefined;
+  const [accessFor, setAccessFor] = useState(accessKey);
+  if (accessFor !== accessKey) {
+    setAccessFor(accessKey);
+    setAccessOpen(false);
+  }
+  return (
+    <>
+      {session && (
+        <ChatVisibility
+          key={session}
+          sessionId={session}
+          parts="sheet"
+          surface={{
+            open: accessOpen,
+            onOpenChange: setAccessOpen,
+            // "…" opened it, so focus goes back there.
+            returnFocus: () => document.querySelector<HTMLElement>(".mobile-strip-more"),
+          }}
+        />
+      )}
+      <ChatMoreMenu session={session} onFiles={onFiles}>
+        {access && (
+          <RowMenuItem
+            icon={access.shared ? <Eye /> : <Lock />}
+            onSelect={() => setAccessOpen(true)}
+          >
+            {access.label}
+          </RowMenuItem>
+        )}
+      </ChatMoreMenu>
+    </>
+  );
+}
+
+function ChatMoreMenu({
+  session,
+  onFiles,
+  children,
+}: {
+  session: string | undefined;
+  onFiles: () => void;
+  children: ReactNode;
+}) {
   return (
     <RowMenuSheet
       label="More"
@@ -133,6 +191,7 @@ export function ChatMore({
         </RowMenuItem>
       )}
       {session && <MessagesItem />}
+      {children}
     </RowMenuSheet>
   );
 }
