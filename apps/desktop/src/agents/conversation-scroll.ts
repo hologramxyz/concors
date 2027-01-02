@@ -69,6 +69,8 @@ export function useConversationScroll(
   // A chat that got shorter may end before the message being read can stand where it did. The
   // position is kept, not replaced by the end it was pushed to, so a later layout can return to it.
   const displaced = useRef(false);
+  // The viewport's width when the reading position was last taken.
+  const measured = useRef(0);
   const jumping = useRef(false);
   const restored = useRef<{ history: ConversationHistory; reset: number } | null>(null);
   const newer = useRef(hasNewer);
@@ -115,6 +117,7 @@ export function useConversationScroll(
   const remember = useCallback(() => {
     const viewport = scroll.current;
     if (!viewport?.clientHeight) return;
+    measured.current = viewport.clientWidth;
     if (following.current && !newer.current) {
       anchor.current = null;
       readingPositions.delete(history);
@@ -237,7 +240,9 @@ export function useConversationScroll(
     )
       displaced.current = true;
     if (user) displaced.current = false;
-    else if (displaced.current) {
+    // A pane dragged narrower has rewrapped again by the time the last hold's scroll event is
+    // heard: what is on screen now is not where the reader is, until the resize puts them back.
+    else if (displaced.current || (anchor.current && viewport.clientWidth !== measured.current)) {
       lastTop.current = viewport.scrollTop;
       return;
     }
