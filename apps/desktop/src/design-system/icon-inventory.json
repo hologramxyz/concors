@@ -1770,6 +1770,7 @@
   {
     "name": "Sparkles",
     "sizes": [
+      "14",
       "20",
       "inherits"
     ],
@@ -1777,7 +1778,7 @@
       "inherits",
       "text-fg-primary"
     ],
-    "uses": 2
+    "uses": 3
   },
   {
     "name": "Square",
