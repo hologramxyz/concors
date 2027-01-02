@@ -118,17 +118,21 @@ function MessagesItem() {
 
 /**
  * "…" under the clock on a closed Duo held upright: what acts on the chat on screen, so the strip
- * keeps one button for all of it and the pill at its foot has the room.
+ * keeps one button for all of it and the pill at its foot has the room. A phone's row shows it
+ * while a bot's status is there, which leaves no room for files, changes and messages (mobile.css).
  */
 export function ChatMore({
   session,
   onFiles,
+  share = true,
 }: {
   /** The chat on screen, whose changes and messages it opens; none on a terminal. */
   session: string | undefined;
   onFiles: () => void;
+  /** Whether Share is one of its rows: not where the row keeps its own Share button. */
+  share?: boolean;
 }) {
-  const access = useChatAccessRow(session);
+  const access = useChatAccessRow(share ? session : undefined);
   const [accessOpen, setAccessOpen] = useState(false);
   // The sheet goes with its row: another chat, or nothing left to share, must not find it open.
   const accessKey = access ? session : undefined;
@@ -139,7 +143,7 @@ export function ChatMore({
   }
   return (
     <>
-      {session && (
+      {session && share && (
         <ChatVisibility
           key={session}
           sessionId={session}

@@ -2499,15 +2499,15 @@ body {
   right: auto;
   left: calc(max(12px, var(--mobile-safe-left)) + 54px);
 }
-/* A bot's status beside Share fills the row on a phone, so the message button drops under the
-   sidebar's button instead of standing behind the status. */
-.mobile-main:has(> .mobile-header[data-floating-buttons] [data-chat-access] button ~ button):not(
-    :has(.mobile-notice)
-  )
+/* A bot's status fills the row on a phone: with it, files, changes and the message button have no
+   room, and go behind "…" as they do on a closed Duo. Nothing moves down onto the chat. */
+.mobile-header[data-floating-buttons]:not(:has([data-bot-work])) .mobile-strip-more,
+.mobile-header[data-floating-buttons]:has([data-bot-work])
+  :is(#mobile-files-toggle, .mobile-tab-strip-new[aria-label="Changes"]),
+.mobile-main:has(> .mobile-header[data-floating-buttons] [data-bot-work])
   .mobile-pane
   .message-list-trigger {
-  top: calc(var(--mobile-header-top) + 66px);
-  left: max(12px, var(--mobile-safe-left));
+  display: none;
 }
 :root:has(.mobile-header[data-floating-buttons]) {
   --mobile-floating-buttons: 1;
@@ -2685,9 +2685,33 @@ body {
   height: 44px;
   pointer-events: auto;
 }
-/* Upright, the message button is behind "…" and the corner is free. */
+/* Upright, the strip has room under "…": a bot's status is its avatar there, with the dot when it
+   needs the person, and a fork's mark stands under it. Neither covers a message. */
 .mobile-header[data-no-top-bar][data-places] .mobile-tab-strip > [data-chat-access] {
-  right: calc(var(--mobile-safe-right) + 16px);
+  top: calc(var(--mobile-clock-strip-top) + 104px);
+  right: var(--mobile-clock-strip-inset);
+  flex-direction: column;
+  gap: 8px;
+  height: auto;
+}
+.mobile-header[data-no-top-bar][data-places] [data-chat-access] button {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 9999px;
+  /* The dot stands on the circle's edge, as on the bots' button. */
+  overflow: visible;
+}
+.mobile-header[data-no-top-bar][data-places] [data-bot-work] > :is(.truncate, svg:last-of-type) {
+  display: none;
+}
+.mobile-header[data-no-top-bar][data-places] [data-bot-needs] {
+  display: contents;
+}
+.mobile-header[data-no-top-bar][data-places] [data-bot-needs] > span {
+  top: 5px;
+  right: 5px;
 }
 .mobile-header[data-no-top-bar]
   :where(
@@ -2880,6 +2904,23 @@ body {
   [data-chat-latest] {
   inset-block: calc(var(--mobile-clock-strip-top) + 104px) auto;
 }
+/* A bot's status and a fork's mark come before it. */
+:root[data-clock-strip]:has(.mobile-header[data-places] [data-chat-access] button):not(
+    :has(.mobile-pane form[data-expanded="true"])
+  )
+  .mobile-pane
+  [aria-label="Agent conversation"]
+  [data-chat-latest] {
+  inset-block: calc(var(--mobile-clock-strip-top) + 156px) auto;
+}
+:root[data-clock-strip]:has(.mobile-header[data-places] [data-chat-access] button ~ button):not(
+    :has(.mobile-pane form[data-expanded="true"])
+  )
+  .mobile-pane
+  [aria-label="Agent conversation"]
+  [data-chat-latest] {
+  inset-block: calc(var(--mobile-clock-strip-top) + 208px) auto;
+}
 /* Three 44pt places 4pt apart inside a hairline, centred on the clock like the buttons above, its
    foot level with the reply box's. Placed from the screen's height: the header it is in has none. */
 .mobile-places {
@@ -2940,6 +2981,6 @@ body {
    with the buttons above. */
 :root:has(.mobile-pane form[data-expanded="true"])
   .mobile-header[data-places]
-  :is(#mobile-sidebar-toggle, .mobile-strip-more, .mobile-places) {
+  :is(#mobile-sidebar-toggle, .mobile-strip-more, .mobile-places, [data-chat-access]) {
   display: none;
 }

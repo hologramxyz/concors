@@ -223,9 +223,9 @@ test("share a chat with a teammate and a bot from a phone, and steer it from ano
     // A closed Duo held upright has no room for it beside the places: it is a row behind "…",
     // opens the same sheet, and hands focus back to "…".
     await phone.setViewportSize(closedDuo);
-    const more = ui.locator(".mobile-strip-more");
+    const strip = ui.locator(".mobile-strip-more");
     await expect(access).toBeHidden();
-    await more.click();
+    await strip.click();
     await ui
       .getByRole("dialog", { name: "More", exact: true })
       .getByRole("menuitem", { name: /^Shared with / })
@@ -234,7 +234,7 @@ test("share a chat with a teammate and a bot from a phone, and steer it from ano
     await phone.screenshot({ path: info.outputPath("duo-access.png") });
     await phone.keyboard.press("Escape");
     await expect(sheet).toHaveCount(0);
-    await expect(more).toBeFocused();
+    await expect(strip).toBeFocused();
     await phone.setViewportSize(handset.viewport);
     await expect(access).toBeVisible();
 
@@ -292,18 +292,22 @@ test("share a chat with a teammate and a bot from a phone, and steer it from ano
     await expect(sheet).toHaveCount(0, { timeout: 45000 });
     const bot = ui.getByRole("button", { name: /^reviewer / });
     await expect(bot).toBeVisible({ timeout: 45000 });
-    // Its status is as wide as what it says, and nothing in the row stands behind it.
+    // Its status is as wide as what it says and fills the row: files, changes and the chat's
+    // messages go behind "…" while it shows, and nothing moves down onto the chat.
     const messages = ui.getByRole("button", { name: "Browse your messages" });
-    await expect(messages).toBeVisible();
-    const box = (control: typeof bot) =>
-      control.evaluate((element) => {
-        const { left, right, top, bottom } = element.getBoundingClientRect();
-        return { left, right, top, bottom };
-      });
-    const [status, list] = [await box(bot), await box(messages)];
-    expect(
-      status.right <= list.left || list.right <= status.left || list.top >= status.bottom,
-    ).toBe(true);
+    const more = ui.locator(".mobile-strip-more");
+    for (const folded of [messages, ui.getByRole("button", { name: "Changes", exact: true })])
+      await expect(folded).toBeHidden();
+    await expect(ui.getByRole("button", { name: "Project files" })).toBeHidden();
+    await expect(access).toBeVisible();
+    await more.click();
+    const rows = ui.getByRole("dialog", { name: "More", exact: true }).getByRole("menuitem");
+    await expect(rows).toHaveText(["Files", "Changes", "Messages"]);
+    await phone.screenshot({ path: info.outputPath("phone-bot-more.png") });
+    await rows.filter({ hasText: "Messages" }).click();
+    await expect(ui.getByRole("dialog", { name: "Your messages" })).toBeVisible();
+    await phone.keyboard.press("Escape");
+    await expect(more).toBeFocused();
     await phone.screenshot({ path: info.outputPath("phone-bot-row.png") });
     await bot.click();
     const work = ui.getByRole("dialog", { name: "reviewer in this chat" });

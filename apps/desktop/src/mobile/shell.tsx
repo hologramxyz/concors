@@ -1482,8 +1482,9 @@ function MobileWorkspaceContent({
                                     : undefined
                                 }
                               />
-                              {strip && !page && project && (
+                              {(strip || floating) && !page && project && (
                                 <ChatMore
+                                  share={strip}
                                   session={
                                     pane?.profile === "chat"
                                       ? (pane.sessionId ?? undefined)
