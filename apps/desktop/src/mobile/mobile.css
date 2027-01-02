@@ -3019,6 +3019,17 @@ body {
 .mobile-place:disabled {
   opacity: var(--ds-opacity-40);
 }
+/* A page's title starts on the page's gutter, where its rows do, not on the header's own 12pt. */
+.mobile-header[data-places] h1 {
+  padding-left: calc(var(--ds-layout-gutter) - 12px);
+}
+/* The bots' sheet is a place like Tasks (team/bot-dock.tsx): its title stands where a page's does,
+   so nothing jumps between the two, and its "×" ends on the rows' edge (a 20pt glyph in 44pt). */
+:root[data-clock-strip] .mobile-bots-head {
+  height: calc(var(--mobile-header-height) + var(--mobile-strip-height));
+  padding-right: calc(var(--ds-layout-gutter) - 12px);
+  padding-left: var(--ds-layout-gutter);
+}
 /* Typed in, the reply box takes the strip's width and the keyboard its height: they step aside
    with the buttons above. */
 :root:has(.mobile-pane form[data-expanded="true"])
