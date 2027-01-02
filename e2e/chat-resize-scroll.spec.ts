@@ -240,8 +240,8 @@ test("a long reply read partway down stays on that line when its pane changes wi
     expect(atEnd.nested).toBeGreaterThan(0);
     expect(atEnd.nested).toBeLessThan(24);
     await toggleSplit(true);
-    await expect.poll(async () => (await item()).nested).toBeLessThan(48);
-    expect((await item()).nested).toBeGreaterThan(0);
+    // That line stays cut where it was, though the text before it wrapped to more lines.
+    await expect.poll(async () => Math.abs((await item()).nested - atEnd.nested)).toBeLessThan(3);
     await toggleSplit(false);
     await expect.poll(async () => Math.abs((await item()).nested - atEnd.nested)).toBeLessThan(3);
   } finally {

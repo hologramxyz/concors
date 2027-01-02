@@ -21,6 +21,8 @@ export interface Placed {
   top: number;
   width: number;
   height: number;
+  /** The height of one line of its text, when that is known. */
+  line: number;
 }
 
 /** Where a message stood, and the part of it the top of the viewport cut through: a paragraph,
@@ -67,7 +69,12 @@ export function blockAcross(row: Element, line: number, depth = 8) {
 export function placeOf(block: Element, until: number | undefined): Placed {
   const rect = block.getBoundingClientRect();
   const end = until === undefined ? undefined : block.children[until]?.getBoundingClientRect().top;
-  return { top: rect.top, width: rect.width, height: (end ?? rect.bottom) - rect.top };
+  return {
+    top: rect.top,
+    width: rect.width,
+    height: (end ?? rect.bottom) - rect.top,
+    line: Number.parseFloat(getComputedStyle(block).lineHeight) || 0,
+  };
 }
 
 function hasText(block: Element) {
@@ -84,9 +91,13 @@ export function blockAt(row: Element, path: number[]) {
 
 /** Where a remembered block's top belongs now. One cut by the top of the viewport and rewrapped
  * to another width keeps the same share of itself above the fold, so the line being read stays
- * put. One that only grew (a reply still being written) keeps its top: what was added is below
- * the reader. */
+ * put. Its last line is not part of that share: cut there, it stays cut there, however many
+ * lines the text before it became. One that only grew (a reply still being written) keeps its
+ * top: what was added is below the reader. */
 export function heldTop(saved: Placed, now: Pick<DOMRect, "width" | "height">) {
   if (saved.top >= 0 || !saved.height || Math.abs(now.width - saved.width) < 1) return saved.top;
-  return (saved.top * now.height) / saved.height;
+  const last = saved.line < saved.height && saved.line < now.height ? saved.line : 0;
+  const below = saved.height + saved.top;
+  if (below <= last) return below - now.height;
+  return (saved.top * (now.height - last)) / (saved.height - last);
 }
