@@ -2730,11 +2730,22 @@ body {
   --mobile-clock-strip-top: 164px;
   --mobile-clock-strip-inset: calc((var(--mobile-safe-right) - 44px) / 2 + 6px);
 }
-/* Files and changes are under "…"; the bots' button is in the pill, so the dock takes no room. */
+/* Files and changes are under "…", and so is message navigation wherever "…" is. A chat on a page
+   (a channel's, a bot's) has no "…", so its message navigation stands in that place instead. */
 .mobile-header[data-places] :is(#mobile-files-toggle, .mobile-tab-strip-new[aria-label="Changes"]),
-:root[data-clock-strip] .mobile-pane .message-list-trigger {
+:root[data-clock-strip]
+  .mobile-main:has(.mobile-header .mobile-strip-more)
+  .mobile-pane
+  .message-list-trigger {
   display: none;
 }
+:root[data-clock-strip]
+  .mobile-main:not(:has(.mobile-header .mobile-strip-more), :has(.mobile-notice))
+  .mobile-pane
+  .message-list-trigger {
+  top: calc(var(--mobile-clock-strip-top) + 52px);
+}
+/* The bots' button is in the pill, so the dock takes no room. */
 .mobile-header[data-places] [data-bot-dock] {
   display: contents;
 }
