@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import type { TaskStage, TeamView } from "@concors/api-client";
 import { cn } from "cn";
 import { CompactLayoutContext } from "@/components/compact-layout";
-import { PageActionsContext, WindowBandContext } from "@/window/band";
+import { usePageActions, WindowBandContext } from "@/window/band";
 import { useWindowChrome } from "@/window/context";
 import { linkedSession } from "@/agents/linked-session";
 import { SessionLink } from "@/agents/session-link";
@@ -103,7 +103,7 @@ export function TeamHeader({
   const compact = useContext(CompactLayoutContext);
   const windowChrome = useWindowChrome();
   const band = useContext(WindowBandContext);
-  const actions = useContext(PageActionsContext);
+  const actions = usePageActions();
   if (compact && ((!children && !selector) || phone === "hidden"))
     return <h2 className="sr-only">{title}</h2>;
   if (compact && actions && !overlay)
