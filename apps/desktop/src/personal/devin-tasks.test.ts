@@ -131,7 +131,11 @@ it("lists Grok tasks under their own agent, latest first beside Devin's", () => 
   const choices = taskChoices([], ["Devin", "Grok Bot"]);
   expect(choices.Agent.map((option) => option.name)).toEqual(["Devin", "Grok Bot"]);
   const order = { order: "Updated", reverse: false } as const;
-  expect(filterDevin(rows, { ...filters, Agent: "Grok Bot" }, order)).toEqual(grok);
+  // Done tasks show only when the Status filter asks for them.
+  expect(filterDevin(rows, { ...filters, Agent: "Grok Bot" }, order)).toEqual([grok[0]]);
+  expect(filterDevin(rows, { ...filters, Agent: "Grok Bot", Status: "Done" }, order)).toEqual([
+    grok[1],
+  ]);
   expect(filterDevin(rows, { ...filters, Agent: "Devin" }, order)).toEqual(devin);
   const byAgent = sectionsFor([], choices, filters, { group: "Agent", empty: false }, rows);
   expect(byAgent.map((g) => [g.title, g.sessions.length])).toEqual([
@@ -141,7 +145,11 @@ it("lists Grok tasks under their own agent, latest first beside Devin's", () => 
   const byStatus = sectionsFor([], choices, filters, { group: "Status", empty: false }, rows);
   expect(byStatus.map((g) => [g.title, g.sessions.map((s) => s.id)])).toEqual([
     ["In progress", ["message-a", session.id]],
-    ["Completed", ["message-b"]],
+  ]);
+  const done = { ...filters, Status: "Done" };
+  const byDone = sectionsFor([], choices, done, { group: "Status", empty: false }, rows);
+  expect(byDone.map((g) => [g.title, g.sessions.map((s) => s.id)])).toEqual([
+    ["Done", ["message-b"]],
   ]);
   const byMachine = sectionsFor([], choices, filters, { group: "Machine", empty: false }, rows);
   expect(byMachine.map((g) => g.title)).toEqual(["Grok Bot", "Devin"]);
