@@ -205,6 +205,44 @@ test("Ctrl+D dictates in the focused agent pane, preserves drafts, and remains t
   }
 });
 
+test("Escape stops the turn when the chat draws again while the press is handled", async ({
+  page,
+}) => {
+  // Added before the app's own key listeners, so the chat draws between this one and its own: one
+  // press of a button here stands in for whatever else changes the chat at that moment.
+  await page.addInitScript(() => {
+    window.addEventListener(
+      "keydown",
+      (event) => {
+        if (event.key !== "Escape") return;
+        document
+          .querySelector<HTMLElement>('[data-redraw-on-escape] [aria-label="Changes"]')
+          ?.click();
+      },
+      true,
+    );
+  });
+  const { composer, dispose } = await workspace(page);
+  try {
+    await composer.fill("hold this turn");
+    await composer.press("Enter");
+    const pane = page.getByRole("region", { name: "Agent pane", exact: true });
+    const stop = pane.getByRole("button", { name: "Interrupt agent" });
+    await expect(stop).toBeEnabled();
+    await composer.fill("Unsent draft");
+    await pane.evaluate((element) => element.setAttribute("data-redraw-on-escape", ""));
+    await page.keyboard.press("Escape");
+    await expect(pane.getByRole("button", { name: "Changes", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(stop).toHaveCount(0);
+    await expect(composer).toHaveValue("Unsent draft");
+  } finally {
+    await dispose();
+  }
+});
+
 test("Escape stops only the focused running agent, including from its header or during dictation", async ({
   page,
 }) => {
