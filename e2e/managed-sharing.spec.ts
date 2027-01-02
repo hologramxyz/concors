@@ -413,7 +413,7 @@ test("a teammate watches a live coding chat, forks privately and loses access on
           : route.fallback(),
       );
       await dialog.getByRole("button", { name: "Start request" }).click();
-      await expect(page.locator("[data-bot-job]")).toContainText("Step 1 of 2");
+      await expect(page.locator("[data-bot-task]")).toContainText("Step 1 of 2");
       // The fixture's "approve" trigger produces a pending echo test command.
       // Only the requester can resolve the decision, even in a shared thread.
       await Promise.all([button(page, "Tasks").click(), button(other, "Tasks").click()]);
@@ -424,7 +424,7 @@ test("a teammate watches a live coding chat, forks privately and loses access on
       await expect(pending(other).locator("[data-session-card]")).toHaveCount(0);
       await button(other, "release").click();
       await other.locator("[data-team-thread-summary]").click();
-      const job = other.locator("[data-bot-job]");
+      const job = other.locator("[data-bot-task]");
       await expect(job).toContainText("Step 1 of 2");
       await expect(job.getByRole("button")).toHaveCount(0);
       await decision.getByRole("button").filter({ hasText: "Website" }).click();
@@ -436,8 +436,8 @@ test("a teammate watches a live coding chat, forks privately and loses access on
       await page.screenshot({ path: testInfo.outputPath("decision.png") });
       await review.getByRole("button", { name: "Allow once" }).click();
       await expect(decision).toHaveCount(0);
-      await expect(job).toContainText("Done condition met.", { timeout: 30000 });
-      await expect(job).toContainText("Step 2 of 2");
+      // A finished task's card says how it ended; its steps are in the API's answer below.
+      await expect(job).toContainText("Done condition met", { timeout: 30000 });
       await expect(other.locator("[data-team-page]")).not.toContainText(
         "matches the package version",
       );
@@ -456,9 +456,10 @@ test("a teammate watches a live coding chat, forks privately and loses access on
         .getByLabel("Message", { exact: true })
         .fill("@reviewer start a QA session and create the release checklist");
       await button(page, "Send message").click();
-      const started = page.locator('[data-team-action="start_session"]');
+      // The chat the bot started shows as its task's card, which opens it.
+      const started = page.getByRole("group", { name: "Team QA", exact: true });
       await expect(started).toContainText("Done", { timeout: 30000 });
-      await started.locator("[data-bot-started-chat-card]").click();
+      await started.getByRole("button", { name: "Open Team QA", exact: true }).click();
       const pane = page.locator("[data-pane-id]");
       await expect(pane.getByRole("img", { name: "Started by reviewer" })).toBeVisible();
       await pane.getByRole("button", { name: "Only you", exact: true }).click();
