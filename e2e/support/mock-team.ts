@@ -137,10 +137,19 @@ export async function openMockTeam(
   visibility: "public" | "private" = "public",
   tasks?: object[],
   features: Record<string, boolean> = {},
+  /** The team's id, for what a machine records about it: a machine only takes a UUID. */
+  team = "northwind",
 ) {
   await signedIn(page, "Riley Park", undefined, { teamPilot: true });
   await page.addInitScript(() => localStorage.setItem("concors.mobile-app-ios.dismissed", "true"));
-  await mockTeam(page, messages, visibility, tasks, undefined, features);
+  await mockTeam(
+    page,
+    messages,
+    visibility,
+    tasks,
+    { team, design: "design", scout: "scout" },
+    features,
+  );
   await page.goto("/");
   const personal = page.getByRole("button", { name: "Workspace: Personal" });
   await personal.click();
