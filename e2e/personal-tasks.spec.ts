@@ -577,6 +577,8 @@ test("answer a personal task and follow up in the same session without a team", 
     await button("List").click();
     await waiting.getByRole("button").filter({ hasText: "Personal studio" }).click();
     await expect(dialog.getByRole("radio", { name: "Blue Use blue" })).toBeVisible();
+    // A question can be marked done from its review too, as from its row.
+    await expect(dialog.getByRole("button", { name: "Mark done", exact: true })).toBeVisible();
     await captureTaskPopup(page, info, "needs-you");
     await page.screenshot({ path: info.outputPath("answer.png") });
     await dialog.getByRole("radio", { name: "Blue Use blue" }).click();

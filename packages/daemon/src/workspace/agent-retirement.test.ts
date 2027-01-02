@@ -295,6 +295,11 @@ it("marks a chat's task done without counting it as activity, and moves it back"
     expect(store.agent(failed.id).done).toBe(true);
     agents["update"](failed.id, { turnId: "next", status: "failed" });
     expect(store.agent(failed.id).done).toBeUndefined();
+    // A retry that cannot start fails on the same turn, and is news all the same.
+    await request(agents, { kind: "done", sessionId: failed.id, done: true });
+    agents["fail"](failed.id, new Error("The agent could not start."));
+    expect(store.agent(failed.id)).toMatchObject({ error: "The agent could not start." });
+    expect(store.agent(failed.id).done).toBeUndefined();
 
     // So does a paused queue, until another follow-up joins it.
     const queued = (text: string) => ({
@@ -309,6 +314,17 @@ it("marks a chat's task done without counting it as activity, and moves it back"
     await request(agents, { kind: "done", sessionId: paused.id, done: true });
     expect(store.agent(paused.id).done).toBe(true);
     agents["update"](paused.id, { queue: [...store.agent(paused.id).queue!, queued("Two")] });
+    expect(store.agent(paused.id).done).toBeUndefined();
+    // The app's own follow-up is saved with its request, and brings the chat back the same way.
+    await request(agents, { kind: "done", sessionId: paused.id, done: true });
+    const added = await request(agents, {
+      kind: "queue-add",
+      sessionId: paused.id,
+      text: "Three",
+      attachments: [],
+    });
+    expect(added.outcome.status).toBe("ok");
+    expect(store.agent(paused.id).queue).toHaveLength(3);
     expect(store.agent(paused.id).done).toBeUndefined();
   } finally {
     await agents.close();
