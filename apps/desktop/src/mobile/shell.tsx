@@ -1,6 +1,7 @@
 import { EmptyState } from "@/components/ui/empty-state";
 import { MachineIcon } from "@/machines/machine-icon";
 import { MobileFleet, IndexedProjects } from "./fleet";
+import { SharedWithMe } from "@/team/shared-with-me";
 import type { Destination } from "@/machines/fleet-context";
 import type { Host } from "@/workspace/machines";
 import { channelKey } from "@/personal/channels";
@@ -1219,6 +1220,7 @@ function MobileWorkspaceContent({
                                 onCommand={command}
                               />
                               <IndexedProjects />
+                              <SharedWithMe />
                               <ManageTerminalsDialog
                                 open={background.managing}
                                 onOpenChange={background.setManaging}

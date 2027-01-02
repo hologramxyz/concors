@@ -149,9 +149,13 @@ function PublishSession({
                 message.text,
               ),
             },
-            crypto.randomUUID(),
+            // The message's own ID: a phone and a desktop open on the same chat both fetch it
+            // before either has acknowledged it, and the machine takes one request ID once.
+            message.id,
           );
-          if (sent.outcome.status === "error") break;
+          // Another device queued it under a different name for its sender: it is in, and
+          // refusing it here for good would hold back every message behind it.
+          if (sent.outcome.status === "error" && !/already used/i.test(sent.outcome.message)) break;
           delivered.current = [...delivered.current.slice(-99), message.id];
         }
       } catch (error) {

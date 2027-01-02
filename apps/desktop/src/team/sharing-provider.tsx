@@ -8,6 +8,7 @@ import {
   type StartChatShare,
 } from "@concors/api-client";
 import { ensureBotRoom } from "./bot-room";
+import { forkOrigin, rememberForkOrigin } from "./fork-origin";
 import { useProviders } from "./use-share-providers";
 
 import { api } from "@/auth/api";
@@ -395,25 +396,19 @@ function useTeamShares(
         throw new Error("Check the destination project and agent.");
       const title = ("Fork of " + s.title).slice(0, 100);
       const agent = await createShareSession(c, d, title, forkDraft(turns));
-      try {
-        localStorage.setItem(origin(d.machineId, agent.id), s.id);
-      } catch {
-        /* Optional backlink. */
-      }
+      rememberForkOrigin(origin(d.machineId, agent.id), s.id);
       fleet.visit(source.host, { kind: "agent", id: agent.id });
     },
     source(machine, id) {
-      try {
-        const key = localStorage.getItem(origin(machine, id));
-        return shares.find((s) => s.id === key && !s.revoked);
-      } catch {
-        return undefined;
-      }
+      const key = forkOrigin(origin(machine, id));
+      return shares.find((s) => s.id === key && !s.revoked);
     },
     clone(id) {
       fleet.visit(machine(id).source.host, { kind: "clone" });
     },
   };
+  // The phone's bridge does not carry artifacts yet, so it does not offer to save one.
+  if (!("saveShareArtifact" in api)) delete value.saveArtifact;
   if (!state.home.data?.chatDiscovery) {
     delete value.saveArtifact;
     value.artifacts = [];

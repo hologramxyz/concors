@@ -5,6 +5,8 @@ import type { MobileTarget } from "@concors/client-core";
 import type { WorkspaceOperation, WorkspaceProject, WorkspaceTab } from "@concors/protocol";
 import { useAgents } from "@/agents/context";
 import { ChangesToggle } from "@/changes/changes-toggle";
+import { SessionAssignment } from "@/team/session-assignment";
+import { ChatVisibility } from "@/team/share-controls";
 import { useChangeSummary } from "@/changes/change-summary";
 import { TabStrip } from "@/workspace/tab-strip";
 import { TabButton } from "@/workspace/tab-button";
@@ -127,10 +129,9 @@ export function MobileTabStrip({
   const agents = useAgents();
   const groups = projectTabs(project, agents);
   const entries = groups.flatMap((group) => group.panes);
-  const changes = useChangeSummary(
-    pane?.profile === "chat" ? agents.find((agent) => agent.id === pane.sessionId) : undefined,
-    true,
-  );
+  const agent =
+    pane?.profile === "chat" ? agents.find((agent) => agent.id === pane.sessionId) : undefined;
+  const changes = useChangeSummary(agent, true);
   const active = tab && pane ? paneKey(tab.id, pane.id) : undefined;
   const current = entries.find((entry) => paneKey(entry.tab.id, entry.pane.id) === active);
   const menuEntry =
@@ -381,6 +382,13 @@ export function MobileTabStrip({
               <ChevronDown aria-hidden className="size-ds-icon-xs shrink-0 text-fg-secondary" />
             </button>
           </h1>
+        )}
+        {/* Who has the chat, where desktop's pane header says it. */}
+        {pane?.profile === "chat" && agent && (
+          <div data-chat-access className="flex shrink-0 items-center">
+            <SessionAssignment key={"job-" + agent.id} agent={agent} />
+            <ChatVisibility key={agent.id} sessionId={agent.id} />
+          </div>
         )}
         {pane?.profile === "chat" && pane.sessionId && (
           <ChangesToggle

@@ -140,6 +140,7 @@ export {
 } from "./team.ts";
 export type { BotSetup, BotSetupInput } from "./team.ts";
 
+export { chatSnapshot, shareAccess } from "./chat-shares.ts";
 export type {
   ChatTurn,
   ChatSnapshot,

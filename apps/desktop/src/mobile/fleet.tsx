@@ -5,6 +5,7 @@ import { useAgents } from "@/agents/context";
 import { MachineScope } from "@/machines/fleet";
 import { FleetContext, useFleet, type Source, type Fleet } from "@/machines/fleet-context";
 import { useTeam } from "@/team/state";
+import { SharingProvider } from "@/team/sharing-provider";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { workspaceEntries } from "@/search/index";
 import { Folder, MessageSquare, Terminal } from "lucide-react";
@@ -79,7 +80,8 @@ export function MobileFleet({
           : { focused, sources, visit, report, unavailable: [] }
       }
     >
-      {children}
+      {/* Sharing on the phone is the desktop's: the same control, recipients and access. */}
+      <SharingProvider>{children}</SharingProvider>
     </FleetContext>
   );
 }

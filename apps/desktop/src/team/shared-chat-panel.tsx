@@ -1,5 +1,13 @@
 import { EmptyState } from "@/components/ui/empty-state";
-import { useLayoutEffect, useRef, useState } from "react";
+import {
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type KeyboardEvent,
+} from "react";
+import { CompactLayoutContext } from "@/components/compact-layout";
 import { ArrowUp, Bookmark, Eye, FileText } from "lucide-react";
 import type { ChatShare } from "@concors/api-client";
 import { Button } from "@/components/ui/button";
@@ -105,6 +113,7 @@ function SteerComposer({
   const [sent, setSent] = useState<number | null>(null);
   const waiting = sent !== null && messages <= sent;
   const { busy, error, run } = useShareAction();
+  const phone = useContext(CompactLayoutContext);
   const send = () => {
     const message = text.trim();
     if (!message) return;
@@ -114,9 +123,30 @@ function SteerComposer({
       setSent(messages);
     });
   };
+  const field = {
+    value: text,
+    disabled: busy,
+    maxLength: 4000,
+    "aria-label": "Message this chat",
+    placeholder: "Message this chat",
+    onChange: (e: ChangeEvent<HTMLTextAreaElement>) => {
+      setText(e.currentTarget.value);
+      setSent(null);
+    },
+    onKeyDown: (e: KeyboardEvent<HTMLTextAreaElement>) => {
+      if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+        e.preventDefault();
+        send();
+      }
+    },
+  };
   return (
     <form
-      className="dock-aware-steer grid gap-ds-2 px-ds-gutter pb-ds-group"
+      className={
+        phone
+          ? "grid gap-ds-2 px-3 pb-3"
+          : "dock-aware-steer grid gap-ds-2 px-ds-gutter pb-ds-group"
+      }
       onSubmit={(e) => {
         e.preventDefault();
         send();
@@ -128,34 +158,46 @@ function SteerComposer({
           Sent. It appears here once the host’s machine picks it up.
         </p>
       )}
-      <div className="flex items-end gap-ds-2">
-        <Textarea
-          value={text}
-          disabled={busy}
-          maxLength={4000}
-          aria-label="Message this chat"
-          placeholder="Message this chat"
-          className="max-h-48 min-w-0 flex-1"
-          onChange={(e) => {
-            setText(e.currentTarget.value);
-            setSent(null);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-              e.preventDefault();
-              send();
-            }
-          }}
-        />
-        <Button
-          type="submit"
-          size="icon"
-          disabled={busy || !text.trim()}
-          aria-label="Send"
-          title="Send"
-        >
-          <ArrowUp />
-        </Button>
+      {/* On a phone it is the chat's own reply box: one rounded field holding the text and Send. */}
+      <div
+        className={
+          phone
+            ? "mobile-composer flex items-center gap-ds-1 rounded-2xl border bg-background p-2 shadow-sm focus-within:border-primary/40"
+            : "flex items-end gap-ds-2"
+        }
+      >
+        {phone ? (
+          <textarea
+            {...field}
+            rows={1}
+            data-steer-composer
+            className="agent-composer-input block field-sizing-content min-w-0 flex-1 resize-none bg-transparent px-3 outline-none"
+          />
+        ) : (
+          <Textarea {...field} className="max-h-48 min-w-0 flex-1 resize-none" />
+        )}
+        {phone ? (
+          <span className="mobile-composer-primary">
+            <button
+              type="submit"
+              aria-label="Send"
+              disabled={busy || !text.trim()}
+              className="rounded-lg bg-primary text-primary-foreground disabled:bg-surface-disabled disabled:text-fg-disabled"
+            >
+              <ArrowUp className="size-ds-icon-sm" />
+            </button>
+          </span>
+        ) : (
+          <Button
+            type="submit"
+            size="icon"
+            disabled={busy || !text.trim()}
+            aria-label="Send"
+            title="Send"
+          >
+            <ArrowUp />
+          </Button>
+        )}
       </div>
     </form>
   );
@@ -229,8 +271,9 @@ export function SharedChatPanel({
     >
       {!revoked && (
         <div className="flex items-center gap-ds-2 border-b px-ds-gutter py-ds-2 text-xs text-fg-secondary">
-          <span className="min-w-0 flex-1 truncate">
-            Hosted by {host} {steer ? "Can steer" : "Read only"}
+          <span className="min-w-0 truncate">Hosted by {host}</span>
+          <span className="flex-1 shrink-0 font-medium text-fg-primary">
+            {steer ? "Can steer" : "Read only"}
           </span>
           {current && (
             <span role="status" className="flex shrink-0 items-center gap-ds-1">
