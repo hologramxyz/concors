@@ -1,5 +1,9 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect } from "storybook/test";
+import { useState } from "react";
+import { expect, fn, within } from "storybook/test";
+import type { TeamAction } from "@concors/api-client";
+import type { AgentAnswered, AgentInfo, AgentPending, AgentRequest } from "@concors/protocol";
+import { FleetContext, type Source } from "@/machines/fleet-context";
 
 import { MessageCards } from "./cards";
 import { AuthorAvatar, MentionText } from "./parts";
@@ -103,4 +107,208 @@ export const WorkLines: Story = {
     await expect(lines[1]?.querySelectorAll(".bg-attention").length).toBe(1);
     await expect(canvasElement.textContent).not.toContain("·");
   },
+};
+
+// A plain chat the bot started, stuck on a request: no job, no steps, only the line of the start.
+// The fake machine answers as the daemon does: once, and it records where the answer came from.
+const team = storyTeam();
+const started = "00000000-0000-4000-8000-000000000062";
+const start = {
+  id: started,
+  turnId: "00000000-0000-4000-8000-000000000072",
+  machine: "mini",
+  project: "site",
+  status: "done",
+  sessionId: "chat",
+  createdAt: "2027-01-01T10:00:00.000Z",
+  operation: {
+    kind: "start_session",
+    name: "Release checklist",
+    provider: "codex",
+    instruction: "Prepare the release checklist",
+  },
+} as unknown as TeamAction;
+const approval = {
+  id: "approve",
+  turnId: "turn",
+  kind: "approval",
+  title: "Allow command execution?",
+  summary: "pnpm test release",
+  detail: JSON.stringify({ command: "pnpm test release", cwd: "/projects/site" }),
+  decisions: ["accept", "decline", "cancel"],
+  questions: [],
+  actions: [
+    { id: "accept", decision: "accept", label: "Allow once" },
+    { id: "acceptForSession", decision: "accept", label: "Allow for this session" },
+    { id: "decline", decision: "decline", label: "Decline" },
+    { id: "cancel", decision: "cancel", label: "Cancel turn" },
+  ],
+} as AgentPending;
+const choice = {
+  id: "blocker",
+  turnId: "turn",
+  kind: "questions",
+  title: "Question",
+  summary: "",
+  detail: "",
+  decisions: [],
+  questions: [
+    {
+      id: "block",
+      header: "",
+      question: "Should the Windows runner failure block the release?",
+      isSecret: false,
+      options: [
+        { label: "Block the release", description: "Wait for the runner" },
+        { label: "Ship without Windows", description: "Fix the runner after" },
+      ],
+    },
+  ],
+} as AgentPending;
+const answers = fn();
+
+function StartedChat({
+  pending,
+  offline = false,
+  width = 640,
+}: {
+  pending: AgentPending;
+  offline?: boolean;
+  width?: number;
+}) {
+  const [chat, setChat] = useState({
+    id: "chat",
+    projectId: "site",
+    provider: "codex",
+    name: "Release checklist",
+    turnId: "turn",
+    status: "needs_input",
+    pending: [pending],
+    botStart: {
+      actionId: started,
+      botId: ids.bot,
+      teamId: team.activeTeam?.id,
+      userId: team.user,
+    },
+    startedAt: "2027-01-01T10:00:00.000Z",
+    updatedAt: "2027-01-01T10:00:00.000Z",
+  } as unknown as AgentInfo);
+  const requestAgent = (operation: AgentRequest["operation"]) => {
+    if (operation.kind !== "respond") return Promise.reject(new Error("Only answers are sent"));
+    answers(operation);
+    const label = pending.actions?.find((a) => a.id === operation.actionId)?.label;
+    const answer = {
+      id: operation.pendingId,
+      at: "2027-01-01T10:24:00.000Z",
+      ...(operation.decision && { decision: operation.decision }),
+      ...(label && { label }),
+      ...(operation.surface && { surface: operation.surface }),
+    } as AgentAnswered;
+    setChat((c) => ({ ...c, status: "working", pending: [], answered: [answer] }));
+    return Promise.resolve({ outcome: { status: "ok" } });
+  };
+  const ready = { status: offline ? "reconnecting" : "ready", daemon: { capabilities: [] } };
+  const workspace = { epoch: "here", projects: [{ id: "site", name: "Site" }] };
+  const machine = {
+    host: { machineId: "mini", label: "Pier’s Mac mini" },
+    connection: {
+      state: ready,
+      workspace,
+      transport: {
+        state: ready,
+        workspace,
+        requestAgent,
+        requestProject: () => Promise.reject(new Error("No home in a story")),
+      },
+    },
+    agents: [chat],
+    canEdit: !offline,
+  } as unknown as Source;
+  return (
+    <TeamContext.Provider value={team}>
+      <FleetContext
+        value={{ sources: [machine], focused: "mini", unavailable: [], visit: fn(), report: fn() }}
+      >
+        <div className="max-w-full bg-surface p-ds-3" style={{ width }}>
+          <MessageCards
+            cards={[{ kind: "action", id: started }]}
+            view={view}
+            actions={[start]}
+            // Read from another window than the machine's own, through the fleet.
+            machine="laptop"
+            workspace={null}
+            connection={null}
+            onSettled={() => undefined}
+            {...(team.activeTeam && { teamId: team.activeTeam.id })}
+          />
+        </div>
+      </FleetContext>
+    </TeamContext.Provider>
+  );
+}
+
+export const StartedChatApproval: Story = {
+  render: () => <StartedChat pending={approval} />,
+  play: async ({ canvas, userEvent }) => {
+    answers.mockClear();
+    await expect(canvas.getByText("Needs you")).toBeVisible();
+    const request = within(
+      await canvas.findByRole("region", { name: "Allow Codex to run this command?" }),
+    );
+    await expect(request.getByText("pnpm test release")).toBeVisible();
+    // Only the one-time pair: a choice that lasts, and cancelling the turn, stay in the chat.
+    await expect(request.queryByRole("button", { name: "Allow for this session" })).toBeNull();
+    await userEvent.click(request.getByRole("button", { name: "Allow once" }));
+    await expect(await canvas.findByText("You allowed once")).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Allow once" })).toBeNull();
+    await expect(answers).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sessionId: "chat",
+        pendingId: "approve",
+        decision: "accept",
+        actionId: "accept",
+        surface: "bot",
+      }),
+    );
+  },
+};
+
+export const StartedChatQuestion: Story = {
+  render: () => <StartedChat pending={choice} />,
+  play: async ({ canvas, userEvent }) => {
+    answers.mockClear();
+    const request = within(
+      await canvas.findByRole("region", {
+        name: "Should the Windows runner failure block the release?",
+      }),
+    );
+    await userEvent.click(request.getByRole("radio", { name: /Ship without Windows/ }));
+    await userEvent.click(request.getByRole("button", { name: "Confirm" }));
+    await expect(await canvas.findByText("You answered")).toBeVisible();
+    await expect(answers).toHaveBeenCalledWith(
+      expect.objectContaining({
+        pendingId: "blocker",
+        answers: { block: ["Ship without Windows"] },
+        surface: "bot",
+      }),
+    );
+  },
+};
+
+// As they wait, with nothing pressed: for the pictures, and for the machine that is reconnecting.
+export const StartedChatWaiting: Story = {
+  render: () => <StartedChat pending={approval} />,
+};
+export const StartedChatQuestionWaiting: Story = {
+  render: () => <StartedChat pending={choice} />,
+};
+export const StartedChatOffline: Story = {
+  render: () => <StartedChat pending={approval} offline />,
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("Offline. Reconnect to answer.")).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Allow once" })).toBeDisabled();
+  },
+};
+export const StartedChatOnPhone: Story = {
+  render: () => <StartedChat pending={approval} width={358} />,
 };

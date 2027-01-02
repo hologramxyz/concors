@@ -327,7 +327,8 @@ export function JobRequests({
   fleet,
   repliedAt,
 }: {
-  job: BotJob;
+  /** A job with steps, or a plain chat the bot started: both can stop, and both have a start. */
+  job: Pick<BotJob, "status" | "createdAt">;
   machine: Source;
   chats: AgentInfo[];
   fleet: Fleet | null;

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -180,6 +181,108 @@ test("a request from a chat the bot started is answered once, in the bot's chat"
     });
   } finally {
     await page.unrouteAll({ behavior: "ignoreErrors" });
+    close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+// The same for a plain chat the bot started, which has no task with steps: the request is on the
+// line that says the bot started it.
+test("a plain chat the bot started is answered on its line in the bot's chat", async ({
+  page,
+}, info) => {
+  const dir = await mkdtemp(join(tmpdir(), "concors-bot-chat-answer-"));
+  const { connection, close } = await machine();
+  const team = randomUUID();
+  const start = randomUUID();
+  const actions: Record<string, unknown>[] = [];
+  try {
+    const scout = [
+      mockMessage("ask", { userId: "e2e-user" }, "Check the checkout tests", 6),
+      {
+        ...mockMessage("started", { botId: "scout" }, "I started a coding chat in Storefront.", 5),
+      },
+    ];
+    await openMockTeam(page, { design: [], scout }, "public", {}, team);
+    await page.route(/\/api\/v1\/team\/[^/]+\/rooms\/scout(\?.*)?$/, (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      return route.fulfill({
+        json: {
+          messages: scout.map((m) =>
+            m.id === "started" && actions.length
+              ? { ...m, cards: [{ kind: "action", id: start }] }
+              : m,
+          ),
+          reactions: [],
+          turns: [],
+          actions,
+        },
+      });
+    });
+    await seedProject(page, "Storefront", dir);
+    const workspace = connection.workspace;
+    const project = workspace?.projects.find((p) => p.name === "Storefront");
+    if (!workspace || !project) throw new Error("The project is not on the machine");
+    // As the bot's start does it (team/machine.ts): a chat in its own tab that records who asked.
+    const started = await connection.requestAgent(
+      {
+        kind: "start",
+        epoch: workspace.epoch,
+        projectId: project.id,
+        expectedVersion: project.version,
+        tabId: randomUUID(),
+        paneId: randomUUID(),
+        newTab: { name: "Checkout tests" },
+        provider: "codex",
+        botStart: { actionId: start, teamId: team, userId: "e2e-user", botId: randomUUID() },
+      },
+      randomUUID(),
+    );
+    if (started.outcome.status !== "ok" || !("conversation" in started.outcome))
+      throw new Error("The chat did not start");
+    const id = started.outcome.conversation.agent.id;
+    const agent = () => connection.agents.find((a) => a.id === id);
+    await connection.requestAgent(
+      { kind: "send", sessionId: id, text: "Please approve the test command" },
+      randomUUID(),
+    );
+    await expect.poll(() => agent()?.pending.length).toBe(1);
+    actions.push({
+      id: start,
+      turnId: randomUUID(),
+      machine: "local",
+      project: project.id,
+      status: "done",
+      sessionId: id,
+      createdAt: new Date(Date.now() - 60_000).toISOString(),
+      operation: {
+        kind: "start_session",
+        name: "Checkout tests",
+        provider: "codex",
+        instruction: "Please approve the test command",
+      },
+    });
+
+    await openRoom(page, "scout");
+    const line = page.locator('[data-team-action="start_session"]');
+    const request = line.getByRole("region", { name: "Allow Codex to run this command?" });
+    await expect(line).toContainText("Needs you", { timeout: 15_000 });
+    await expect(request).toContainText("pnpm test");
+    await expect(request.getByRole("button", { name: "Allow for this session" })).toHaveCount(0);
+    for (const theme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: theme });
+      await page.screenshot({ path: info.outputPath(`plain-request-${theme}.png`) });
+    }
+    await request.getByRole("button", { name: "Allow once" }).click();
+    await expect(line.getByText("You allowed once")).toBeVisible();
+    await expect(line.getByRole("button", { name: "Allow once" })).toHaveCount(0);
+    await expect.poll(() => agent()?.pending.length).toBe(0);
+    expect(agent()?.answered?.at(-1)).toMatchObject({ decision: "accept", surface: "bot" });
+    for (const theme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: theme });
+      await page.screenshot({ path: info.outputPath(`plain-answered-${theme}.png`) });
+    }
+  } finally {
     close();
     await rm(dir, { recursive: true, force: true });
   }

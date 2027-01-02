@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useContext, useState, type ReactNode } from "react";
 import type { TeamAction, TeamCard, TeamView } from "@concors/api-client";
 import type { DaemonConnection } from "@concors/daemon-client";
 import type { AgentInfo, WorkspaceSnapshot } from "@concors/protocol";
@@ -33,6 +33,8 @@ import { useFleet } from "@/machines/fleet-context";
 import { BotAvatar } from "./avatars";
 import { MachineScope } from "@/machines/fleet";
 import { TryAgain } from "@/personal/task-responses";
+import { HostJobsContext } from "./host-jobs";
+import { JobRequests } from "./job-request";
 import { receiptChat, connectedBotChatSource, sessionState } from "./bot-start";
 
 // A card is one line: a faint pill, like a secondary button, on the message's own surface.
@@ -65,6 +67,7 @@ export function MessageCards({
   const { go, user } = useTeam();
   const agents = useAgents();
   const fleet = useFleet();
+  const jobs = useContext(HostJobsContext);
   const links = cards.flatMap((c) => {
     if (c.kind === "task") {
       if (!manualBoardsEnabled) return [];
@@ -160,6 +163,21 @@ export function MessageCards({
                   )?.agents.find((agent) => receiptChat(action, agent, user, teamId))
                 : undefined;
             const author = view.bots.find((bot) => bot.id === agent?.botStart?.botId);
+            // What a plain chat the bot started asks is answered here, as on a job with steps
+            // (job-request.tsx). A chat with such a job has the request on that job's card.
+            // While its machine reconnects the request stays, as last heard, with its answers off.
+            const heard =
+              agent ??
+              (action.operation.kind === "start_session"
+                ? source?.agents.find((agent) => receiptChat(action, agent, user, teamId))
+                : undefined);
+            const asked =
+              heard &&
+              source &&
+              action.operation.kind === "start_session" &&
+              !jobs?.data?.some((job) => job.sessions?.includes(heard.id))
+                ? heard
+                : undefined;
             return (
               <ActionLine
                 key={action.id}
@@ -169,6 +187,20 @@ export function MessageCards({
                 workspace={workspace}
                 connection={connection}
                 onSettled={onSettled}
+                request={
+                  asked &&
+                  source && (
+                    <JobRequests
+                      job={{
+                        status: action.completionStatus === "interrupted" ? "stopped" : "working",
+                        createdAt: action.createdAt ?? asked.startedAt,
+                      }}
+                      machine={source}
+                      chats={[asked]}
+                      fleet={fleet}
+                    />
+                  )
+                }
                 chatCard={
                   agent &&
                   source && (
@@ -241,6 +273,7 @@ function ActionLine({
   connection,
   onSettled,
   chatCard,
+  request,
   live,
 }: {
   action: TeamAction;
@@ -249,6 +282,8 @@ function ActionLine({
   connection: DaemonConnection | null;
   onSettled: () => unknown;
   chatCard: ReactNode;
+  /** What the chat it started asks of the person, answered on this line. */
+  request?: ReactNode;
   live: AgentInfo["status"] | undefined;
 }) {
   const local = useOutcome(action.id);
@@ -340,6 +375,8 @@ function ActionLine({
           </button>
         )}
       </WorkLine>
+      {/* Under the text, past the icon slot, as wide as a result. */}
+      {request && <div className="mt-ds-2 ml-ds-6 max-w-xl">{request}</div>}
       {confirming && here && connection && action.operation.kind === "merge_pr" && (
         <TeamMergeDialog
           workspace={workspace}

@@ -28,6 +28,8 @@ export async function openMockTeam(
   visibility: "public" | "private" = "public",
   /** Features the control plane turns on for the team, as its home reports them. */
   features: Record<string, boolean> = {},
+  /** The team's id, for what a machine records about it: a machine only takes a UUID. */
+  team = "northwind",
 ) {
   await signedIn(page, "Riley Park", undefined, { teamPilot: true });
   await page.addInitScript(() => localStorage.setItem("concors.mobile-app-ios.dismissed", "true"));
@@ -67,7 +69,7 @@ export async function openMockTeam(
     if (path.endsWith("/team/"))
       return route.fulfill({
         json: {
-          teams: [{ id: "northwind", name: "Northwind", owner: user }],
+          teams: [{ id: team, name: "Northwind", owner: user }],
           invitations: [],
           models: ["openai/gpt-5"],
           turnReserve: 250000,
@@ -78,7 +80,7 @@ export async function openMockTeam(
           ...features,
         },
       });
-    if (path.endsWith("/team/northwind")) return route.fulfill({ json: view });
+    if (path.endsWith("/team/" + team)) return route.fulfill({ json: view });
     const room = /\/rooms\/(design|scout)$/.exec(path)?.[1] as "design" | "scout" | undefined;
     if (!room) return route.fallback();
     return route.fulfill({
