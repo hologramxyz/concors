@@ -122,6 +122,12 @@ type Props = PersonalWorkspace & {
   page?: string | undefined;
   /** The launcher is one round button whatever the number of bots: where it has no room to grow. */
   single?: boolean | undefined;
+  /**
+   * Draws the launcher as one of a pill of places, where the phone has one (a closed Duo held
+   * upright): given the launcher, or nothing with no bots to show, and again over the open sheet
+   * with the way to close it, so the pill stays where it was.
+   */
+  places?: ((bot: ReactNode, leave: (() => void) | null) => ReactNode) | undefined;
 };
 
 const launcherClass =
@@ -1098,7 +1104,7 @@ function Dock(props: Props & { page: string }) {
     wasOpen.current = open;
   }, [open]);
 
-  if (!available) return null;
+  if (!available) return props.places?.(null, null) ?? null;
   const lookup = (keys: string[]) =>
     keys.flatMap((key) => entries.find((e) => e.key === key) ?? []);
   const active = lookup(windows.open);
@@ -1304,21 +1310,26 @@ function Dock(props: Props & { page: string }) {
       // A circle for one bot or none; with several, on the phone a pill of the same height that grows
       // sideways, on the desktop a rail of the same width that grows upward from the corner.
       className={cn(
-        compact
-          ? // The sheet is the surface there: the launcher fades out under it and back after.
-            cn(
-              "mobile-glass mobile-tap-target pointer-events-auto relative flex h-(--ds-size-control-xl) shrink-0 items-center justify-center rounded-ds-pill text-fg-primary transition-opacity duration-(--ds-motion-duration-slow) ease-ds-out outline-none [--glass-cover:var(--ds-surface)] hover:bg-fill-hover hover:[--glass-cover:color-mix(in_srgb,var(--foreground)_6%,var(--ds-surface))] focus-visible:ring-1 focus-visible:ring-focus active:[--glass-cover:color-mix(in_srgb,var(--foreground)_6%,var(--ds-surface))] motion-reduce:duration-(--ds-motion-duration-fast)",
-              open && "opacity-0 duration-(--ds-motion-duration-slow-out) ease-ds-in",
-            )
-          : launcherClass,
-        pill
-          ? compact
-            ? "w-auto gap-ds-1 px-ds-2"
-            : // A rail: as narrow as the circle, as tall as its faces.
-              "h-auto w-(--ds-size-touch) py-ds-2"
+        props.places
+          ? // The pill is the surface, and marks the place on screen itself.
+            "mobile-place relative"
           : compact
-            ? "w-(--ds-size-control-xl)"
-            : "w-(--ds-size-touch)",
+            ? // The sheet is the surface there: the launcher fades out under it and back after.
+              cn(
+                "mobile-glass mobile-tap-target pointer-events-auto relative flex h-(--ds-size-control-xl) shrink-0 items-center justify-center rounded-ds-pill text-fg-primary transition-opacity duration-(--ds-motion-duration-slow) ease-ds-out outline-none [--glass-cover:var(--ds-surface)] hover:bg-fill-hover hover:[--glass-cover:color-mix(in_srgb,var(--foreground)_6%,var(--ds-surface))] focus-visible:ring-1 focus-visible:ring-focus active:[--glass-cover:color-mix(in_srgb,var(--foreground)_6%,var(--ds-surface))] motion-reduce:duration-(--ds-motion-duration-fast)",
+                open && "opacity-0 duration-(--ds-motion-duration-slow-out) ease-ds-in",
+              )
+            : launcherClass,
+        props.places
+          ? ""
+          : pill
+            ? compact
+              ? "w-auto gap-ds-1 px-ds-2"
+              : // A rail: as narrow as the circle, as tall as its faces.
+                "h-auto w-(--ds-size-touch) py-ds-2"
+            : compact
+              ? "w-(--ds-size-control-xl)"
+              : "w-(--ds-size-touch)",
       )}
       aria-label={launcherLabel}
       aria-description={attention || undefined}
@@ -1356,7 +1367,7 @@ function Dock(props: Props & { page: string }) {
   if (compact)
     return (
       <aside ref={dock} data-bot-dock="" aria-label="Bot chats">
-        {!onlyOnPage && launcher}
+        {props.places ? props.places(launcher, null) : !onlyOnPage && launcher}
         {creator}
         <Dialog open={open} onOpenChange={close}>
           <DialogContent
@@ -1374,6 +1385,12 @@ function Dock(props: Props & { page: string }) {
               </Button>
             </div>
             {directory}
+            {props.places?.(
+              <button type="button" className="mobile-place" aria-label="Bots">
+                <img src={botLauncher} width={28} height={28} alt="" draggable={false} />
+              </button>,
+              close,
+            )}
           </DialogContent>
         </Dialog>
       </aside>

@@ -444,3 +444,23 @@ export const demoTerminalProfiles = [
     version: 1,
   },
 ];
+
+/** Opt-in, so the plain demo keeps a machine with no bots: `/?demo-bot` gives the project one. */
+export const BOT_FLAG = "demo-bot";
+/** A personal bot on the demo machine, for the layouts that place the bots button. */
+export const demoBot = AgentInfoSchema.parse({
+  ...demoAgent,
+  id: "00000000-0000-4000-8000-0000000000b0",
+  name: "scout",
+  threadId: "demo-bot-thread",
+  turnId: null,
+  status: "idle",
+  pending: [],
+  attention: null,
+  personalBot: {
+    id: "00000000-0000-4000-8000-0000000000b1",
+    name: "scout",
+    role: "Researcher",
+    instructions: "Look things up and report back.",
+  },
+});

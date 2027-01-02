@@ -2721,3 +2721,100 @@ body {
   [data-chat-footer] {
   background: var(--background);
 }
+
+/* Upright, a closed Duo's strip holds two kinds of button (places.tsx). Under the clock: the
+   sidebar's, and "…" for what acts on the chat on screen (files, changes, its messages). At its
+   foot, beside the reply box: one pill of the places the phone moves between (the open chat, the
+   bots, Tasks), which stays where it is on every page and over the bots' sheet. */
+:root[data-clock-strip] {
+  --mobile-clock-strip-top: 164px;
+  --mobile-clock-strip-inset: calc((var(--mobile-safe-right) - 44px) / 2 + 6px);
+}
+/* Files and changes are under "…"; the bots' button is in the pill, so the dock takes no room. */
+.mobile-header[data-places] :is(#mobile-files-toggle, .mobile-tab-strip-new[aria-label="Changes"]),
+:root[data-clock-strip] .mobile-pane .message-list-trigger {
+  display: none;
+}
+.mobile-header[data-places] [data-bot-dock] {
+  display: contents;
+}
+.mobile-header[data-places] :where(#mobile-sidebar-toggle, .mobile-strip-more) {
+  position: absolute;
+  z-index: 30;
+  top: var(--mobile-clock-strip-top);
+  right: var(--mobile-clock-strip-inset);
+  pointer-events: auto;
+}
+.mobile-header[data-places] .mobile-strip-more {
+  top: calc(var(--mobile-clock-strip-top) + 52px);
+}
+/* Latest follows "…", the strip's last button over a chat. */
+:root[data-clock-strip]:not(:has(.mobile-pane form[data-expanded="true"]))
+  .mobile-pane
+  [aria-label="Agent conversation"]
+  [data-chat-latest] {
+  inset-block: calc(var(--mobile-clock-strip-top) + 104px) auto;
+}
+/* Three 44pt places 4pt apart inside a hairline, centred on the clock like the buttons above, its
+   foot level with the reply box's. Placed from the screen's height: the header it is in has none. */
+.mobile-places {
+  position: absolute;
+  z-index: 30;
+  top: calc(100dvh - min(var(--mobile-safe-bottom), 21px) - 4px);
+  translate: 0 -100%;
+  right: calc(var(--mobile-clock-strip-inset) - 4px);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 3px;
+  pointer-events: auto;
+  border: 1px solid;
+  border-color: color-mix(in srgb, var(--border) 50%, transparent);
+  border-radius: 26px;
+  background: var(--background);
+  box-shadow:
+    inset 0 1px 0 #ffffff38,
+    0 3px 14px #0000000b,
+    0 1px 3px #00000008;
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .mobile-places {
+    background: color-mix(in srgb, var(--background) 38%, transparent);
+    -webkit-backdrop-filter: blur(24px) saturate(1.6);
+    backdrop-filter: blur(24px) saturate(1.6);
+  }
+}
+.mobile-place {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 9999px;
+  color: var(--foreground);
+  outline: none;
+}
+.mobile-place svg {
+  width: 20px;
+  height: 20px;
+}
+.mobile-place:active {
+  background: var(--ds-fill-hover);
+}
+.mobile-place[aria-current="page"] {
+  background: var(--ds-fill-active);
+}
+.mobile-place:focus-visible {
+  box-shadow: 0 0 0 1px var(--ds-focus-ring);
+}
+.mobile-place:disabled {
+  opacity: var(--ds-opacity-40);
+}
+/* Typed in, the reply box takes the strip's width and the keyboard its height: they step aside
+   with the buttons above. */
+:root:has(.mobile-pane form[data-expanded="true"])
+  .mobile-header[data-places]
+  :is(#mobile-sidebar-toggle, .mobile-strip-more, .mobile-places) {
+  display: none;
+}
