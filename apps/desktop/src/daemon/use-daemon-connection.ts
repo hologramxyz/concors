@@ -1,5 +1,6 @@
 import { WorkspaceOperationSchema } from "@concors/protocol";
 import {
+  DisconnectedError,
   type DaemonConnection,
   type ConnectionState,
   type DaemonEndpoint,
@@ -165,7 +166,7 @@ export function useDaemonConnection(
       execute: async (operation) => {
         const connection = pool.peek(key)?.transport;
         if (!connection?.workspace || connection.endpoint.url !== endpoint?.url)
-          throw new Error("Reconnect to edit this project");
+          throw new DisconnectedError("Reconnect to edit this project");
         const result = await connection.executeWorkspace({
           type: "workspace.command",
           commandId: crypto.randomUUID(),

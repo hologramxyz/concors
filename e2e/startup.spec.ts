@@ -1,4 +1,7 @@
 import { readFileSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test, expect, signedIn } from "./signed-in.ts";
 import { managedHost } from "./support/managed-host.ts";
 import { seedProject } from "./support/projects.ts";
@@ -440,6 +443,44 @@ test("a lasting drop shows a quiet reconnecting notice instead of clearing the w
   );
   await page.keyboard.press("Enter");
   await expect(notice).toHaveCount(0);
+});
+
+test("a click while the machine is away adds no second notice, and nothing is left once it is back", async ({
+  page,
+}) => {
+  const directory = await mkdtemp(join(tmpdir(), "concors-away-"));
+  let away = false;
+  let disconnect: () => void = () => undefined;
+  await page.routeWebSocket("**/ws", (client) => {
+    if (away) {
+      void client.close({ code: 1011, reason: "Unavailable" });
+      return;
+    }
+    client.connectToServer();
+    disconnect = () => void client.close({ code: 1001, reason: "Test reconnect" });
+  });
+  try {
+    await signedIn(page);
+    await page.goto("/");
+    await seedProject(page, "Away project", directory);
+    await page.getByRole("button", { name: "New tab options", exact: true }).click();
+    await page.getByRole("menuitem", { name: "New chat", exact: true }).click();
+    const tabs = page.getByLabel("Project tabs").locator("[data-tab-id]");
+    await expect(tabs).toHaveCount(2);
+    const notice = page.getByRole("status").filter({ hasText: "Reconnecting to" });
+    away = true;
+    disconnect();
+    await expect(notice).toBeVisible();
+    const row = page.getByRole("navigation").getByText("Terminal", { exact: true });
+    await row.first().click();
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    await expect(notice).toHaveCount(1);
+    away = false;
+    await expect(notice).toHaveCount(0, { timeout: 15_000 });
+    await expect(page.getByRole("alert")).toHaveCount(0);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 });
 
 test("direct settings links can open without waiting for a workspace connection", async ({

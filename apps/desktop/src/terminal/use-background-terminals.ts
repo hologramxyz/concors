@@ -1,3 +1,4 @@
+import { DisconnectedError } from "@concors/daemon-client";
 import { useCallback, useState } from "react";
 import {
   nextWorkspaceTabName,
@@ -33,7 +34,7 @@ export function useBackgroundTerminals(
   }: {
     /** Called before a terminal reopens, to show the workspace it reopens in. */
     onReopen: () => void;
-    onError: (message: string) => void;
+    onError: (cause: unknown, fallback: string) => void;
   },
 ) {
   const [closed, setClosed] = useState<TerminalInfo | null>(null);
@@ -44,12 +45,11 @@ export function useBackgroundTerminals(
   const request = async (
     operation: Parameters<NonNullable<typeof transport>["requestTerminal"]>[0],
   ) => {
-    if (!transport) throw new Error("Not connected");
+    if (!transport) throw new DisconnectedError("Not connected");
     const result = await transport.requestTerminal(operation, crypto.randomUUID());
     if (result.outcome.status === "error") throw new Error(result.outcome.message);
   };
-  const fail = (fallback: string) => (cause: unknown) =>
-    onError(cause instanceof Error ? cause.message : fallback);
+  const fail = (fallback: string) => (cause: unknown) => onError(cause, fallback);
   const stop = (terminal: TerminalInfo) => {
     setClosed((current) => (current?.id === terminal.id ? null : current));
     void request({ kind: "stop", sessionId: terminal.id }).catch(fail("Could not stop terminal"));
