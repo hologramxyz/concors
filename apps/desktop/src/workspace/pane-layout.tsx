@@ -761,6 +761,7 @@ function Pane({
       {placeHeader(
         <PaneHeader
           tabIndex={0}
+          data-pane-header={node.id}
           onPointerDown={(event) => {
             if (movable && !(event.target as HTMLElement).closest("button, input"))
               onHeaderPress(event);
