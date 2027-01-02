@@ -2525,7 +2525,8 @@ body {
 :root:has(.mobile-header[data-no-top-bar]) {
   /* Where the first button starts, clear of the clock and the status ring under it. */
   --mobile-clock-strip-top: 164px;
-  --mobile-clock-strip-inset: calc((var(--mobile-safe-right) - 44px) / 2);
+  /* Under the clock and the status ring, which iOS centres 6pt inward of the column's middle. */
+  --mobile-clock-strip-inset: calc((var(--mobile-safe-right) - 44px) / 2 + 6px);
   --mobile-clock-strip-bot: 0;
   --mobile-clock-strip-changes: 0;
 }
@@ -2535,15 +2536,14 @@ body {
   --mobile-header-height: 12px;
   --mobile-strip-height: 0px;
 }
-/* On its side the home indicator needs 21pt, as on any iPhone, and the reply box keeps only that
-   under it: the pane's own gap on top of it is height a short screen can't spare. */
-@media (orientation: landscape) {
-  .mobile-main:has(> .mobile-header[data-no-top-bar]) .mobile-pane {
-    padding-bottom: min(var(--mobile-safe-bottom), 21px);
-  }
-  .mobile-main:has(> .mobile-header[data-no-top-bar]) .mobile-pane [data-chat-footer] {
-    padding-bottom: 4px;
-  }
+/* The home indicator needs 21pt, on its side as on any iPhone and no more upright, and the reply
+   box keeps only that under it: the rest of the upright inset and the pane's own gap on top of it
+   are height a short screen can't spare. */
+.mobile-main:has(> .mobile-header[data-no-top-bar]) .mobile-pane {
+  padding-bottom: min(var(--mobile-safe-bottom), 21px);
+}
+.mobile-main:has(> .mobile-header[data-no-top-bar]) .mobile-pane [data-chat-footer] {
+  padding-bottom: 4px;
 }
 :root:has(.mobile-header[data-no-top-bar] [data-bot-dock] > button) {
   --mobile-clock-strip-bot: 1;
@@ -2622,7 +2622,7 @@ body {
   .mobile-pane
   .chat-timeline-shell
   [aria-label="Chat timeline"] {
-  padding-top: calc(var(--mobile-header-height) + var(--mobile-strip-height) + 16px);
+  padding-top: calc(var(--mobile-header-height) + var(--mobile-strip-height));
 }
 :root[data-clock-strip] .mobile-main:not(:has(.mobile-notice)) .mobile-pane .message-list-trigger {
   top: calc(

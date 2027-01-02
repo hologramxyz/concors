@@ -417,9 +417,24 @@ test("a closed iPhone Duo held upright puts the chat's buttons in the strip unde
     expect(button.x + button.width).toBeLessThanOrEqual(pose.width);
     expect(button.y).toBeGreaterThanOrEqual(foot);
     foot = button.y + button.height;
+    // They line up under the clock, which iOS centres 6pt inward of the column's middle.
+    expect(button.x + button.width / 2).toBe(column + pose.safe.right / 2 - 6);
   }
   // The composer runs the full width, and the messages keep clear of the strip.
   const composer = await box(".mobile-pane .mobile-composer");
+  // Under the reply box is the home indicator's 21pt and the footer's 4, as on its side; over the
+  // first row is the pane's gap alone.
+  expect(
+    await ui
+      .locator(".mobile-pane form")
+      .last()
+      .evaluate((form) => Math.round(window.innerHeight - form.getBoundingClientRect().bottom)),
+  ).toBe(25);
+  expect(
+    await ui
+      .locator('.mobile-pane [aria-label="Chat timeline"]')
+      .evaluate((node) => Number.parseFloat(getComputedStyle(node).paddingTop)),
+  ).toBe(12);
   expect(composer.x + composer.width).toBeGreaterThan(column);
   const timeline = ui.locator('.mobile-pane [aria-label="Chat timeline"]');
   expect(
