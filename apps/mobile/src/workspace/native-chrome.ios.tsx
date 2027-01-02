@@ -596,7 +596,8 @@ function Composer({
   const expanded = focused;
   // Send keeps an even 8pt to the right and bottom edges, as on the phone web build. Liquid Glass
   // draws its edge 3pt inside its frame, so 8pt there takes 11pt of padding.
-  const inset = glass ? 11 : 8;
+  // Beside a column of buttons (a closed Duo held upright) the collapsed box keeps 2pt instead.
+  const inset = (content.slim && !expanded ? 2 : 8) + (glass ? 3 : 0);
   const toolbarHeight = 44 + inset * 2;
   const height = expanded
     ? Math.min(208 + inset, Math.max(112 + inset, textHeight + 64 + inset))

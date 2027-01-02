@@ -77,6 +77,7 @@ import {
   CompactLayoutContext,
   PANE_TOUCH_EVENT,
   PaneAsideContext,
+  SlimComposerContext,
 } from "@/components/compact-layout";
 import { ComposerSurfaceContext, useComposerExpansion } from "./composer-expansion";
 import { useComposerMotion } from "./composer-motion";
@@ -165,6 +166,7 @@ export function AgentComposer({
   const nativeHost = useContext(NativeSurfaceContext);
   const native = compact && !!nativeHost;
   const aside = useContext(PaneAsideContext);
+  const slim = useContext(SlimComposerContext);
   const { owner, expanded: webExpanded, expand } = useComposerExpansion(compact && !native);
   const [nativeExpanded, setNativeExpanded] = useState(false);
   const [nativeHeight, setNativeHeight] = useState(66);
@@ -805,6 +807,7 @@ export function AgentComposer({
     {
       kind: "composer",
       aside,
+      slim,
       draft,
       editAck,
       expanded,

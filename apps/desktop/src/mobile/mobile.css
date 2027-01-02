@@ -2520,7 +2520,8 @@ body {
 /* A folded phone held upright keeps its clock at the top of a strip down the right edge, and the
    safe area leaves that whole column out (docked.ts: clockStrip). The clock has only the top of it:
    the header's one row runs across above the clock, the project's buttons, message navigation and
-   Latest stand in the column under it, and the composer runs the full width. The messages keep
+   Latest stand in the column under it. Upright the reply box ends where the messages do; on its
+   side the composer runs the full width. The messages keep
    their column, so no line runs under a button. */
 :root:has(.mobile-header[data-no-top-bar]) {
   /* Where the first button starts, clear of the clock and the status ring under it. */
@@ -2689,15 +2690,28 @@ body {
   ) {
   display: none;
 }
-/* The strip runs down to the composer: what stands above it (a question, the tasks) ends where the
-   messages do, and the composer alone has the full width. */
+/* The strip runs down to the screen's foot: the reply box and what stands above it (a question,
+   the tasks) end where the messages do. */
 :root[data-clock-strip]
   .mobile-pane
   [aria-label="Agent conversation"]
   [data-chat-footer]
   > div
-  > :not(:last-child) {
+  > * {
   margin-right: calc(var(--mobile-safe-right) - 12px);
+}
+/* Typed in, the buttons have stepped aside and the reply box takes the full width. */
+:root[data-clock-strip]:has(.mobile-pane form[data-expanded="true"])
+  .mobile-pane
+  [aria-label="Agent conversation"]
+  [data-chat-footer]
+  > div
+  > :last-child {
+  margin-right: 0;
+}
+/* One row of 44pt controls and a hairline around it, as thin as the row allows. */
+:root[data-clock-strip] .mobile-pane .mobile-composer[data-expanded="false"] {
+  padding: 2px;
 }
 /* The native composer is glass over the timeline. With the strip beside it there is nothing to gain
    from the chat running on under it, so the footer covers what has scrolled past. */

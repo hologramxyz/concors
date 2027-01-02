@@ -420,8 +420,10 @@ test("a closed iPhone Duo held upright puts the chat's buttons in the strip unde
     // They line up under the clock, which iOS centres 6pt inward of the column's middle.
     expect(button.x + button.width / 2).toBe(column + pose.safe.right / 2 - 6);
   }
-  // The composer runs the full width, and the messages keep clear of the strip.
+  // The reply box ends where the messages do, one row of controls thick.
   const composer = await box(".mobile-pane .mobile-composer");
+  expect(composer.x + composer.width).toBeLessThanOrEqual(column);
+  expect(composer.height).toBe(50);
   // Under the reply box is the home indicator's 21pt and the footer's 4, as on its side; over the
   // first row is the pane's gap alone.
   expect(
@@ -435,7 +437,6 @@ test("a closed iPhone Duo held upright puts the chat's buttons in the strip unde
       .locator('.mobile-pane [aria-label="Chat timeline"]')
       .evaluate((node) => Number.parseFloat(getComputedStyle(node).paddingTop)),
   ).toBe(12);
-  expect(composer.x + composer.width).toBeGreaterThan(column);
   const timeline = ui.locator('.mobile-pane [aria-label="Chat timeline"]');
   expect(
     await timeline.evaluate((node) => Number.parseFloat(getComputedStyle(node).paddingRight)),
@@ -470,7 +471,9 @@ test("a closed iPhone Duo held upright puts the chat's buttons in the strip unde
   ])
     await expect(ui.locator(selector).first()).toBeHidden();
   await expect(latest).toBeVisible();
+  // Typed in, the buttons have stepped aside and the reply box takes the full width.
   const typing = await box(".mobile-pane .mobile-composer");
+  expect(typing.x + typing.width).toBeGreaterThan(column);
   const pill = await box(".mobile-pane [data-chat-latest] button");
   expect(pill.y + pill.height).toBeLessThanOrEqual(typing.y);
   expect(pill.y).toBeGreaterThanOrEqual(0);
