@@ -9,6 +9,9 @@ import { atHistoryEdge, useHistoryInput } from "./history-input";
 import { firstBelow } from "./message-geometry";
 import type { MessageEntry } from "./message-index";
 
+/** Sent to what scrolls inside a pane once the pane is in its new place in the page. */
+export const PANE_MOVED = "concors:pane-moved";
+
 /** How long after a wheel or key press its scroll (smooth or kinetic) is still the user's. */
 const INPUT = 400;
 const UP_KEYS = new Set(["ArrowUp", "PageUp", "Home"]);
@@ -71,6 +74,11 @@ export function useConversationScroll(
   const anchor = useRef<ReadingPosition | null>(null);
   const following = useRef(true);
   const lastTop = useRef(0);
+  // A chat that got shorter may end before the message being read can stand where it did. The
+  // position is kept, not replaced by the end it was pushed to, so a later layout can return to it.
+  const displaced = useRef(false);
+  // The viewport's width when the reading position was last taken.
+  const measured = useRef(0);
   const jumping = useRef(false);
   const restored = useRef<{ history: ConversationHistory; reset: number } | null>(null);
   const newer = useRef(hasNewer);
@@ -93,12 +101,30 @@ export function useConversationScroll(
   const pin = useCallback(() => {
     const viewport = scroll.current;
     if (!viewport || holding()) return;
+    displaced.current = false;
     viewport.scrollTop = viewport.scrollHeight;
     lastTop.current = viewport.scrollTop;
   }, [holding]);
+  /** Puts the message being read back where it was, after a layout change moved it. */
+  const hold = useCallback(() => {
+    const viewport = scroll.current;
+    displaced.current = false;
+    if (!viewport || !anchor.current) return;
+    for (const saved of [anchor.current, anchor.current.fallback]) {
+      if (!saved) continue;
+      const item = findMessage(viewport, saved.id);
+      if (!item) continue;
+      const offset = () => item.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
+      const moved = offset() - saved.top;
+      if (moved) viewport.scrollTop += moved;
+      displaced.current = Math.abs(offset() - saved.top) > 1;
+      break;
+    }
+  }, []);
   const remember = useCallback(() => {
     const viewport = scroll.current;
     if (!viewport?.clientHeight) return;
+    measured.current = viewport.clientWidth;
     if (following.current && !newer.current) {
       anchor.current = null;
       readingPositions.delete(history);
@@ -209,6 +235,23 @@ export function useConversationScroll(
     if (!visible || !viewport?.clientHeight || jumping.current) return;
     const distance = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight;
     const user = userScrolling();
+    // Reaching the end by moving up is a clamp (the chat got shorter), not the reader arriving.
+    if (
+      !user &&
+      !following.current &&
+      !hasNewer &&
+      anchor.current &&
+      distance < 2 &&
+      viewport.scrollTop < lastTop.current
+    )
+      displaced.current = true;
+    if (user) displaced.current = false;
+    // A pane dragged narrower has rewrapped again by the time the last hold's scroll event is
+    // heard: what is on screen now is not where the reader is, until the resize puts them back.
+    else if (displaced.current || (anchor.current && viewport.clientWidth !== measured.current)) {
+      lastTop.current = viewport.scrollTop;
+      return;
+    }
     if (user && viewport.scrollTop !== lastTop.current && first && last)
       travel.current =
         viewport.scrollTop < lastTop.current
@@ -222,10 +265,13 @@ export function useConversationScroll(
       following.current = true;
     // Anything else that moved a follower (the composer resizing, a clamp) snaps back before paint.
     if (following.current && !hasNewer && !user && distance >= 2) pin();
+    // The scroll event of our own hold arrives a frame later, when the pane may have been laid out
+    // again: it says nothing new about where the reader is.
+    const echo = !user && !!anchor.current && viewport.scrollTop === lastTop.current;
     lastTop.current = viewport.scrollTop;
     history.setFollowing(following.current);
     setAtBottom(following.current);
-    remember();
+    if (!echo || following.current) remember();
     edges();
   }, [visible, hasNewer, history, remember, edges, userScrolling, pin, first, last]);
   useLayoutEffect(() => {
@@ -244,35 +290,32 @@ export function useConversationScroll(
       following.current = !anchor.current && !hasNewer;
     }
     if (following.current && !hasNewer) pin();
-    else if (anchor.current) {
-      for (const saved of [anchor.current, anchor.current.fallback]) {
-        if (!saved) continue;
-        const item = findMessage(viewport, saved.id);
-        if (!item) continue;
-        const offset = item.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
-        if (offset !== saved.top) viewport.scrollTop += offset - saved.top;
-        break;
-      }
-    }
+    else hold();
     lastTop.current = viewport.scrollTop;
     history.setFollowing(following.current && !hasNewer);
     setAtBottom(following.current && !hasNewer);
-    remember();
-  }, [items, historyReset, hasNewer, history, visible, remember, pin]);
+    if (!displaced.current) remember();
+  }, [items, historyReset, hasNewer, history, visible, remember, pin, hold]);
   useEffect(() => {
     const viewport = scroll.current;
     const content = viewport?.firstElementChild;
     if (!viewport || !content || !visible) return;
     const observer = new ResizeObserver(() => {
       if (following.current && !hasNewer) pin();
-      remember();
+      // A pane that changes width rewraps every row above the reader: the same scrollTop is then
+      // another message, or past the end. Their own scrolling is left alone.
+      else if (!userScrolling()) {
+        hold();
+        lastTop.current = viewport.scrollTop;
+      }
+      if (!displaced.current) remember();
       edges();
     });
     observer.observe(content);
     observer.observe(viewport);
     edges();
     return () => observer.disconnect();
-  }, [visible, hasNewer, remember, edges, pin]);
+  }, [visible, hasNewer, remember, edges, pin, hold, userScrolling]);
   useEffect(() => {
     const viewport = scroll.current;
     if (!viewport) return;
@@ -314,6 +357,8 @@ export function useConversationScroll(
       input.current.touch = true;
     };
     const untouch = () => {
+      // A finger lifted off something else (the sidebar's button) scrolled nothing here.
+      if (!input.current.touch) return;
       input.current.touch = false;
       intend(true); // momentum keeps scrolling after the finger lifts
     };
@@ -321,10 +366,19 @@ export function useConversationScroll(
       input.current.touch = false;
       release();
     };
+    // A pane moved to another place in the page comes back at a scroll offset from its old width.
+    const moved = () => {
+      if (following.current && !newer.current) pin();
+      else {
+        hold();
+        lastTop.current = viewport.scrollTop;
+      }
+    };
     viewport.addEventListener("wheel", wheel, { passive: true });
     viewport.addEventListener("keydown", key);
     viewport.addEventListener("pointerdown", press);
     viewport.addEventListener("touchstart", touch, { passive: true });
+    viewport.addEventListener(PANE_MOVED, moved);
     window.addEventListener("pointerup", release);
     window.addEventListener("pointercancel", release);
     window.addEventListener("pointermove", move, { passive: true });
@@ -337,6 +391,7 @@ export function useConversationScroll(
       viewport.removeEventListener("keydown", key);
       viewport.removeEventListener("pointerdown", press);
       viewport.removeEventListener("touchstart", touch);
+      viewport.removeEventListener(PANE_MOVED, moved);
       window.removeEventListener("pointerup", release);
       window.removeEventListener("pointercancel", release);
       window.removeEventListener("pointermove", move);
@@ -344,7 +399,7 @@ export function useConversationScroll(
       window.removeEventListener("touchcancel", untouch);
       window.removeEventListener("blur", blur);
     };
-  }, [pin]);
+  }, [pin, hold]);
   const latest = () => {
     travel.current = null;
     following.current = true;
