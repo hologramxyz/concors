@@ -45,6 +45,8 @@ async function asPerson(page: Page, url: string, person: Person) {
 }
 
 const closedDuo = { width: 466, height: 678 };
+/** An open Duo on its side, which keeps the clock's column on the right too. */
+const openDuoSide = { width: 951, height: 669 };
 
 /**
  * Gives the page a closed Duo's safe area (the clock's column on the right) while it has a closed
@@ -63,13 +65,13 @@ async function duoSafeArea(page: Page) {
         source: event.source,
       });
       const sizes = [window.innerWidth, window.innerHeight].sort().join();
-      if (sizes === [duo.width, duo.height].sort().join())
+      if (duo.some((size) => sizes === [size.width, size.height].sort().join()))
         Object.assign(message.state, { safeArea: { top: 0, bottom: 34, left: 0, right: 84 } });
     });
     window.addEventListener("resize", () => {
       if (last) window.dispatchEvent(last);
     });
-  }, closedDuo);
+  }, [closedDuo, openDuoSide]);
 }
 
 test("share a chat with a teammate and a bot from a phone, and steer it from another", async ({
@@ -333,6 +335,32 @@ test("share a chat with a teammate and a bot from a phone, and steer it from ano
     expect(aside).toMatchObject({ width: 44, height: 44 });
     expect(aside?.x).toBeGreaterThanOrEqual((note?.x ?? 0) + (note?.width ?? 0));
     await phone.screenshot({ path: info.outputPath("duo-side-bot-strip.png") });
+    // An open Duo on its side has no bar either, and keeps Share in sight: the status, the fork's
+    // mark and Share are round buttons of the strip after the project's own, so none of them is
+    // on a message, or on the title of Changes when that opens beside the chat.
+    await phone.setViewportSize(openDuoSide);
+    await expect(access).toBeVisible();
+    const changes = ui.getByRole("button", { name: "Changes", exact: true });
+    const last = await changes.boundingBox();
+    let foot = (last?.y ?? 0) + (last?.height ?? 0);
+    for (const control of [bot, access]) {
+      const box = await control.boundingBox();
+      expect(box).toMatchObject({ x: last?.x, width: 44, height: 44 });
+      expect(box?.y).toBeGreaterThanOrEqual(foot);
+      foot = (box?.y ?? 0) + 44;
+    }
+    const bubble = await ui.locator(".mobile-user-bubble").first().boundingBox();
+    expect(last?.x).toBeGreaterThanOrEqual((bubble?.x ?? 0) + (bubble?.width ?? 0));
+    await changes.click();
+    const title = await ui
+      .getByRole("complementary", { name: "Changes" })
+      .getByText("Changes", { exact: true })
+      .first()
+      .boundingBox();
+    expect(last?.x).toBeGreaterThanOrEqual((title?.x ?? 0) + (title?.width ?? 0));
+    await phone.screenshot({ path: info.outputPath("duo-open-side-changes.png") });
+    await changes.click();
+    await phone.screenshot({ path: info.outputPath("duo-open-side-bot-strip.png") });
     await phone.setViewportSize(handset.viewport);
     await bot.click();
     const work = ui.getByRole("dialog", { name: "reviewer in this chat" });
