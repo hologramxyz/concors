@@ -509,7 +509,7 @@ test("an unfolded iPhone Duo held upright puts the header's controls beside the 
   // They stop short of the clock in the corner. Beside the open sidebar the row has no room for
   // the tabs, and the sidebar lists them: the header keeps one row, ending in one "…" that holds
   // New tab, Changes and Files in place of a button each.
-  expect(end.x + end.width).toBeLessThanOrEqual(pose.width - 132);
+  expect(end.x + end.width).toBeLessThanOrEqual(pose.width - 228);
   expect(end.y + end.height).toBeLessThanOrEqual(pose.safe.top);
   await expect(header.locator(".mobile-tab-strip [data-pane-choice]").first()).toBeHidden();
   await expect(ui.locator("#mobile-files-toggle")).toBeHidden();
@@ -532,8 +532,10 @@ test("an unfolded iPhone Duo held upright puts the header's controls beside the 
   if (!name || !toggle || !moved || !pill) throw new Error("Missing title");
   expect(name.x).toBeGreaterThanOrEqual(toggle.x + toggle.width);
   expect(name.x + name.width).toBeLessThanOrEqual(moved.x);
-  // The name is in the middle of the screen, not of the room the buttons leave it.
-  expect(Math.abs(pill.x + pill.width / 2 - pose.width / 2)).toBeLessThanOrEqual(8);
+  // The clock, the signal and two live activities take the corner, so the name gives up the middle
+  // of the screen and stands as near it as "…" lets it.
+  expect(pill.x + pill.width).toBeLessThanOrEqual(moved.x - 8);
+  expect(moved.x + moved.width).toBeLessThanOrEqual(pose.width - 228);
   expect((await header.boundingBox())?.height).toBe(pose.safe.top);
   await page.screenshot({ path: test.info().outputPath("duo-upright-collapsed.png") });
   // With no tab to hold, the name opens the tab's menu, and a chevron beside it says so.
