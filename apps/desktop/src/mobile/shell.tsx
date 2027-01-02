@@ -1476,6 +1476,7 @@ function MobileWorkspaceContent({
                                           bot={bot}
                                           over={over}
                                           onHome={() => setPage(null)}
+                                          onSidebar={showSidebar}
                                         />
                                       )
                                     : undefined
