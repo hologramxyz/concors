@@ -252,7 +252,7 @@ export function TaskCard({
           {showAge && (
             <span
               data-task-age=""
-              className="col-start-[-2] row-start-1 text-right text-xs text-fg-secondary tabular-nums"
+              className="col-start-[-2] row-start-1 flex justify-end text-xs text-fg-secondary tabular-nums"
             >
               {time}
             </span>

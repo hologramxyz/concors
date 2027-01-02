@@ -605,8 +605,18 @@ function Dock(props: Props & { page: string; onChat: boolean }) {
     // With its "New bot" label it is wider than the margin beside a centred composer.
     labelPanel.current = panel;
     panel.toggleAttribute("data-bot-launcher-label", width > 2 * launcherBox.current.height);
+    // Several bots make a rail that grows upward; a page that scrolls under it needs its height.
+    const height = launcherRef.current?.offsetHeight + "px";
+    if (panel.style.getPropertyValue("--bot-launcher-height") !== height)
+      panel.style.setProperty("--bot-launcher-height", height);
   });
-  useLayoutEffect(() => () => labelPanel.current?.removeAttribute("data-bot-launcher-label"), []);
+  useLayoutEffect(
+    () => () => {
+      labelPanel.current?.removeAttribute("data-bot-launcher-label");
+      labelPanel.current?.style.removeProperty("--bot-launcher-height");
+    },
+    [],
+  );
   // A full bot chat asked to float again: open it here once its entry has loaded.
   const request = useFloatRequest();
   const floatable = compact

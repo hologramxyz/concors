@@ -430,8 +430,9 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
             "has-[[data-task-clock]]:[--task-age-width:calc(2*var(--ds-size-control-lg))]",
             "@container min-h-0 flex-1 overflow-auto py-ds-group pr-ds-gutter pl-ds-gutter sm:pb-12",
             // On a phone that gutter is a fifth of the row and cuts titles short. Rows run the
-            // full width instead, and the last one scrolls up clear of the launcher.
-            "max-sm:pb-[calc(var(--ds-size-touch)+var(--ds-space-8))]",
+            // full width instead, and the last one scrolls up clear of the launcher, however
+            // tall its rail of bots is.
+            "max-sm:pb-[var(--bot-dock-clearance,calc(var(--ds-size-touch)+var(--ds-space-8)))]",
             !list && "flex gap-ds-board-gap",
           )}
         >

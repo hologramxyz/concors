@@ -613,6 +613,43 @@ test("answer a personal task and follow up in the same session without a team", 
     await phone.evaluate((style) => style.remove());
     await button("Expand sidebar").click();
     await page.setViewportSize({ width: 1360, height: 850 });
+    // A working row's clock sits on the same line as its title.
+    const lines = await page.locator("[data-session-card]").evaluateAll((rows) =>
+      rows.map((row) =>
+        ["[data-task-title] .truncate", "time"].map((part) => {
+          const box = row.querySelector(part)?.getBoundingClientRect();
+          return box ? box.y + box.height / 2 : NaN;
+        }),
+      ),
+    );
+    for (const [title = NaN, age = NaN] of lines) expect(Math.abs(title - age)).toBeLessThan(0.5);
+    // A phone-wide window keeps no column clear of the bot launcher: rows reach the right edge,
+    // and at the end of the scroll the last row and its button sit above the launcher.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await button("Collapse sidebar").click();
+    const rows = page.locator("[data-session-card]");
+    // The sidebar slides away first.
+    await expect.poll(async () => (await rows.first().boundingBox())?.x).toBeLessThan(40);
+    const edge = async (row: Locator) => {
+      const box = await row.boundingBox();
+      return box ? { right: box.x + box.width, bottom: box.y + box.height } : null;
+    };
+    for (const row of await rows.all())
+      expect(390 - ((await edge(row))?.right ?? 0)).toBeLessThan(40);
+    await page.screenshot({ path: info.outputPath("tasks-phone-width.png") });
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.screenshot({ path: info.outputPath("tasks-phone-width-dark.png") });
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.setViewportSize({ width: 390, height: 300 });
+    await rows.last().evaluate((row) => {
+      for (let el = row.parentElement; el; el = el.parentElement) el.scrollTop = el.scrollHeight;
+    });
+    const launcher = await page.locator("[data-bot-dock] button").last().boundingBox();
+    expect(launcher).not.toBeNull();
+    expect((await edge(rows.last()))?.bottom).toBeLessThanOrEqual(launcher?.y ?? 0);
+    await page.screenshot({ path: info.outputPath("tasks-phone-end.png") });
+    await button("Expand sidebar").click();
+    await page.setViewportSize({ width: 1360, height: 850 });
     await button("Display options").click();
     await button("Board").click();
     const working = page.getByRole("region", { name: "In progress", exact: true });
